@@ -359,7 +359,7 @@ function showPanel(name,deferred=false) {
     inspect.append(node("p","First five records"+(t.columns.length>150?" · First ten columns":"")),sample);
   } else {
     const flow = node("div",null,"flow");
-    for (const [title,keys] of [["Inputs",t.depends],["This table",[state.selected]],["Used by",state.catalog.filter(x=>x.depends.includes(state.selected)).map(keyOf)]]) {
+    for (const [title,keys] of [["Inputs",t.depends],["This table",[state.selected]],["Downstream views",state.catalog.filter(x=>x.depends.includes(state.selected)).map(keyOf)]]) {
       const col = node("div");
       col.append(node("h3",title));
       if (!keys.length) col.append(node("p",title==="Inputs"&&source?(source.pattern?"Local folder":"Local file"):"None"));

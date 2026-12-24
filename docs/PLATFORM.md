@@ -1,0 +1,29 @@
+# What a datavibes exercise can teach
+
+Suppose a store sends sales and refunds each month. Two identical sales overlap. A receipt has two partial refunds. An analyst needs net sales by store. A trainee or agent can solve the business problem locally and a reviewer can inspect the result in datavibes. Moving the solution into a shared production system raises additional questions.
+
+## Who can see which data?
+
+The datavibes catalog tree lists actual DuckDB relations. It shows column names and types, supports queries, and traces direct dependencies between saved views. The layers are local schemas. A table called `gold.receipts` is meaningful only inside this session and the project that recreates it.
+
+In Databricks, **Catalog Explorer** is the user interface. [Unity Catalog](https://docs.databricks.com/aws/en/data-governance/unity-catalog/) applies governance across interfaces. A shared catalog can hold `retail.gold.receipts` with owners, grants, storage locations, and access rules that apply when someone queries it. It also supports audit records and [lineage down to individual columns for supported workloads](https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-lineage).
+
+A datavibes learner can trace a refund total back to a view. Testing whether a junior analyst can see only their store, whether a service account can write a table, or who queried a particular field last week requires an environment with identities and enforced permissions. Hiding a column in a dashboard does not restrict access to the file.
+
+## Which version of a sale is correct?
+
+datavibes can read Parquet, compare versions of records, label conflicts, and recompute results from replacement files. A saved project records the SQL and expected schemas. If someone corrects the January sales file in February, reproducing January's original report requires the original input version.
+
+[Delta Lake](https://docs.databricks.com/aws/en/delta/) adds a transaction log to data files. It records which files belong to each committed table version. Writers can [merge changes](https://docs.databricks.com/aws/en/delta/merge) into a table while readers see consistent snapshots. [Querying an older version](https://docs.databricks.com/aws/en/tables/history) depends on retaining the necessary log and data files.
+
+Teaching a rule for late refunds works well locally. Testing two writers correcting the same receipt, incremental change processing, or recovery of an earlier table version calls for the real storage protocol. A standalone Parquet export has no corresponding history.
+
+## Will the same job behave the same way?
+
+DuckDB-Wasm executes the local SQL in a single worker. You can test join cardinality, handling of missing IDs, decimal arithmetic, window functions, grouping, and whether a refresh counts a transaction twice.
+
+[Spark](https://docs.databricks.com/aws/en/spark/) also has its own DataFrame APIs, SQL behavior, optimizer, and distributed execution model. An exercise using PySpark, a streaming checkpoint, or a skewed join across partitions depends on that runtime. Even small tables can expose differences in casts and errors under different [SQL settings](https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-ansi-compliance). Verify translated SQL, types, and execution plans on the target engine before making compatibility or performance claims.
+
+## A fair evaluation
+
+Give every solver a clear definition of a sale and a refund. Hold out a second dataset where the sales leader changes after refunds, then compare full accepted and rejected rows, cent totals, and the dashboard's data source. Record the task, engine, agent configuration, and input versions. Repeat trials. Report the result as a test of local data engineering logic. Measure Spark execution, Delta concurrency, and catalog governance separately on the platforms that implement them.

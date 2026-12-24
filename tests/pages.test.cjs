@@ -50,6 +50,7 @@ test("the project page has working local assets, keyboard demo, and distribution
   const link = name=>page.getByRole("link",{name,exact:true}).evaluate(a=>a.href);
   assert.equal(await link("Launch datavibes"),root+"app/");
   assert.equal(await link("Guide"),root+"guide/");
+  assert.equal(await link("command line"),root+"guide/#cli");
   assert.equal(await link("View source on GitHub"),"https://github.com/fenerty/datavibes");
   assert.equal(await link("Download for offline use"),"https://github.com/fenerty/datavibes/releases/latest/download/datavibes.html");
   for (const width of [320,390,768,921,1101,1440]) {
@@ -70,7 +71,7 @@ test("the project page has working local assets, keyboard demo, and distribution
   // capture is an opt-in local command, never a pixel comparison in CI.
   await page.getByRole("link",{name:"Guide",exact:true}).click();
   const chapters = await page.locator(".chapters section").evaluateAll(sections=>sections.map(s=>s.id));
-  assert.deepEqual(chapters,["build","explore","share","refresh"]);
+  assert.deepEqual(chapters,["build","explore","share","refresh","cli"]);
   for (const [i,chapter] of chapters.entries()) {
     const nav = page.locator("nav a").nth(i);
     const number = String(i+1).padStart(2,"0");

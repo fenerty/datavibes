@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>datavibes · A local data engineering workspace</title>
-  <meta name="description" content="Combine CSV and Parquet files, check for duplicates, and build interactive dashboards in your browser. Use controls or edit the SQL. Works offline.">
+  <meta name="description" content="Build a local lakehouse from CSV and Parquet in your browser or from a terminal. Open a coding agent’s project, trace the SQL, and edit the dashboard.">
   <link rel="canonical" href="https://apf.fyi/datavibes/">
   <link rel="icon" href="datavibes.svg" type="image/svg+xml">
   <link rel="stylesheet" href="site.css">
@@ -24,8 +24,8 @@
   <main>
     <section class="hero wrap" aria-labelledby="title">
       <div class="intro">
-        <h1 id="title">Turn local files<br>into dashboards.</h1>
-        <p>Build a lakehouse from CSV and Parquet files. Check for duplicates, follow the data through each step, and edit the SQL behind your charts.</p>
+        <h1 id="title">Build a local<br>lakehouse.</h1>
+        <p>Work with CSV and Parquet files in your browser, or let your coding agent use the <a href="guide/#cli">command line</a>. Open the project to inspect the SQL and edit the dashboard.</p>
         <div class="actions">
           <a class="launch" href="app/">Launch datavibes
             <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 10h14m-6-6 6 6-6 6"/></svg>
@@ -36,7 +36,7 @@
           </a>
         </div>
         <p class="privacy"><svg aria-hidden="true" viewBox="0 0 20 20"><rect x="4" y="8" width="12" height="10" rx="2"/><path d="M6 8V6a4 4 0 0 1 8 0v2m-4 4v2"/></svg>
-          Runs in your browser. No file uploads or sign-in.</p>
+          The browser workspace needs no uploads or sign-in.</p>
       </div>
 
       <section class="example" aria-labelledby="cycling">
@@ -103,6 +103,7 @@
       <h2 id="offline">Work offline</h2>
       <div>
         <p>Download <a href="https://github.com/fenerty/datavibes/releases/latest/download/datavibes.html"><code>datavibes.html</code></a> and open it in a desktop browser, even without an internet connection. The file includes DuckDB, the SQL engine that runs your queries. <a href="https://github.com/fenerty/datavibes/releases/latest">Release notes and checksum</a></p>
+        <p>The <a href="https://github.com/fenerty/datavibes/blob/main/docs/CLI.md">optional CLI</a> runs from a local copy of the repository. Try a training exercise with synthetic rides. An external agent can share files and results it can access with its provider.</p>
         <p>Start with the cycling example or public data. This early version hasn’t had an independent security audit. GitHub logs visits to the website. <a href="https://github.com/fenerty/datavibes/blob/main/SECURITY.md">Privacy and limits</a></p>
       </div>
     </section>

@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>From ride logs to a dashboard · datavibes visual guide</title>
-  <meta name="description" content="Follow the cycling example, build a dashboard, share a snapshot, and refresh a local folder. Every step uses real screens from datavibes.">
+  <meta name="description" content="Follow the cycling example, build a dashboard, share a snapshot, refresh a local folder, and edit a project built from the command line.">
   <link rel="canonical" href="https://apf.fyi/datavibes/guide/">
   <link rel="icon" href="../datavibes.svg" type="image/svg+xml">
   <link rel="stylesheet" href="guide.css">
@@ -21,10 +21,10 @@
   <main class="wrap">
     <div class="intro">
       <div>
-        <p class="kicker">Cycling example &nbsp; / &nbsp; No SQL required</p>
+        <p class="kicker">Cycling example &nbsp; / &nbsp; Start without SQL</p>
         <h1>From ride logs <br>to a dashboard</h1>
         <p>Did you ride 100 miles this week? Two files say yes. Follow the extra ride through your lakehouse and build a dashboard you can trust.</p>
-        <a href="#build">Start the walkthrough ↓</a>
+        <a href="#build">Start the walkthrough ↓</a> <a href="#cli">Open a CLI project ↓</a>
       </div>
       <div class="score">
         <div>
@@ -46,6 +46,7 @@
         <a href="#explore"><span>02</span> Explore a dashboard</a>
         <a href="#share"><span>03</span> Share and save</a>
         <a href="#refresh"><span>04</span> Refresh a folder</a>
+        <a href="#cli"><span>05</span> Open a CLI project</a>
         <p>Open the workspace in a second tab. Select any screenshot to see it full size.</p>
       </nav>
       <div class="chapters">
@@ -194,11 +195,53 @@
         </figure>
         </div>
       </section>
+
+      <section id="cli">
+        <div class="step">
+          <h2><span>05</span> Open a CLI project</h2>
+          <p class="lead">You or a coding agent can build a lakehouse at the command line. Try the same six ride entries in one CSV, then change the answer in your browser.</p>
+          <h3>Build the practice project</h3>
+          <p>Follow the <a href="https://github.com/fenerty/datavibes/blob/main/docs/CLI.md">CLI setup</a> first. Run these commands in the repository root. Use a new folder for the exercise.</p>
+          <pre><code>node cli/datavibes.cjs init <span>.work/ride-lab</span> --example rides</code>
+<code>node cli/datavibes.cjs build <span>.work/ride-lab</span></code></pre>
+          <div class="split">
+            <div>
+              <h3>Reconnect the ride log</h3>
+              <p>The build checks for five rides and 91 miles. In a fresh workspace, choose <strong>Project → Open project</strong>. Inside <code>.work/ride-lab</code>, choose <code>ride-lab.datavibes.json</code> and select <strong>Review project</strong>.</p>
+              <p>Reconnect <code>bronze.rides</code> to <code>data/rides.csv</code>. Check <strong>Expected columns</strong> and expand <strong>Review SQL and settings</strong> before choosing <strong>Open and run</strong>.</p>
+            </div>
+            <figure>
+              <a href="images/cli-open.png" target="_blank" rel="noopener"><img src="images/cli-open.png" width="601" height="700" loading="lazy" alt="Review project with rides.csv reconnected to bronze.rides and the expected columns expanded."></a>
+              <figcaption>The project contains two SQL views and one dashboard. Keep the original CSV to reproduce the result.</figcaption>
+            </figure>
+          </div>
+        </div>
+        <div class="step">
+          <h3>Trace the total back to Silver</h3>
+          <p>Look for five rides and 91 miles on <strong>Cycling overview</strong>. Select <strong>Lineage</strong> in the sidebar and <strong>ride_log</strong> under Gold. The diagram shows which table feeds this view. The SQL below it explains why the sixth row drops out.</p>
+          <figure>
+            <a href="images/cli-lineage.png" target="_blank" rel="noopener"><img src="images/cli-lineage.png" width="1360" height="850" loading="lazy" alt="Lineage for gold.ride_log with silver.rides as its input, the accepted ride filter, and Edit definition."></a>
+            <figcaption><strong>Downstream views</strong> lists other saved views that use this table. Cycling overview reads <code>gold.ride_log</code> directly.</figcaption>
+          </figure>
+          <aside><strong>Working with an agent?</strong> This exercise uses synthetic data. An agent may share accessible files, results, and errors with its provider. Keep private records and any hidden evaluation cases outside the agent’s reach.</aside>
+        </div>
+        <div class="step">
+          <h3>Make a dashboard for short rides</h3>
+          <p>Choose <strong>Edit definition</strong>. Add <code>AND dv_value &lt; 15</code> to the end of the <code>WHERE</code> line, before <code>ORDER BY</code>. Select <strong>Run</strong>. Look for three rides of 13, 10, and 13 miles.</p>
+          <figure>
+            <a href="images/cli-edit.png" target="_blank" rel="noopener"><img src="images/cli-edit.png" width="1360" height="850" loading="lazy" alt="Edited Gold query with the new distance rule and three short rides returned in the results grid."></a>
+            <figcaption>Run previews your edit. The dashboard still uses the saved definition until you replace it.</figcaption>
+          </figure>
+          <p>Choose <strong>Save as view → Replace view</strong>. Return to <strong>Dashboards</strong>. The three rides now total 36 miles before you apply any filters. Use <strong>Save → Entire workspace</strong> to keep a new copy.</p>
+          <aside><strong>Rebuild from the terminal.</strong> A browser download leaves the project directory untouched. Make the same edit in <code>gold/ride_log.sql</code>. Update <code>checks/weekly.sql</code> and the check’s name in <code>datavibes.json</code> to reflect three rides and 36 miles. Run the build again with <code>--out short-rides.datavibes.json</code> to keep both versions.</aside>
+        </div>
+      </section>
       </div>
     </div>
   </main>
   <footer class="wrap">
     <span>datavibes · <a href="https://apf.fyi/">Austin P. Fenerty</a></span>
+    <a href="https://github.com/fenerty/datavibes/blob/main/docs/CLI.md">CLI reference</a>
     <a href="https://github.com/fenerty/datavibes/blob/main/SECURITY.md">Privacy and limits</a>
     <a href="#chapters">Back to chapters ↑</a>
   </footer>

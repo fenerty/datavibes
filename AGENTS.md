@@ -2,6 +2,8 @@
 
 Read README.md, docs/PRODUCT.md, docs/ARCHITECTURE.md, SECURITY.md, and CONTRIBUTING.md before making changes. Follow the review checklist. Keep scope and observed behavior distinct. Preserve the portfolio workspace's visual language. Keep the application independent of the portfolio checkout.
 
+For data engineering tasks, read [docs/CLI.md](docs/CLI.md). Use `node cli/datavibes.cjs --help` from the repository root. Start with a new dedicated directory, use only authorized inputs, and keep outputs outside tracked paths. Inspect the catalog, write SQL and checks, validate and build with `--json`, then report the generated project path and Bronze mappings. Never overwrite a user's saved work without authorization. Keep hidden fixtures and private data outside the agent's accessible environment.
+
 Keep user data local. Never include personal files, working recipes, tokens, or generated builds in commits. Use synthetic test data. Do not introduce remote requests, telemetry, automatic storage, or dynamic code execution in a user session. Use browser-level tests rather than desktop control whenever possible.
 
 Use branches and focused commits. Document architecture changes first and update tests with each behavior change. Record uncertainties. Do not claim checks that did not run.

@@ -46,6 +46,21 @@ Check what one Gold row represents. If a row summarizes each month, **Count rows
 
 Calculations use the complete filtered Gold view. A widget can show up to 100 groups or records. Data inspection and filter suggestions show up to 200 rows. Type an exact value to filter beyond the suggestion list. Table previews include up to 150 columns. Projects support 12 dashboards, each with 16 visualizations and four filter controls.
 
+## Build from the terminal
+
+A coding agent can use the [local CLI](docs/CLI.md) to build the same kind of project. Try the [visual walkthrough](https://apf.fyi/datavibes/guide/#cli) with synthetic records. After [setup](docs/CLI.md#setup), run these commands from the repository root.
+
+```sh
+node cli/datavibes.cjs init .work/ride-lab --example rides
+node cli/datavibes.cjs build .work/ride-lab --json
+```
+
+Open **Project → Open project**, select `.work/ride-lab/ride-lab.datavibes.json`, and reconnect **bronze.rides** to **data/rides.csv**. Look for five rides and 91 miles. Use **Lineage → Edit definition** to edit SQL, or **Edit** on the dashboard to change the charts.
+
+For your own project, start with `init` in a new directory. Edit the generated manifest, map CSV or Parquet files, and write queries, checks, and dashboard definitions. A build scans saved views, runs checks, and verifies the dashboard before writing a project. A browser save creates a separate snapshot. Keep source inputs alongside the project for reproducibility.
+
+**Agent access matters.** Files, results, and errors visible to a coding agent can reach its provider. For private work, use synthetic inputs and run the reviewed solution in a separate environment. See [privacy and limits](SECURITY.md#command-line-and-coding-agents).
+
 ## Working with older projects
 
 Open saved projects as usual. The separate agent request and reply dialogs have been retired. Accepted workflows remain editable as regular views, pipeline steps, and dashboards. Unapplied request or response files are not projects.
@@ -122,6 +137,8 @@ pnpm test
 
 Alternatively, point the `DV_BROWSER` environment variable at a local Chrome or Edge executable. Rebuild before testing changes. See [the test procedure](CONTRIBUTING.md#verification) for public inputs and manual checks.
 
+- [Command line](docs/CLI.md) includes examples, project layout, and an agent task.
+- [What a lab can teach](docs/PLATFORM.md) compares local exercises with Unity Catalog, Delta Lake, and Spark.
 - [Product scope](docs/PRODUCT.md) explains the first workflow and what belongs in the workspace.
 - [Architecture](docs/ARCHITECTURE.md) defines how a local session runs.
 - [Security and privacy](SECURITY.md) describes the trust boundaries and how to report a problem.
