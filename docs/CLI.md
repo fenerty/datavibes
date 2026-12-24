@@ -45,6 +45,10 @@ Use `node cli/datavibes.cjs COMMAND DIRECTORY` or `pnpm dv COMMAND DIRECTORY`. F
 | Command | Behavior |
 | --- | --- |
 | `init DIR` | Create a new directory with an empty manifest, data and SQL directories, and ignore rules. Add `--example rides` or `--example high-street` for a working example. |
+| `exercise DIR --example high-street` | Create a private month-end close exercise. This differs from the solved `init` example. |
+| `exercise DIR --init` | Add a draft brief and rubric to a solved project. Optionally choose one saved view with `--table gold.summary`. |
+| `pack DIR --out PATH` | Verify the instructor project on every dataset and create a fresh learner folder. Review it before sharing. |
+| `grade DIR --submission PATH` | Compare a returned JSON file or CLI directory against instructor results. Add `--json` for scores. See [assign and grade](TRAINING.md). |
 | `eval DIR --init` | Create a new `evals.json` with a replay case. Optionally select `--table gold.summary` and add `--input bronze.events` for a reverse-order case. |
 | `eval DIR` | Validate the baseline and run all cases. Use `--list`, `--case "Exact name"`, or `--file another.json`. See the [evaluation cookbook](EVALS.md). |
 | `catalog DIR` | Return columns, types, table dependencies, direct column inputs, and annotations. Optionally restrict to `--table gold.ride_log`. |
@@ -199,4 +203,4 @@ The CLI manifest and browser project are different documents. Browser projects w
 
 Neither document is a historical copy of the data. The project size limit is 2 MB. The engine runs on one thread with a 256 MB managed memory setting, no disk spill, and a 60-second timeout per worker request. Previews show up to 200 rows and 150 columns. Use Parquet for full results.
 
-For exercises, keep a second dataset outside the learner's workspace. A check that the learner can edit is useful feedback. Independent grading requires separate trusted expectations. See [what transfers to a larger platform](PLATFORM.md).
+For exercises, keep a second dataset outside the learner's workspace. A check that the learner can edit is useful feedback. For [independent grading](TRAINING.md), keep a private reference solution and use `grade` with the same instructor project for every submission. See [what transfers to a larger platform](PLATFORM.md).

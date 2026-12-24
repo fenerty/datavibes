@@ -48,7 +48,7 @@ This is a local dictionary for one workspace. Tags describe data. They never gra
 
 Start with a repeatable exercise, an inspectable solution, and a second input that can expose a mistaken rule. A training author should be able to vary the data without changing the assignment. Compare accepted and rejected rows and Gold figures, including records beyond the preview. Preserve leading zeros and exact monetary amounts.
 
-Independent scoring is future work. A credible evaluation freezes the submitted solution and tests it against separate withheld fixtures and expected outputs. Record input, runner, and task versions and repeat agent trials. Keep private data and the grading environment outside the solver's access. A sample from production can still identify a person.
+For independent scoring, freeze the submitted solution and test it against separate withheld inputs and an instructor's reference results. Record input, runner, and task versions and repeat agent trials. Keep private data and the grading environment outside the solver's access. A sample from production can still identify a person.
 
 ## Share a dashboard
 

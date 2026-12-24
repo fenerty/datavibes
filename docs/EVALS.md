@@ -115,4 +115,4 @@ Sum changes support DECIMAL, signed integers through HUGEINT, and unsigned integ
 
 Use `eval DIR --list --json` for case names and `eval DIR --case "Exact name" --json` for one case. Exit 0 and `ok: true` require all selected cases to pass. Failures, errors, and skipped cases are separate outcomes. Inspect `baseline`, `summary`, and each case's `status`, `results`, and `failedQuality`. A command-level error may only have `ok` and `error`.
 
-For independent grading, keep a trusted project and test data outside the learner's accessible environment. Review their submitted SQL and load only the intended solution into your grading copy. Run the same versioned suite and inputs for each submission. Editable local cases are useful feedback, and anyone controlling those cases can change them.
+To [assign and grade a solution](TRAINING.md), use `exercise` and `pack` on your private reference project. Give the learner only the resulting handout. Run `grade` against their returned views and the original instructor inputs. Keep the reference project and grader outside their accessible environment. `eval` remains useful for local feedback on checks the author can edit.
