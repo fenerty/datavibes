@@ -4,6 +4,7 @@ import { addFilter, addWidget, createBoard, inspector, manageBoard } from "./das
 import { category, displayValue, plotArea } from "./dashboard-chart.js";
 import { describeMetric, labelOf, rideBoard, rideView } from "./dashboard-presets.js";
 import { keyOf } from "./project.js";
+import { exportDashboard } from "./share-dialog.js";
 
 const matches=(a,b)=>a.source===b.source && a.column===b.column;
 const info=text=>node("p",text,"dashMessage");
@@ -128,7 +129,9 @@ export function dashboards(state,{table,install,show:enter,queryBatch,openQuery,
       filter.disabled=current.filters.length>=4 || !current.widgets.length;
       tools.append(add,filter);
     } else {
-      tools.append(button("New dashboard",()=>create(current.source),"dashAdd"));
+      const share=button("Export HTML",()=>exportDashboard({board:current,results,values,table,queryBatch,stop}));
+      share.id="dashExport";
+      tools.append(button("New dashboard",()=>create(current.source),"dashAdd"),share);
     }
     tools.append(toggle);
     for (const b of tools.querySelectorAll(".dashAdd")) b.setAttribute("aria-label",b.textContent);

@@ -46,6 +46,16 @@ Check what one Gold row represents. If a row summarizes each month, **Count rows
 
 Calculations use the complete filtered Gold view. A widget can show up to 100 groups or records. Data inspection and filter suggestions show up to 200 rows. Type an exact value to filter beyond the suggestion list. Table previews include up to 150 columns. Projects support 12 dashboards, each with 16 visualizations and four filter controls.
 
+## Share a dashboard offline
+
+1. Open **Dashboards**, finish editing, and apply any filters you want to keep. Choose **Export HTML**. Uncheck unwanted charts or counters and edit titles for this copy.
+2. Leave **Overview only** to share the visible results. Readers can hover, pin a value, or switch a chart to **Values** for exact numbers. For a linked example, choose **Rides by distance** under **Interactive filter** and check **Under 15 mi**. Readers can switch between 91 miles overall and 36 miles in that group.
+3. Choose **Review export** and check the titles, group labels, and numbers in every view. Use **Back** to make changes. **Download HTML** saves `dashboard.html`. Share that file on its own. Recipients can open it offline in a browser with JavaScript enabled.
+
+The file is a dated snapshot. Refreshing the lakehouse leaves existing copies unchanged. You can include up to six linked groups from one chart. Each adds summaries for other selected widgets from the same Gold view, within the current filters. The controlling chart and other Gold views keep their overview values. Linked views can reveal additional groups in other charts. The published JSON is limited to 2 MiB.
+
+**Everything in the file is readable.** The export excludes detail tables, project files, source queries, and filter menus. A title can contain a field name, and a group label or a total for one person can reveal individual data. Only include results you are comfortable sharing.
+
 ## Refresh monthly exports
 
 1. Put your CSV or Parquet exports in one dedicated folder. Choose **Project → Connect folder → Choose folder**. Keep older files there if their records should still count.
@@ -83,7 +93,7 @@ The editor accepts one read-only SELECT or WITH query using approved functions. 
 
 ## Development
 
-The UI and worker build from separate source modules. The DuckDB 2.0.1 core uses the pinned prerelease JavaScript wrapper listed in [package.json](package.json). Tests exercise the actual browser and Node Wasm engines. The local workspace does not require a portfolio checkout.
+The UI, worker, and standalone dashboard viewer build from separate source modules. The DuckDB 2.0.1 core uses the pinned prerelease JavaScript wrapper listed in [package.json](package.json). Tests exercise the actual browser and Node Wasm engines. The local workspace does not require a portfolio checkout.
 
 Build with Node 24 and pnpm 11.25.0 from the repository root. The first build needs the package registry and DuckDB extension host. Open `dist/datavibes.html` directly for offline use. The Pages site is staged separately in `dist/pages/`.
 

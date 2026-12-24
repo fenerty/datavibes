@@ -22,6 +22,12 @@ The web version shares a browser origin with other pages at `https://apf.fyi`. A
 - Select a dedicated folder. The browser can grant access to more files than a rule matches. Some pickers supply a list that includes nested entries. datavibes filters to direct children, reads matched bytes, and keeps snapshots, content digests, and any directory handle in the tab. It requests read access only. Browser permission settings and folder sync remain outside the app. A saved filename pattern can reveal a filename. Check patterns and matches before opening a project from someone else.
 - Treat files and SQL as untrusted. Use only sources you can evaluate. Malformed or expensive inputs may exhaust the tab. Do not assume SQL is safe solely because it begins with SELECT. See [DuckDB's security guidance](https://duckdb.org/docs/stable/operations_manual/securing_duckdb/overview).
 
+## Sharing dashboard snapshots
+
+**Export HTML** creates an unencrypted copy of selected chart labels, aggregate values, titles, display settings, and optional linked views. It records the export time and whether a filter applied. It excludes source files, the SQL engine, project configuration, detail tables, filter lists, and other dashboards. All included views are inspectable, even if a recipient never opens them in the interface.
+
+Review the complete inventory. Titles may come from private field names. An identifier used for grouping can be a raw value. Small groups, minima, maxima, and differences between views can identify a person or disclose their records. Omit sensitive widgets or regroup the data before exporting. Anyone with a copy can forward or modify it. There is no revocation. Open HTML only from sources you trust.
+
 ## Reporting
 
 Report suspected vulnerabilities privately through [GitHub private vulnerability reporting](https://github.com/fenerty/datavibes/security/advisories/new). Never post personal data, credentials, or a working exploit. A browser version, build identifier, and synthetic reproduction help verify a fix.

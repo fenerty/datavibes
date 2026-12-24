@@ -1,55 +1,9 @@
 /* Adapted from Austin Fenerty's POA:SE workspace. */
 @font-face {
-  font-family:"DM Sans"; font-weight:100 900; font-style:normal; font-display:swap;
-  src:url("data:font/woff2;base64,@@SANS@@") format("woff2");
-}
-@font-face {
   font-family:"DM Mono"; font-weight:400; font-style:normal; font-display:swap;
   src:url("data:font/woff2;base64,@@MONO@@") format("woff2");
 }
-:root {
-  --ui:"DM Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans",sans-serif;
-  --mono:"DM Mono",ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace;
-  --word:#0b2026;
-}
-:root[data-theme="dark"] {--word:#fff}
-/* Use the same proportions at every size. The stacked wave is original.
-   Its Lava stroke stays the same in both themes. */
-.vibeType {
-  display:inline-flex; align-items:center; gap:.14em; color:var(--word);
-  font-family:var(--ui); font-weight:560; line-height:1; letter-spacing:-.015em;
-  font-optical-sizing:none; text-decoration:none;
-}
-.vibeType img {flex:none; width:1em; height:1em}
-:root {
-  --ink:#161616; --quiet:#6f6f6f; --blue:#0e538b; --teal:#277c43; --rust:#c82d4c;
-  --rule:#ebebeb; --edge:#cbcbcb; --wash:rgb(82 82 82 / .08); --fog:#f7f7f7; --surface:#fff; --shell:var(--fog);
-  --action:#2272b4; --on-action:#fff; --action-hover:#0e538b; --pressed:#04355d; --focus:#2272b4;
-  --hover:rgb(82 82 82 / .04); --highlight:#fff3d8; --number:#a63d10; --comment:#5b6d80;
-  --bronze:#8e4516; --silver:#445870; --gold:#805500; --purple:#7446a2;
-  font:13px/20px var(--ui); color:var(--ink); background:var(--shell);
-}
-:root[data-theme="dark"] {
-  --ink:#e8ecf0; --quiet:#92a4b3; --blue:#8acaff; --teal:#3ba65e; --rust:#e65b77;
-  --rule:#1f272d; --edge:#37444f; --wash:rgb(189 205 219 / .08); --fog:#1f272d; --surface:#11171c; --shell:var(--fog);
-  --action:#4299e0; --on-action:#11171c; --action-hover:#8acaff; --pressed:#bae1fc; --focus:#8acaff;
-  --hover:rgb(189 205 219 / .04); --highlight:#48391e; --number:#ffac82; --comment:#9caebd;
-  --bronze:#f5b380; --silver:#c6d5e7; --gold:#ffcf65; --purple:#dcb5ff;
-}
-* {box-sizing:border-box; min-width:0}
-html {scrollbar-gutter:stable}
-body {margin:0; padding:0 12px; font-variant-numeric:tabular-nums}
-h1,h2,h3,p,pre {margin:0}
-button,select,input {font:inherit; color:inherit; background:var(--surface); border:1px solid var(--edge); border-radius:4px; padding:5px 11px}
-button,select {font-weight:600}
-button,select,summary {cursor:pointer}
-button:disabled {opacity:.6; cursor:wait}
-button:hover,select:hover {border-color:#889dbb; background:var(--fog)}
-button:focus-visible,select:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,.grid:focus-visible {
-  outline:2px solid var(--focus); outline-offset:1px
-}
-a {color:var(--blue); text-underline-offset:3px}
-[hidden],.mobile {display:none!important}
+@@BASE@@
 header,footer,.brand,.tools,.bar,.buttons,.resultsbar,nav,aside h2,.hint,.source,.measure {
   display:flex; align-items:center; justify-content:space-between; gap:12px
 }
@@ -759,55 +713,12 @@ header button.theme-toggle svg {
 .dashChoice select {min-width:min(154px,64vw);max-width:min(256px,64vw)}
 .dashRemove {font-size:16px;padding:4px 7px;color:var(--rust);border:none}
 .dashChip {color:var(--blue);border-color:var(--rule);max-width:100%;overflow-wrap:anywhere}
-#dashGrid {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--dashGap);align-items:stretch}
-.span-third {grid-column:span 2}
-.span-half {grid-column:span 3}
-.span-full,#dashGrid>.dashMessage,.dashEmpty {grid-column:1/-1}
-.tone-blue {--tone:#1473c9}
-.tone-teal {--tone:#008c84}
-.tone-purple {--tone:#8559c6}
-.tone-orange {--tone:#cc650d}
-.tone-rose {--tone:#c53d67}
-:root[data-theme=dark] .dashCard {--edge:#37444f}
-:root[data-theme=dark] .tone-blue {--tone:#63aff5}
-:root[data-theme=dark] .tone-teal {--tone:#44c6b6}
-:root[data-theme=dark] .tone-purple {--tone:#b994f0}
-:root[data-theme=dark] .tone-orange {--tone:#f69f47}
-:root[data-theme=dark] .tone-rose {--tone:#f482a2}
-.dashCard {border:1px solid color-mix(in srgb,var(--edge) 62%,var(--rule));box-shadow:0 1px 2px #132a4507;
- border-radius:7px;background:var(--surface);display:flex;flex-direction:column;padding:12px 16px;gap:8px}
-.dashHeading {flex-wrap:nowrap;min-height:23px;margin:-1px -6px 0 0;gap:3px}
-.dashHeading h3 {font-size:15px;font-weight:600;flex:1;line-height:1.35}
-.dashHeading button {padding:3px 5px}
-.dashFoot {display:block;color:var(--quiet);font-size:12px;margin-top:auto}
-.dashNumber {font-size:clamp(28px,4.2cqw,38px);font-weight:600;line-height:1.2;letter-spacing:-.04em;
- font-variant-numeric:tabular-nums;margin:2px 0}
-.dashCard:has(.dashNumber) h3::before {content:"";display:inline-block;width:3px;height:13px;
- margin-right:8px;vertical-align:-1px;border-radius:2px;background:var(--tone)}
-.dashCard .grid {max-height:300px;border-radius:4px}
-.dashCard th,.dashCard td {padding:6px 10px;font-size:13px}
-.dashMessage {font-size:14px;color:var(--quiet);padding:12px 0;line-height:1.55}
+@@CARDS@@
 .dashEmpty {max-width:580px;width:100%;margin:clamp(40px,9vh,130px) auto 20px}
 .dashEmpty .dashRow {padding:12px 0;border-top:1px solid var(--rule)}
 .dashEmpty strong {font:500 14px var(--mono)}
 .dashEmpty span {color:var(--quiet)}
 .dashEmpty .dashRow button {margin-left:auto;color:var(--blue)}
-.dashPlot {height:212px;position:relative}
-.dashPlot svg {display:block;overflow:visible}
-.dashPlot text {fill:var(--quiet);font:12px var(--ui);font-variant-numeric:tabular-nums}
-.plotGrid {stroke:var(--rule);stroke-dasharray:3 3}
-.plotZero {stroke:var(--edge)}
-.plotDot {fill:var(--tone);stroke:var(--surface);stroke-width:1.5}
-.plotArea {fill:var(--tone);opacity:.085}
-.plotLine {stroke:var(--tone);stroke-width:2.5;fill:none;stroke-linejoin:round}
-.plotBar {fill:var(--tone)}
-.dashPlot .barValue {fill:var(--ink);font-weight:550}
-.plotTarget {fill:transparent}
-.plotPoint {cursor:pointer;outline:none}
-.plotPoint:is(:focus-visible,:hover) .plotTarget {fill:var(--tone);fill-opacity:.08;stroke:var(--tone);stroke-opacity:.5}
-.plotPoint:is(:focus-visible,:hover) .plotDot {r:6}
-.dashTip {position:absolute;z-index:2;max-width:100%;background:var(--ink);color:var(--surface);pointer-events:none;
- border-radius:5px;padding:5px 10px;font-size:13px;font-weight:550;box-shadow:0 2px 8px #0002}
 .dashEditing .dashCard {cursor:pointer}
 .dashEditing .dashCard:hover {border-color:var(--edge)}
 .dashEditing .dashCard.selected {outline:2px solid var(--focus);outline-offset:-1px}
@@ -884,4 +795,30 @@ header button.theme-toggle svg {
  .workbench nav #newQuery {padding-inline:3px;width:25px}
  #dashInspector {grid-template-columns:minmax(0,1fr)}
  .dashTools button {font-size:12px}
+}
+
+/* The export review intentionally contains only the public inventory. */
+.shareForm {overflow-wrap:anywhere}
+#content .shareNote {color:var(--quiet);font-size:13px;margin:5px 0}
+.shareChoice,.shareGroup,.shareTotal,.shareProgress {display:flex;gap:10px;align-items:center;padding:4px 0}
+.shareChoice span {flex:none;width:54px;white-space:nowrap;color:var(--quiet);font-size:13px}
+.shareForm input[type=checkbox] {width:16px;height:16px;flex:none;accent-color:var(--action);cursor:pointer}
+.shareChoice input:disabled {color:var(--quiet);background:var(--fog)}
+.shareGroup {cursor:pointer;padding:6px;white-space:pre-wrap}
+.shareGroup:hover {background:var(--wash)}
+.shareProgress {position:sticky;bottom:44px;z-index:2;background:var(--surface);justify-content:space-between}
+.shareList {border-block:1px solid var(--rule);margin-top:10px}
+.shareList>*+* {border-top:1px solid var(--rule)}
+.shareTotal {justify-content:space-between;padding:7px 8px}
+.shareList summary,.shareTotal {font:500 14px/1.4 var(--ui)}
+.shareList summary::before {display:none}
+.shareList summary span {font:inherit;color:inherit;margin:0}
+.shareList small {color:var(--quiet);margin-left:auto;flex:none}
+.shareValues :is(th,td) {white-space:pre-wrap;padding:6px 10px;font:13px/1.45 var(--ui)}
+.shareValues th {position:static;font-weight:600}
+.shareValues :last-child:is(th,td) {text-align:right}
+@media(max-width:460px) {
+ .shareChoice {gap:6px}
+ .shareChoice span {width:48px;font-size:12px}
+ .shareChoice input[type=checkbox] {margin-inline:0}
 }

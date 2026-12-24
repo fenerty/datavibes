@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-@@SCRIPT_HASH@@'; style-src 'sha256-@@CSS_HASH@@'; img-src data:; font-src data:; connect-src 'none'; worker-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Dashboard · datavibes</title>
+  <link rel="icon" href="data:image/svg+xml;base64,@@MARK@@">
+  <style>@@CSS@@</style>
+</head>
+<body>
+  <header>
+    <div class="vibeType"><img src="data:image/svg+xml;base64,@@MARK@@" alt="">datavibes</div>
+    <span>Dashboard snapshot</span>
+    <button id="theme">Dark mode</button>
+  </header>
+  <main>
+    <noscript>Open this file in a browser with JavaScript enabled to explore the dashboard.</noscript>
+    <div class="summary">
+      <div><h1 id="title"></h1><p id="date"></p></div>
+      <div id="views" hidden>
+        <label for="viewChoice" id="filterTitle"></label>
+        <div class="pick"><select id="viewChoice"></select><button id="resetView">Reset</button></div>
+      </div>
+    </div>
+    <div id="dashGrid"></div>
+    <p id="scope"></p>
+  </main>
+  <!-- @@VIEWER_NOTICES@@ -->
+  <script id="snapshot" type="application/json">__DV_SNAPSHOT__</script>
+  <script>@@VIEWER_JS@@</script>
+</body>
+</html>

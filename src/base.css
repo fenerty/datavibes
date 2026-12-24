@@ -1,0 +1,47 @@
+@font-face {
+  font-family:"DM Sans"; font-weight:100 900; font-style:normal; font-display:swap;
+  src:url("data:font/woff2;base64,@@SANS@@") format("woff2");
+}
+:root {
+  --ui:"DM Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans",sans-serif;
+  --mono:"DM Mono",ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace;
+  --word:#0b2026;
+}
+:root[data-theme="dark"] {--word:#fff}
+/* Use the same proportions at every size. The stacked wave is original.
+   Its Lava stroke stays the same in both themes. */
+.vibeType {
+  display:inline-flex; align-items:center; gap:.14em; color:var(--word);
+  font-family:var(--ui); font-weight:560; line-height:1; letter-spacing:-.015em;
+  font-optical-sizing:none; text-decoration:none;
+}
+.vibeType img {flex:none; width:1em; height:1em}
+:root {
+  --ink:#161616; --quiet:#6f6f6f; --blue:#0e538b; --teal:#277c43; --rust:#c82d4c;
+  --rule:#ebebeb; --edge:#cbcbcb; --wash:rgb(82 82 82 / .08); --fog:#f7f7f7; --surface:#fff; --shell:var(--fog);
+  --action:#2272b4; --on-action:#fff; --action-hover:#0e538b; --pressed:#04355d; --focus:#2272b4;
+  --hover:rgb(82 82 82 / .04); --highlight:#fff3d8; --number:#a63d10; --comment:#5b6d80;
+  --bronze:#8e4516; --silver:#445870; --gold:#805500; --purple:#7446a2;
+  font:13px/20px var(--ui); color:var(--ink); background:var(--shell);
+}
+:root[data-theme="dark"] {
+  --ink:#e8ecf0; --quiet:#92a4b3; --blue:#8acaff; --teal:#3ba65e; --rust:#e65b77;
+  --rule:#1f272d; --edge:#37444f; --wash:rgb(189 205 219 / .08); --fog:#1f272d; --surface:#11171c; --shell:var(--fog);
+  --action:#4299e0; --on-action:#11171c; --action-hover:#8acaff; --pressed:#bae1fc; --focus:#8acaff;
+  --hover:rgb(189 205 219 / .04); --highlight:#48391e; --number:#ffac82; --comment:#9caebd;
+  --bronze:#f5b380; --silver:#c6d5e7; --gold:#ffcf65; --purple:#dcb5ff;
+}
+* {box-sizing:border-box; min-width:0}
+html {scrollbar-gutter:stable}
+body {margin:0; padding:0 12px; font-variant-numeric:tabular-nums}
+h1,h2,h3,p,pre {margin:0}
+button,select,input {font:inherit; color:inherit; background:var(--surface); border:1px solid var(--edge); border-radius:4px; padding:5px 11px}
+button,select {font-weight:600}
+button,select,summary {cursor:pointer}
+button:disabled {opacity:.6; cursor:wait}
+button:hover,select:hover {border-color:#889dbb; background:var(--fog)}
+button:focus-visible,select:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,.grid:focus-visible {
+  outline:2px solid var(--focus); outline-offset:1px
+}
+a {color:var(--blue); text-underline-offset:3px}
+[hidden],.mobile {display:none!important}

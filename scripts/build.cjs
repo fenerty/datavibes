@@ -47,6 +47,36 @@ function notices(...builds) {
   return Buffer.from(parts.join("\n\n")).toString("base64");
 }
 
+function stylesheet(name) {
+  return text("src/"+name+".css")
+    .replace("@@BASE@@", () => text("src/base.css"))
+    .replace("@@CARDS@@", () => text("src/cards.css"));
+}
+
+// Compile an independent viewer. Only the inert JSON slot changes at export.
+function viewer({SANS,MARK}) {
+  const build = bundle("src/share-viewer.js");
+  const allowed = ["share-viewer","share-display","dom","dashboard-chart"].map(name => "src/"+name+".js");
+  for (const file of Object.keys(build.metafile.inputs)) {
+    if (!allowed.includes(file)) throw Error("Unexpected viewer dependency " + file);
+  }
+  const script = build.outputFiles[0].text;
+  const css = stylesheet("share-viewer").replace("@@SANS@@", SANS);
+  const license = "datavibes viewer software\n\n"+text("LICENSE")+"\n\nDM Sans\n\n"+text("assets/dm-sans-license.md");
+  if (/<\/script/i.test(script) || /<\/style/i.test(css) || license.includes("-->"))
+    throw Error("Unsafe viewer template");
+  const html = text("src/share-viewer.html")
+    .replaceAll("@@MARK@@", MARK)
+    .replace("@@CSS_HASH@@", sha256(css,"base64"))
+    .replace("@@SCRIPT_HASH@@", sha256(script,"base64"))
+    .replace("@@CSS@@", () => css)
+    .replace("@@VIEWER_JS@@", () => script)
+    .replace("@@VIEWER_NOTICES@@", () => license);
+  if (html.split("__DV_SNAPSHOT__").length !== 2 || /@@[A-Z_]+@@/.test(html))
+    throw Error("Check the viewer template slots");
+  return Buffer.from(html).toString("base64");
+}
+
 async function build() {
   const engine = await runtime();
   const bindings = bundle(engine.bindings, "duckdb");
@@ -65,12 +95,13 @@ async function build() {
     JSON: engine.json.toString("base64"),
     LICENSES: notices(bindings, app)
   };
+  assets.VIEWER = viewer(assets);
 
   // Hash the final inline body, including whitespace supplied by the template.
   // Replacement callbacks preserve dollar signs in bundled source.
   const template = text("src/index.html");
   if (!template.includes("@@APP@@") || !template.includes("@@CSS@@")) throw Error("Missing app or stylesheet slot");
-  const page = template.replace("@@CSS@@", () => text("src/styles.css"))
+  const page = template.replace("@@CSS@@", () => stylesheet("styles"))
     .replace("@@APP@@", () => app.outputFiles[0].text)
     .replace(/@@([A-Z_]+)@@/g, (token, key) => {
       if (key === "SCRIPT_HASH") return token;
