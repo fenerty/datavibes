@@ -1,0 +1,131 @@
+@font-face {
+  font-family:"DM Sans"; font-weight:100 900; font-display:swap;
+  src:url("dm-sans-latin.woff2") format("woff2");
+}
+@font-face {
+  font-family:"DM Mono"; font-weight:400; font-display:swap;
+  src:url("dm-mono-latin.woff2") format("woff2");
+}
+:root {
+  color-scheme:light;
+  --paper:#fff; --ink:#0b2026; --body:#35485b; --quiet:#576a7a; --line:#dbe3ea;
+  --panel:#fff; --fog:#f5f8fb; --action:#1769ad; --hover:#0e538b; --on-action:white;
+  --chart:#1077d4; --bronze:#91491c; --silver:#506479; --gold:#895b00;
+  --mono:"DM Mono",monospace;
+  font:16px/1.55 "DM Sans","Segoe UI",sans-serif; color:var(--ink); background:var(--paper);
+}
+@media (prefers-color-scheme:dark) {
+  :root {
+    color-scheme:dark;
+    --paper:#11171c; --ink:#f7fbff; --body:#c6d5e7; --quiet:#a3b5c6; --line:#35434e;
+    --panel:#19232b; --fog:#162029; --action:#70b7f2; --hover:#a1d2fc; --on-action:#0b2026;
+    --chart:#66baff; --bronze:#f5b380; --silver:#c6d5e7; --gold:#ffcf65;
+  }
+}
+* {box-sizing:border-box}
+body,h1,h2,h3,p {margin:0}
+.wrap {width:min(1136px,90%); margin:auto}
+a {color:var(--action); font-weight:600; text-underline-offset:.19em}
+a:hover {color:var(--hover)}
+:focus-visible {outline:3px solid var(--chart); outline-offset:4px}
+svg {width:1.25em; height:1.25em; flex:none; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round}
+header,footer,nav,nav a,.brand,.actions,.actions a,.privacy,.example-head,.example h2,label,h3 {
+  display:flex; align-items:center;
+}
+header,footer,.example-head {justify-content:space-between}
+header {min-height:80px; border-bottom:1px solid var(--line)}
+.brand {font-size:29px; font-weight:560; letter-spacing:-.015em; line-height:1; gap:.14em; font-optical-sizing:none}
+.brand img {width:1em; height:1em}
+nav {gap:30px}
+nav a {gap:.2em; padding:10px 0; color:var(--body); text-decoration:none; font-size:15px}
+nav a:hover {text-decoration:underline}
+nav svg {width:1em; height:1em}
+.hero {display:grid; grid-template-columns:1.1fr 1fr; gap:7%; align-items:center; padding:clamp(54px,6.2vw,92px) 0}
+h1 {font-size:clamp(46px,5.05vw,68px); line-height:1.07; font-weight:650; letter-spacing:-.025em}
+.intro>p {max-width:26em; font-size:clamp(18px,1.45vw,20px); color:var(--body); margin-top:24px}
+.actions {gap:12px; flex-wrap:wrap; margin-top:32px}
+.actions a {
+  gap:10px; justify-content:center; min-height:48px; padding:10px 18px; border-radius:7px;
+  border:1px solid color-mix(in srgb,var(--quiet) 53%,transparent); text-decoration:none; font-size:16px;
+}
+.actions a:hover {border-color:var(--action); background:var(--fog)}
+.actions .launch {color:var(--on-action); background:var(--action); border-color:var(--action)}
+.actions .launch:hover {background:var(--hover)}
+.intro .privacy {font-size:14px; max-width:none; gap:7px; color:var(--quiet); margin-top:18px}
+.privacy svg {width:16px; height:16px}
+.example {
+  background:var(--panel); padding:24px 28px 0; border:1px solid var(--line); border-radius:14px;
+  box-shadow:0 14px 42px -10px rgb(20 56 84 / .14),0 2px 5px rgb(20 56 84 / .045);
+}
+.example h2 {font-size:18px; letter-spacing:-.025em; gap:10px}
+.example h2 svg {width:26px; color:var(--action)}
+.example-head>span {font:13px var(--mono); color:var(--quiet)}
+.summary {margin:20px 0 12px; font-size:21px; font-weight:500; font-variant-numeric:tabular-nums}
+.summary strong {font-size:48px; line-height:1; font-weight:600; letter-spacing:-.02em}
+.summary span span {font-size:16px; border-left:1px solid var(--line); margin-left:12px; padding-left:16px; color:var(--quiet)}
+.plot {display:block; width:100%; height:auto; color:var(--chart); stroke-width:2.5}
+.plot .area {fill:url(#fill); stroke:none}
+.plot .grid {stroke:var(--line); stroke-dasharray:3 4; stroke-width:1}
+.plot text {font:12px var(--mono); fill:var(--quiet); stroke:none}
+.plot circle {fill:currentColor; stroke:var(--panel); stroke-width:2}
+.plot .halo {opacity:.16; stroke:none}
+.raw,.example:has(input:not(:checked)) .clean {display:none}
+.example:has(input:not(:checked)) .raw {display:inline}
+label {gap:12px; border-top:1px solid var(--line); padding:17px 0 19px; margin-top:18px; font-weight:600; cursor:pointer}
+input {margin:0; flex:none; width:19px; height:19px; accent-color:var(--action); cursor:pointer}
+small {display:block; color:var(--quiet); font-size:14px; font-weight:400}
+.workflow {background:var(--fog); border-block:1px solid var(--line); padding:52px 0}
+h2 {font-size:clamp(25px,2.4vw,32px); font-weight:630; letter-spacing:-.015em; line-height:1.25; text-wrap:balance}
+.steps {display:grid; grid-template-columns:repeat(3,1fr); gap:5%; margin-top:34px}
+h3 {font-size:19px; font-weight:640; gap:10px; letter-spacing:-.02em; color:var(--bronze); margin-bottom:10px}
+.steps div:nth-child(2) h3 {color:var(--silver)}
+.steps div:nth-child(3) h3 {color:var(--gold)}
+.steps p,.details p {color:var(--body); line-height:1.65}
+.details {display:grid; grid-template-columns:1fr 2.15fr; gap:5%; padding:58px 0}
+.details p+p {margin-top:14px}
+code {font: .94em var(--mono)}
+footer {padding:25px 0 34px; border-top:1px solid var(--line); color:var(--quiet); gap:14px; flex-wrap:wrap; font-size:14px}
+footer a {color:var(--body)}
+@media (max-width:1100px) {
+  .hero {gap:4%}
+  .actions {gap:8px}
+  .actions a {font-size:15px; padding-inline:12px; gap:7px}
+  .example {padding-inline:20px}
+}
+@media (max-width:920px) {
+  .wrap {width:min(620px,89%)}
+  .hero,.details,.steps {grid-template-columns:1fr; gap:30px}
+  .hero {padding:48px 0; gap:40px}
+  h1 {font-size:clamp(32px,9.5vw,64px)}
+  .intro>p {max-width:30em}
+  .workflow,.details {padding:40px 0}
+  .steps {margin-top:26px; gap:24px}
+  h3 {margin-bottom:4px}
+}
+@media (max-width:540px) {
+  header {min-height:66px}
+  .brand {font-size:23px}
+  nav {gap:16px}
+  nav a {font-size:14px}
+  .intro>p {margin-top:16px; font-size:17px}
+  .actions {margin-top:24px}
+  .actions a {width:100%; font-size:16px}
+  .intro .privacy {align-items:start; margin-top:14px}
+  .privacy svg {margin-top:2px}
+  .hero {padding:38px 0; gap:28px}
+  .example {padding:18px 16px 0}
+  .example-head>span {font-size:11px}
+  .example h2 {font-size:16px; gap:6px}
+  .example h2 svg {width:22px}
+  .summary strong {font-size:40px}
+  .plot text {font-size:15px}
+  label {font-size:15px; gap:10px}
+  small {font-size:13px}
+  .details {gap:16px}
+}
+@media (max-width:370px) {
+  nav {gap:10px}
+  .brand {font-size:20px}
+  .example h2 svg {display:none}
+  .example {padding-inline:12px}
+}

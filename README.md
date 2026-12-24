@@ -1,5 +1,7 @@
 # datavibes
 
+[![MIT License](docs/license.svg)](LICENSE)
+
 A personal lakehouse for local files by [Austin P. Fenerty](https://apf.fyi/). Build with controls and edit the SQL whenever you want.
 
 **How much did you ride last week?** Two overlapping exports can put you over a hundred miles even when the rides add up to 91. datavibes lets you inspect both files, decide what counts, and save the result. The same workflow can turn grocery receipts, energy readings, or activity logs into tables you can use again.
@@ -10,16 +12,11 @@ This project grew out of the [SQL workspace in Present on Admission: Standard Er
 
 ## Try it
 
-This is an early local build. Start with the synthetic cycling example or [seven public datasets](docs/DATASETS.md). Use public or synthetic data while evaluating it. There has been no independent security audit.
+**[Launch datavibes](https://apf.fyi/datavibes/app/)** · [Download for offline use](https://github.com/fenerty/datavibes/releases/latest/download/datavibes.html) · [Interactive example](https://apf.fyi/datavibes/)
 
-Build with Node 24 and pnpm 11.25.0 from the repository root.
+Open the web app or download **datavibes.html** and open it in a desktop browser. The file includes the engine, extensions, fonts, and notices. For a fixed version and SHA-256 checksum, see [GitHub Releases](https://github.com/fenerty/datavibes/releases). The web app follows main and may include newer changes.
 
-```sh
-pnpm install --frozen-lockfile --ignore-scripts
-pnpm build
-```
-
-Open **dist/datavibes.html** in a desktop browser. The first build needs the package registry and DuckDB extension host. The resulting file includes the engine, extensions, fonts, and notices. You can disconnect before opening it. No local server is required.
+Your browser reads your files and runs the queries locally. The host sees ordinary requests when you visit or download. Save before closing or refreshing. Start with the synthetic cycling example or [seven public datasets](docs/DATASETS.md). Use public or synthetic data while evaluating this early version. There has been no independent security audit. Read about [privacy and limits](SECURITY.md).
 
 Start with **Build this pipeline → Prepare data → Save Silver & continue → Save Gold**. The example stacks two cycling exports and counts the repeated Thursday ride once. Look for five accepted rides and 91 miles. Each step shows the query and its results. No typing is required.
 
@@ -88,7 +85,11 @@ The editor accepts one read-only SELECT or WITH query using approved functions. 
 
 The UI and worker build from separate source modules. The DuckDB 2.0.1 core uses the pinned prerelease JavaScript wrapper listed in [package.json](package.json). Tests exercise the actual browser and Node Wasm engines. The local workspace does not require a portfolio checkout.
 
+Build with Node 24 and pnpm 11.25.0 from the repository root. The first build needs the package registry and DuckDB extension host. Open `dist/datavibes.html` directly for offline use. The Pages site is staged separately in `dist/pages/`.
+
 ```sh
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm build
 pnpm exec playwright install chromium
 pnpm test
 ```
@@ -99,3 +100,7 @@ Alternatively, point the `DV_BROWSER` environment variable at a local Chrome or 
 - [Architecture](docs/ARCHITECTURE.md) defines how a local session runs.
 - [Security and privacy](SECURITY.md) describes the trust boundaries and how to report a problem.
 - [Contributing](CONTRIBUTING.md) describes the review and release process.
+
+## License
+
+Austin P. Fenerty's original datavibes code and documentation are available under the [MIT License](LICENSE). Bundled libraries and fonts retain their own licenses. In the app, select **About and privacy → Open-source notices** to download the full notices.

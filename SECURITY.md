@@ -4,7 +4,13 @@ Use public or synthetic data while evaluating this project. There has been no in
 
 ## What the design protects
 
-The local edition should run entirely from its downloaded document. It should never send filenames, schemas, SQL, rows, results, errors, or usage events to a service. There is no data account or hosted query processor. Files enter through user selection. Queries run in a dedicated worker. Project state belongs to the tab. Saving a table, copying SQL, or saving a project is an explicit action.
+The browser workspace and offline download run entirely from a single document. Neither should send filenames, schemas, SQL, rows, results, errors, or usage events to a service. There is no data account or hosted query processor. Files enter through user selection. Queries run in a dedicated worker. Project state belongs to the tab. Saving a table, copying SQL, or saving a project is an explicit action.
+
+## Opening the workspace
+
+The [landing page](https://apf.fyi/datavibes/) and [web app](https://apf.fyi/datavibes/app/) use GitHub Pages. GitHub [logs visitor IP addresses](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages#data-collection). Following an external link or downloading a release makes an ordinary request to that host. The app itself needs only the initial document. Refreshing it can load a newer version and discard unsaved work.
+
+The web version shares a browser origin with other pages at `https://apf.fyi`. A path does not isolate scripts or storage. You rely on the code served when you open it. For a fixed version, download `datavibes.html` from a [tagged release](https://github.com/fenerty/datavibes/releases), compare its SHA-256 digest with the release checksum, and open the file directly while disconnected. The checksum checks file integrity. It cannot protect against a compromised publisher.
 
 ## What it cannot guarantee
 
