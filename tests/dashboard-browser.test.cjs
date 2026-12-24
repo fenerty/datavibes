@@ -150,6 +150,31 @@ test("cycling dashboard filters, keyboard controls, editing and private project 
   await editor.press("Control+Enter");
   await page.locator("#results tbody td").first().waitFor();
   assert.deepEqual(await page.locator("#results tbody td").allTextContents(), ["36"]);
+
+  // Reordering the layout must also move the matching results. Keep the
+  // keyboard user's focus at the new position, even at phone width.
+  await page.setViewportSize({width:390,height:740});
+  await page.locator("#dashboards").click();
+  await counters(36,3,12);
+  await page.locator("#dashEdit").click();
+  await board.locator(".tileEdit").first().click();
+  assert.equal(await inspector.locator("h3:focus").count(),1);
+  await inspector.getByRole("button",{name:/Later/}).press("Enter");
+  await counters(3,36,12);
+  assert.equal(await board.locator(".tileEdit:focus").getAttribute("aria-label"),"Edit Total miles");
+  await page.locator("#dashEdit").click();
+  await button(board,"New dashboard");
+  await dialog.getByLabel("Gold table").selectOption("gold.weekly_miles");
+  await dialog.getByLabel("Dashboard name").fill("Weekly");
+  await dialog.getByLabel("Main metric").selectOption("by_ride_id");
+  await command("Create dashboard");
+  await counters(91);
+  const second=await save();
+  assert.equal(second.workspace.boards.active,1);
+  assert.equal(second.workspace.boards.items.length,2);
+  await board.getByRole("combobox",{name:"Dashboard",exact:true}).selectOption("0");
+  await counters(5,91,18.2);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   assert.deepEqual(await page.evaluate(async () => [
     localStorage.length, sessionStorage.length, (await indexedDB.databases()).length, (await caches.keys()).length
   ]), [0, 0, 0, 0]);

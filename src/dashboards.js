@@ -303,6 +303,7 @@ export function dashboards(state,{table,install,show:enter,queryBatch,openQuery,
       panel.scrollIntoView({block:"start"});
     } else {
       canvas.children[selected]?.scrollIntoView({block:"nearest"});
+      panel.scrollTop=0;
       panel.querySelector("input")?.focus({preventScroll:true});
     }
   }
@@ -315,6 +316,7 @@ export function dashboards(state,{table,install,show:enter,queryBatch,openQuery,
     selected=to;
     renderTiles();
     renderPanel();
+    canvas.children[to].querySelector(".tileEdit").focus({preventScroll:true});
     canvas.children[to].scrollIntoView({block:"nearest"});
   }
   function renderPanel() {
