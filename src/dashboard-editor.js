@@ -1,6 +1,7 @@
 import { $, action, button, dismiss, field, modal, node, select, textbox } from "./ui.js";
 import { caption, colors, dateType, kinds, labelOf, operations, suggested, widget } from "./dashboard-presets.js";
 import { numeric } from "./dashboard-sql.js";
+import { exportChangeNote, remapExport } from "./export-bindings.js";
 import { keyOf } from "./project.js";
 
 const options=columns=>columns.map(([name])=>[name,name]);
@@ -64,9 +65,10 @@ export function manageBoard(board,catalog,others,change,remove) {
   const source=select(sources(catalog),board.source);
   name.maxLength=80;
   modal("Dashboard settings",field("Dashboard name",name),field("Default Gold table for new visualizations",source),
-    node("p","Save the project to keep layouts and fields. Filter selections stay in this tab."));
+    node("p","Save the project to keep layouts and fields. Only filters saved for export carry over."));
   action("Delete dashboard",()=>{
-    modal("Delete "+board.name+"?",node("p","Remove this dashboard from the workspace. Your Gold tables and other dashboards stay intact."));
+    const target=board.exportSettings?"this dashboard and its saved export settings":"this dashboard";
+    modal("Delete "+board.name+"?",node("p","Remove "+target+" from the workspace. Your Gold tables and other dashboards stay intact."));
     action("Delete dashboard",()=>{dismiss();remove();},"accent");
   },"remove");
   action("Apply",()=>{
@@ -132,16 +134,32 @@ export function inspector(board,index,catalog,{update,move,remove,inspect}) {
   },"linkAction"));
   const numbers=table.columns.filter(([,type])=>numeric(type));
   const chart=item.kind==="bar" || item.kind==="line";
-  const change=(changes,key)=>{
-    const auto=item.title===caption(item);
-    Object.assign(item,changes);
-    if (auto) item.title=caption(item);
-    update(key);
-  };
   function choose(label,values,current,key,apply) {
     const control=select(values,current);
     control.dataset.setting=key;
-    control.onchange=()=>change(apply?apply(control.value):{[key]:control.value},key);
+    control.onchange=()=>{
+      if (control.value===item[key]) return;
+      const changes=apply?apply(control.value):{[key]:control.value};
+      const loss=!["width","color","limit","sort"].includes(key) && exportChangeNote(board,index);
+      const change=()=>{
+        const next={...item,...changes};
+        if (item.title===caption(item)) next.title=caption(next);
+        if (loss) {
+          const widgets=board.widgets.slice();
+          widgets[index]=next;
+          board.exportSettings=remapExport(board,widgets);
+          board.widgets[index]=next;
+          dismiss();
+        } else Object.assign(item,next);
+        update(key);
+      };
+      if (!loss) return change();
+      // Closing the dialog in any way must leave the inspector unchanged.
+      control.value=current;
+      modal("Change visualization?",node("p",loss));
+      action("Cancel",dismiss);
+      action("Apply change",change,"accent");
+    };
     box.append(field(label,control));
   }
   const title=textbox(item.title);
