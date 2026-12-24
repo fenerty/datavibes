@@ -60,6 +60,14 @@ Start from the active dashboard's current filtered answers. Select only counters
 
 Optional linked views must be explicitly chosen from visible groups on one included chart. Use the same validated queries and active restrictions to precompute the other selected summaries for each approved group. Keep other sources fixed. Never compute new data in the recipient's browser. A failed or interrupted preparation cannot silently widen the selection or publish partial answers. Before download, show the complete projected values for each included view. Download that exact payload. Group names, small groups, extreme values, and comparisons can disclose private facts. No anonymity or revocation guarantee is possible.
 
+## Reusable dashboard exports
+
+Version 5 is reserved for full projects with at least one explicitly saved dashboard export. A dashboard can own one optional `exportSettings` object. Store the public title, included widget references and public titles, an optional controlling chart, exact selected group labels, and exact filter constraints for included sources. This is the only exception to the version 4 rule about interactive selections. Make the plaintext disclosure visible when saving. Never store results, unselected label lists, generated export SQL, or rendered files. Continue emitting the earliest applicable project version without saved exports.
+
+Bind widget references to dashboard positions and remap them on reorder or removal. New widgets start excluded from saved exports. Require a deliberate decision before destroying a selected binding. Validate all references, limits, and filter columns, including on inactive dashboards. Match groups by exact text or null, independently of rank. Keep missing and empty distinct. A missing, ambiguous, or clipped group requires repair. Do not substitute another group, broaden a restriction, or silently drop an unavailable widget.
+
+Rebuild on request from the current session using the saved scope. Do not apply that scope to the private dashboard. Distinguish current and saved filters when they differ. The author can change or remove the settings and can still export once without changing them. A refresh or project open must never publish anything. Every download uses a newly reviewed snapshot. The project has to be saved explicitly to carry the settings into another session.
+
 ## Worker contract
 
 One message at a time per worker. Each request receives one reply, either the payload below or `{error: string}`. Ignore results from retired workers. Lowercase ASCII table aliases match `[a-z_][a-z0-9_]{0,62}`. Use quoted identifiers in generated SQL. Dependencies use two-part names such as `bronze.rides`.
