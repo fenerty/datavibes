@@ -15,7 +15,7 @@ const explanations = [
 const labels = {accepted:"accepted",repeat:"repeat",conflict:"conflict",missing_key:"missing key",
   invalid_measure:"invalid number",other:"other"};
 
-export function pipeline(state,{execute,install,dropResult,enterEditor,openProject,showLineage,importFiles}) {
+export function pipeline(state,{execute,install,dropResult,enterEditor,openProject,showLineage,importFiles,createDashboard}) {
   const bench = document.querySelector(".workbench");
   const editor = $("sql");
   const tabs = [...$("steps").querySelectorAll("button")].slice(0,3);
@@ -205,10 +205,11 @@ export function pipeline(state,{execute,install,dropResult,enterEditor,openProje
     $("finish").hidden = !done;
     if (done) {
       const b = button("View lineage",()=>showLineage(keyOf(s.saved)));
+        const dashboard = button("Create dashboard",()=>createDashboard(keyOf(s.saved)));
       const again = button("New pipeline",()=>{park();start();});
-      b.disabled = again.disabled = busy;
+        b.disabled = again.disabled = dashboard.disabled = busy;
       $("finish").replaceChildren(node("strong",keyOf(s.saved)+" saved in this tab"),
-        node("span","Save the project to keep the SQL. Select Parquet to keep the rows."),b,again);
+          node("span","Save the project to keep your work."),dashboard,b,again);
     }
     for (const [i,b] of tabs.entries()) {
       b.disabled = busy || i>=index;

@@ -82,6 +82,18 @@ async function main() {
       rows.map(row=>Array.from(row.cells,cell=>cell.textContent)));
     assert.deepEqual(byMember,[["casual","7918"],["member","42743"]]);
     console.log("Built and saved the 50,661-ride summary offline using the pipeline controls.");
+    await page.locator("#finish").getByRole("button",{name:"Create dashboard"}).click();
+    await page.locator("#dialog").getByRole("button",{name:"Create dashboard"}).click();
+    const total=page.locator("#dashboard .dashNumber").first();
+    await total.waitFor();
+    assert.equal(await total.innerText(),"50,661");
+    await page.locator("#dashFilters select").selectOption({label:"member"});
+    await total.waitFor();
+    assert.equal(await total.innerText(),"42,743");
+    await page.getByRole("button",{name:"Reset filters"}).click();
+    await total.waitFor();
+    assert.equal(await total.innerText(),"50,661");
+    console.log("Created, filtered, and reset the Gold dashboard with the same ride totals.");
     await page.locator('[data-panel="editor"]').click();
 
     // Native DuckDB 1.5.6 baselines for the public files, checked independently.

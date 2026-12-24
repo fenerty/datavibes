@@ -11,10 +11,12 @@ function inventory(spec) {
   const info=node("div",null,"projectInfo");
   const counts=[count(spec.inputs.length,"source"),count(spec.views.length,"view")];
   if (w) counts.push(count(w.others.length+Number(!!w.pipeline),"pipeline"),count(w.drafts.length,"SQL draft"));
+  if (w?.boards) counts.push(count(w.boards.items.length,"dashboard"));
   info.append(node("span",counts.join(" · ")));
   if (w) {
     const step=w.pipeline?.steps[w.pipeline.index];
-    const where=w.panel==="pipeline" ? stages[w.pipeline.index]+(step.customSql!==null?" · Custom SQL":""):
+    const where=w.panel==="dashboard"?"Dashboard · "+w.boards.items[w.boards.active].name:
+      w.panel==="pipeline" ? stages[w.pipeline.index]+(step.customSql!==null?" · Custom SQL":""):
       w.panel==="editor"?"SQL editor · "+w.drafts[w.active].title:({columns:"Columns",lineage:"Lineage",sample:"Sample data"})[w.panel]+" · "+w.selected;
     info.append(node("strong","Resume in "+where));
   } else info.append(node("strong","Definitions only · Version "+spec.version));
@@ -58,12 +60,12 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
       try {
         const {spec,json}=build();
         content.replaceChildren(inventory(spec),
-          note(spec.sample?"The cycling files reconnect automatically.":spec.version===3?
+          note(spec.sample?"The cycling files reconnect automatically.":spec.inputs.some(t=>t.pattern)?
             "Includes filename patterns and matching rules. Reconnect the folder once on open. Any separate files still need individual selection.":spec.inputs.length?
             "Keep your files separately. Reconnect them or choose new exports next time.":"You can reopen this project without source files."),
           note(spec.workspace?
-            "This plain-text file includes pipeline settings, original and edited SQL, and drafts. Names, filters, and edits may reveal private information. Source files and results are excluded.":
-            "Includes table names, column types, and saved SQL in plain text. Excludes controls, drafts, source files, and results."),
+            "This plain-text file includes pipelines, dashboard layouts, original and edited SQL, and drafts. Names, filters, and edits may reveal private information. Source files, results, and dashboard selections are excluded.":
+            "Includes table names, column types, and saved SQL in plain text. Excludes dashboards, controls, drafts, source files, and results."),
           review(json));
         $("error").hidden=true;
         submit.disabled=false;

@@ -6,6 +6,8 @@ import { snapshotFolder, reviewFolder } from "./folder-review.js";
 import { dialogs } from "./dialogs.js";
 import { pipeline } from "./pipeline.js";
 import { refreshCounts, resumeProject } from "./resume.js";
+import { dashboards } from "./dashboards.js";
+import { validateBoards } from "./dashboard-model.js";
 
 const blank = () => ({sources:[],views:[],demo:false});
 const state = {project:blank(),catalog:[],selected:"",version:"",drafts:[],active:0};
@@ -16,14 +18,17 @@ const current = () => table(state.selected);
 const selectedView = () => state.project.views.find(t=>keyOf(t)===state.selected);
 const form = dialogs(state,{install,reset,snapshot,otherPipelines:()=>builder.list(),reopen:i=>builder.reopen(i)});
 let engine, job, result, panel = "editor";
+const boards=dashboards(state,{table,install,queryBatch,openQuery,show:()=>showPanel("dashboard"),
+  stop:()=>job?.close(),startPipeline:()=>$("pipeline").click()});
 const builder = pipeline(state,{execute,install,dropResult,enterEditor:()=>showPanel("editor"),
   openProject:form.saveProject,showLineage:key=>{state.selected=key;drawCatalog();showPanel("lineage");},
-  importFiles:form.importFiles});
+  importFiles:form.importFiles,createDashboard:boards.create});
 const titleCase = word => word[0].toUpperCase()+word.slice(1);
 
 function snapshot() {
   const series=result && $("results").querySelector(".measure select");
-  return {...builder.snapshot(),panel:builder.active?"pipeline":panel,
+  return {...builder.snapshot(),boards:state.boards,panel:builder.active?"pipeline":
+    panel==="dashboard" && !state.boards?"editor":panel,
     selected:state.selected,drafts:state.drafts,active:state.active,
     chart:series?result.fields[Number(series.value)]:null,status:result?.status??null};
 }
@@ -130,6 +135,7 @@ async function install(project,{replace=false,focus,validate,expected,imported=f
   try {
     if (folderPlan) project=await snapshotFolder(project,folderPlan,AbortSignal.any([scan.signal,dialogSignal()]));
     const {catalog,version,folderStats=[]} = await candidate.start(project,expected,!!folderPlan);
+    validateBoards(replace?workspace?.boards:state.boards,catalog);
     if (workspace) restored=await resumeProject(workspace,project,catalog,candidate,preview);
     const sources=project.sources.map(s=>({...s,columns:catalog.find(t=>t.layer==="bronze" && t.name===s.name).columns,
       ...(s.pattern?{stats:folderStats.find(t=>t.name===s.name)}:{})}));
@@ -149,6 +155,7 @@ async function install(project,{replace=false,focus,validate,expected,imported=f
     else if (commitChanges) commitChanges();
     else if (!guidedSave) builder.extend(catalog,imported);
     if (replace) {
+      boards.restore(workspace?.boards,!!folderPlan && !expected);
       state.tutorial = project.demo && !expected ? project.views : null;
       state.drafts = [];
       state.active = 0;
@@ -180,6 +187,34 @@ async function install(project,{replace=false,focus,validate,expected,imported=f
     queryTable();
   } else {
     openQuery({title:"New query",sql:"",note:"Import files to create Bronze tables, or write a SELECT query."});
+  }
+}
+
+// A dashboard refresh owns the worker until every widget settles. Keep
+// recoverable errors local to a tile and retire a stopped worker as usual.
+async function queryBatch(queries) {
+  if (job) throw Error("Finish the running query first.");
+  const active=!engine || engine.closed?new Session():engine;
+  job=active;
+  busy(true,"Updating dashboard…");
+  try {
+    if (active!==engine) {
+      const started=await active.start(state.project);
+      state.version=started.version;
+      engine=active;
+    }
+    const answers=new Map();
+    for (const sql of new Set(queries)) {
+      try { answers.set(sql,await active.request({op:"run",sql})); }
+      catch (e) {
+        if (active.closed) throw e;
+        answers.set(sql,{error:e.message});
+      }
+    }
+    return answers;
+  } finally {
+    if (active!==engine) active.close();
+    if (job===active) {job=null;busy(false);}
   }
 }
 
@@ -278,7 +313,7 @@ function choose(key) {
 function showPanel(name,deferred=false) {
   if (job) return;
   const t = current();
-  if (name!=="editor" && !t) return form.importFiles();
+  if (name!=="editor" && name!=="dashboard" && !t) return form.importFiles();
   if (builder.active) {
     builder.leave();
     if (name==="editor") return selectDraft(state.active);
@@ -286,6 +321,15 @@ function showPanel(name,deferred=false) {
     dropResult();
   }
   panel = name;
+  const dashboard=name==="dashboard";
+  $("dashboards").setAttribute("aria-pressed",String(dashboard));
+  $("dashboard").hidden=!dashboard;
+  document.querySelector(".workbench").classList.toggle("dashboarding",dashboard);
+  if (dashboard) $("dashStatus").after($("notice"));
+  else {
+    $("editor").before($("notice"));
+    boards.leave();
+  }
   $("notice").hidden = true;
   for (const b of document.querySelectorAll("[data-panel]"))
     b.setAttribute("aria-pressed",String(b.dataset.panel===name));
@@ -293,6 +337,7 @@ function showPanel(name,deferred=false) {
   inspect.hidden = name==="editor";
   $("editor").hidden = !inspect.hidden;
   inspect.replaceChildren();
+  if (dashboard) return boards.show(deferred);
   if (inspect.hidden) {paint();return;}
   const source = state.project.sources.find(s=>t.layer==="bronze" && s.name===t.name);
   const view = selectedView();
@@ -324,6 +369,7 @@ function showPanel(name,deferred=false) {
     inspect.append(flow,node("p","Direct table references in saved definitions. Select a table to follow its inputs."));
   }
   if (view) {
+    if (view.layer==="gold") inspect.append(button("Create dashboard",()=>boards.create(keyOf(view))));
     inspect.append(node("h3","View definition"),node("pre",view.sql,"readout"),
       button("Edit definition",()=>openQuery({...view,title:"Edit "+state.selected,target:state.selected})));
   }
@@ -385,6 +431,7 @@ function reset(restart=true) {
   $("planGuide").close();
   profiler.clear();
   builder.clear();
+  boards.restore();
   dismiss();
   clearDownloads();
   Object.assign(state,{project:blank(),catalog:[],selected:"",version:"",drafts:[],active:0,tutorial:null});
@@ -493,6 +540,7 @@ document.addEventListener("keydown",e=>{
 });
 $("about").onclick = form.about;
 $("project").onclick = form.project;
+$("dashboards").onclick = ()=>boards.open().catch(problem);
 $("saveProject").onclick = () => {try {form.saveProject();} catch(e) {problem(e);}};
 $("import").onclick = () => form.importFiles();
 $("refresh").onclick = () => form.folder(true);

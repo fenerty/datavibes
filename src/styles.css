@@ -726,3 +726,162 @@ header button.theme-toggle svg {
  header:has(#refresh:not([hidden])) #import {font-size:0;gap:0}
  header:has(#refresh:not([hidden])) #import svg {display:block}
 }
+
+/* Dashboard workspace. The canvas takes the catalog and editor columns. */
+.dashboarding :is(#sidebar,#browse,.workspace) {display:none!important}
+#dashboard {grid-column:2/-1;border:1px solid var(--rule);border-radius:9px;background:var(--surface);
+ overflow-wrap:anywhere;align-self:stretch;padding-bottom:10px;--dashGap:14px}
+.dashRow {display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#dashHead {justify-content:space-between;padding:12px 18px;border-bottom:1px solid var(--rule);gap:10px}
+.dashTitle {flex:1 1 220px;flex-wrap:nowrap;gap:4px}
+.dashName {font:650 18px/1.4 var(--ui);padding:3px 7px 3px 0;border-color:transparent;max-width:100%}
+.dashTools {justify-content:flex-end;gap:7px;margin-left:auto}
+.dashAdd::before {content:"+";margin-right:7px;font-size:16px;line-height:1;font-weight:400}
+.dashPrimary {background:var(--action);color:var(--on-action);border-color:var(--action);padding-inline:17px}
+.dashPrimary:hover {background:var(--action-hover)}
+.dashIcon {flex:none;border:0;padding:5px;display:inline-flex;align-items:center;color:var(--quiet);background:transparent}
+.dashIcon svg {width:17px;height:17px;stroke:currentColor;stroke-width:1.55;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.dashMore svg {stroke-width:2.6}
+.dashIcon:hover,.dashIcon:focus-visible {color:var(--blue);background:var(--wash)}
+#dashStatus {padding:18px;color:var(--quiet)}
+#dashBody {display:flex;align-items:flex-start}
+#dashCanvas {flex:1;padding:0 18px 12px;container-type:inline-size}
+#dashFilters {gap:9px 16px;padding:14px 0 16px}
+#dashFilters:empty {display:none}
+.dashSource {margin-left:auto;font:12px var(--mono);color:var(--quiet);display:flex;align-items:center;gap:7px}
+.dashSource::before {content:"";width:11px;height:11px;border:1px solid var(--gold);border-radius:2px;flex:none;
+ background:linear-gradient(to bottom,transparent 32%,var(--gold) 32%,var(--gold) 41%,transparent 41%),
+ linear-gradient(to right,transparent 32%,var(--gold) 32%,var(--gold) 41%,transparent 41%)}
+.dashChoice {display:flex;align-items:end;gap:3px;max-width:100%}
+.dashChoice label,#dashInspector .field {display:block;font-weight:600;font-size:13px}
+.dashChoice select,#dashInspector :is(input,select) {display:block;width:100%;font-weight:400;
+ padding:5px 8px;margin-top:4px;font-size:14px;text-overflow:ellipsis}
+.dashChoice select {min-width:min(154px,64vw);max-width:min(256px,64vw)}
+.dashRemove {font-size:16px;padding:4px 7px;color:var(--rust);border:none}
+.dashChip {color:var(--blue);border-color:var(--rule);max-width:100%;overflow-wrap:anywhere}
+#dashGrid {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--dashGap);align-items:stretch}
+.span-third {grid-column:span 2}
+.span-half {grid-column:span 3}
+.span-full,#dashGrid>.dashMessage,.dashEmpty {grid-column:1/-1}
+.tone-blue {--tone:#1473c9}
+.tone-teal {--tone:#008c84}
+.tone-purple {--tone:#8559c6}
+.tone-orange {--tone:#cc650d}
+.tone-rose {--tone:#c53d67}
+:root[data-theme=dark] .dashCard {--edge:#37444f}
+:root[data-theme=dark] .tone-blue {--tone:#63aff5}
+:root[data-theme=dark] .tone-teal {--tone:#44c6b6}
+:root[data-theme=dark] .tone-purple {--tone:#b994f0}
+:root[data-theme=dark] .tone-orange {--tone:#f69f47}
+:root[data-theme=dark] .tone-rose {--tone:#f482a2}
+.dashCard {border:1px solid color-mix(in srgb,var(--edge) 62%,var(--rule));box-shadow:0 1px 2px #132a4507;
+ border-radius:7px;background:var(--surface);display:flex;flex-direction:column;padding:12px 16px;gap:8px}
+.dashHeading {flex-wrap:nowrap;min-height:23px;margin:-1px -6px 0 0;gap:3px}
+.dashHeading h3 {font-size:15px;font-weight:600;flex:1;line-height:1.35}
+.dashHeading button {padding:3px 5px}
+.dashFoot {display:block;color:var(--quiet);font-size:12px;margin-top:auto}
+.dashNumber {font-size:clamp(28px,4.2cqw,38px);font-weight:600;line-height:1.2;letter-spacing:-.04em;
+ font-variant-numeric:tabular-nums;margin:2px 0}
+.dashCard:has(.dashNumber) h3::before {content:"";display:inline-block;width:3px;height:13px;
+ margin-right:8px;vertical-align:-1px;border-radius:2px;background:var(--tone)}
+.dashCard .grid {max-height:300px;border-radius:4px}
+.dashCard th,.dashCard td {padding:6px 10px;font-size:13px}
+.dashMessage {font-size:14px;color:var(--quiet);padding:12px 0;line-height:1.55}
+.dashEmpty {max-width:580px;width:100%;margin:clamp(40px,9vh,130px) auto 20px}
+.dashEmpty .dashRow {padding:12px 0;border-top:1px solid var(--rule)}
+.dashEmpty strong {font:500 14px var(--mono)}
+.dashEmpty span {color:var(--quiet)}
+.dashEmpty .dashRow button {margin-left:auto;color:var(--blue)}
+.dashPlot {height:212px;position:relative}
+.dashPlot svg {display:block;overflow:visible}
+.dashPlot text {fill:var(--quiet);font:12px var(--ui);font-variant-numeric:tabular-nums}
+.plotGrid {stroke:var(--rule);stroke-dasharray:3 3}
+.plotZero {stroke:var(--edge)}
+.plotDot {fill:var(--tone);stroke:var(--surface);stroke-width:1.5}
+.plotArea {fill:var(--tone);opacity:.085}
+.plotLine {stroke:var(--tone);stroke-width:2.5;fill:none;stroke-linejoin:round}
+.plotBar {fill:var(--tone)}
+.dashPlot .barValue {fill:var(--ink);font-weight:550}
+.plotTarget {fill:transparent}
+.plotPoint {cursor:pointer;outline:none}
+.plotPoint:is(:focus-visible,:hover) .plotTarget {fill:var(--tone);fill-opacity:.08;stroke:var(--tone);stroke-opacity:.5}
+.plotPoint:is(:focus-visible,:hover) .plotDot {r:6}
+.dashTip {position:absolute;z-index:2;max-width:100%;background:var(--ink);color:var(--surface);pointer-events:none;
+ border-radius:5px;padding:5px 10px;font-size:13px;font-weight:550;box-shadow:0 2px 8px #0002}
+.dashEditing .dashCard {cursor:pointer}
+.dashEditing .dashCard:hover {border-color:var(--edge)}
+.dashEditing .dashCard.selected {outline:2px solid var(--focus);outline-offset:-1px}
+.dashEditing .dashCard.dropTarget {outline:2px dashed var(--focus);background:var(--wash)}
+.dashGrip {font:19px/1 var(--ui);margin-right:4px;color:var(--quiet);cursor:grab}
+.dashGrip:active {cursor:grabbing}
+.tileEdit {color:var(--blue);border:0;background:transparent}
+#dashInspector {width:265px;position:sticky;top:6px;max-height:calc(100dvh - 12px);overflow:auto;
+ padding:14px 16px;border-left:1px solid var(--rule);display:grid;gap:12px}
+#dashInspector h3 {font-size:15px}
+#dashInspector .propertyTitle {padding-bottom:10px;border-bottom:1px solid var(--rule)}
+.propertyTitle button {display:none}
+#dialog:has(.dashForm,.dashDetails) {scroll-padding-block:60px}
+#dialog:has(.dashForm,.dashDetails) #actions {background:var(--surface);position:sticky;bottom:-20px;
+ padding:12px 0 15px;margin:10px 0 -15px;box-shadow:0 -1px var(--rule);z-index:2}
+#dashInspector .dashRow button {flex:1}
+#dashInspector .remove {color:var(--rust)}
+#dialog:has(.dashDetails) {width:min(800px,94vw)}
+.dashDetails .grid {max-height:260px}
+@container (max-width:700px) {
+ .span-half {grid-column:1/-1}
+ .dashCard {padding:10px}
+ .dashHeading h3 {font-size:14px}
+ .dashEditing .span-third {grid-column:1/-1}
+}
+@container (max-width:515px) {
+ .span-third {grid-column:1/-1}
+ .dashCard:has(.dashNumber) {display:grid;grid-template-columns:1fr auto;gap:1px 9px}
+ .dashNumber {grid-column:2;grid-row:1/3;align-self:center;max-width:32cqw;font-size:24px}
+ .dashCard:has(.dashNumber) .dashFoot {grid-column:1}
+ .dashSource {margin-left:0}
+}
+@media(max-width:1020px) {
+ #dashboard {grid-column:1/-1}
+ #dashInspector {top:52px;max-height:calc(100dvh - 60px);width:236px}
+ .workbench nav .workspaceViews button {padding-inline:7px}
+}
+@media(min-width:801px) and (max-width:920px) {
+ .workbench nav .tableViews button {padding-inline:7px}
+ .workbench nav .tableViews svg {display:none}
+}
+@media(max-width:800px) {
+ #dashBody {flex-direction:column}
+ #dashCanvas {width:100%}
+ #dashInspector {width:100%;max-height:none;position:static;border-left:0;border-top:1px solid var(--rule);
+ grid-template-columns:repeat(2,minmax(0,1fr));scroll-margin-top:92px}
+ #dashInspector h3,#dashInspector .dashRow {grid-column:1/-1}
+ #dashInspector .propertyTitle button {display:block;flex:none;margin-left:auto}
+ #dashboard {--dashGap:10px}
+ .workbench nav .workspaceViews button {padding-inline:5px}
+}
+@media(max-width:650px) {
+ #dashHead {padding:10px;gap:7px}
+ #dialog:has(.dashForm,.dashDetails) #actions {bottom:-14px;padding-bottom:12px;margin-bottom:-12px}
+ #dashCanvas {padding:0 10px}
+ #dashFilters {padding:10px 0;gap:7px}
+ .dashTools {gap:5px}
+ .dashTools button {padding-inline:7px}
+ .dashAdd::before {display:none}
+ .dashChoice {flex:1 1 110px}
+ .dashChoice label {flex:1}
+ .dashChoice select {min-width:0;max-width:100%}
+ .dashName {font-size:16px}
+ .dashTitle {flex-basis:auto;width:100%}
+ .dashSource {width:100%}
+ .dashboarding .tableViews {display:none}
+}
+@media(max-width:545px) {
+ .workbench nav .workspaceViews button svg {display:none}
+ .workbench nav .workspaceViews {gap:0}
+}
+@media(max-width:390px) {
+ .workbench nav .workspaceViews button {padding-inline:3px;font-size:12px}
+ .workbench nav #newQuery {padding-inline:3px;width:25px}
+ #dashInspector {grid-template-columns:minmax(0,1fr)}
+ .dashTools button {font-size:12px}
+}
