@@ -275,3 +275,105 @@ test("reconnecting checks each Bronze schema before views and retains positional
     assert.doesNotMatch(result[key].error, /unrelated/);
   }
 });
+
+test("folder snapshots check every file, count overlap per record and evaluate saved views", {timeout:90000}, async t => {
+  const page = await workerPage(t);
+  const result = await page.evaluate(async () => {
+    const binary = id => Uint8Array.from(atob(document.getElementById(id).textContent), c => c.charCodeAt(0));
+    const blob = URL.createObjectURL(new Blob([binary("worker")], {type:"text/javascript"}));
+    const modules = {core:binary("core"), parquet:binary("parquet"), json:binary("json")};
+    let worker;
+    function request(message) {
+      return new Promise((resolve, reject) => {
+        worker.onmessage = e => resolve(e.data);
+        worker.onerror = e => reject(new Error(e.message));
+        worker.postMessage(message);
+      });
+    }
+    function start(sources, views = [], checkViews = false, expected) {
+      worker?.terminate();
+      worker = new Worker(blob);
+      return request({op:"start", ...modules, sources, views, checkViews, expected});
+    }
+    function checked(reply) {
+      if (reply.error) throw Error(reply.error);
+      return reply;
+    }
+    async function run(sql) {
+      return checked(await request({op:"run", sql})).rows;
+    }
+    async function parquet(sql) {
+      const {bytes} = checked(await request({op:"export", sql}));
+      return new File([bytes], "part.parquet");
+    }
+    const id = 'key "field"';
+    const csv = (text, name = "part.csv") => new File([text], name);
+    // The labels deliberately overlap internal bookkeeping names. Each A
+    // record has the same null cell, repeated two, three, and one times.
+    const header = '"key ""field""",raw,kept,copies,c0\n';
+    const files = [
+      csv(header + "A,5,,1,x\nA,5,,1,x\nB,12,b,1,y\n"),
+      csv('raw,c0,copies,kept,"key ""field"""\n5,x,1,,A\n5,x,1,,A\n5,x,1,,A\n11,z,1,c,C\n'),
+      csv(header + "B,12,b,1,y\nA,5,,1,x\n")
+    ];
+    const logs = {name:"logs", format:"csv", files, recordKey:null};
+    const keyed = {...logs, name:"keyed", recordKey:id};
+    const ordinary = {name:"single", format:"csv", file:csv("n\n9\n")};
+    const silver = {layer:"silver", name:"priced",
+      sql:'SELECT "key ""field""" AS id, raw::INTEGER AS price, kept FROM bronze.logs'};
+    const gold = {layer:"gold", name:"total", sql:"SELECT sum(price) FROM silver.priced"};
+    try {
+      const boot = checked(await start([logs, ordinary, keyed], [silver, gold], true));
+      const rows = await run("SELECT * FROM silver.priced ORDER BY id");
+      const total = await run("SELECT * FROM gold.total");
+      const distinct = await run('SELECT * FROM bronze.keyed ORDER BY 1');
+      const single = await run("SELECT * FROM bronze.single");
+      const first = await parquet("SELECT id, price::DECIMAL(12,2) AS amount FROM silver.priced");
+      const second = await parquet("SELECT DISTINCT price::DECIMAL(12,2) AS amount, id FROM silver.priced");
+      const drift = await parquet("SELECT id, price AS amount FROM silver.priced");
+      const typed = {name:"typed", format:"parquet", recordKey:null, files:[second, first]};
+      const expected = [{name:"typed", format:"parquet", columns:[["id","VARCHAR"],["amount","DECIMAL(12,2)"]]}];
+      const typedBoot = checked(await start([typed], [], true, expected));
+      const typedRows = await run("SELECT * FROM bronze.typed ORDER BY 1");
+      const restart = checked(await start([{...typed, columns:typedBoot.catalog[0].columns}]));
+      const again = await run("SELECT * FROM bronze.typed ORDER BY 1");
+      const mismatched = await start([{...typed, files:[first, drift]}]);
+      const renamed = await start([{...logs, files:[files[0], csv("other,raw,kept,copies,c0\nA,5,,1,x\n", "changed.csv")]}]);
+      const noFiles = await start([{...logs, files:[]}]);
+      const unknown = await start([{...keyed, recordKey:"unknown"}]);
+      const conflict = await start([{...keyed, files:[...files, csv(header + "A,5,changed,1,x\n")]}]);
+      const within = await start([{...keyed, files:[csv(header + "A,5,,1,x\nA,6,,1,x\n")]}]);
+      const missing = await start([{...keyed, files:[csv(header + ",5,,1,x\n")]}]);
+      const blank = await start([{...keyed, files:[csv(header + '"  \t",5,,1,x\n')]}]);
+      // A binding check and a downstream count can both miss this late cast.
+      const lines = Array.from({length:205}, (_, i) => i + "," + (i===204?"bad":"1") + ",,1,x\n");
+      const late = {...logs, files:[csv(header + lines.join(""))]};
+      const views = [silver, {...gold, sql:"SELECT count(*) FROM silver.priced"}];
+      const bound = checked(await start([late], views));
+      const cast = await start([late], views, true);
+      return {boot, rows, total, distinct, single, typedBoot, typedRows, restart, again, mismatched, renamed,
+        noFiles, unknown, conflict, within, missing, blank, bound, cast};
+    } finally {
+      worker?.terminate();
+      URL.revokeObjectURL(blob);
+    }
+  });
+  assert.deepEqual(result.boot.folderStats, [{name:"logs", raw:9, kept:5}, {name:"keyed", raw:9, kept:3}]);
+  assert.deepEqual(result.boot.catalog[0].columns.map(([name]) => name), ['key "field"', "raw", "kept", "copies", "c0"]);
+  assert.deepEqual(result.rows, [["A",5,null], ["A",5,null], ["A",5,null], ["B",12,"b"], ["C",11,"c"]]);
+  assert.deepEqual(result.total, [[38]]);
+  assert.deepEqual(result.distinct, [["A","5",null,"1","x"], ["B","12","b","1","y"], ["C","11","c","1","z"]]);
+  assert.deepEqual(result.single, [["9"]]);
+  assert.deepEqual(result.typedBoot.folderStats, [{name:"typed", raw:8, kept:5}]);
+  assert.deepEqual(result.typedRows, [["A","5.00"], ["A","5.00"], ["A","5.00"], ["B","12.00"], ["C","11.00"]]);
+  assert.deepEqual(result.restart.folderStats, result.typedBoot.folderStats);
+  assert.deepEqual(result.again, result.typedRows);
+  assert.match(result.mismatched.error, /changed.*bronze\.typed.*type of amount/);
+  assert.match(result.renamed.error, /changed.*bronze\.logs.*missing key.*extra other.*changed\.csv/);
+  assert.match(result.noFiles.error, /files.*bronze\.logs/);
+  assert.match(result.unknown.error, /key column.*bronze\.keyed/);
+  for (const failed of [result.conflict,result.within]) assert.match(failed.error, /conflict.*bronze\.keyed/i);
+  for (const failed of [result.missing,result.blank]) assert.match(failed.error, /blank.*bronze\.keyed/i);
+  assert.deepEqual(result.bound.folderStats, [{name:"logs", raw:205, kept:205}]);
+  assert.match(result.cast.error, /silver\.priced.*conversion/i);
+});
