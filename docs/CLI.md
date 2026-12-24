@@ -44,7 +44,9 @@ Use `node cli/datavibes.cjs COMMAND DIRECTORY` or `pnpm dv COMMAND DIRECTORY`. F
 
 | Command | Behavior |
 | --- | --- |
-| `init DIR` | Create a new directory with an empty manifest, data and SQL directories, and ignore rules. Add `--example rides` for a working example. |
+| `init DIR` | Create a new directory with an empty manifest, data and SQL directories, and ignore rules. Add `--example rides` or `--example high-street` for a working example. |
+| `eval DIR --init` | Create a new `evals.json` with a replay case. Optionally select `--table gold.summary` and add `--input bronze.events` for a reverse-order case. |
+| `eval DIR` | Validate the baseline and run all cases. Use `--list`, `--case "Exact name"`, or `--file another.json`. See the [evaluation cookbook](EVALS.md). |
 | `catalog DIR` | Return columns, types, table dependencies, direct column inputs, and annotations. Optionally restrict to `--table gold.ride_log`. |
 | `annotate DIR --table gold.ride_log --file note.json` | Write one table annotation to `datavibes.json`. Add `--column miles` for a column annotation. Use `--replace` to replace an existing annotation, or `--clear` instead of a file to remove one. |
 | `lineage DIR --table gold.ride_log --column miles` | Follow upstream and downstream value dependencies across saved views. |
@@ -113,7 +115,25 @@ For example, `{"type":"range","min":"0","max":"99.99"}` allows values from 0 thr
 
 `quality --show-sql` includes the count query in `sql` and the failed-row query in `exceptionsSql` for column rules. The command returns no individual records. For tables wider than the editor’s 150-column preview, the failed-row query selects just the checked column. Only if authorized, pass an `exceptionsSql` value to `query --sql` to inspect the failures.
 
-`validate`, `build`, and `export` require all expectations and all SQL checks to pass, even when exporting one table. No command silently drops failing records. Use a SQL check for cross-table reconciliations or a rule spanning several columns.
+`validate`, `build`, and `export` require all expectations and all SQL checks to pass, even when exporting one table. No command silently drops failing records. Use the built-in rules below for common business checks. Use a SQL check for other logic or a fixed baseline answer.
+
+### Four rules for a sales project
+
+Each example is one object inside a column annotation's `expectations` array. Run `quality DIR --show-sql` to inspect how it works. [See the complete High Street manifest](../cli/examples/high-street/datavibes.json).
+
+| Target column | Expectation |
+| --- | --- |
+| `gold.receipts.refund_type` | `{"type":"accepted_values","values":["Full","Partial","No accepted refund"]}` |
+| `silver.accepted_refunds.receipt` | `{"type":"relationship","source":"silver.sales","sourceColumn":"receipt"}` |
+| `gold.receipts.net_usd` | `{"type":"balance","totalColumn":"gross_usd","subtract":"refunded_usd"}` |
+| `gold.receipts.refunded_usd` | `{"type":"reconcile","key":"receipt","source":"silver.accepted_refunds","sourceKey":"receipt","measure":"usd"}` |
+
+- Accepted values compare the DuckDB text representation exactly, including case and spaces. Supply 1–100 distinct nonblank strings of up to 100 characters. Relationship requires at least one matching reference. Both ignore nulls. Use `not_null` as well when required.
+- Balance requires the target to equal the row's total minus the specified column. A null amount fails.
+- Reconcile compares each target with the sum of matching detail rows. Missing groups count as zero. A null target or local key fails, as does a null amount among matched details. Enforce uniqueness of the summary key and a relationship from detail to summary separately when required.
+- Match keys of the same DuckDB type. Use compatible numeric columns for amounts. Floating comparisons are exact. Prefer DECIMAL for money. The project must contain both sides of a relationship when opened.
+
+For variations, try `init DIR --example high-street` and `eval DIR`. Only the explicit evaluation command runs the cases in `evals.json`.
 
 ## Author a project
 
@@ -175,7 +195,7 @@ If a CSV stops loading after an append, check the header, separator, quoting, nu
 
 Keep the manifest, SQL, exact input versions, and the datavibes revision. Use fixed dates and explicit ordering where order matters. Checks run separately from previews and exports, so volatile expressions may produce different answers. To try a new month, replace the inputs in a copy of the directory and build again. The CLI binds the current files each time. Opening the old browser project against new files also checks their schemas.
 
-The CLI manifest and browser project are different documents. Browser projects with annotations use version 6. They include schemas, saved SQL, dashboard layouts, and catalog annotations. They exclude file paths, CLI SQL checks, quality results, inferred lineage, and source records. To carry edited metadata back from the browser, review and copy the relevant `annotations` entries into the manifest. Run `validate` against the corresponding SQL and inputs. Keep both JSON files and SQL private when they contain sensitive names or literals.
+The CLI manifest and browser project are different documents. Browser projects with annotations use version 6, or version 7 for any of the four extended rules. They include schemas, saved SQL, dashboard layouts, and catalog annotations. They exclude file paths, CLI SQL checks, evaluation cases, quality results, inferred lineage, and source records. To carry edited metadata back from the browser, review and copy the relevant `annotations` entries into the manifest. Run `validate` against the corresponding SQL and inputs. Keep both JSON files and SQL private when they contain sensitive names or literals.
 
 Neither document is a historical copy of the data. The project size limit is 2 MB. The engine runs on one thread with a 256 MB managed memory setting, no disk spill, and a 60-second timeout per worker request. Previews show up to 200 rows and 150 columns. Use Parquet for full results.
 

@@ -16,18 +16,42 @@ function bound(value) {
   return BigInt(whole + fraction.padEnd(9, "0"));
 }
 
+const columnRules = {
+  not_null:[], not_blank:[], unique:[], range:["min","max"],
+  accepted_values:["values"],
+  relationship:["source","sourceColumn"],
+  balance:["totalColumn","subtract"],
+  reconcile:["key","source","sourceKey","measure"]
+};
+
+const validColumn = name => typeof name === "string" && name.length > 0 && name.length <= 16000 && !name.includes("\0");
+const validTable = name => typeof name === "string" && tableName.test(name);
+
 function readRule(rule, column) {
-  fields(rule, rule?.type === "range" ? ["type","min","max"] : ["type"], "expectation");
-  const {type, min, max} = rule;
-  const supported = column === undefined ? ["nonempty"] : ["not_null","not_blank","unique","range"];
-  if (!supported.includes(type)) throw Error("Choose an expectation for this table or column.");
+  const type = rule?.type;
+  if (typeof type !== "string" || !(column === undefined ? type === "nonempty" : Object.hasOwn(columnRules,type)))
+    throw Error("Choose an expectation for this table or column.");
+  const parameters = columnRules[type] ?? [];
+  fields(rule, ["type", ...parameters], "expectation");
   const result = {type};
   if (type === "range") {
+    const {min,max} = rule;
     if (min === undefined && max === undefined) throw Error("Enter a minimum or maximum.");
     if (min !== undefined) { bound(min); result.min = min; }
     if (max !== undefined) { bound(max); result.max = max; }
     if (min !== undefined && max !== undefined && bound(min) > bound(max))
       throw Error("The minimum cannot exceed the maximum.");
+  } else if (type === "accepted_values") {
+    const {values} = rule;
+    if (!Array.isArray(values) || !values.length || values.length > 100 ||
+        values.some(v => typeof v !== "string" || !v.trim() || v.length > 100 || /[\x00-\x1f\x7f]/.test(v)))
+      throw Error("Use 1 to 100 nonblank text values of up to 100 characters each.");
+    if (new Set(values).size !== values.length) throw Error("List each accepted value only once.");
+    result.values = [...values];
+  } else for (const name of parameters) {
+    if (name === "source" ? !validTable(rule[name]) : !validColumn(rule[name]))
+      throw Error("Choose a valid " + name + " for " + type + ".");
+    result[name] = rule[name];
   }
   return result;
 }
@@ -41,8 +65,8 @@ export function readAnnotations(raw = []) {
   for (const entry of raw) {
     fields(entry, ["table","column","description","tags","expectations"], "catalog annotation");
     const {table,column,description = "",tags = [],expectations = []} = entry;
-    if (typeof table !== "string" || !tableName.test(table)) throw Error("Use a qualified catalog table name.");
-    if (column !== undefined && (typeof column !== "string" || !column || column.length > 16000 || column.includes("\0")))
+    if (!validTable(table)) throw Error("Use a qualified catalog table name.");
+    if (column !== undefined && !validColumn(column))
       throw Error("Invalid column name in " + table + ".");
     const target = JSON.stringify([table,column]);
     if (targets.has(target)) throw Error("Duplicate catalog annotation in " + table + ".");
@@ -70,18 +94,56 @@ export function readAnnotations(raw = []) {
   return annotations;
 }
 
+const floating = type => /^(FLOAT|REAL|DOUBLE)$/i.test(type);
+const wideInteger = type => /^(U?HUGEINT|BIGNUM)$/i.test(type);
+
+// Avoid silently promoting a fixed-point or large-integer check to DOUBLE.
+// SUM over an ordinary integer produces HUGEINT, so keep this combination.
+export function compatibleAmount(target, operand) {
+  if (!numeric(target) || !numeric(operand)) return false;
+  if (floating(target) || floating(operand)) return floating(target) && floating(operand);
+  if (wideInteger(target)) return !/^DECIMAL/i.test(operand);
+  return !/^(UHUGEINT|BIGNUM)$/i.test(operand);
+}
+
 export function validateAnnotations(raw, catalog) {
   const entries = readAnnotations(raw);
   const tables = new Map(catalog.map(t => [keyOf(t), t]));
-  for (const {table,column,expectations} of entries) {
+  function lookup(table) {
     const relation = tables.get(table);
-    if (!relation) throw Error("Catalog settings need " + table + ". Remove its annotations before dropping the table.");
-    if (column === undefined) continue;
-    const field = relation.columns.find(([name]) => name === column);
+    if (!relation) throw Error("Catalog settings need " + table +
+      ". Remove its annotations and references before dropping the table.");
+    return relation;
+  }
+  function fieldType(table, column) {
+    const field = lookup(table).columns.find(([name]) => name === column);
     if (!field) throw Error("Catalog settings need “" + column + "” in " + table +
       ". Clear the column details and expectations before renaming or removing it.");
-    if (expectations?.some(rule => rule.type === "range") && !numeric(field[1]))
-      throw Error("The range on " + table + "." + column + " requires a numeric column.");
+    return field[1];
+  }
+  for (const {table,column,expectations} of entries) {
+    const relation = lookup(table);
+    if (column === undefined) continue;
+    const target = fieldType(table,column);
+    for (const rule of expectations ?? []) {
+      const {type,source} = rule;
+      if (type === "range" && !numeric(target))
+        throw Error("The range on " + table + "." + column + " requires a numeric column.");
+      if (type === "relationship" || type === "reconcile") {
+        const local = rule.key ?? column, foreign = rule.sourceKey ?? rule.sourceColumn;
+        if (fieldType(table,local) !== fieldType(source,foreign))
+          throw Error("Match " + table + "." + local + " and " + source + "." + foreign + " using the same key type.");
+      }
+      if (type === "balance" || type === "reconcile") {
+        const amounts = type === "balance" ? [fieldType(table,rule.totalColumn),fieldType(table,rule.subtract)] :
+          [fieldType(source,rule.measure)];
+        if (amounts.some(amount => !compatibleAmount(target,amount)))
+          throw Error("Choose compatible numeric columns for " + table + "." + column + ". Use DECIMAL for currency.");
+      }
+      // A saved rule should never become impossible to run because quoted
+      // identifiers or string literals exceed the worker's statement limit.
+      qualityQueries({table,column},rule,relation);
+    }
   }
   return entries;
 }
@@ -108,24 +170,67 @@ function outside(column, type, value, lower) {
     (digits ? s.slice(0,-digits) + "." + s.slice(-digits) : s);
 }
 
+const sqlTable = name => name.split(".").map(quote).join(".");
+
 // Keep the failed-row query and the count query on exactly the same predicate.
 // All copies of a repeated non-null key are exceptions, including its first row.
-export function qualitySQL({table,column}, rule, relation, exceptions = false) {
-  const {type,min,max} = readRule(rule, column);
-  const [target] = readAnnotations([{table,column,expectations:[rule]}]);
-  const from = " FROM " + target.table.split(".").map(quote).join(".");
-  if (type === "nonempty") {
-    if (exceptions) throw Error("An empty table has no failed rows to inspect.");
-    return "SELECT count(*) AS total, CASE WHEN count(*) = 0 THEN 1 ELSE 0 END AS failed" + from;
-  }
-  const c = quote(column);
+export function qualitySQL({table,column}, input, relation, exceptions = false) {
+  const [target] = readAnnotations([{table,column,expectations:[input]}]);
+  const queries = qualityQueries(target, target.expectations[0], relation);
+  if (exceptions && !queries.failedRows) throw Error("An empty table has no failed rows to inspect.");
+  return exceptions ? queries.failedRows : queries.counts;
+}
+
+function qualityQueries({table,column}, rule, relation) {
+  const {type,min,max} = rule;
+  let from = " FROM " + sqlTable(table);
+  if (type === "nonempty")
+    return {counts:"SELECT count(*) AS total, CASE WHEN count(*) = 0 THEN 1 ELSE 0 END AS failed" + from};
+  const fieldType = relation.columns.find(([name]) => name === column)?.[1];
+  const joined = type === "reconcile" || type === "relationship";
+  if (joined) from += " AS dv_target";
+  const c = (joined ? "dv_target." : "") + quote(column);
   let predicate;
   if (type === "not_null") predicate = c + " IS NULL";
   if (type === "not_blank") predicate = c + " IS NULL OR regexp_full_match(" + c +
     "::VARCHAR, '[[:space:]\\p{Z}\\x{FEFF}]*')";
   if (type === "unique") predicate = c + " IS NOT NULL AND count(*) OVER (PARTITION BY " + c + ") > 1";
+  if (type === "accepted_values") {
+    const list = rule.values.map(v => "'" + v.replaceAll("'", "''") + "'").join(", ");
+    predicate = c + " IS NOT NULL AND " + c + "::VARCHAR NOT IN (" + list + ")";
+  }
+  if (type === "relationship") {
+    predicate = c + " IS NOT NULL AND NOT EXISTS (\n  SELECT 1 FROM " + sqlTable(rule.source) +
+      " AS dv_source\n  WHERE dv_source." + quote(rule.sourceColumn) + " = " + c + "\n)";
+  }
+  if (type === "balance" || type === "reconcile") {
+    // DuckDB sums UHUGEINT as DOUBLE. Widen integer arithmetic on these
+    // targets to BIGNUM so differences of even one unit remain visible.
+    const cast = wideInteger(fieldType) ? "::BIGNUM" : "";
+    predicate = c + " IS NULL OR NOT isfinite(" + c + ")";
+    if (type === "balance") {
+      // Widen integer subtraction before checking a negative balance. Two
+      // unsigned input amounts can have a perfectly valid signed difference.
+      const operands = [rule.totalColumn,rule.subtract];
+      const types = operands.map(name => relation.columns.find(([field]) => name === field)?.[1]);
+      const integer = types.every(type => /INT(EGER)?$|^BIGNUM$/.test(type));
+      const widen = cast || (integer ? "::HUGEINT" : "");
+      const difference = operands.map(name => quote(name) + widen).join(" - ");
+      predicate += "\n  OR " + c + " IS DISTINCT FROM TRY(" + difference + ")";
+    } else {
+      const key = "dv_target." + quote(rule.key);
+      const sourceKey = quote(rule.sourceKey);
+      // Aggregate first. Repeated details must never multiply target rows.
+      // A missing group contributes zero. A null measure is incomplete.
+      from += "\nLEFT JOIN (\n  SELECT " + sourceKey + " AS group_key, sum(" + quote(rule.measure) + cast +
+        ") AS expected, count(*) <> count(" + quote(rule.measure) + ") AS incomplete" +
+        "\n  FROM " + sqlTable(rule.source) + "\n  GROUP BY " + sourceKey +
+        "\n) AS dv_details ON dv_details.group_key = " + key;
+      predicate += " OR " + key + " IS NULL\n  OR CASE WHEN dv_details.group_key IS NULL THEN " + c +
+        " <> 0\n          ELSE dv_details.incomplete OR " + c + " <> dv_details.expected END";
+    }
+  }
   if (type === "range") {
-    const fieldType = relation.columns.find(([name]) => name === column)?.[1];
     if (!numeric(fieldType)) throw Error("Choose a numeric column for a range check.");
     const invalid = /^(FLOAT|DOUBLE|REAL)$/i.test(fieldType) ? ["NOT isfinite(" + c + ")"] : [];
     if (min !== undefined) invalid.push(outside(c, fieldType, min, true));
@@ -134,19 +239,20 @@ export function qualitySQL({table,column}, rule, relation, exceptions = false) {
   }
   // A wide SELECT * would exceed the editor's preview limit. The checked
   // column can be anywhere in the schema, including beyond the first 150.
-  const projection = relation.columns.length > 150 ? c : "*";
-  const sql = exceptions ? "SELECT " + projection + from + (type === "unique" ? "\nQUALIFY " : "\nWHERE ") + predicate :
-    "SELECT count(*) AS total, count(*) FILTER (WHERE bad) AS failed\nFROM (SELECT " +
+  const projection = relation.columns.length > 150 ? c : joined ? "dv_target.*" : "*";
+  const failedRows = "SELECT " + projection + from + (type === "unique" ? "\nQUALIFY " : "\nWHERE ") + predicate;
+  const counts = "SELECT count(*) AS total, count(*) FILTER (WHERE bad) AS failed\nFROM (SELECT " +
     predicate + " AS bad" + from + ") AS checked";
-  if (sql.length > 16000) throw Error("This column name is too long for a quality query.");
-  return sql;
+  if (counts.length > 16000 || failedRows.length > 16000)
+    throw Error("Use shorter column names or fewer accepted values in this quality query.");
+  return {counts,failedRows};
 }
 
 export async function runQuality(raw, catalog, request) {
   const results = [];
   for (const entry of validateAnnotations(raw, catalog)) {
     for (const rule of entry.expectations ?? []) {
-      const sql = qualitySQL(entry, rule, catalog.find(t=>keyOf(t) === entry.table));
+      const sql = qualityQueries(entry, rule, catalog.find(t=>keyOf(t) === entry.table)).counts;
       const {rows} = await request({op:"run",sql});
       const [total,failed] = rows[0];
       if (![total,failed].every(n => Number.isSafeInteger(n) && n >= 0))

@@ -35,7 +35,7 @@ Editing a step's SQL pauses its controls. Run with Ctrl+Enter or ⌘+Enter. Cont
 Select a table in the tree or open **Catalog**. In **Overview**, document what a row represents and add tags with **Edit details**. Use a column's pencil for a definition, unit, or identifier note. Search across descriptions and tags with Ctrl+K or the catalog filter. Tags never restrict access.
 
 - **Sample data** shows up to five records.
-- **Quality** checks all rows for missing, blank, duplicate, or out-of-range values. A table can also be required to contain rows. Select **Run checks** to see failures, **View SQL** to inspect the generated rule, or **View failed rows** to query the records. A check flags issues without removing rows.
+- **Quality** checks all rows for missing, blank, duplicate, or out-of-range values. It also checks accepted values, relationships, balances, and sums by key. A table can be required to contain rows. Select **Run checks** to see failures, **View SQL** to inspect the generated rule, or **View failed rows** to query the records. A check flags issues without removing rows.
 - **Lineage** shows direct table references. Choose a column to trace value inputs and downstream uses through saved views. Expand indirect links to see earlier sources. Filters and join conditions also affect results. Check the SQL if a trace is partial.
 
 ![A Silver mileage column traced to two Bronze exports and three Gold calculations](site/guide/images/catalog-lineage.png)
@@ -74,6 +74,20 @@ Open **Project → Open project**, select `.work/ride-lab/ride-lab.datavibes.jso
 For your own project, start with `init` in a new directory. Edit the generated manifest, map CSV or Parquet files, and write queries, checks, and dashboard definitions. A build scans saved views, runs checks, and verifies the dashboard before writing a project. A browser save creates a separate snapshot. Keep source inputs alongside the project for reproducibility.
 
 **Agent access matters.** Files, results, and errors visible to a coding agent can reach its provider. For private work, use synthetic inputs and run the reviewed solution in a separate environment. See [privacy and limits](SECURITY.md#command-line-and-coding-agents).
+
+## Test your lakehouse
+
+Does a repeated receipt count once? Does a second purchase for the same price count twice? After a build, try both against a fictional retail project.
+
+```sh
+node cli/datavibes.cjs init .work/shops --example high-street
+node cli/datavibes.cjs eval .work/shops
+node cli/datavibes.cjs build .work/shops
+```
+
+Expect six passing cases. Open `shops.datavibes.json` and reconnect the two CSVs in its `data` folder. In **Catalog → Gold → receipts → Quality**, inspect the refund reconciliation. The [visual guide](https://apf.fyi/datavibes/guide/#evals) shows how to catch a $50 mistake even when the grand total balances.
+
+For your own CLI project, use `node cli/datavibes.cjs eval DIR --init` to create a starter. Edit `evals.json` and run `node cli/datavibes.cjs eval DIR --json`. Variations run in memory. Ordinary builds and exports only run the baseline checks. See the [evaluation cookbook](docs/EVALS.md) for examples, limits, and a prompt for your agent.
 
 ## Working with older projects
 
@@ -128,7 +142,7 @@ Folder CSV expects consistent line endings within each file. Quoted empty text a
 
 The full workspace includes saved view definitions, visual settings, active step or editor selection, and original and edited SQL, including inactive drafts. Editing an earlier step keeps the prior downstream workflow under **Other pipelines**. Downloads are separate snapshots. Save again to keep subsequent changes. There is no automatic browser storage.
 
-Project files are plain text, limited to 2 MB. They omit source files, rows, and cached results. Names, patterns, filters, SQL, and catalog annotations can still contain private values. Saving only definitions keeps views, schemas, and any annotations, and leaves out dashboards, export settings, visual steps, and drafts. Annotated projects and projects saved on the Quality tab use version 6. Versions 1 through 5 still open.
+Project files are plain text, limited to 2 MB. They omit source files, rows, and cached results. Names, patterns, filters, SQL, and catalog annotations can still contain private values. Saving only definitions keeps views, schemas, and any annotations, and leaves out dashboards, export settings, visual steps, and drafts. Projects with accepted values, relationship, balance, or reconciliation rules use version 7. Other annotated projects use version 6. Versions 1 through 6 still open.
 
 ## Know what counted
 

@@ -3,5 +3,6 @@ module.exports = {
   workspace: ["workspace", "prepare", "gold", "dashboard", "edit", "export", "project"],
   folder: ["import", "folder", "refresh", "reopen"],
   cli: ["cli-open", "cli-lineage", "cli-edit"],
-  catalog: ["catalog-overview", "catalog-lineage", "catalog-quality"]
+  catalog: ["catalog-overview", "catalog-lineage", "catalog-quality"],
+  evals: ["eval-dashboard", "eval-reconcile", "eval-failed", "eval-receipts"]
 };

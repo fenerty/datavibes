@@ -4,13 +4,15 @@ const {parseArgs} = require("node:util");
 const {init} = require("./init.cjs");
 const files = require("./files.cjs");
 const manifest = require("./manifest.cjs");
+const evaluation = require("./eval.cjs");
 const {withSession} = require("./runner.cjs");
 const {keyOf} = require("../src/project.js");
 const {relation} = require("../src/transforms.js");
 const {lineageFor, runQuality, qualitySQL} = require("../src/catalog-model.js");
 
 const commands = {
-  init:      {flags:["example"], description:"Create a new directory. Use --example rides for a complete exercise."},
+  init:      {flags:["example"], description:"Create a new directory. Try --example rides or --example high-street."},
+  eval:      {flags:["init","input","table","file","case","list"], description:"Run evals.json. Use --init to start, --list to see cases, or --case NAME."},
   catalog:   {flags:["table"], description:"List schemas, annotations and dependencies. Optional --table gold.name."},
   annotate:  {flags:["table","column","file","clear","replace"], description:"Edit --table gold.name [--column field] with --file note.json or --clear."},
   lineage:   {flags:["table","column"], description:"Trace value sources and uses for --table gold.name --column field."},
@@ -24,12 +26,13 @@ const help = ["datavibes · local SQL workspace",
   "node cli/datavibes.cjs <command> <directory> [options] [--json]", "",
   ...Object.entries(commands).map(([name,{description}]) => "  " + name.padEnd(10) + description),
   "", "Use --replace to overwrite an existing output or a whole target annotation.",
-  "See docs/CLI.md for the manifest, examples, and data access boundaries."].join("\n");
+  "Try eval DIR --init --table gold.results --input bronze.events for replay and reverse cases.",
+  "Use eval DIR --file suite.json to run a separate suite. See docs/EVALS.md and docs/CLI.md."].join("\n");
 
 function parse(args) {
   const opts = {help:{type:"boolean", short:"h"}};
-  for (const name of ["json","clear","replace","show-sql"]) opts[name] = {type:"boolean"};
-  for (const name of ["example","file","sql","table","column","out"]) opts[name] = {type:"string"};
+  for (const name of ["json","clear","replace","show-sql","init","list"]) opts[name] = {type:"boolean"};
+  for (const name of ["example","file","sql","table","column","out","input","case"]) opts[name] = {type:"string"};
   const {values, positionals, tokens} = parseArgs({args, options:opts, allowPositionals:true, tokens:true});
   const [command, folder] = positionals;
   if (values.help || !args.length || command === "help") return {help:true};
@@ -45,6 +48,15 @@ function parse(args) {
   }
   if (command === "query" && used.has("file") === used.has("sql"))
     throw Error("Choose exactly one of --sql and --file.");
+  if (command === "eval") {
+    if (values.init && (values.list || used.has("case") || used.has("file")))
+      throw Error("Use --init alone or with --table and --input.");
+    if (!values.init && (used.has("table") || used.has("input")))
+      throw Error("Use --table or --input only with eval --init.");
+    if (values.list && used.has("case")) throw Error("Use --list or --case, one at a time.");
+    if (["case","input","file"].some(key=>used.has(key) && !values[key].trim()))
+      throw Error("Provide nonempty evaluation options.");
+  }
   if (command === "export" && (!values.table || !values.out))
     throw Error("Export needs --table and --out.");
   if ((used.has("table") && !values.table) || (used.has("column") && !values.column))
@@ -77,14 +89,17 @@ async function run(args) {
   const original = manifest.source(dir);
   const project = manifest.read(dir, original);
   const {sources, views, boards, annotations} = project;
-  const checkViews = ["build","validate","export"].includes(command);
+  const checkViews = ["build","validate","export","eval"].includes(command);
+  if (command === "eval" && opts.init) return evaluation.scaffold(opts,project);
+  const suite = command === "eval" ? evaluation.load(opts) : null;
+  if (opts.list) return evaluation.list(suite);
   let dest, sql;
   if (command === "query") sql = opts.sql ?? files.sql(dir, opts.file);
   if (command === "build") dest = files.output(dir, opts.out ?? path.basename(dir) + ".datavibes.json",
     ".datavibes.json", replace, sources);
   if (command === "export") dest = files.output(dir, opts.out, ".parquet", replace, sources);
 
-  const result = await withSession({sources, views, checkViews}, async session => {
+  const result = await withSession({sources, views, checkViews, redactErrors:!!suite}, async session => {
     const {catalog, version, request} = session;
     if (command === "annotate") return {version, annotations:manifest.edit(opts, annotations, catalog)};
     const selected = opts.table ? catalog.filter(t => keyOf(t) === opts.table) : catalog;
@@ -103,8 +118,7 @@ async function run(args) {
     if (command === "quality") {
       if (opts["show-sql"]) {
         for (const result of quality) {
-          const {type, min, max} = result;
-          const rule = type === "range" ? {type, min, max} : {type};
+          const {table,column,total,failed,passed,...rule} = result;
           const relation = catalog.find(t => keyOf(t) === result.table);
           result.sql = qualitySQL(result, rule, relation);
           if (result.column !== undefined) result.exceptionsSql = qualitySQL(result, rule, relation, true);
@@ -113,6 +127,10 @@ async function run(args) {
       return {version, quality, ...report([], quality)};
     }
     const checks = await manifest.validate(project, session);
+    if (suite) {
+      manifest.serialize(project, catalog);
+      return evaluation.evaluate(suite,project,session,quality,checks);
+    }
     const status = report(checks, quality);
     if (status.ok === false) return {version, checks, quality, ...status};
     const json = manifest.serialize(project, catalog);
@@ -143,6 +161,7 @@ async function main(args) {
   catch (e) { response = {ok:false, error:e.message}; }
   if (!response.ok) process.exitCode = 1;
   if (json) console.log(JSON.stringify(response));
+  else if (response.summary && response.baseline) console.log(evaluation.format(response));
   else if (response.help) console.log(response.help);
   else if (!response.ok) console.error(response.quality?.length ?
     JSON.stringify(response, null, 2) : "datavibes " + JSON.stringify(response.error));

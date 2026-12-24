@@ -1,7 +1,7 @@
 /* The Explorer shares its breadcrumb, catalog tree, and inspector with SQL. */
 #inspect {container:catalog / inline-size; overflow-wrap:anywhere}
 .catalogRow,.catalogControls,.catalogHeading h2,.catalogTabs,.catalogTags,.catalogTags span,.catalogText,
-.catalogTagInput,.catalogBounds {display:flex;align-items:center;gap:8px}
+.catalogTagInput {display:flex;align-items:center;gap:8px}
 .catalogRow {justify-content:space-between;flex-wrap:wrap;margin:18px 0 10px}
 #inspect .catalogRow :is(h3,p) {margin:0}
 #inspect .catalogHeading {margin:7px 0 12px;gap:10px 16px}
@@ -53,9 +53,12 @@
 .catalogColumns td:last-child {padding-block:4px}
 .catalogMissing::before {content:"—";color:var(--quiet)}
 .catalogQuality .catalogControls {gap:4px}
+.catalogQuality th:first-child {min-width:130px}
 .catalogQuality th:nth-child(3) {white-space:nowrap}
+.catalogQuality td:nth-child(2) {white-space:pre-wrap}
 .catalogQuality td:nth-child(3),.catalogQuality th:nth-child(3) {text-align:right}
-.catalogQuality th:last-child {width:34%}
+.catalogQuality th:last-child {min-width:170px;width:170px}
+.catalogQuality:has(.fail) th:last-child {width:34%}
 .catalogStatus {white-space:nowrap;color:var(--quiet);font-weight:550}
 .catalogStatus::before {display:inline-block;content:"";width:7px;height:7px;margin-right:6px;border-radius:50%;background:currentColor}
 .catalogStatus.pass {color:var(--teal)}
@@ -90,14 +93,22 @@
 .catalogForm textarea {display:block;width:100%;resize:vertical;min-height:74px;padding:8px 10px;margin-top:5px;
   background:var(--surface);border:1px solid var(--edge);border-radius:4px;color:var(--ink);font:14px/21px var(--ui)}
 .catalogForm textarea:focus-visible {outline:2px solid var(--focus)}
-.catalogTagInput,.catalogBounds {align-items:flex-end}
-.catalogTagInput .field,.catalogBounds .field {flex:1}
+.catalogTagInput {align-items:flex-end}
+.catalogTagInput .field {flex:1}
 .catalogTagInput button {flex:none;margin-bottom:12px;padding:7px 12px;font-size:14px}
 #content .catalogForm .catalogTagInput .field {margin-top:0}
 #content .catalogForm .catalogHint {font-size:13px}
+.catalogPair {display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;margin:12px 0}
+#content .catalogPair .field {margin:0}
+.catalogForm select {text-overflow:ellipsis}
+#content #ruleHint {margin:-4px 0 0}
+#dialog:has(.catalogForm) {scroll-padding-bottom:70px}
 #dialog:has(.catalogForm) #actions {position:sticky;bottom:-20px;background:var(--surface);padding:12px 0 18px;margin-bottom:-18px}
 @media(max-width:650px) {
   #dialog:has(.catalogForm) #actions {bottom:-14px;padding-bottom:12px;margin-bottom:-12px}
+}
+@media(max-width:490px) {
+  .catalogPair {grid-template-columns:1fr}
 }
 @container catalog (max-width:640px) {
   .catalogGrid :is(th,td) {padding-inline:8px}

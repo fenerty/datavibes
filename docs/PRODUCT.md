@@ -56,6 +56,12 @@ Let the author review and download one dashboard as an interactive, self-contain
 
 Keep one optional export setup per dashboard in the full project. The author should be able to reopen the project, refresh, and review a new copy with the same public titles, selected charts, filters, and linked groups. Adding a widget or reordering groups must never include it in a saved export by accident. Keep one-time exports available. Every download requires a fresh review.
 
+## Reusable evaluations
+
+Let a person describe a valid record, a relationship between tables, and how a total should reconcile from the Quality tab or a manifest. Keep these expectations with the project. Explain the check in plain language and show its SQL. A failed expectation should help the author locate records needing attention.
+
+Give agents and instructors a separate local CLI exercise. Start with a working project, choose an output, and specify what should happen if a row repeats, its values change, or an equally priced second sale arrives. Grade the results across all rows. Accept different correct SQL implementations. Report the exact case and condition that failed. Keep exercise inputs and grading instructions out of browser downloads. Editable tests support practice. Independent grading also requires trusted cases and isolation controlled by the evaluator.
+
 ## Design direction
 
 Keep the compact SQL workspace from the portfolio. Use the original mark, typography, catalog tree, stage colors, editor gutter, query actions, and results grid. Put common tasks where the user needs them. Let a control generate ordinary SQL, then let the user inspect and change it. Keep feedback close to the action. Explain failures in terms of what users can do next.

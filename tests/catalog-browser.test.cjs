@@ -5,8 +5,7 @@ const path = require("node:path");
 const {pathToFileURL} = require("node:url");
 const {chromium} = require("playwright");
 
-test("catalog edits, quality checks, exception rows, and value lineage survive an offline project round trip",
-  {timeout:120000}, async t => {
+async function workspace(t) {
   const browser = await chromium.launch({headless:true,chromiumSandbox:true,executablePath:process.env.DV_BROWSER || undefined});
   t.after(()=>browser.close());
   const page = await browser.newPage({offline:true,serviceWorkers:"block",acceptDownloads:true});
@@ -45,6 +44,12 @@ test("catalog edits, quality checks, exception rows, and value lineage survive a
   };
   await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
   await page.locator("#lesson").waitFor();
+  return {page,dialog,panel,unexpected,control,command,click,tab,field,checkRows,save,load,fits};
+}
+
+test("catalog edits, quality checks, exception rows, and value lineage survive an offline project round trip",
+  {timeout:120000}, async t => {
+  const {page,dialog,panel,unexpected,control,command,click,tab,field,checkRows,save,load,fits} = await workspace(t);
   await page.locator("#tree .silver button").first().click();
   await click("Edit details");
   const description = "One row per <b>ride</b>, including repeats.";
@@ -148,5 +153,72 @@ test("catalog edits, quality checks, exception rows, and value lineage survive a
   assert.equal(await checkRows.count(),1);
   const edited = await save();
   assert.equal(edited.annotations.find(a=>a.column==="ride_id").expectations,undefined);
+  assert.deepEqual(unexpected,[]);
+});
+
+test("people can configure and repair cross-table expectations without writing SQL", {timeout:90000}, async t => {
+  const {page,dialog,unexpected,command,click,tab,field,checkRows,save,load,fits} = await workspace(t);
+  await load({version:1,sample:false,inputs:[],views:[
+    {layer:"silver",name:"refunds",sql:"SELECT '001' AS order_id, 20 AS usd UNION ALL SELECT '001', 5"},
+    {layer:"gold",name:"receipts",sql:`SELECT '001' AS receipt, 'Partial' AS kind, 100 AS gross_usd,
+      25 AS refunded_usd, 75 AS net_usd, 1::DOUBLE AS approximate
+      UNION ALL SELECT '002', 'None', 30, 0, 30, 1`}
+  ]});
+  await page.locator("#tree .gold button").first().click();
+  await tab("Quality").click();
+  async function add(column, type) {
+    await click("Add expectation");
+    await field("Column").selectOption(column);
+    await field("Expectation").selectOption(type);
+  }
+  await add("kind","accepted_values");
+  await field("Accepted values").fill("Partial\nPartial");
+  await command("Add expectation");
+  await dialog.locator("#error:visible").waitFor();
+  await field("Accepted values").fill("Partial\nNone\n");
+  await command("Add expectation");
+  await add("receipt","relationship");
+  await field("Reference table").selectOption("silver.refunds");
+  assert.equal(await field("Reference column").locator("option[value=usd]").count(),0);
+  await field("Reference column").selectOption("order_id");
+  await command("Add expectation");
+  await add("net_usd","balance");
+  assert.equal(await field("Total column").locator("option[value=approximate]").count(),0);
+  await field("Total column").selectOption("gross_usd");
+  await field("Subtract column").selectOption("refunded_usd");
+  await command("Add expectation");
+  await add("refunded_usd","reconcile");
+  await field("Detail table").selectOption("silver.refunds");
+  await field("Column to sum").selectOption("usd");
+  await field("Key in this table").selectOption("receipt");
+  await field("Key in detail table").selectOption("order_id");
+  await fits(320);
+  assert.ok(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth));
+  await command("Add expectation");
+  await fits(1350);
+  await click("Run checks");
+  await checkRows.getByText("Failed",{exact:true}).waitFor();
+  assert.equal(await checkRows.getByText("Passed",{exact:true}).count(),3);
+  const project = await save();
+  assert.equal(project.version,7);
+  await load(project);
+  await checkRows.getByText("Failed",{exact:true}).waitFor();
+  await click("View failed rows");
+  await page.locator("#results tbody tr").first().waitFor();
+  assert.deepEqual(await page.locator("#results tbody tr td:first-child").allTextContents(),["002"]);
+  await page.click('[data-panel="columns"]');
+  await tab("Quality").click();
+  await checkRows.filter({hasText:"Sum of silver.refunds.usd"}).getByRole("button",{name:/^Edit /}).click();
+  assert.equal(await field("Key in detail table").inputValue(),"order_id");
+  await field("Key in this table").selectOption("gross_usd");
+  assert.equal(await field("Key in detail table").inputValue(),"");
+  await field("Key in this table").selectOption("kind");
+  await field("Key in detail table").selectOption("order_id");
+  await command("Save changes");
+  assert.equal(await checkRows.getByText("Not run",{exact:true}).count(),4);
+  await click("Run checks");
+  await checkRows.filter({hasText:"Sum of silver.refunds.usd"}).getByText("Failed",{exact:true}).waitFor();
+  assert.equal(await checkRows.getByText("Passed",{exact:true}).count(),2);
+  for (const width of [1024,768,390,320]) await fits(width);
   assert.deepEqual(unexpected,[]);
 });

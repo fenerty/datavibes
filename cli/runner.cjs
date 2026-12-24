@@ -35,7 +35,7 @@ async function dispatch(session, message) {
 
 // The CLI resolves and approves local file paths before calling this adapter.
 // Each invocation gets a fresh browser and one disposable Session.
-async function withSession({sources, views, expected, checkViews = true}, use) {
+async function withSession({sources, views, expected, checkViews = true, redactErrors = false}, use) {
   if (!fs.existsSync(runner)) throw Error("Run pnpm build to prepare the local CLI engine.");
   const browser = await launch();
   try {
@@ -48,6 +48,10 @@ async function withSession({sources, views, expected, checkViews = true}, use) {
     const request = async message => {
       const reply = await session.evaluate(dispatch, message);
       if (reply.error) {
+        // Raw engine diagnostics (including failed casts) can quote records.
+        // The trial operation already returns its own safe diagnostics.
+        if (redactErrors && message.op !== "trial")
+          throw Error("Could not run the baseline. Check the original files and queries with validate in a private terminal.");
         const match = /\binput_(\d+)\.csv\b/.exec(reply.error);
         const source = match && sources[Number(match[1])];
         if (source?.format === "csv" && /sniffing|dialect|CSV Error/i.test(reply.error))
