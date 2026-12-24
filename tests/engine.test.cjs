@@ -9,7 +9,7 @@ const {chromium} = require("playwright");
 const {silverSQL, goldSQL} = require("../src/transforms.js");
 const {sourceSQL, prepareSQL} = require("../src/pipeline-sql.js");
 
-test("offline worker reconciles CSV, views, and full Parquet exports", {timeout: 60000}, async t => {
+async function workerPage(t) {
   // Use the release CSP and the exact script payloads shipped in the document.
   // Leave the app inert so that only this test's worker can handle messages.
   const html = fs.readFileSync(path.resolve(__dirname, "../dist/datavibes.html"), "utf8");
@@ -32,7 +32,12 @@ test("offline worker reconciles CSV, views, and full Parquet exports", {timeout:
   page.on("pageerror", e => unexpected.push(e.message));
   page.on("console", m => { if (m.type() === "error") unexpected.push(m.text()); });
   await page.goto(url);
+  t.after(() => assert.deepEqual(unexpected, []));
+  return page;
+}
 
+test("offline worker reconciles CSV, views, and full Parquet exports", {timeout: 60000}, async t => {
+  const page = await workerPage(t);
   const columns = [["ride_id", "VARCHAR"], ["miles", "VARCHAR"]];
   const tables = ["first", "second"].map(name => ({name, layer: "bronze", columns}));
   const silver = {name: "checked", layer: "silver",
@@ -82,8 +87,10 @@ test("offline worker reconciles CSV, views, and full Parquet exports", {timeout:
       const rejected = [];
       for (const sql of ["DROP VIEW gold.total", "LOAD json", "SELECT 1; SELECT 2",
         "SELECT * FROM read_csv('unselected.csv')", "COPY bronze.first TO 'other.csv'"]) {
-        const reply = await request({op: "run", sql});
-        rejected.push(Boolean(reply.error));
+        for (const op of ["run", "describe"]) {
+          const reply = await request({op, sql});
+          rejected.push(Boolean(reply.error));
+        }
       }
       const checkedSql = "SELECT * FROM silver.checked";
       const accepted = await guided(checkedSql, "accepted");
@@ -103,6 +110,7 @@ test("offline worker reconciles CSV, views, and full Parquet exports", {timeout:
       const extras = Array.from({length: 155}, (_, i) => i + " AS c" + i).join(", ");
       const wideSql = 'SELECT 7 AS "quoted; ""column", ' + extras + ", * FROM silver.checked LIMIT 1";
       const wide = await guided(wideSql);
+      const metadata = await checked({op:"describe", sql:wideSql + "; -- end"});
       const projected = await guided("SELECT c154 FROM (\n" + wide.canonicalSql + "\n)");
       for (const options of [
         {status:"other"}, {status:null}, {status:"accepted", guided:false},
@@ -113,7 +121,7 @@ test("offline worker reconciles CSV, views, and full Parquet exports", {timeout:
         const reply = await request({op:"run", sql:checkedSql, guided:true, inspectChecks:true, ...options});
         rejected.push(Boolean(reply.error));
       }
-      const guide = {conflicts, count:accepted.rows.length, more:accepted.more, stats:accepted.stats,
+      const guide = {conflicts, count:accepted.rows.length, more:accepted.more, stats:accepted.stats, metadata,
         joined:await guided(join),
         unusual:unusual.stats, partial:partial.stats, empty, appended:appended.stats, saved,
         canonical:appended.canonicalSql, filtered, wide, projected};
@@ -185,6 +193,7 @@ test("offline worker reconciles CSV, views, and full Parquet exports", {timeout:
   assert.equal(wide.types.length, 150);
   assert.equal(wide.rows[0].length, 150);
   assert.equal(wide.allColumns.length, 162);
+  assert.deepEqual(result.guide.metadata, {canonicalSql:wide.canonicalSql, allColumns:wide.allColumns});
   assert.deepEqual(wide.allColumns.at(-1), ["dv_status", "VARCHAR"]);
   assert.deepEqual(wide.fields.slice(0, 4), ["dv_status", "dv_source", 'quoted; "column', "c0"]);
   assert.deepEqual(wide.rows[0].slice(0, 4), ["accepted", "bronze.first", 7, 0]);
@@ -195,5 +204,74 @@ test("offline worker reconciles CSV, views, and full Parquet exports", {timeout:
   assert.deepEqual(result.first, ["0001", "1.250000"]);
   assert.deepEqual(result.full.rows, [[202, 202, "0001", "0202", "252.500000"]]);
   assert.deepEqual(result.small.rows, result.summary.rows);
-  assert.deepEqual(unexpected, []);
+});
+
+test("reconnecting checks each Bronze schema before views and retains positional order", {timeout:60000}, async t => {
+  const page = await workerPage(t);
+  const result = await page.evaluate(async () => {
+    const binary = id => Uint8Array.from(atob(document.getElementById(id).textContent), c => c.charCodeAt(0));
+    const blob = URL.createObjectURL(new Blob([binary("worker")], {type:"text/javascript"}));
+    const modules = {core:binary("core"), parquet:binary("parquet"), json:binary("json")};
+    const columns = [["code", "VARCHAR"], ['unit "cost"', "VARCHAR"]];
+    const order = {name:"orders", format:"csv", columns};
+    const seed = {...order, name:"seed"};
+    const input = (name, text) => ({name, format:"csv", file:new File([text], "replacement.csv")});
+    const orders = input("orders", '"unit ""cost""",code\n12.00,002\nbad,001\n');
+    const first = input("seed", 'code,"unit ""cost"""\n000,10.50\n');
+    const union = {layer:"silver", name:"combined",
+      sql:"SELECT * FROM bronze.seed UNION ALL SELECT * FROM bronze.orders"};
+    let worker;
+    function request(message) {
+      return new Promise((resolve, reject) => {
+        worker.onmessage = e => resolve(e.data);
+        worker.onerror = e => reject(new Error(e.message));
+        worker.postMessage(message);
+      });
+    }
+    function start(sources, expected, views) {
+      worker?.terminate();
+      worker = new Worker(blob);
+      return request({op:"start", ...modules, sources, views, expected});
+    }
+    try {
+      // Both the input list and the CSV columns are in a different order.
+      const opened = await start([first, orders], [order, seed], [union]);
+      if (opened.error) throw Error(opened.error);
+      const sql = "SELECT * FROM silver.combined ORDER BY 1";
+      const before = await request({op:"run", sql});
+      // Binding should work even when evaluating a value would fail.
+      const cast = 'SELECT "unit ""cost"""::INTEGER AS amount FROM bronze.orders';
+      const metadata = await request({op:"describe", sql:cast + "; -- end"});
+      const invalid = await request({op:"run", sql:cast});
+      const restart = await start([first, {...orders, columns}], undefined, [union]);
+      if (restart.error) throw Error(restart.error);
+      const after = await request({op:"run", sql});
+      // If dependent SQL were bound first this missing column would hide
+      // the project input error behind an unrelated binder error.
+      const broken = [{...union, sql:"SELECT unrelated FROM bronze.orders"}];
+      const changed = await start([input("orders", "code,amount\n005,4\n")], [order], broken);
+      const type = await start([orders], [{...order, columns:[["code", "INTEGER"], columns[1]]}], broken);
+      const format = await start([orders], [{...order, format:"parquet"}], broken);
+      const missing = await start([], [order], broken);
+      const extra = await start([orders], [], broken);
+      return {schema:opened.catalog[1].columns, before, after, metadata, cast, invalid,
+        changed, type, format, missing, extra};
+    } finally {
+      worker?.terminate();
+      URL.revokeObjectURL(blob);
+    }
+  });
+  assert.deepEqual(result.schema, [["code", "VARCHAR"], ['unit "cost"', "VARCHAR"]]);
+  assert.deepEqual(result.before.rows, [["000", "10.50"], ["001", "bad"], ["002", "12.00"]]);
+  assert.deepEqual(result.after.rows, result.before.rows);
+  assert.deepEqual(result.metadata, {canonicalSql:result.cast, allColumns:[["amount", "INTEGER"]]});
+  assert.ok(result.invalid.error);
+  for (const [key, detail] of Object.entries({
+    changed:/missing unit "cost".*extra amount/, type:/code.*INTEGER.*VARCHAR/,
+    format:/parquet.*csv/, missing:/missing input/, extra:/extra/
+  })) {
+    assert.match(result[key].error, /changed.*bronze\.orders/);
+    assert.match(result[key].error, detail);
+    assert.doesNotMatch(result[key].error, /unrelated/);
+  }
 });

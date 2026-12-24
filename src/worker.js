@@ -144,11 +144,20 @@
     return {sql, depends:[...depends]};
   }
 
-  function describe(sql, limit) {
+  function describe(sql, limit, inputName) {
     const meta = connection.query("DESCRIBE " + sql);
-    if (meta.numRows > limit) throw Error("Choose up to " + limit + " columns.");
+    if (meta.numRows > limit) {
+      if (inputName) changed(inputName, "extra columns exceed the " + limit + " column limit");
+      throw Error("Choose up to " + limit + " columns.");
+    }
     const names = meta.getChildAt(0), types = meta.getChildAt(1);
     return Array.from({length:meta.numRows}, (_, i) => [names.get(i), types.get(i)]);
+  }
+
+  function inspect(input, limit) {
+    const {sql, depends} = validate(input);
+    const from = " FROM (\n" + sql + "\n)";
+    return {sql, depends, from, allColumns:describe("SELECT *" + from, limit)};
   }
 
   function addView(layer, name, sql, depends) {
@@ -163,8 +172,65 @@
     catalog.set(key, {layer, name, columns, depends});
   }
 
+  function changed(name, detail) {
+    throw Error("Input changed for bronze." + name + ": " + detail +
+      ". Choose a file matching the saved format, column names, and types.");
+  }
+
+  function expectedSchemas(sources, expected) {
+    // Project open requires a complete mapping. Subsequent worker restarts
+    // can also contain new imports, which have no previous schema yet.
+    if (expected === undefined) return sources.map(s => s.columns);
+    if (!Array.isArray(expected)) throw Error("Invalid project inputs.");
+    const byName = new Map();
+    for (const input of expected) {
+      if (byName.has(input.name)) changed(input.name, "duplicate project input");
+      if (!Array.isArray(input.columns)) changed(input.name, "missing saved schema");
+      byName.set(input.name, input);
+    }
+    const schemas = sources.map(({name, format}) => {
+      const spec = byName.get(name);
+      if (!spec) changed(name, "extra or duplicate input");
+      if (spec.format !== format) changed(name, "expected " + spec.format + ", received " + format);
+      byName.delete(name);
+      return spec.columns;
+    });
+    if (byName.size) changed(byName.keys().next().value, "missing input");
+    return schemas;
+  }
+
+  function bronzeQuery(name, reader, expected) {
+    const from = " FROM " + reader;
+    if (expected === undefined) return "SELECT *" + from;
+    if (!Array.isArray(expected) || !expected.length || expected.length > catalogWidth ||
+        expected.some(pair => !Array.isArray(pair) || pair.length !== 2 ||
+          pair.some(s => typeof s !== "string" || !s || s.includes("\0"))))
+      changed(name, "invalid saved columns");
+    const wanted = new Map(expected);
+    if (wanted.size !== expected.length) changed(name, "duplicate saved column");
+    const actual = describe("SELECT *" + from, catalogWidth, name);
+    const found = new Map(actual);
+    const short = s => s.length > 60 ? s.slice(0, 59) + "…" : s;
+    const missing = expected.filter(([key]) => !found.has(key));
+    const extra = actual.filter(([key]) => !wanted.has(key));
+    const types = expected.filter(([key, type]) => found.has(key) && found.get(key) !== type);
+    const details = [];
+    const list = pairs => pairs.slice(0, 3).map(([key]) => short(key)).join(", ") + (pairs.length > 3 ? "…" : "");
+    if (missing.length) details.push("missing " + list(missing));
+    if (extra.length) details.push("extra " + list(extra));
+    if (types.length) {
+      const [key, type] = types[0];
+      details.push("type of " + short(key) + " expected " + short(type) + ", found " + short(found.get(key)));
+    }
+    if (details.length) changed(name, details.join(" · "));
+    // UNION ALL, ORDER BY position, and SELECT * must see the saved order.
+    // Only names confirmed against DuckDB's metadata enter this projection.
+    return "SELECT " + expected.map(([key]) => quote(key)).join(", ") + from;
+  }
+
   async function start(data) {
-    const {sources, views} = data;
+    const {sources, views, expected} = data;
+    const schemas = expectedSchemas(sources, expected);
     await loadEngine(data);
     const paths = sources.map(({file, format}, i) => {
       if (!(file instanceof File) || !["csv", "parquet"].includes(format))
@@ -179,7 +245,7 @@
       const reader = format === "csv"
         ? "read_csv('" + paths[i] + "', header=true, all_varchar=true, parallel=false, strict_mode=true)"
         : "read_parquet('" + paths[i] + "', hive_partitioning=false)";
-      addView("bronze", name, "SELECT * FROM " + reader, []);
+      addView("bronze", name, bronzeQuery(name, reader, schemas[i]), []);
     });
     for (const {layer, name, sql:input} of views) {
       if (!["silver", "gold"].includes(layer)) throw Error("Save a view in Silver or Gold.");
@@ -238,11 +304,9 @@
 
   function run({sql:input, guided = false, status:filter, inspectChecks = false}) {
     const start = performance.now();
-    const {sql, depends} = validate(input);
     if (filter !== undefined && (guided !== true || !statusNames.includes(filter)))
       throw Error("Choose a valid status for the guided preview.");
-    const from = " FROM (\n" + sql + "\n)";
-    const allColumns = describe("SELECT *" + from, guided === true ? catalogWidth : previewWidth);
+    const {sql, depends, from, allColumns} = inspect(input, guided === true ? catalogWidth : previewWidth);
     const preview = guided === true ? guidedPreview(from, allColumns, filter, inspectChecks===true) : null;
     const columns = preview?.columns ?? allColumns;
     const fields = columns.map(([name]) => name), types = columns.map(([, type]) => type);
@@ -302,6 +366,9 @@
         postMessage(result);
       } else if (status === "ready" && data.op === "run") {
         postMessage(run(data));
+      } else if (status === "ready" && data.op === "describe") {
+        const {sql, allColumns} = inspect(data.sql, catalogWidth);
+        postMessage({canonicalSql:sql, allColumns});
       } else if (status === "ready" && data.op === "profile") {
         postMessage(profile(data.sql));
       } else if (status === "ready" && data.op === "export") {

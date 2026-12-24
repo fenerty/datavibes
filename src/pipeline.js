@@ -1,6 +1,8 @@
 import { $, button, field, node, paint, problem, textbox } from "./ui.js";
 import { keyOf, suggest, validateName } from "./project.js";
 import { describeStep, generate, prepareStep, renderControls, sourceStep, summaryStep } from "./pipeline-controls.js";
+import { snapshotPipeline } from "./workspace.js";
+import { rebind } from "./resume.js";
 
 const titles = ["Source","Prepare","Summarize"];
 const headings = ["Choose data","Prepare rows","Summarize data"];
@@ -17,8 +19,8 @@ export function pipeline(state,{execute,install,dropResult,enterEditor,openProje
   const bench = document.querySelector(".workbench");
   const editor = $("sql");
   const tabs = [...$("steps").querySelectorAll("button")].slice(0,3);
-  const steps = [];
-  let index = 0, active = false, busy = false, preview;
+  const steps = [], others = [];
+  let index = 0, active = false, busy = false, preview, downstream;
   const step = () => steps[index];
   const layer = () => index===1?"silver":"gold";
   const catalog = key => state.catalog.find(t=>keyOf(t)===key);
@@ -33,6 +35,10 @@ export function pipeline(state,{execute,install,dropResult,enterEditor,openProje
     state.drafts.push({title,name:s.name,sql:s.sql,original:s.sql,layer:i===2?"gold":"silver"});
   }
   function truncate(from) {
+    // Editing an earlier step invalidates the following steps. Retain their
+    // complete working pipeline as a separate entry before branching.
+    if (downstream && from<steps.length) others.push(downstream);
+    downstream=null;
     steps.splice(from).forEach((s,i)=>archive(s,from+i));
   }
   function visible(on) {
@@ -50,14 +56,120 @@ export function pipeline(state,{execute,install,dropResult,enterEditor,openProje
       $("run").classList.add("primary");
     }
   }
-  function clear(preserve=false) {
+  function clear() {
     visible(false);
-    if (preserve) truncate(0);
-    else steps.length=0;
+    downstream=null;
+    steps.length=0;
+    others.length=0;
     index=0;
     preview=null;
     for (const id of ["settings","outputName","mode","controlNote","instruction","statuses","finish","toggleSettings","answer"])
       $(id).replaceChildren();
+  }
+
+  function bundle() {
+    return {steps:steps.slice(),index,expanded:$("toggleSettings").getAttribute("aria-expanded")==="true"};
+  }
+  function snapshot() {
+    const current=bundle();
+    if (active && index===1) steps[1].expanded=$("settings").querySelector(".projection").open;
+    return {pipeline:snapshotPipeline(current),others:others.map(snapshotPipeline)};
+  }
+  function park() {
+    if (steps.length) others.push(bundle());
+    downstream=null;
+    steps.length=0;
+    index=0;
+    preview=null;
+    visible(false);
+  }
+  function load(current) {
+    if (!current) return;
+    steps.push(...current.steps);
+    index=current.index;
+    expand(current.expanded);
+  }
+  function restore(workspace) {
+    others.push(...workspace.others);
+    load(workspace.pipeline);
+    if (workspace.panel==="pipeline") {
+      visible(true);
+      display(index,false);
+      expand(workspace.pipeline.expanded);
+    }
+  }
+  function reopen(position) {
+    const [item]=others.splice(position,1);
+    park();
+    load(item);
+    start();
+    expand(item.expanded);
+  }
+  function list() {
+    return others.map(({steps,index},i)=>{
+      const label=steps[2]?.name || steps[1]?.name || keyOf(steps[0].first);
+      const source=steps.length>1?" · "+keyOf(steps[0].first):"";
+      return (i+1)+". "+label+source+" · "+titles[index]+(steps[index].custom?" · Custom SQL":"");
+    });
+  }
+  function extend(catalog,imported) {
+    // Adding a view or file leaves existing bindings valid. Keep the same
+    // object identities for the selected sources and append membership.
+    for (const item of [...others,bundle()]) {
+      const source=item.steps[0];
+      if (!source) continue;
+      const additions=catalog.filter(t=>t.layer==="bronze" && !source.tables.some(x=>x.name===t.name));
+      source.tables=source.tables.concat(additions);
+      source.right ??= source.tables.find(t=>t!==source.first);
+    }
+    if (imported) park();
+    else if (active) visible(false);
+  }
+
+  // Stage catalog edits before retiring the old session. An editor revision
+  // becomes the linked step's custom SQL, keeping its controls available.
+  async function reconcile(project,catalog,session) {
+    const removed=project.views.length<state.project.views.length || project.sources.length<state.project.sources.length;
+    const drafts=[];
+    async function adapt(item) {
+      const raw=snapshotPipeline(item);
+      if (!raw) return null;
+      for (const [i,s] of item.steps.entries()) {
+        if (!s.saved || project.views.includes(s.saved)) continue;
+        const revised=project.views.find(v=>keyOf(v)===keyOf(s.saved));
+        if (!revised) raw.steps[i].saved=null;
+        else if (s.sql===s.saved.sql && s.name===s.saved.name && s.sql!==revised.sql)
+          raw.steps[i].customSql=revised.sql;
+      }
+      const source=raw.steps[0];
+      if (removed && source.mode!=="append") {
+        source.others=source.others.filter(k=>catalog.some(t=>keyOf(t)===k));
+      }
+      if (removed && !["left","inner"].includes(source.mode) && !catalog.some(t=>keyOf(t)===source.right)) {
+        const other=catalog.find(t=>t.layer==="bronze" && keyOf(t)!==source.first);
+        source.right=other?keyOf(other):null;
+        source.rightKey="";
+      }
+      try {
+        return await rebind(raw,project,catalog,session,project.demo && project.sources.length===2);
+      } catch (e) {
+        if (session.closed) throw e;
+        if (!removed) throw Error("This replacement would break a pipeline. Save under a new view name instead.");
+        drafts.push(item.steps);
+        return null;
+      }
+    }
+    const current=await adapt(bundle()), remaining=[];
+    for (const item of others) {
+      const updated=await adapt(item);
+      if (updated) remaining.push(updated);
+    }
+    return ()=>{
+      clear();
+      for (const group of drafts) group.forEach(archive);
+      load(current);
+      others.push(...remaining);
+    };
   }
 
   function start() {
@@ -70,7 +182,10 @@ export function pipeline(state,{execute,install,dropResult,enterEditor,openProje
     if (active) return;
     enterEditor();
     visible(true);
+    const expanded=$("toggleSettings").getAttribute("aria-expanded")==="true";
+    const resumed=steps[index].sql!==undefined;
     display(index);
+    if (resumed) expand(expanded);
   }
 
   function update() {
@@ -90,7 +205,7 @@ export function pipeline(state,{execute,install,dropResult,enterEditor,openProje
     $("finish").hidden = !done;
     if (done) {
       const b = button("View lineage",()=>showLineage(keyOf(s.saved)));
-      const again = button("New pipeline",()=>{clear(true);start();});
+      const again = button("New pipeline",()=>{park();start();});
       b.disabled = again.disabled = busy;
       $("finish").replaceChildren(node("strong",keyOf(s.saved)+" saved in this tab"),
         node("span","Save the project to keep the SQL. Select Parquet to keep the rows."),b,again);
@@ -152,8 +267,9 @@ export function pipeline(state,{execute,install,dropResult,enterEditor,openProje
     changed();
   }
 
-  function display(i) {
+  function display(i,auto=true) {
     index=i;
+    downstream=i+1<steps.length ? {steps:structuredClone(steps),index:steps.length-1,expanded:false}:null;
     const s = step();
     invalidate();
     $("setupTitle").textContent=headings[i];
@@ -183,7 +299,7 @@ export function pipeline(state,{execute,install,dropResult,enterEditor,openProje
     window.scrollTo(0,0);
     $("builder").scrollTop=0;
     $("setup").scrollTop=0;
-    if (editor.value && !s.custom) execute();
+    if (auto && editor.value && !s.custom && !(i===1 && steps[0].custom && s.restored)) execute();
     else if (s.custom) editor.focus({preventScroll:true});
   }
 
@@ -196,7 +312,7 @@ export function pipeline(state,{execute,install,dropResult,enterEditor,openProje
       const metric = s.measure==="dv_value" && s.checkedMeasure ? s.checkedMeasure : s.measure;
       const answer = $("answer");
       const formatted = String(value).replace(/(\.\d*?)0+$/,"$1").replace(/\.$/,"");
-      const sample = steps[1].demo && s.checkedMeasure==="miles" && s.measure==="dv_value" && s.operation==="sum"
+      const sample = steps[1].demo && s.stats.statuses && s.checkedMeasure==="miles" && s.measure==="dv_value" && s.operation==="sum"
         && steps[1].dedup.key==="ride_id" && !steps[1].filtering;
       const totalText = s.operation==="count"?formatted+" rows":value===null?"No valid numbers":formatted+" "+metric;
       answer.replaceChildren(node("strong",totalText));
@@ -261,7 +377,7 @@ export function pipeline(state,{execute,install,dropResult,enterEditor,openProje
   $("toggleSettings").onclick=()=>expand($("toggleSettings").getAttribute("aria-expanded")!=="true");
   $("pipeline").onclick=start;
   $("buildExample").onclick=()=>{
-    if (steps.length) clear(true);
+    if (steps.length) park();
     start();
   };
   $("next").onclick=()=>advance().catch(e=>{expand(true);problem(e);});
@@ -271,11 +387,13 @@ export function pipeline(state,{execute,install,dropResult,enterEditor,openProje
     step().custom=false;
     $("notice").hidden=true;
     generateSQL();
-    if (editor.value) execute();
+    if (editor.value && !(index===1 && steps[0].custom && step().restored)) execute();
   };
   tabs.forEach((b,i)=>b.onclick=()=>display(i));
   return {get active(){return active;},
     get inspectChecks(){return active && index===1 && step().checking && !step().custom;},
-    start,edit,show,clear,invalidate,
+    start,edit,show,clear,invalidate,snapshot,restore,extend,list,reopen,reconcile,
+    get summary(){return active && index===2 ? step():null;},
+    refreshSummary(){renderControls(index,step(),generateSQL);},
     leave(){visible(false);preview=null;},busy(on){busy=on;update();}};
 }

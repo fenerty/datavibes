@@ -29,9 +29,20 @@ Start with **Build this pipeline → Prepare data → Save Silver & continue →
 2. In **Source**, use one read-only Bronze table, append matching exports, or join two tables by a pair of columns. A left join keeps unmatched left rows. An inner join keeps matches only. Multiple matches can multiply rows.
 3. In **Prepare**, select column names under **Columns & types** to rename or convert them. A conversion that fails produces NULL. Optionally filter the original values or check for repeats. Select **Run** after changes. Review the full counts and select a status to inspect its rows. Saving Silver keeps every row that passed the filter, including flagged rows.
 4. In **Summarize**, choose a calculation and optionally a category or time period. A generated repeat check contributes only accepted rows. A custom query with similar column names needs an explicit choice. **Save Gold** adds the summary to the catalog in this tab.
-5. **Save project** downloads aliases, input schemas, and saved view SQL. Review the JSON first. Names and SQL literals can expose private information. Reopening restores saved SQL, without unsaved drafts or control settings. Reconnect the original files to rerun it. **Parquet** exports all rows and columns from the chosen query, including any limit written into the SQL.
+5. **Save** downloads the workspace. **Parquet** exports all rows and columns from the chosen query, including any limit written into the SQL.
 
-Editing a step's SQL pauses its controls. Run with Ctrl+Enter or ⌘+Enter. Continue with the edited query or choose **Use controls** to return to generated SQL. The edited query remains a draft in **SQL editor** for this session. Use **Lineage** on a saved view to inspect its inputs and edit its definition.
+Editing a step's SQL pauses its controls. Run with Ctrl+Enter or ⌘+Enter. Continue with the edited query or choose **Use controls** to return to generated SQL. The edited query remains a draft in **SQL editor**. Use **Lineage** on a saved view to inspect its inputs and edit its definition.
+
+## Pick up next month
+
+1. Choose **Save** or press Ctrl+S or ⌘+S. Name the project, keep **Entire workspace** selected, review its contents, then choose **Download project**. You can save halfway through a step, even with an unfinished query.
+2. Keep the downloaded `.datavibes.json` file and the original inputs separately. To update a table called `bronze.orders`, choose February's export for that same table when reopening. The original file is needed only to reproduce January's results.
+3. In a fresh tab, choose **Project → Open project → Review project**. Match each Bronze table to a CSV or Parquet file of the same format, column names, and types. Filenames and column order may change. Check the mapping yourself when several files have the same schema. A failed match leaves your current workspace intact.
+4. Choose **Open and run** for a fresh preview or **Open without preview** to resume editing first. Both validate inputs and saved views. Unfinished custom SQL waits for **Run**. The saved views remain separate from your edits until you explicitly save them. Use **Project → Other pipelines** to switch among workflows.
+
+The full workspace includes saved view definitions, visual settings, active step or editor selection, and original and edited SQL, including inactive drafts. Editing an earlier step keeps the prior downstream workflow under **Other pipelines**. Downloads are separate snapshots. Save again to keep subsequent changes. There is no automatic browser storage.
+
+Project files are plain text, limited to 2 MB. They omit source files, rows, and cached results. Names, filters, and SQL can still contain private values. **Saved views and schemas only** exports the smaller version 1 format and leaves out visual settings and drafts. Older version 1 files still open.
 
 ## Know what counted
 

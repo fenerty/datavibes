@@ -12,7 +12,17 @@
 
 The pipeline builder shares the editor, worker, catalog, and project format. Source choices generate a SELECT. Prepare wraps the validated source query and uses its actual output columns. Summarize reads the saved Silver view. Only an explicit save adds a view. Never silently replace another view. The source files stay read-only.
 
-Keep each step's controls and SQL in memory. Editing SQL takes ownership of that step until the user explicitly returns to the controls. Invalidate previews on every query change. Do not infer control settings by parsing arbitrary SQL. A downloaded project contains saved SQL definitions, without editor state or a second executable representation of the pipeline.
+Editing SQL takes ownership of that step until the user explicitly returns to the controls. Invalidate previews on every query change. Do not infer control settings by parsing arbitrary SQL.
+
+## Local project files
+
+Version 2 adds a named workspace to the version 1 recipe. The default explicit download includes source aliases and expected schemas, ordered view definitions, editor drafts and their reset text, visual pipeline settings and custom SQL, and the current selection. Keep version 1 readable as a definitions-only project. Never save file handles, raw source files, results, status counts, plans, or errors. Project files are plaintext. Show the contents and warn about SQL, filters, and names before download. Do not add automatic storage.
+
+On open, review the project and map each Bronze alias to an original or replacement file. Check the selected files against the expected schema before binding dependent views. Validate the workspace and rebind references in a candidate session before replacing the existing tab state. Reconstruct generated queries from typed settings. Preserve custom SQL as text and require Run for uncommitted edits. Use the worker's statement policy for metadata checks as well as previews. Never promote a draft into a saved definition on open. Recompute previews from the newly selected inputs.
+
+Reordered inputs use a projection in the saved column order, including after a worker restart. Use the same schema checks for both opening modes. Opening without preview skips the results scan and any count queries. The controls still need metadata for a completed Source. A draft's original text is also untrusted. Reset restores the text and requires Run unless the text exactly matches the application-generated table query.
+
+Store the current pipeline separately from the others. Keep the previous workflow when editing an earlier step. Rebind affected steps when editing a saved view through the SQL editor. Preserve unrelated workflows. If replacing a definition would invalidate a pipeline, require a different view name. Removing a table can invalidate its pipeline and requires explicit confirmation.
 
 Guided previews count the full query separately from the bounded sample. The counts describe the output after filters. A status filter changes the preview only. Show that scope and keep it separate from the saved SQL. Repeated scans can differ for volatile queries or changing files. A failed scan must leave the editor available and block advancing with stale data.
 
@@ -22,7 +32,8 @@ One message at a time per worker. Each request receives one reply, either the pa
 
 | Request | Reply |
 | --- | --- |
-| `{op:"start", core, parquet, json, sources, views}` | `{version, catalog}`. Core is gzip bytes. Extensions are plain bytes. Sources are `{name, file, format}` with a File and format csv or parquet. Views are ordered `{layer, name, sql}` definitions in silver or gold. |
+| `{op:"start", core, parquet, json, sources, views, expected?}` | `{version, catalog}`. Core is gzip bytes. Extensions are plain bytes. Sources are `{name, file, format}` with a File and format csv or parquet. Views are ordered `{layer, name, sql}` definitions in silver or gold. Optional expected input schemas come from the reviewed project. |
+| `{op:"describe", sql}` | `{canonicalSql, allColumns}` after the same statement checks as Run. Used to reconstruct Prepare from a previously completed Source without running a draft preview. |
 | `{op:"run", sql}` | `{fields, types, rows, more, ms, depends}` with at most 200 rows. Each row is an array. Render large integers and decimals without losing significant digits. |
 | `{op:"run", sql, guided:true, inspectChecks?, status?}` | Also return validated `canonicalSql`, ordered `allColumns`, and `stats` with total rows. Request status counts only for a generated repeat check. Show up to 150 columns. |
 | `{op:"profile", sql}` | `{plan, ms}` for an explicit rerun of the validated statement, capped at 201 rows. Only the application supplies EXPLAIN ANALYZE. |

@@ -41,6 +41,8 @@ export function picker(accept,multiple=false) {
 // Clear the dialog's nodes on close so discarded selections are released.
 export function dismiss() {
   $("dialog").close();
+  $("title").textContent = "";
+  $("actions").before($("error"));
   $("content").replaceChildren();
   $("actions").replaceChildren();
   $("error").textContent = "";

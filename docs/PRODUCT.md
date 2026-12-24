@@ -18,6 +18,10 @@ The reference case has six rows across two files. The sum is 104 miles. Counting
 
 A first-time visitor should be able to reproduce 91 from the original exports without typing SQL or naming any views. Keep the generated SQL in the normal editor throughout. On a fresh import, start with one file. Let the user stack matching exports or join two tables explicitly, select and convert fields, filter records, check repeats, and summarize by a category or calendar period. Show which records contribute to an answer and offer a way to inspect exceptions beyond the first page. Never guess that two personal exports should be combined or that a field is a unique key.
 
+## Next month
+
+Save from any step, even halfway through writing a query. In a fresh tab, open the downloaded project, choose the new files by their roles, and return to the same step or editor draft. Changing a filename should require no edits to the workflow. Keep unfinished changes distinct from saved views. A file mismatch should identify the affected input, let the user retry, and leave the existing workspace intact.
+
 ## Design direction
 
 Keep the compact SQL workspace from the portfolio. Use the original mark, typography, catalog tree, stage colors, editor gutter, query actions, and results grid. Put common tasks where the user needs them. Let a control generate ordinary SQL, then let the user inspect and change it. Keep feedback close to the action. Explain failures in terms of what users can do next.

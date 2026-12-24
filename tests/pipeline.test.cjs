@@ -180,7 +180,8 @@ test("editable steps keep user SQL, safe defaults, and saved definitions on narr
   await ready();
   assert.equal(await page.locator("#results td").innerText(),"1");
   await click("#project");
-  await page.getByRole("button",{name:"Save project",exact:true}).click();
+  await page.locator("#dialog").getByRole("button",{name:"Save project",exact:true}).click();
+  await click("#content .projectReview summary");
   const spec = JSON.parse(await page.locator("#content pre").innerText());
   assert.equal(spec.views.find(t=>t.name==="prepared").sql,custom);
   assert.match(spec.views.find(t=>t.name==="prepared_2").sql,/001/);

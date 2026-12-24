@@ -1,0 +1,124 @@
+import { keyOf, queryOf, examples, demoQueries } from "./project.js";
+import { sourceStep, prepareStep, summaryStep, generate } from "./pipeline-controls.js";
+import { markers, relation } from "./transforms.js";
+
+function check(condition) {
+  if (!condition) throw Error("The saved pipeline no longer matches its tables or columns. Check the project file.");
+}
+
+// Regenerate instead of accepting a serialized query as generated. An unfinished
+// last step (e.g. a join with no keys yet) is a valid place to stop editing.
+function applyEdit(step,raw,index) {
+  step.custom=raw.customSql!==null;
+  if (step.custom) step.sql=raw.customSql;
+  else {
+    try {
+      const sql=generate(index,step);
+      if (sql.length<=16000) step.sql=sql;
+    } catch {
+      // The regular controls show the generator's error when this step opens.
+    }
+  }
+  return step;
+}
+
+export async function rebind(saved,project,catalog,session,demo) {
+  const [input,clean,aggregate]=saved.steps;
+  const tables=catalog.filter(t=>t.layer==="bronze");
+  function bronze(key) {
+    const t=tables.find(t=>keyOf(t)===key);
+    check(t);
+    return t;
+  }
+  function view(key,layer) {
+    if (key===null) return;
+    const v=project.views.find(t=>t.layer===layer && keyOf(t)===key);
+    check(v);
+    return v;
+  }
+  const source=sourceStep(tables,input.first,demo);
+  check(source.first===bronze(input.first));
+  source.mode=input.mode;
+  source.others=new Set(input.others.map(bronze));
+  source.right=input.right?bronze(input.right):undefined;
+  check(source.right!==source.first && (source.right || (input.mode==="single" && tables.length===1)));
+  check(!input.leftKey || source.first.columns.some(([c])=>c===input.leftKey));
+  check(!input.rightKey || source.right?.columns.some(([c])=>c===input.rightKey));
+  source.leftKey=input.leftKey;
+  source.rightKey=input.rightKey;
+  const steps=[applyEdit(source,input,0)];
+  if (clean) {
+    check(source.sql);
+    const meta=await session.request({op:"describe",sql:source.sql});
+    const prepare=prepareStep(source,meta,demo && source.mode==="append" && !source.custom);
+    prepare.restored=true;
+    check(prepare.columns.length===clean.columns.length);
+    for (const [i,column] of clean.columns.entries()) {
+      check(column.name===prepare.columns[i].name);
+      Object.assign(prepare.columns[i],column);
+    }
+    check(prepare.columns.some(c=>c.name===clean.filter.name));
+    check(!clean.checking || prepare.originals.length>=2);
+    for (const key of [clean.dedup.key,clean.dedup.measure]) check(!key || prepare.originals.includes(key));
+    const {name,expanded,selected,filtering,filter,checking,dedup}=clean;
+    Object.assign(prepare,{name,expanded,selected,filtering,filter,checking,dedup,saved:view(clean.saved,"silver")});
+    steps.push(applyEdit(prepare,clean,1));
+    if (aggregate) {
+      check(prepare.saved && prepare.name===prepare.saved.name && prepare.sql===prepare.saved.sql);
+      const table=catalog.find(t=>keyOf(t)===clean.saved);
+      const has=name=>table.columns.some(([c])=>c===name);
+      check(has(aggregate.measure) && (!aggregate.group || has(aggregate.group)));
+      check(aggregate.period==="none" || aggregate.group);
+      check(!aggregate.checked || markers.every(has));
+      const measure=checking && !prepare.custom?dedup.measure:null;
+      check(!measure || aggregate.checked);
+      const summary=summaryStep(table,{},measure);
+      const {name,operation,group,period,checked}=aggregate;
+      Object.assign(summary,{name,operation,group,period,checked,measure:aggregate.measure,saved:view(aggregate.saved,"gold")});
+      steps.push(applyEdit(summary,aggregate,2));
+    }
+  }
+  return {steps,index:saved.index,expanded:saved.expanded};
+}
+
+// No rows, counts, or historical preview flags come from the file. Everything
+// needed for a successful reopen is bound in the disposable candidate worker.
+export async function resumeProject(workspace,project,catalog,session,preview) {
+  const demo=project.demo && project.sources.length===2;
+  const tutorial=demo && examples().views.every(v=>project.views.some(t=>keyOf(v)===keyOf(t) && v.sql===t.sql));
+  const bind=item=>rebind(item,project,catalog,session,demo);
+  const pipeline=workspace.pipeline && await bind(workspace.pipeline);
+  const others=[];
+  for (const item of workspace.others) others.push(await bind(item));
+  const restored={...workspace,pipeline,others,tutorial};
+  if (!preview) return {...restored,deferred:true};
+  let sql,inspectChecks=false;
+  const guided=workspace.panel==="pipeline";
+  if (guided) {
+    const {steps,index}=pipeline;
+    const current=steps[index];
+    if (index===2) await refreshCounts(current,session);
+    const committed=current.saved && current.saved.sql===current.sql && current.saved.name===current.name;
+    const generated=!current.custom && !(index===1 && steps[0].custom);
+    if (committed || generated) sql=current.sql;
+    inspectChecks=index===1 && current.checking && !current.custom;
+  } else if (workspace.panel==="editor") {
+    const draft=workspace.drafts[workspace.active];
+    const table=catalog.find(t=>keyOf(t)===draft.target);
+    if ((table && draft.sql===queryOf(table)) || (tutorial && demoQueries.some(d=>d.sql===draft.sql)))
+      sql=draft.sql;
+  }
+  restored.status=inspectChecks?workspace.status??undefined:undefined;
+  if (sql) restored.preview=await session.request({op:"run",sql,guided,inspectChecks,status:restored.status});
+  return restored;
+}
+
+export async function refreshCounts(summary,session) {
+  if (!summary?.checkedMeasure || summary.stats.statuses) return false;
+  const counts=await session.request({op:"run",sql:
+    "SELECT count(*), count(*) FILTER (WHERE dv_status = 'accepted'), "+
+    "count(*) FILTER (WHERE dv_status = 'repeat') FROM "+relation(summary.table)});
+  const [total,accepted,repeat]=counts.rows[0];
+  summary.stats={total,statuses:{accepted,repeat}};
+  return true;
+}

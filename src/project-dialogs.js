@@ -1,0 +1,181 @@
+import { $, action, button, dismiss, download, field, modal, node, picker, problem, select, textbox } from "./ui.js";
+import { examples, maxProjectBytes, parseRecipe, recipe } from "./project.js";
+import { projectName } from "./workspace.js";
+
+const note = text=>node("p",text);
+const count = (n,label)=>n+" "+label+(n===1?"":"s");
+const stages=["Source","Prepare","Summarize"];
+function inventory(spec) {
+  const w=spec.workspace;
+  const info=node("div",null,"projectInfo");
+  const counts=[count(spec.inputs.length,"source"),count(spec.views.length,"view")];
+  if (w) counts.push(count(w.others.length+Number(!!w.pipeline),"pipeline"),count(w.drafts.length,"SQL draft"));
+  info.append(node("span",counts.join(" · ")));
+  if (w) {
+    const step=w.pipeline?.steps[w.pipeline.index];
+    const where=w.panel==="pipeline" ? stages[w.pipeline.index]+(step.customSql!==null?" · Custom SQL":""):
+      w.panel==="editor"?"SQL editor · "+w.drafts[w.active].title:({columns:"Columns",lineage:"Lineage",sample:"Sample data"})[w.panel]+" · "+w.selected;
+    info.append(node("strong","Resume in "+where));
+  } else info.append(node("strong","Definitions only · Version 1"));
+  return info;
+}
+
+function review(json) {
+  const details=node("details",null,"projectReview");
+  details.append(node("summary","Review SQL and settings"),node("pre",json,"readout"));
+  return details;
+}
+
+function filename(name) {
+  const base=name.replace(/[<>:"/\\|?*]/g,"_").replace(/[. ]+$/,"");
+  return (base || "Workspace")+".datavibes.json";
+}
+
+export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reopen}) {
+  function saveProject() {
+    const name=textbox(state.project.name || (state.project.demo?"Cycling":"Workspace"));
+    name.maxLength=80;
+    const kind=select([["workspace","Entire workspace"],["recipe","Saved views and schemas only"]]);
+    const content=node("div");
+    modal("Save project",field("Project name",name),field("Include",kind),content);
+    function build() {
+      const spec=recipe({...state.project,name:projectName(name.value)},state.catalog,
+        kind.value==="workspace"?snapshot():null);
+      const json=JSON.stringify(spec,null,2);
+      if (new Blob([json]).size>maxProjectBytes) throw Error("Project exceeds 2 MB. Try saving just the views and schemas.");
+      // Reject an invalid snapshot before offering a download.
+      parseRecipe(json);
+      return {spec,json};
+    }
+    const submit=action("Download project",()=>{
+      const {json}=build();
+      state.project.name=name.value.trim();
+      download(json,filename(state.project.name));
+      dismiss();
+    },"accent");
+    function refresh() {
+      try {
+        const {spec,json}=build();
+        content.replaceChildren(inventory(spec),
+          note(spec.sample?"The cycling files reconnect automatically.":spec.inputs.length?
+            "Keep your files separately. Reconnect them or choose new exports next time.":"You can reopen this project without source files."),
+          note(spec.workspace?
+            "This plain-text file includes pipeline settings, original and edited SQL, and drafts. Names, filters, and edits may reveal private information. Source files and results are excluded.":
+            "Includes table names, column types, and saved SQL in plain text. Excludes controls, drafts, source files, and results."),
+          review(json));
+        $("error").hidden=true;
+        submit.disabled=false;
+      } catch (e) {
+        content.replaceChildren();
+        problem(e);
+        submit.disabled=true;
+      }
+    }
+    name.oninput=kind.onchange=refresh;
+    refresh();
+    name.select();
+  }
+
+  function confirmOpen(spec) {
+    const rows=[];
+    const mapping=node("div",null,"inputMapping");
+    if (!spec.sample && spec.inputs.length) {
+      mapping.append(node("h3","Reconnect Bronze tables"),
+        note("Use the original or a replacement for each table. Filenames and column order may change. Keep column names and types. Check files with identical columns carefully."));
+      for (const t of spec.inputs) {
+        const input=picker("."+t.format);
+        const status=node("small",count(t.columns.length,"column")+" expected");
+        const row=node("div",null,"mappingRow");
+        const title="bronze."+t.name;
+        const label=field(title+" · "+t.format.toUpperCase(),input);
+        const schema=node("details",null,"projectReview");
+        schema.append(node("summary","Expected columns"),node("pre",t.columns.map(([key,type])=>key+"  "+type).join("\n"),"readout"));
+        row.append(label,status,schema);
+        mapping.append(row);
+        input.onchange=()=>{
+          const file=input.files[0];
+          row.classList.remove("mismatch");
+          input.removeAttribute("aria-invalid");
+          status.textContent=file?"Selected · "+count(t.columns.length,"column")+" expected":"Choose a file";
+          $("error").hidden=true;
+        };
+        rows.push({t,input,row,status});
+      }
+    }
+    const label=spec.name || "Saved definitions";
+    modal("Review project",node("h3",label,"projectName"),inventory(spec),mapping,
+      note(spec.sample?"Uses the built-in cycling files. Opening replaces this session.":
+        "Opening replaces this session after the inputs and views pass validation."),
+      note("Review the SQL first. Saved views and generated previews can run on open. Select Run yourself for unfinished drafts."),
+      review(JSON.stringify(spec,null,2)));
+    function markInput(item) {
+      item.row.classList.add("mismatch");
+      item.row.append($("error"));
+      item.input.setAttribute("aria-invalid","true");
+      item.input.focus({preventScroll:true});
+      requestAnimationFrame(()=>item.row.scrollIntoView({block:"center"}));
+    }
+    async function connect(preview) {
+      $("actions").before($("error"));
+      for (const {row,input} of rows) {
+        row.classList.remove("mismatch");
+        input.removeAttribute("aria-invalid");
+      }
+      const sample=spec.sample?examples().sources:[];
+      const sources=spec.sample?spec.inputs.map(t=>sample.find(s=>s.name===t.name)):rows.map(item=>{
+        const {t,input}=item;
+        const file=input.files[0];
+        if (!file || !file.size || !file.name.toLowerCase().endsWith("."+t.format)) {
+          markInput(item);
+          throw Error("Choose a "+t.format.toUpperCase()+" file for bronze."+t.name+".");
+        }
+        return {name:t.name,file,format:t.format};
+      });
+      try {
+        await install({name:spec.name,sources,views:spec.views,demo:spec.sample},
+          {replace:true,expected:spec.inputs,workspace:spec.workspace,preview});
+      } catch(e) {
+        const match=rows.find(({t})=>e.message.startsWith("Input changed for bronze."+t.name+":"));
+        if (match) markInput(match);
+        else requestAnimationFrame(()=>$("error").scrollIntoView({block:"center"}));
+        throw e;
+      }
+    }
+    if (spec.workspace) action("Open without preview",()=>connect(false));
+    action("Open and run",()=>connect(true),"accent");
+  }
+
+  function openProject() {
+    const input=picker(".json");
+    modal("Open project",field("Choose a datavibes project",input),
+      note("Open a trusted .datavibes.json file. You can review its contents and choose replacement files before switching projects."));
+    action("Review project",async()=>{
+      const file=input.files[0];
+      if (!file || file.size>maxProjectBytes) throw Error("Choose a project up to 2 MB.");
+      const text=await file.text();
+      if (input.isConnected && input.files[0]===file) confirmOpen(parseRecipe(text));
+    },"accent");
+  }
+
+  function project() {
+    modal("Project",node("h3",state.project.name || (state.project.demo?"Cycling example":"Local workspace"),"projectName"),
+      note("Work stays in this tab until you download a project. Save before closing or replacing it."));
+    const menu=node("div",null,"menu");
+    menu.append(button("Save project",saveProject),button("Open project",openProject),
+      button("Load cycling example",()=>{
+        modal("Replace this session?",note("This clears all current inputs, results, views, and drafts."));
+        action("Load example",()=>install(examples(),{replace:true}),"accent");
+      }),button("Clear workspace",()=>{
+        modal("Clear workspace?",note("Remove files, views, pipelines, SQL drafts, and results from this tab. Original files and downloads stay on disk."));
+        action("Clear workspace",()=>{dismiss();reset();},"accent");
+      }));
+    $("content").append(menu);
+    const others=otherPipelines();
+    if (others.length) {
+      const list=node("div",null,"pipelineList");
+      others.forEach((name,i)=>list.append(button(name,()=>{dismiss();reopen(i);})));
+      $("content").append(node("h3","Other pipelines"),list);
+    }
+  }
+  return {saveProject,project};
+}

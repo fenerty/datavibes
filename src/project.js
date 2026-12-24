@@ -1,7 +1,7 @@
 import { silverSQL } from "./transforms.js";
+import { projectName, readWorkspace } from "./workspace.js";
 
-// Persist only the transformation plan. File names are not read into it,
-// although the user's chosen aliases can still reveal personal information.
+export const maxProjectBytes = 2_000_000;
 export const keyOf = t => t.layer + "." + t.name;
 export const quoted = name => '"' + name.replaceAll('"', '""') + '"';
 export const queryOf = t => "SELECT " + (t.columns.length > 150
@@ -23,18 +23,23 @@ export function validateName(name) {
     throw Error("Choose a name starting with a lowercase letter or underscore. Use up to 63 lowercase letters, numbers, and underscores.");
 }
 
-export function recipe(project, catalog) {
+export function recipe(project, catalog, workspace) {
   const inputs = project.sources.map(({name, format}) => ({
     name, format, columns:catalog.find(t => t.layer === "bronze" && t.name === name).columns
   }));
-  return {version:1, sample:!!project.demo, inputs, views:project.views.map(({layer,name,sql}) => ({layer,name,sql}))};
+  const base={sample:!!project.demo, inputs, views:project.views.map(({layer,name,sql}) => ({layer,name,sql}))};
+  return workspace?{version:2,name:projectName(project.name || "Workspace"),...base,workspace:readWorkspace(workspace)}:
+    {version:1,...base};
 }
 
 export function parseRecipe(text) {
+  if (new Blob([text]).size>maxProjectBytes) throw Error("Choose a project up to 2 MB.");
   let data;
   try { data = JSON.parse(text); } catch { throw Error("Choose a datavibes project JSON file."); }
-  if (data?.version !== 1 || !Array.isArray(data.inputs) || !Array.isArray(data.views))
-    throw Error("Unsupported project. Choose a version 1 datavibes project.");
+  if (![1,2].includes(data?.version) || !Array.isArray(data.inputs) || !Array.isArray(data.views))
+    throw Error("Choose a version 1 or 2 datavibes project.");
+  if (data.inputs.length>1024 || data.views.length>1024 || typeof data.sample!=="boolean")
+    throw Error("Invalid project catalog or too many tables.");
   const seen = new Set();
   function unique(layer,name) {
     validateName(name);
@@ -42,20 +47,29 @@ export function parseRecipe(text) {
     if (seen.has(key)) throw Error("Duplicate table in project.");
     seen.add(key);
   }
-  const inputs = data.inputs.map(({name, format, columns}) => {
+  const inputs = data.inputs.map(input => {
+    const {name,format,columns}=input || {};
     unique("bronze", name);
+    if (data.sample && (!["rides_a","rides_b"].includes(name) || format!=="csv"))
+      throw Error("Unknown cycling example input.");
     if (!["csv","parquet"].includes(format) || !Array.isArray(columns) || !columns.length ||
         columns.length > 1024 || columns.some(c => !Array.isArray(c) || c.length !== 2 || c.some(s => typeof s !== "string")))
       throw Error("Invalid input specification.");
     return {name, format, columns};
   });
-  const views = data.views.map(({layer, name, sql}) => {
+  const views = data.views.map(view => {
+    const {layer,name,sql}=view || {};
     if (!["silver","gold"].includes(layer) || typeof sql !== "string" || !sql.trim() || sql.length > 16000)
       throw Error("Invalid view specification.");
     unique(layer,name);
     return {layer,name,sql};
   });
-  return {version:1,sample:data.sample===true,inputs,views};
+  const base = {version:data.version,sample:data.sample,inputs,views};
+  if (data.version===1) return base;
+  const workspace=readWorkspace(data.workspace);
+  if (workspace.selected ? !seen.has(workspace.selected) : seen.size>0 || workspace.panel!=="editor")
+    throw Error("The selected table is missing from this project.");
+  return {...base,name:projectName(data.name),workspace};
 }
 
 export function examples() {

@@ -4,6 +4,7 @@ import { keyOf, examples, demoQueries, queryOf } from "./project.js";
 import { $, button, node, grid, paint, measures, chart, modal, dismiss, download, clearDownloads, problem } from "./ui.js";
 import { dialogs } from "./dialogs.js";
 import { pipeline } from "./pipeline.js";
+import { refreshCounts, resumeProject } from "./resume.js";
 
 const blank = () => ({sources:[],views:[],demo:false});
 const state = {project:blank(),catalog:[],selected:"",version:"",drafts:[],active:0};
@@ -12,19 +13,54 @@ const profiler = createQueryPlan();
 const table = key => state.catalog.find(t=>keyOf(t)===key);
 const current = () => table(state.selected);
 const selectedView = () => state.project.views.find(t=>keyOf(t)===state.selected);
-const form = dialogs(state,{install,reset});
+const form = dialogs(state,{install,reset,snapshot,otherPipelines:()=>builder.list(),reopen:i=>builder.reopen(i)});
 let engine, job, result, panel = "editor";
 const builder = pipeline(state,{execute,install,dropResult,enterEditor:()=>showPanel("editor"),
   openProject:form.saveProject,showLineage:key=>{state.selected=key;drawCatalog();showPanel("lineage");},
   importFiles:form.importFiles});
 const titleCase = word => word[0].toUpperCase()+word.slice(1);
 
+function snapshot() {
+  const series=result && $("results").querySelector(".measure select");
+  return {...builder.snapshot(),panel:builder.active?"pipeline":panel,
+    selected:state.selected,drafts:state.drafts,active:state.active,
+    chart:series?result.fields[Number(series.value)]:null,status:result?.status??null};
+}
+
+function resume(workspace) {
+  state.drafts=workspace.drafts;
+  if (workspace.tutorial) {
+    state.tutorial=state.project.views.filter(v=>v.name==="rides" || v.name==="weekly_miles");
+    for (const draft of state.drafts) draft.note=demoQueries.find(d=>d.sql===draft.sql)?.note;
+  }
+  selectDraft(workspace.active);
+  state.selected=workspace.selected;
+  drawCatalog();
+  builder.restore(workspace);
+  if (!["pipeline","editor"].includes(workspace.panel)) return showPanel(workspace.panel,workspace.deferred);
+  if (!workspace.preview) {
+    if (editor.value) dropResult("Restored. Select Run to preview with these files.");
+    return;
+  }
+  showResult(workspace.preview,editor.value,workspace.status);
+  builder.busy(false);
+  if (workspace.chart && !$("chart").hidden) {
+    const index=result.fields.indexOf(workspace.chart);
+    if (measures(result).includes(index)) {
+      renderResult(true);
+      const select=$("results").querySelector(".measure select");
+      select.value=index;
+      select.onchange();
+    }
+  }
+}
+
 function busy(active, message) {
   if (active) {
     $("notice").hidden = true;
     $("notice").textContent = "";
   }
-  for (const element of document.querySelectorAll("nav button, #tree button, #examples, #reset, #queryTable, #saveView, #download, #import, #searchAll, #layerBadge, #inspect button, #about, #actions button, #content input, #close"))
+  for (const element of document.querySelectorAll("nav button, #tree button, #examples, #reset, #queryTable, #saveView, #download, #import, #saveProject, #searchAll, #layerBadge, #inspect button, #about, #actions button, #content input, #close"))
     element.disabled = active;
   editor.readOnly = active;
   $("queryPlan").disabled = active;
@@ -73,13 +109,13 @@ function showResult(data,sql,status) {
 
 // Rebuild in isolation. A broken file or view must never replace a working
 // catalog. Only the winning worker is kept after all definitions bind.
-async function install(project,{replace=false,focus,validate,expected,imported=false,guidedSave=false}={}) {
+async function install(project,{replace=false,focus,validate,expected,imported=false,guidedSave=false,workspace,preview=true}={}) {
   if (job) return;
   const candidate = new Session();
   job = candidate;
   busy(true,"Preparing tables…");
   let successful = false;
-  let progress;
+  let progress,restored;
   if ($("dialog").open) {
     progress = node("p","Checking tables and views…");
     $("actions").before(progress);
@@ -87,18 +123,20 @@ async function install(project,{replace=false,focus,validate,expected,imported=f
     progress.append(" ",stop);
   }
   try {
-    const {catalog,version} = await candidate.start(project);
-    for (const input of expected || []) {
-      const actual = catalog.find(t=>t.layer==="bronze" && t.name===input.name);
-      if (JSON.stringify(actual?.columns)!==JSON.stringify(input.columns))
-        throw Error("Columns or types changed in "+input.name+". Check the source before opening this project.");
-    }
+    const {catalog,version} = await candidate.start(project,expected);
+    if (workspace) restored=await resumeProject(workspace,project,catalog,candidate,preview);
+    const sources=project.sources.map(s=>({...s,columns:catalog.find(t=>t.layer==="bronze" && t.name===s.name).columns}));
     if (validate) await candidate.request({op:"run",sql:queryOf(catalog.find(t=>keyOf(t)===focus))});
+    const changed=!replace && !guidedSave && (state.project.sources.some(s=>!project.sources.includes(s)) ||
+      state.project.views.some(v=>!project.views.includes(v)));
+    const commitChanges=changed && await builder.reconcile(project,catalog,candidate);
     if (job!==candidate) return;
     engine?.close();
     engine = candidate;
     dismiss();
-    if (!guidedSave) builder.clear(!replace);
+    if (replace) builder.clear();
+    else if (commitChanges) commitChanges();
+    else if (!guidedSave) builder.extend(catalog,imported);
     if (replace) {
       state.tutorial = project.demo && !expected ? project.views : null;
       state.drafts = [];
@@ -106,7 +144,7 @@ async function install(project,{replace=false,focus,validate,expected,imported=f
       clearDownloads();
       $("find").value = "";
     }
-    state.project = project;
+    state.project = {...project,sources};
     state.catalog = catalog;
     state.version = version;
     state.selected = focus || (catalog.length?keyOf(catalog.at(-1)):"");
@@ -117,7 +155,9 @@ async function install(project,{replace=false,focus,validate,expected,imported=f
     if (!successful) candidate.close();
     if (job===candidate) { job = null; busy(false); }
   }
-  if (guidedSave) {
+  if (restored) {
+    resume(restored);
+  } else if (guidedSave) {
     drawCatalog();
   } else if (imported) {
     openQuery({title:"Query "+focus,target:focus,sql:queryOf(current()),layer:"silver"});
@@ -150,6 +190,8 @@ async function execute(op="run",sql=editor.value,status) {
       engine = active;
       state.version = started.version;
     }
+    if (guided && await refreshCounts(builder.summary,active)) builder.refreshSummary();
+    if (job!==active) return;
     const data = await engine.request({op:op==="sample"?"run":op,sql,guided,status,inspectChecks:builder.inspectChecks});
     if (job!==active) return;
     if (op==="profile") {
@@ -221,7 +263,7 @@ function choose(key) {
   drawCatalog();
   showPanel(panel==="editor"?"columns":panel);
 }
-function showPanel(name) {
+function showPanel(name,deferred=false) {
   if (job) return;
   const t = current();
   if (name!=="editor" && !t) return form.importFiles();
@@ -269,14 +311,17 @@ function showPanel(name) {
   inspect.append(button(source?"Remove file":"Remove view",()=>{
     const downstream = state.catalog.filter(x=>x.depends.includes(state.selected));
     if (downstream.length) return problem(Error("Remove or edit dependent views first: "+downstream.map(keyOf).join(", ")));
-    modal("Remove "+state.selected+"?",node("p","This removes the entry from the session. Original files stay on disk."));
+    modal("Remove "+state.selected+"?",node("p","Original files stay on disk. Pipelines that need this table lose their visual settings. Save the project first to keep them."));
     const b = button("Remove",async()=>{
       try {await install({...state.project,sources:state.project.sources.filter(s=>s!==source),views:state.project.views.filter(v=>v!==view)});}
       catch(e){problem(e);}
     });
     $("actions").append(b);
   },"remove"));
-  if (name==="sample") execute("sample",queryOf(t).slice(0,-1)+"\nLIMIT 5");
+  if (name==="sample") {
+    if (deferred) $("sample").replaceChildren(button("Load sample",()=>showPanel("sample")));
+    else execute("sample",queryOf(t).slice(0,-1)+"\nLIMIT 5");
+  }
 }
 
 function selectDraft(index,run=false) {
@@ -380,7 +425,8 @@ $("newQuery").onclick = () => openQuery({title:"New query "+(state.drafts.length
 $("reset").onclick = () => {
   const draft = state.drafts[state.active];
   draft.sql = draft.original;
-  selectDraft(state.active,!!draft.sql);
+  const t=table(draft.target);
+  selectDraft(state.active,!!t && draft.sql===queryOf(t));
 };
 $("examples").onchange = () => {
   const i = Number($("examples").value);
@@ -418,12 +464,17 @@ $("searchAll").onclick = () => {
   input.oninput(); input.focus();
 };
 document.addEventListener("keydown",e=>{
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==="s") {
+    e.preventDefault();
+    if (!document.querySelector("dialog[open]")) $("saveProject").click();
+  }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==="k" && !document.querySelector("dialog[open]")) {
     e.preventDefault(); $("searchAll").click();
   }
 });
 $("about").onclick = form.about;
 $("project").onclick = form.project;
+$("saveProject").onclick = () => {try {form.saveProject();} catch(e) {problem(e);}};
 $("import").onclick = () => form.importFiles();
 $("saveView").onclick = form.saveView;
 $("trace").onclick = () => openQuery(demoQueries[1],true);
