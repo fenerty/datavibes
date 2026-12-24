@@ -20,6 +20,10 @@ Version 2 adds a named workspace to the version 1 recipe. The default explicit d
 
 On open, review the project and map each Bronze alias to an original or replacement file. Check the selected files against the expected schema before binding dependent views. Validate the workspace and rebind references in a candidate session before replacing the existing tab state. Reconstruct generated queries from typed settings. Preserve custom SQL as text and require Run for uncommitted edits. Use the worker's statement policy for metadata checks as well as previews. Never promote a draft into a saved definition on open. Recompute previews from the newly selected inputs.
 
+Reordered inputs use a projection in the saved column order, including after a worker restart. Use the same schema checks for both opening modes. Opening without preview skips the results scan and any count queries. The controls still need metadata for a completed Source. A draft's original text is also untrusted. Reset restores the text and requires Run unless the text exactly matches the application-generated table query.
+
+Store the current pipeline separately from the others. Keep the previous workflow when editing an earlier step. Rebind affected steps when editing a saved view through the SQL editor. Preserve unrelated workflows. If replacing a definition would invalidate a pipeline, require a different view name. Removing a table can invalidate its pipeline and requires explicit confirmation.
+
 Guided previews count the full query separately from the bounded sample. The counts describe the output after filters. A status filter changes the preview only. Show that scope and keep it separate from the saved SQL. Repeated scans can differ for volatile queries or changing files. A failed scan must leave the editor available and block advancing with stale data.
 
 ## Worker contract
