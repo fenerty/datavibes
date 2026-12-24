@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <title>datavibes</title>
+  <!-- One continuous ribbon. The three parallel waves fold back on
+       alternating sides, leaving the upper right and lower left open. -->
+  <path stroke="#ff3621" stroke-width="27" stroke-linecap="round" stroke-linejoin="round" d="
+    M 410 114
+    C 384 97 359 99 328 77
+    S 280 32 256 32
+    C 224 32 205 67 159 82
+    S 98 107 60 131
+    Q 34 147 60 163
+    C 100 187 119 187 159 205
+    S 224 260 256 260
+    C 288 260 313 223 353 205
+    S 416 187 448 164
+    Q 468 150 468 175
+    C 468 208 475 216 448 234
+    C 416 257 393 257 353 275
+    S 288 330 256 330
+    C 224 330 199 293 159 275
+    S 96 257 64 234
+    Q 44 220 44 245
+    C 44 278 37 286 64 304
+    C 96 327 119 327 159 345
+    S 224 400 256 400
+    C 288 400 313 363 353 345
+    S 416 327 448 304
+    Q 468 290 468 315
+    C 468 348 475 356 448 374
+    C 416 397 393 397 353 415
+    S 288 470 256 470
+    C 224 470 199 433 159 415
+    S 96 397 50 368"/>
+</svg>

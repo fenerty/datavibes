@@ -1,0 +1,21 @@
+{
+  "name": "datavibes",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A self-contained browser SQL workspace for local data",
+  "packageManager": "pnpm@11.25.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "node scripts/build.cjs",
+    "test": "node --test tests/*.test.cjs"
+  },
+  "devDependencies": {
+    "@duckdb/duckdb-wasm": "1.33.1-dev136.0",
+    "apache-arrow": "17.0.0",
+    "esbuild": "0.28.2",
+    "playwright": "1.66.1"
+  }
+}
