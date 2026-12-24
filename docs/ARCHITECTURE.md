@@ -1,4 +1,12 @@
-# A workspace that runs from a file
+# One workspace for the web and offline use
+
+## Distribution
+
+Publish a small static landing page at `https://apf.fyi/datavibes/` from this repository's GitHub Pages project. Load the workspace only when a visitor chooses to launch it. The page can link to the repository, release downloads, and documentation. Keep the application independent of the portfolio build and its navigation.
+
+Serve the single document as `app/index.html`. Offer the same build as `datavibes.html` with a SHA-256 checksum on versioned GitHub Releases. Pages follows tested changes on main, so a newer browser build can precede the next tagged download. Stage an explicit list of public files in CI. Do not commit generated builds or publish the source tree as the site.
+
+Opening the hosted workspace requires a request to the host, which sees ordinary request metadata. Other pages on the same HTTPS host share its origin. Review the code delivered by that origin and keep the file download available for people who want a fixed copy they can check and run disconnected. The browser path adds no app API, third-party embeds, telemetry, service worker, or automatic project storage. Verify both the hosted subpath and the local file with synthetic data. Check network activity separately from browser storage.
 
 ## Decisions
 
@@ -76,4 +84,4 @@ The worker disables automatic extension loading, external access outside the vir
 
 ## Change policy
 
-Before adding an output, identify its source, transformation, denominator, and failure behavior. Before adding any networking, persistence, or execution capability, document the new boundary and review it independently. A hosted edition, provider connectors, multi-user features, arbitrary notebooks, and distributed storage are outside this build.
+Before adding an output, identify its source, transformation, denominator, and failure behavior. Before adding any networking, persistence, or execution capability, document the new boundary and review it independently. Hosted computation, provider connectors, multi-user features, arbitrary notebooks, and distributed storage are outside this build.

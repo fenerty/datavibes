@@ -24,7 +24,10 @@ function bundle(entry, globalName) {
 // already inlined. Their notices are supplied together in assets/. Collect
 // additional licenses from the package files used by either browser bundle.
 function notices(...builds) {
-  const parts = [text("assets/duckdb-license.txt")];
+  const parts = [
+    "datavibes", text("LICENSE"),
+    "Third-party software and fonts", text("assets/duckdb-license.txt")
+  ];
   const dirs = new Set();
   for (const build of builds) {
     for (const input of Object.keys(build.metafile.inputs)) {
@@ -79,12 +82,15 @@ async function build() {
   const bindings = bundle(engine.bindings, "duckdb");
   const worker = bindings.outputFiles[0].text + "\n" + text("src/worker.js");
   const app = bundle("src/app.js");
+  const core = gzipSync(engine.core, {level: 9});
+  // Use the RFC 1952 default OS field so Windows and Linux builds agree.
+  core[9] = 255;
   const assets = {
     MARK: Buffer.from(text("assets/datavibes.svg")).toString("base64"),
     SANS: asset("dm-sans-latin.woff2"),
     MONO: asset("dm-mono-latin.woff2"),
     WORKER: Buffer.from(worker).toString("base64"),
-    ENGINE: gzipSync(engine.core, {level: 9}).toString("base64"),
+    ENGINE: core.toString("base64"),
     PARQUET: engine.parquet.toString("base64"),
     JSON: engine.json.toString("base64"),
     LICENSES: notices(bindings, app)
@@ -105,8 +111,21 @@ async function build() {
   const scripts = [...page.matchAll(/<script>([\s\S]*?)<\/script>/gi)];
   if (scripts.length !== 1 || !page.includes("@@SCRIPT_HASH@@")) throw Error("Expected one hashed app script");
   const html = page.replace("@@SCRIPT_HASH@@", sha256(scripts[0][1], "base64"));
-  fs.mkdirSync(path.join(root, "dist"), {recursive: true});
-  fs.writeFileSync(path.join(root, "dist/datavibes.html"), html);
+  const dist = path.join(root, "dist");
+  const pages = path.join(dist, "pages");
+  fs.mkdirSync(path.join(pages, "app"), {recursive: true});
+  fs.writeFileSync(path.join(dist, "datavibes.html"), html);
+  fs.writeFileSync(path.join(dist, "datavibes.html.sha256"), sha256(html, "hex") + "  datavibes.html\n");
+
+  // Stage only public, reviewed assets. Never ship the checkout or a local data folder.
+  fs.copyFileSync(path.join(dist, "datavibes.html"), path.join(pages, "app/index.html"));
+  for (const file of [
+    "site/index.html", "site/site.css", "assets/datavibes.svg",
+    "assets/dm-sans-latin.woff2", "assets/dm-mono-latin.woff2"
+  ]) fs.copyFileSync(path.join(root, file), path.join(pages, path.basename(file)));
+  fs.writeFileSync(path.join(pages, "licenses.txt"), [
+    text("LICENSE"), text("assets/dm-mono-license.md"), text("assets/dm-sans-license.md")
+  ].join("\n\n"));
   console.log("Built dist/datavibes.html with DuckDB " + engine.version + " (" + Buffer.byteLength(html) + " bytes)");
   console.log("SHA-256 " + sha256(html, "hex"));
 }

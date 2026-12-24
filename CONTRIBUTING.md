@@ -22,3 +22,12 @@ Run the [build and browser tests](README.md#development) with Node 24. CI uses a
 To reproduce the optional public checks, use the [dataset guide](docs/DATASETS.md). Place the January 2024 green taxi Parquet, household appliance CSV, and extracted Jersey City ride CSV in the ignored `.work/examples/` directory. Name them `taxi.parquet`, `energy.csv`, and `rides.csv`. Optionally add January 2024 yellow taxis as `yellow.parquet`. Run `node tests/public-data.cjs` with `DV_BROWSER` set. This uses the real importer and the guide’s SQL in a browser context with networking disabled.
 
 Before releasing, inspect the network panel during import, queries, errors, exports, and reset with synthetic markers. Verify reload and history restoration. Check Chrome and Edge, another browser engine, keyboard use, and a physical narrow device. Record browser versions, artifact hash, known gaps, and dependency review. A pull request passing CI is only one part of this process.
+
+## Publishing
+
+The Pages project inherits `apf.fyi` from the user site. Leave the project's custom domain blank and keep HTTPS enforced. Pull requests run read-only checks. On a push to main, the workflow tests a clean build, verifies the list of public files, and uploads only `dist/pages/` for deployment. The deploy job alone can publish Pages. Keep local builds, sample inputs, and saved projects out of Git.
+
+1. Check the [landing page](https://apf.fyi/datavibes/) and launch the workspace. Inspect the initial request, then try the cycling example, synthetic imports, and exports. Verify the deployed document matches the checked build.
+2. To publish an offline version, download the **datavibes-offline** artifact from that successful main run within seven days. Extract it and check `sha256sum -c datavibes.html.sha256`. For Windows, compare `Get-FileHash .\datavibes.html -Algorithm SHA256` with the checksum file.
+3. Draft a GitHub Release with a new version tag at the exact tested commit. Attach `datavibes.html` and `datavibes.html.sha256` under those names so the latest download links keep working. Include the checks run and known gaps. Publish it as the latest release only after both assets are ready.
+4. Download the published HTML through the landing page, verify its hash again, and try it with networking disabled. Keep past releases intact.

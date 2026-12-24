@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>datavibes · A personal lakehouse for local files</title>
+  <meta name="description" content="Combine CSV and Parquet files, check for duplicates, and build interactive dashboards in your browser. Use controls or edit the SQL. Works offline.">
+  <link rel="canonical" href="https://apf.fyi/datavibes/">
+  <link rel="icon" href="datavibes.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <header class="wrap">
+    <div class="brand"><img src="datavibes.svg" alt="" width="32" height="32">datavibes</div>
+    <nav aria-label="Project">
+      <a href="https://github.com/fenerty/datavibes#try-it">Guide</a>
+      <a href="https://github.com/fenerty/datavibes" aria-label="View source on GitHub">GitHub
+        <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M5 15 15 5M5 5h10v10"/></svg>
+      </a>
+    </nav>
+  </header>
+  <main>
+    <section class="hero wrap" aria-labelledby="title">
+      <div class="intro">
+        <h1 id="title">Turn local files<br>into dashboards.</h1>
+        <p>Combine CSV and Parquet files, check for duplicates, and explore the results. Use simple controls or edit the SQL behind each step.</p>
+        <div class="actions">
+          <a class="launch" href="app/">Launch datavibes
+            <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 10h14m-6-6 6 6-6 6"/></svg>
+          </a>
+          <a href="https://github.com/fenerty/datavibes/releases/latest/download/datavibes.html">
+            <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M10 2v10m-4-4 4 4 4-4M3 12v5h14v-5"/></svg>
+            Download for offline use
+          </a>
+        </div>
+        <p class="privacy"><svg aria-hidden="true" viewBox="0 0 20 20"><rect x="4" y="8" width="12" height="10" rx="2"/><path d="M6 8V6a4 4 0 0 1 8 0v2m-4 4v2"/></svg>
+          Runs in your browser. No file uploads or sign-in.</p>
+      </div>
+
+      <section class="example" aria-labelledby="cycling">
+        <div class="example-head">
+          <h2 id="cycling">
+            <svg viewBox="0 0 28 22" aria-hidden="true"><circle cx="5.5" cy="15.5" r="4.5"/><circle cx="22.5" cy="15.5" r="4.5"/><path d="M5.5 15.5 10 7h9l-6 8.5H5.5M13 15.5 8.5 4H6m0 0h5m11.5 11.5L17.5 2h4"/></svg>
+            Cycling overview
+          </h2>
+          <span>Sample data</span>
+        </div>
+        <div class="summary" aria-live="polite" aria-atomic="true">
+          <span class="clean"><strong>91</strong> mi <span>5 rides</span></span>
+          <span class="raw"><strong>104</strong> mi <span>6 entries</span></span>
+        </div>
+        <svg class="plot" viewBox="0 0 400 148" role="img" aria-label="Miles by day. Monday 30, Tuesday 25, Thursday 13 or 26 if counted twice, Saturday 10, Sunday 13.">
+          <defs>
+            <linearGradient id="fill" x2="0" y2="1">
+              <stop stop-color="currentColor" stop-opacity=".20"/>
+              <stop offset="1" stop-color="currentColor" stop-opacity=".02"/>
+            </linearGradient>
+          </defs>
+          <path class="grid" d="M28 14H394M28 48H394M28 82H394M28 116H394"/>
+          <g text-anchor="end"><text x="18" y="18">30</text><text x="18" y="52">20</text><text x="18" y="86">10</text><text x="18" y="120">0</text></g>
+          <g text-anchor="middle"><text x="46" y="140">Mon</text><text x="128" y="140">Tue</text><text x="210" y="140">Thu</text><text x="292" y="140">Sat</text><text x="374" y="140">Sun</text></g>
+          <g class="clean">
+            <path class="area" d="M46 116V14L128 31 210 71.8 292 82 374 71.8V116Z"/>
+            <path d="M46 14 128 31 210 71.8 292 82 374 71.8"/>
+            <circle class="halo" cx="210" cy="71.8" r="13"/><circle cx="210" cy="71.8" r="5"/>
+          </g>
+          <g class="raw">
+            <path class="area" d="M46 116V14L128 31 210 27.6 292 82 374 71.8V116Z"/>
+            <path d="M46 14 128 31 210 27.6 292 82 374 71.8"/>
+            <circle class="halo" cx="210" cy="27.6" r="13"/><circle cx="210" cy="27.6" r="5"/>
+          </g>
+          <circle cx="46" cy="14" r="4.5"/><circle cx="128" cy="31" r="4.5"/>
+          <circle cx="292" cy="82" r="4.5"/><circle cx="374" cy="71.8" r="4.5"/>
+        </svg>
+        <label>
+          <input type="checkbox" checked aria-describedby="overlap">
+          <span>Count Thursday’s ride once<small id="overlap">Both exports include the same 13-mile ride.</small></span>
+        </label>
+      </section>
+    </section>
+    <div class="workflow">
+      <section class="wrap" aria-labelledby="flow">
+        <h2 id="flow">A personal lakehouse in your browser</h2>
+        <div class="steps">
+          <div>
+            <h3><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0"/></svg>Bronze</h3>
+            <p>Open one export or connect a folder. Inspect each source table while the original files stay untouched.</p>
+          </div>
+          <div>
+            <h3><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 9v12m3-6 2 2 4-4"/></svg>Silver</h3>
+            <p>Join tables, convert columns, and flag repeats. See which rows count and which need a closer look.</p>
+          </div>
+          <div>
+            <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18M8 16v-5m5 5V5m5 11V9"/></svg>Gold</h3>
+            <p>Summarize the rows and build linked charts. Save the project to run it again with next month’s files.</p>
+          </div>
+        </div>
+      </section>
+    </div>
+    <section class="details wrap" aria-labelledby="offline">
+      <h2 id="offline">Work offline</h2>
+      <div>
+        <p>Download <a href="https://github.com/fenerty/datavibes/releases/latest/download/datavibes.html"><code>datavibes.html</code></a> and open it in a desktop browser, even without an internet connection. The file includes DuckDB, the SQL engine that runs your queries. <a href="https://github.com/fenerty/datavibes/releases/latest">Release notes and checksum</a></p>
+        <p>Start with the cycling example or public data. This early version hasn’t had an independent security audit. GitHub logs visits to the website. <a href="https://github.com/fenerty/datavibes/blob/main/SECURITY.md">Privacy and limits</a></p>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap">
+    <span>datavibes by <a href="https://apf.fyi/">Austin P. Fenerty</a></span>
+    <a href="https://github.com/fenerty/datavibes/blob/main/LICENSE">MIT License</a>
+  </footer>
+</body>
+</html>
