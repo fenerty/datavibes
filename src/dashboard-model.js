@@ -1,7 +1,7 @@
 import { numeric } from "./dashboard-sql.js";
 
-// Only copy design settings. Queries, results, filter choices, and selected
-// values belong to the current session, even when a project supplies them.
+// Only copy design settings. Exact choices are allowed exclusively in
+// explicitly saved exports. Never persist result rows or filter menus.
 function check(valid) {
   if (!valid) throw Error("Invalid dashboard settings. Check the dashboard and widget definitions.");
 }
@@ -37,12 +37,57 @@ function readWidget(widget) {
   return {title:label(widget.title, 120), source:source(widget.source), kind, measure, group, op, sort, limit, width, color};
 }
 
+// Strings are the worker's exact group labels, including empty text, spaces
+// and leading zeroes. A missing value is distinct from every string.
+function exactChoice(value) {
+  check(value === null || (typeof value === "string" && value.length <= 4096 && !value.includes("\0")));
+  return value;
+}
+
+export function readExportSettings(value, widgets) {
+  check(value && typeof value === "object" && !Array.isArray(value));
+  check(Array.isArray(value.widgets) && value.widgets.length >= 1 && value.widgets.length <= 16);
+  check(Array.isArray(value.groups) && value.groups.length <= 6);
+  check(Array.isArray(value.filters) && value.filters.length <= 64);
+  const included = new Set();
+  const sources = new Set();
+  const selected = Array.from(value.widgets, item => {
+    const index = item?.index;
+    check(Number.isInteger(index) && index >= 0 && index < widgets.length && !included.has(index));
+    const widget = widgets[index];
+    check(["counter","bar","line"].includes(widget.kind));
+    included.add(index);
+    sources.add(widget.source);
+    return {index, title:label(item.title, 120)};
+  });
+  const groups = Array.from(value.groups, exactChoice);
+  const driver = value.driver;
+  if (driver === null) check(!groups.length);
+  else {
+    check(included.has(driver) && widgets[driver].kind !== "counter");
+    check(selected.some(({index}) => index !== driver && widgets[index].source === widgets[driver].source));
+    check(groups.length && new Set(groups).size === groups.length);
+  }
+  const fields = new Set();
+  const filters = Array.from(value.filters, filter => {
+    const key = source(filter?.source);
+    const name = column(filter.column);
+    const field = key+"\0"+name;
+    check(sources.has(key) && !fields.has(field));
+    fields.add(field);
+    return {source:key, column:name, value:exactChoice(filter.value)};
+  });
+  return {title:label(value.title, 120), widgets:selected, driver, groups, filters};
+}
+
 function readBoard(board) {
   check(Array.isArray(board?.widgets) && board.widgets.length <= 16);
   check(Array.isArray(board.filters) && board.filters.length <= 4);
   const widgets = Array.from(board.widgets, readWidget);
   const filters = Array.from(board.filters, f => ({source:source(f?.source), column:column(f.column)}));
-  return {name:label(board.name, 80), source:source(board.source), widgets, filters};
+  const design = {name:label(board.name, 80), source:source(board.source), widgets, filters};
+  if (board.exportSettings !== undefined) design.exportSettings = readExportSettings(board.exportSettings, widgets);
+  return design;
 }
 
 export function readBoards(value) {
@@ -71,6 +116,8 @@ export function validateBoards(boards, catalog) {
     }
     requireSource(board.source);
     for (const filter of board.filters) requireColumn(filter.source, filter.column);
+    // A chart selection can restrict a field without a dashboard dropdown.
+    for (const filter of board.exportSettings?.filters || []) requireColumn(filter.source, filter.column);
     for (const widget of board.widgets) {
       const {source, group, measure, op, kind} = widget;
       requireSource(source);

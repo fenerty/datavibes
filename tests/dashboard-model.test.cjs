@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const {readBoards, validateBoards} = require("../src/dashboard-model.js");
+const {readBoards, readExportSettings, validateBoards} = require("../src/dashboard-model.js");
 const {readWorkspace} = require("../src/workspace.js");
 const {recipe, parseRecipe} = require("../src/project.js");
 
@@ -92,7 +92,7 @@ test("validate inactive boards, required fields and numeric types against the ca
   }
 });
 
-test("a dashboard project requires version 4, a workspace and every referenced Gold view", () => {
+test("a dashboard without saved exports requires version 4, a workspace and every referenced Gold view", () => {
   for (const change of [d => d.version=1, d => d.version=2, d => d.version=3, d => delete d.workspace,
     d => delete d.workspace.boards, d => d.workspace.boards.items[1].source="gold.missing",
     d => d.workspace.boards.items[0].widgets[2].source="gold.missing",
@@ -123,4 +123,77 @@ test("preserve folder rules and the legacy formats when omitting dashboard setti
   const tooMany = recipe(folder, catalog, workspace);
   tooMany.inputs = Array.from({length:33}, (_, i) => ({...tooMany.inputs[0],name:"orders_"+i}));
   assert.throws(() => readProject(tooMany), /32 folder tables/);
+});
+
+const widgets = [...board.widgets,{...widget,kind:"counter",group:null,title:"Revenue"}];
+const settings = {
+  title:"Monthly report", widgets:[{index:3,title:"Total"},{index:0,title:"Sales by area"}],
+  driver:0, groups:[null,"","(Missing)"," 001 ","001","1"],
+  filters:[{source,column:"amount",value:"0.00"}]
+};
+
+test("only a full workspace with a saved export uses version 5, including inactive dashboards", () => {
+  const folder = {...project, sources:[{...project.sources[0],pattern:"orders-*.csv",recordKey:"id"}]};
+  const saved = structuredClone(workspace);
+  const first = saved.boards.items[0];
+  first.widgets = structuredClone(widgets);
+  first.exportSettings = structuredClone(settings);
+  first.filters[0].value = "EXCLUDED";
+  Object.assign(first.exportSettings, {sql:"EXCLUDED",views:["EXCLUDED"],html:"EXCLUDED"});
+  first.exportSettings.widgets[0].rows = [["EXCLUDED"]];
+  first.exportSettings.filters[0].options = ["EXCLUDED"];
+  for (const input of [project, folder]) {
+    const doc = recipe(input,catalog,saved);
+    assert.equal(doc.version,5);
+    assert.equal(doc.workspace.boards.active,1);
+    assert.deepEqual(doc.workspace.boards.items[0].exportSettings,settings);
+    assert.doesNotMatch(JSON.stringify(doc),/EXCLUDED/);
+    assert.deepEqual(readProject(doc),doc);
+    assert.throws(() => readProject({...doc,version:4}),/version 5/i);
+    const definitions = recipe(input,catalog);
+    assert.equal(definitions.version,input===folder?3:1);
+    assert.doesNotMatch(JSON.stringify(definitions),/Monthly report|exportSettings/);
+    assert.throws(() => readProject({...definitions,version:5}));
+  }
+  const doc = recipe(project,catalog,saved);
+  first.exportSettings.groups.reverse();
+  first.exportSettings.filters[0].value = "edited";
+  first.exportSettings.widgets[0].title = "edited";
+  assert.deepEqual(doc.workspace.boards.items[0].exportSettings,settings);
+  delete first.exportSettings;
+  const legacy = recipe(project,catalog,saved);
+  assert.equal(legacy.version,4);
+  assert.throws(() => readProject({...legacy,version:5}),/version 5/i);
+});
+
+test("export validation checks selected sources, group identities, driver, and board positions", () => {
+  const single = {...settings,driver:null,groups:[],widgets:[settings.widgets[0]]};
+  for (const value of [null,"","(Missing)","  ","O'Reilly","a".repeat(4096)]) {
+    const plain = {...single,filters:[{source,column:region,value}]};
+    assert.deepEqual(readExportSettings(plain,widgets),plain);
+  }
+  for (const change of [
+    {title:""},{title:"t".repeat(121)},{widgets:[]},{widgets:[{index:0,title:"  "}]},
+    {widgets:[...settings.widgets,settings.widgets[0]]},{widgets:[...settings.widgets,{index:2,title:"Detail"}]},
+    {widgets:[settings.widgets[1]]},{widgets:[settings.widgets[1],{index:1,title:"Other table"}]},
+    ...[-1,0.5,"0",4].map(index => ({widgets:[...settings.widgets,{index,title:"Missing"}]})),
+    {driver:null},{driver:1},{driver:3},{driver:undefined},{driver:"0"},
+    {groups:[]},{groups:["A","A"]},{groups:[null,null]},{groups:[...settings.groups,"7"]},
+    {filters:null},{filters:[{source:"gold.customers",column:"id",value:"Other"}]},
+    {filters:[...settings.filters,{source,column:"amount",value:"Other"}]},
+    {filters:Array.from({length:65},(_,i)=>({source,column:"c"+i,value:"X"}))}
+  ]) assert.throws(() => readExportSettings({...settings,...change},widgets),/dashboard/);
+  for (const value of [undefined,123,true,{},[], "a".repeat(4097),"A\0B"]) {
+    assert.throws(() => readExportSettings({...settings,groups:[value]},widgets),/dashboard/);
+    const filters = [{source,column:region,value}];
+    assert.throws(() => readExportSettings({...settings,filters},widgets),/dashboard/);
+  }
+});
+
+test("saved chart-click restrictions must bind even without a visible filter on an inactive board", () => {
+  const design = structuredClone(boards);
+  design.items[0] = {...board,widgets,filters:[],exportSettings:structuredClone(settings)};
+  validateBoards(design,catalog);
+  design.items[0].exportSettings.filters[0].column = "removed";
+  assert.throws(() => validateBoards(design,catalog),/Overview.*removed/);
 });
