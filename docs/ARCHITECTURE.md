@@ -36,6 +36,14 @@ Rebuild a snapshot from the full current set on demand. Read matched bytes into 
 
 Stage every affected table, saved view, and workspace binding in a candidate session. Compare each file with the saved schema and preserve column order. Validate saved view results as well as definitions. Review changes and counts, including removals, before replacing the session. A failed or cancelled refresh leaves the current worker, controls, and answers intact. The app never watches a folder or writes to it.
 
+## Gold dashboards
+
+Dashboards are a workspace tool. Bind each widget to a saved Gold view and allowlisted columns, operations, and layout choices. Generate read-only SQL and use the existing worker policy and session lock. Perform filtering and aggregation over the full Gold relation before limiting marks and table rows. Counter values use the requested aggregate at Gold grain. Counts refer to Gold rows. A filter affects only that source. Cap filter suggestions and make truncated views explicit. Provide exact underlying values as well as chart geometry.
+
+Version 4 adds dashboard definitions and active dashboard selection to full workspaces with dashboards, including those with folder rules. Keep existing downloads compatible. Extract explicit fields only. Never serialize query results, interactive filter values, or menu options from the data. An explicit copy of a query into a saved SQL draft follows the usual project rules. Definitions-only downloads omit dashboards.
+
+Validate dashboard bindings before replacing a catalog. Keep existing designs on additive changes, require repair before removing required fields, and clear data on reset. On a successful refresh, recompute the visible board from the new worker. Inactive boards query that worker when selected. Never represent prior rows as current after a failed widget query. A cancelled candidate cannot change the displayed board.
+
 ## Worker contract
 
 One message at a time per worker. Each request receives one reply, either the payload below or `{error: string}`. Ignore results from retired workers. Lowercase ASCII table aliases match `[a-z_][a-z0-9_]{0,62}`. Use quoted identifiers in generated SQL. Dependencies use two-part names such as `bronze.rides`.

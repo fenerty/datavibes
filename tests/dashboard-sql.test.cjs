@@ -1,0 +1,151 @@
+const {test, before, after} = require("node:test");
+const assert = require("node:assert/strict");
+const duckdb = require("@duckdb/duckdb-wasm/blocking");
+const {dashboardSQL, numeric, optionsSQL} = require("../src/dashboard-sql.js");
+
+let connection, sales;
+const counter = {kind:"counter", op:"count", measure:null, group:null, sort:"value", limit:1};
+const chart = {...counter, kind:"bar", op:"sum", measure:"value", group:"label"};
+const table = {...counter, kind:"table"};
+
+before(async () => {
+  const mainModule = require.resolve("@duckdb/duckdb-wasm/dist/duckdb-base.wasm");
+  const db = await duckdb.createDuckDB({base:{mainModule, mainWorker:""}},
+    new duckdb.VoidLogger(), duckdb.NODE_RUNTIME);
+  await db.instantiate(() => {});
+  db.open({maximumThreads:1, spill:false});
+  connection = db.connect();
+  connection.query([
+    "SET autoinstall_known_extensions=false", "SET autoload_known_extensions=false",
+    "SET enable_external_access=false", "SET lock_configuration=true", "CREATE SCHEMA gold"
+  ].join("; "));
+  // The source uses both chart output names as column names.
+  sales = view("sales", `SELECT * FROM (VALUES
+    (2, 30.00, 'O''Brien; blue'), (2, 0.00, 'O''Brien; blue'),
+    (10, 30.00, NULL), (20, NULL, 'NULL'), (NULL, 1.00, '')
+  ) AS t(label, value, "item ""name""")`);
+});
+after(() => connection?.close());
+
+function columns(sql) {
+  return connection.query("DESCRIBE SELECT * FROM (" + sql + ")").toArray()
+    .map(row => [row.column_name, row.column_type]);
+}
+
+function view(name, sql) {
+  connection.query("CREATE VIEW gold." + name + " AS " + sql);
+  return {name, layer:"gold", columns:columns("SELECT * FROM gold." + name)};
+}
+
+function rows(sql) {
+  // Match the worker's text projection to retain exact numeric values.
+  const data = connection.query("SELECT COLUMNS(*)::VARCHAR FROM (\n" + sql + "\n)");
+  return Array.from({length:data.numRows}, (_, r) =>
+    Array.from({length:data.numCols}, (_, c) => data.getChildAt(c).get(r)));
+}
+
+test("numeric measures include unsigned and decimal scalars, excluding nested types", () => {
+  for (const type of ["TINYINT", "USMALLINT", "INTEGER", "UINTEGER", "BIGINT", "UBIGINT",
+    "HUGEINT", "UHUGEINT", "BIGNUM", "DECIMAL(38,6)", "FLOAT", "DOUBLE"])
+    assert.equal(numeric(type), true, type);
+  for (const type of ["VARCHAR", "DATE", "INTERVAL", "BOOLEAN", "INTEGER[]", "DECIMAL(18,2)[]",
+    "INTEGER[3]", "STRUCT(x INTEGER)", "INTEGER EXTRA", "", null, 12])
+    assert.equal(numeric(type), false, String(type));
+});
+
+test("counters aggregate Gold rows and preserve empty results and decimals", () => {
+  for (const [op, measure, expected] of [
+    ["count", null, "5"], ["count", "value", "5"], ["distinct", 'item "name"', "3"],
+    ["sum", "value", "61.00"], ["avg", "value", "15.25"], ["min", "value", "0.00"], ["max", "value", "30.00"]
+  ]) {
+    const sql = dashboardSQL(sales, {...counter, op, measure});
+    assert.deepEqual(rows(sql), [[expected]], op);
+  }
+  const none = [{column:"label", value:"77"}];
+  assert.deepEqual(rows(dashboardSQL(sales, counter, none)), [["0"]]);
+  assert.deepEqual(rows(dashboardSQL(sales, {...counter, op:"sum", measure:"value"}, none)), [[null]]);
+});
+
+test("grouped charts sort by value or typed group and keep nullable labels", () => {
+  const a = ["2","30.00"], b = ["10","30.00"], c = ["20",null], d = [null,"1.00"];
+  const ranked = dashboardSQL(sales, chart);
+  assert.deepEqual(columns(ranked), [["label","VARCHAR"], ["value","DECIMAL(38,2)"]]);
+  assert.deepEqual(rows(ranked), [a,b,d,c]);
+  assert.deepEqual(rows(dashboardSQL(sales, {...chart, sort:"label"})), [a,b,c,d]);
+  assert.deepEqual(rows(dashboardSQL(sales, {...chart, kind:"line", sort:"recent"})), [c,b,a,d]);
+  assert.deepEqual(rows(optionsSQL(sales, "label")), [["2"],["10"],["20"],[null]]);
+  const groupedCount = {...chart, op:"count", measure:null, group:"value"};
+  assert.deepEqual(rows(dashboardSQL(sales, groupedCount)), [["30.00","2"],["0.00","1"],["1.00","1"],[null,"1"]]);
+});
+
+test("filters match exact displayed text and distinguish NULL, literal NULL, and empty text", () => {
+  const item = 'item "name"';
+  const filter = value => [{column:item, value}];
+  assert.deepEqual(rows(dashboardSQL(sales, chart, filter(null))), [["10","30.00"]]);
+  assert.deepEqual(rows(dashboardSQL(sales, chart, filter("NULL"))), [["20",null]]);
+  assert.deepEqual(rows(dashboardSQL(sales, chart, filter(""))), [[null,"1.00"]]);
+  assert.deepEqual(rows(dashboardSQL(sales, counter, filter("o'Brien; blue"))), [["0"]]);
+  const both = [...filter("O'Brien; blue"), {column:"value", value:"30.00"}];
+  assert.deepEqual(rows(dashboardSQL(sales, table, both)), [["2","30.00","O'Brien; blue"]]);
+  assert.deepEqual(rows(optionsSQL(sales, item)), [[""],["NULL"],["O'Brien; blue"],[null]]);
+});
+
+test("selecting floating zero includes both signs grouped into the same chart mark", () => {
+  const readings = view("signed_zero", `SELECT x::DOUBLE AS precise, y::FLOAT AS single, x AS raw
+    FROM (VALUES ('0.0','-0.0'), ('-0.0','0.0'), ('-2.5','-2.5'), (NULL,NULL)) t(x,y)`);
+  for (const group of ["precise", "single"]) {
+    const plot = {...chart, group, measure:null, op:"count", sort:"label"};
+    const choices = rows(optionsSQL(readings, group));
+    assert.deepEqual(choices, [["-2.5"],["0.0"],[null]]);
+    assert.deepEqual(rows(dashboardSQL(readings, plot)), [["-2.5","1"],["0.0","2"],[null,"1"]]);
+    const filter = [{column:group, value:choices[1][0]}];
+    assert.deepEqual(rows(dashboardSQL(readings, counter, filter)), [["2"]]);
+    assert.deepEqual(rows(dashboardSQL(readings, plot, filter)), [["0.0","2"]]);
+  }
+  assert.deepEqual(rows(dashboardSQL(readings, counter, [{column:"raw", value:"0.0"}])), [["1"]]);
+});
+
+test("tables preserve Gold data types, project up to 150 fields, and sort on a later column", () => {
+  const fields = Array.from({length:150}, (_, i) => "i + " + i + " AS c" + i);
+  const wide = view("wide", "SELECT " + fields.join(", ") + ", i AS ordering FROM range(3) t(i)");
+  const sorted = sort => dashboardSQL(wide, {...table, group:"ordering", sort});
+  assert.deepEqual(columns(sorted("value")), wide.columns.slice(0,150));
+  assert.deepEqual(rows(sorted("value")).map(row => row[0]), ["2","1","0"]);
+  assert.deepEqual(rows(sorted("recent")).map(row => row[0]), ["2","1","0"]);
+  assert.deepEqual(rows(sorted("label")).map(row => row[0]), ["0","1","2"]);
+  assert.doesNotMatch(dashboardSQL(sales, table), /ORDER BY/i);
+  assert.deepEqual(columns(dashboardSQL(sales, table)), sales.columns);
+});
+
+test("the same queries see new Gold records beyond preview and widget limits", () => {
+  connection.query("CREATE TABLE readings AS SELECT i, 1 AS n FROM range(250) t(i)");
+  const history = view("history", "SELECT * FROM readings");
+  const sql = dashboardSQL(history, {...chart, measure:"n", group:"i"});
+  const choices = optionsSQL(history, "i");
+  const details = dashboardSQL(history, table);
+  for (const query of [sql, choices, details]) {
+    assert.doesNotMatch(query, /\bLIMIT\b/i);
+    assert.equal(rows(query).length, 250);
+  }
+  connection.query("INSERT INTO readings VALUES (249, 2), (250, 2)");
+  assert.deepEqual(rows(sql).slice(0,2), [["249","3"],["250","2"]]);
+  assert.equal(rows(choices).length, 251);
+  assert.equal(rows(details).length, 252);
+  assert.deepEqual(rows(dashboardSQL(history, counter, [{column:"i", value:"249"}])), [["2"]]);
+});
+
+test("reject invalid sources, fields, filters, operations, sorts, and display limits", () => {
+  for (const source of [{...sales, layer:"silver"}, {...sales, name:"not a table"}, {...sales, columns:[]}]) {
+    assert.throws(() => dashboardSQL(source, chart));
+    assert.throws(() => optionsSQL(source, "label"));
+  }
+  assert.throws(() => optionsSQL(sales, "unknown"));
+  for (const overrides of [{kind:"pie"}, {op:"median"}, {group:"unknown"}, {group:null}, {measure:null},
+    {measure:"unknown"}, {op:"distinct", measure:null}, {sort:"custom"}, {limit:0}, {limit:101}, {limit:1.5}])
+    assert.throws(() => dashboardSQL(sales, {...chart, ...overrides}));
+  for (const op of ["sum", "avg", "min", "max"])
+    assert.throws(() => dashboardSQL(sales, {...chart, op, measure:'item "name"'}), /numeric/);
+  for (const filters of [null, [null], [{column:"unknown", value:null}], [{column:"value", value:123}],
+    [{column:"label", value:"bad\0text"}], [{column:"label", value:"x".repeat(16000)}]])
+    assert.throws(() => dashboardSQL(sales, chart, filters));
+});

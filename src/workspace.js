@@ -1,3 +1,5 @@
+import { readBoards } from "./dashboard-model.js";
+
 // Only plain project fields cross the file boundary. Never spread objects
 // from disk into a live step, a draft, or a worker message.
 function requireValue(valid) {
@@ -81,9 +83,12 @@ export function readWorkspace(input) {
   const drafts=list(w.drafts,1024,1).map(readDraft);
   const pipeline=w.pipeline===null?null:readPipeline(w.pipeline);
   const others=list(w.others,100).map(readPipeline);
-  const panel=choice(w.panel,["pipeline","editor","columns","lineage","sample"]);
+  const boards=w.boards===undefined?undefined:readBoards(w.boards);
+  const panel=choice(w.panel,["pipeline","editor","columns","lineage","sample","dashboard"]);
   requireValue(panel!=="pipeline" || pipeline);
+  requireValue(panel!=="dashboard" || boards);
   return {drafts,active:position(w.active,drafts.length),selected:text(w.selected,72),panel,pipeline,others,
+    ...(boards?{boards}:{}),
     chart:w.chart===null?null:text(w.chart),
     status:choice(w.status??null,[null,"repeat","conflict","missing_key","invalid_measure","accepted"])};
 }

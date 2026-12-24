@@ -40,6 +40,7 @@
         <div class="workspaceViews">
           <button data-panel="editor" aria-pressed="true"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="1"/><path d="m5 7 3 3-3 3m5 0h5"/></svg>SQL editor</button>
           <button id="pipeline" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="2" width="6" height="5" rx="1"/><rect x="12" y="13" width="6" height="5" rx="1"/><path d="M8 4.5h7V10m-3-3 3 3 3-3M5 7v5m-3 0h6v5H2z"/></svg>Pipeline</button>
+          <button id="dashboards" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="2" width="16" height="16" rx="2"/><path d="M2 8h16M9 8v10M5 5h2m5 0h2M12 15v-2m3 2v-4"/></svg>Dashboards</button>
           <button id="project"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 6h16v10H2zM2 6V3h6l3 3"/></svg>Project</button>
         </div>
         <div class="tableViews">
@@ -50,6 +51,17 @@
         </div>
       </nav>
       <button id="browse" class="mobile" aria-expanded="false" aria-controls="sidebar">Browse tables</button>
+      <section id="dashboard" aria-label="Dashboard workspace" hidden>
+        <div id="dashHead" class="dashRow"></div>
+        <div id="dashStatus" class="dashRow" role="status" hidden></div>
+        <div id="dashBody">
+          <div id="dashCanvas">
+            <div id="dashFilters" class="dashRow"></div>
+            <div id="dashGrid"></div>
+          </div>
+          <section id="dashInspector" aria-label="Visualization settings" hidden></section>
+        </div>
+      </section>
       <aside id="sidebar" aria-label="Catalog">
         <h2>Catalog <span id="count"></span></h2>
         <div class="search">

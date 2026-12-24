@@ -8,6 +8,7 @@ Use a short-lived branch from main. Make focused commits. Open a pull request wi
 
 - Compare the workflow with the portfolio on desktop and check narrow layouts, keyboard use, and both themes. Inspect error and empty states.
 - Reconcile input, accepted, excluded, and exported counts. Preserve leading zeroes and exact decimals. Exercise duplicates, conflicting identifiers, missing values, cancellation, invalid SQL, and results longer than the preview.
+- Compare dashboard figures to full Gold queries, including groups outside the preview. Test linked filters, keyboard selection, edits, reset, folder refresh, and project reopen. Check that no filter choices or results leak into the saved layout.
 - Test with network access disabled and inspect requests and storage separately. Confirm that resets clear session state, imports cannot execute code, and no rows appear in logs or URLs.
 - Build from a clean checkout with locked dependencies. Review runtime versions and notices, and record what actually ran. Do not label a release verified when a required check is missing.
 
