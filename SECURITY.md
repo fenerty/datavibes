@@ -15,4 +15,4 @@ The local edition should run entirely from its downloaded document. It should ne
 
 ## Reporting
 
-Report suspected vulnerabilities privately through [GitHub private vulnerability reporting](https://github.com/fenerty/datavibes/security/advisories/new) if available. If unavailable, open an issue requesting a private contact channel without technical details. Never post personal data, credentials, or a working exploit. A browser version, build identifier, and synthetic reproduction help verify a fix.
+Report suspected vulnerabilities privately through [GitHub private vulnerability reporting](https://github.com/fenerty/datavibes/security/advisories/new). Never post personal data, credentials, or a working exploit. A browser version, build identifier, and synthetic reproduction help verify a fix.
