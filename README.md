@@ -28,7 +28,21 @@ Start with **Build this pipeline → Prepare data → Save Silver & continue →
 4. In **Summarize**, choose a calculation and optionally a category or time period. A generated repeat check contributes only accepted rows. A custom query with similar column names needs an explicit choice. **Save Gold** adds the summary to the catalog in this tab.
 5. **Save** downloads the workspace. **Parquet** exports all rows and columns from the chosen query, including any limit written into the SQL.
 
-Editing a step's SQL pauses its controls. Run with Ctrl+Enter or ⌘+Enter. Continue with the edited query or choose **Use controls** to return to generated SQL. The edited query remains a draft in **SQL editor**. Use **Lineage** on a saved view to inspect its inputs and edit its definition.
+Editing a step's SQL pauses its controls. Run with Ctrl+Enter or ⌘+Enter. Continue with the edited query or choose **Use controls** to return to generated SQL. The edited query remains a draft in **SQL editor**. Use **Catalog → Lineage** on a saved view to inspect its inputs and edit its definition.
+
+## Explore the catalog
+
+Select a table in the tree or open **Catalog**. In **Overview**, document what a row represents and add tags with **Edit details**. Use a column's pencil for a definition, unit, or identifier note. Search across descriptions and tags with Ctrl+K or the catalog filter. Tags never restrict access.
+
+- **Sample data** shows up to five records.
+- **Quality** checks all rows for missing, blank, duplicate, or out-of-range values. A table can also be required to contain rows. Select **Run checks** to see failures, **View SQL** to inspect the generated rule, or **View failed rows** to query the records. A check flags issues without removing rows.
+- **Lineage** shows direct table references. Choose a column to trace value inputs and downstream uses through saved views. Expand indirect links to see earlier sources. Filters and join conditions also affect results. Check the SQL if a trace is partial.
+
+![A Silver mileage column traced to two Bronze exports and three Gold calculations](site/guide/images/catalog-lineage.png)
+
+Try the [illustrated catalog exercise](https://apf.fyi/datavibes/guide/#catalog). On the built-in `silver.rides` view, a **Unique** expectation on `ride_id` flags both entries with ID 003. The repeat rule in the pipeline still accepts one ride.
+
+**Open and run** and folder refreshes recalculate expectations. Review the affected tables before applying a refresh. The browser lets you inspect failed data. The [CLI](docs/CLI.md) can read and edit annotations, trace columns, and report failures as JSON. A failed expectation stops CLI validation, build, and Parquet export.
 
 ## Build a dashboard
 
@@ -55,7 +69,7 @@ node cli/datavibes.cjs init .work/ride-lab --example rides
 node cli/datavibes.cjs build .work/ride-lab --json
 ```
 
-Open **Project → Open project**, select `.work/ride-lab/ride-lab.datavibes.json`, and reconnect **bronze.rides** to **data/rides.csv**. Look for five rides and 91 miles. Use **Lineage → Edit definition** to edit SQL, or **Edit** on the dashboard to change the charts.
+Open **Project → Open project**, select `.work/ride-lab/ride-lab.datavibes.json`, and reconnect **bronze.rides** to **data/rides.csv**. Look for five rides and 91 miles. Use **Catalog → Lineage → Edit definition** to edit SQL, or **Edit** on the dashboard to change the charts.
 
 For your own project, start with `init` in a new directory. Edit the generated manifest, map CSV or Parquet files, and write queries, checks, and dashboard definitions. A build scans saved views, runs checks, and verifies the dashboard before writing a project. A browser save creates a separate snapshot. Keep source inputs alongside the project for reproducibility.
 
@@ -114,7 +128,7 @@ Folder CSV expects consistent line endings within each file. Quoted empty text a
 
 The full workspace includes saved view definitions, visual settings, active step or editor selection, and original and edited SQL, including inactive drafts. Editing an earlier step keeps the prior downstream workflow under **Other pipelines**. Downloads are separate snapshots. Save again to keep subsequent changes. There is no automatic browser storage.
 
-Project files are plain text, limited to 2 MB. They omit source files, rows, and cached results. Names, patterns, filters, and SQL can still contain private values. **Saved views and schemas only** leaves out dashboards, export settings, visual settings, and drafts. A full project with saved exports uses version 5. Projects with dashboards but no saved exports use version 4. Versions 1 through 4 still open.
+Project files are plain text, limited to 2 MB. They omit source files, rows, and cached results. Names, patterns, filters, SQL, and catalog annotations can still contain private values. Saving only definitions keeps views, schemas, and any annotations, and leaves out dashboards, export settings, visual steps, and drafts. Annotated projects and projects saved on the Quality tab use version 6. Versions 1 through 5 still open.
 
 ## Know what counted
 

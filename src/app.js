@@ -1,16 +1,18 @@
 import { Session } from "./engine.js";
 import { createQueryPlan } from "./query-plan.js";
-import { keyOf, examples, demoQueries, queryOf } from "./project.js";
+import { keyOf, examples, demoQueries, queryOf, recipe, maxProjectBytes } from "./project.js";
 import { $, button, node, grid, paint, measures, chart, modal, dismiss, download, clearDownloads, problem, dialogSignal } from "./ui.js";
 import { snapshotFolder, reviewFolder } from "./folder-review.js";
 import { dialogs } from "./dialogs.js";
 import { pipeline } from "./pipeline.js";
 import { refreshCounts, resumeProject } from "./resume.js";
 import { dashboards } from "./dashboards.js";
+import { renderCatalog } from "./catalog-ui.js";
+import { validateAnnotations, runQuality } from "./catalog-model.js";
 import { validateBoards } from "./dashboard-model.js";
 
 const blank = () => ({sources:[],views:[],demo:false});
-const state = {project:blank(),catalog:[],selected:"",version:"",drafts:[],active:0};
+const state = {project:blank(),quality:[],catalog:[],selected:"",version:"",drafts:[],active:0};
 const editor = $("sql");
 const profiler = createQueryPlan();
 const table = key => state.catalog.find(t=>keyOf(t)===key);
@@ -67,7 +69,7 @@ function busy(active, message) {
     $("notice").textContent = "";
   }
   $("content").inert=active;
-  for (const element of document.querySelectorAll("nav button, #tree button, #examples, #reset, #queryTable, #saveView, #download, #import, #refresh, #saveProject, #searchAll, #layerBadge, #inspect button, #about, #actions button, #close"))
+  for (const element of document.querySelectorAll("nav button, #tree button, #examples, #reset, #queryTable, #saveView, #download, #import, #refresh, #saveProject, #searchAll, #layerBadge, #inspect button:not([role=tab][aria-selected=true]), #about, #actions button, #close"))
     element.disabled = active;
   editor.readOnly = active;
   $("queryPlan").disabled = active;
@@ -135,13 +137,16 @@ async function install(project,{replace=false,focus,validate,expected,imported=f
   try {
     if (folderPlan) project=await snapshotFolder(project,folderPlan,AbortSignal.any([scan.signal,dialogSignal()]));
     const {catalog,version,folderStats=[]} = await candidate.start(project,expected,!!folderPlan);
+    const annotations=validateAnnotations(project.annotations,catalog);
+    const quality=preview && (expected || folderPlan) ?
+      await runQuality(annotations,catalog,msg=>candidate.request(msg)) : [];
     validateBoards(replace?workspace?.boards:state.boards,catalog);
     if (workspace) restored=await resumeProject(workspace,project,catalog,candidate,preview);
     const sources=project.sources.map(s=>({...s,columns:catalog.find(t=>t.layer==="bronze" && t.name===s.name).columns,
       ...(s.pattern?{stats:folderStats.find(t=>t.name===s.name)}:{})}));
     if (folderPlan) {
       progress.remove();
-      if (job!==candidate || !await reviewFolder({...project,sources},folderPlan)) return;
+      if (job!==candidate || !await reviewFolder({...project,sources},folderPlan,quality)) return;
     }
     if (validate) await candidate.request({op:"run",sql:queryOf(catalog.find(t=>keyOf(t)===focus))});
     const changed=!replace && !guidedSave && (state.project.sources.some(s=>!project.sources.includes(s)) ||
@@ -162,7 +167,8 @@ async function install(project,{replace=false,focus,validate,expected,imported=f
       clearDownloads();
       $("find").value = "";
     }
-    state.project = {...project,sources,folder:sources.some(s=>s.pattern)?project.folder:null};
+    state.quality = quality;
+    state.project = {...project,annotations,sources,folder:sources.some(s=>s.pattern)?project.folder:null};
     state.catalog = catalog;
     state.version = version;
     state.selected = focus || (catalog.length?keyOf(catalog.at(-1)):"");
@@ -282,6 +288,13 @@ function drawCatalog() {
     }
     for (const item of matches) {
       const b = button(item.name,()=>choose(keyOf(item)));
+      const failures=state.quality.filter(q=>q.table===keyOf(item) && !q.passed);
+      if (failures.length) {
+        const mark=node("span","!","qualityWarning");
+        mark.setAttribute("aria-hidden","true");
+        b.title=failures.length+" failed expectation"+(failures.length===1?"":"s")+" · See Quality";
+        b.append(mark);
+      }
       if (state.selected===keyOf(item)) b.setAttribute("aria-current","true");
       group.append(b);
     }
@@ -301,16 +314,21 @@ function drawCatalog() {
   $("browse").textContent = t?"Catalog · "+state.selected:"Browse tables";
 }
 function filterTables(text) {
-  return state.catalog.filter(t=>keyOf(t).includes(text) || t.columns.some(([col])=>col.toLowerCase().includes(text)));
+  if (!text) return state.catalog;
+  const matching=new Set(state.project.annotations?.filter(a=>[a.description,...(a.tags || [])]
+    .some(value=>value?.toLowerCase().includes(text))).map(a=>a.table));
+  return state.catalog.filter(t=>matching.has(keyOf(t)) || keyOf(t).includes(text) ||
+    t.columns.some(([col])=>col.toLowerCase().includes(text)));
 }
-function choose(key) {
+function choose(key,column) {
   if (job) return;
   state.selected = key;
   $("browse").setAttribute("aria-expanded","false");
   drawCatalog();
-  showPanel(panel==="editor"?"columns":panel);
+  const target = panel==="editor" || panel==="dashboard" ? "columns" : panel;
+  showPanel(column!==undefined?"lineage":target,false,column);
 }
-function showPanel(name,deferred=false) {
+function showPanel(name,deferred=false,column) {
   if (job) return;
   const t = current();
   if (name!=="editor" && name!=="dashboard" && !t) return form.importFiles();
@@ -332,7 +350,7 @@ function showPanel(name,deferred=false) {
   }
   $("notice").hidden = true;
   for (const b of document.querySelectorAll("[data-panel]"))
-    b.setAttribute("aria-pressed",String(b.dataset.panel===name));
+    b.setAttribute("aria-pressed",String(b.dataset.panel===(["sample","lineage","quality"].includes(name)?"columns":name)));
   const inspect = $("inspect");
   inspect.hidden = name==="editor";
   $("editor").hidden = !inspect.hidden;
@@ -341,52 +359,70 @@ function showPanel(name,deferred=false) {
   if (inspect.hidden) {paint();return;}
   const source = state.project.sources.find(s=>t.layer==="bronze" && s.name===t.name);
   const view = selectedView();
-  inspect.append(node("h2",state.selected),
-    node("p",source?.pattern?source.pattern+" · "+source.files.length+(source.files.length===1?" file":" files")+" · "+source.stats.kept.toLocaleString()+" rows · Read only":
-      source?source.file.name+" · "+source.file.size.toLocaleString()+" bytes · Read only":
-      "Saved "+titleCase(t.layer)+" view · Recomputed from its inputs"));
-  if (source?.pattern) {
-    const details=node("details",null,"projectReview");
-    details.append(node("summary","Folder inputs · "+(source.recordKey?"Unique ID "+source.recordKey:"Match all columns")),
-      node("pre",source.manifest.map(f=>f.name+(f.duplicateOf?" · copy skipped":"")).join("\n"),"readout"));
-    inspect.append(details);
-  }
-  if (name==="columns") {
-    inspect.append(grid(["Column","Type"],t.columns));
-  } else if (name==="sample") {
-    const sample = node("div","Reading sample…");
-    sample.id = "sample";
-    inspect.append(node("p","First five records"+(t.columns.length>150?" · First ten columns":"")),sample);
-  } else {
-    const flow = node("div",null,"flow");
-    for (const [title,keys] of [["Inputs",t.depends],["This table",[state.selected]],["Downstream views",state.catalog.filter(x=>x.depends.includes(state.selected)).map(keyOf)]]) {
-      const col = node("div");
-      col.append(node("h3",title));
-      if (!keys.length) col.append(node("p",title==="Inputs"&&source?(source.pattern?"Local folder":"Local file"):"None"));
-      for (const key of keys) col.append(button(key,()=>choose(key),"node"+(key===state.selected?" current":"")));
-      flow.append(col);
+  renderCatalog({
+    state,inspect,t,source,view,panel,column,choose,openQuery,
+    showPanel:(tab,field)=>showPanel(tab,false,field),
+    createDashboard:()=>boards.create(keyOf(view)),
+    remove:()=>removeRelation(source,view),
+    save:saveAnnotation,check:checkQuality,stop:()=>job?.close(),
+    sample:()=>{
+      if (deferred) $("sample").replaceChildren(button("Load sample",()=>showPanel("sample")));
+      else execute("sample",queryOf(t).slice(0,-1)+"\nLIMIT 5");
     }
-    inspect.append(flow,node("p","Direct table references in saved definitions. Select a table to follow its inputs."));
+  });
+}
+
+function saveAnnotation(next) {
+  const previous=state.project.annotations;
+  const keep=previous.filter(a=>a.table!==next.table || a.column!==next.column);
+  const annotations=validateAnnotations([...keep,next],state.catalog);
+  const size = data=>new Blob([JSON.stringify(data,null,2)]).size;
+  if (size(annotations)>size(previous) &&
+      size(recipe({...state.project,annotations},state.catalog))>maxProjectBytes)
+    throw Error("These catalog edits would exceed the 2 MB project limit. Shorten descriptions or remove tags.");
+  const rules=list=>list.find(a=>a.table===next.table && a.column===next.column)?.expectations;
+  if (JSON.stringify(rules(previous))!==JSON.stringify(rules(annotations)))
+    state.quality=state.quality.filter(q=>q.table!==next.table);
+  state.project.annotations=annotations;
+  drawCatalog();
+}
+
+async function checkQuality() {
+  if (job) throw Error("Finish the running query first.");
+  const key=state.selected;
+  const active=!engine || engine.closed?new Session():engine;
+  job=active;
+  busy(true,"Checking quality…");
+  state.quality=state.quality.filter(q=>q.table!==key);
+  try {
+    if (active!==engine) {
+      const started=await active.start(state.project);
+      engine=active;
+      state.version=started.version;
+    }
+    const entries=state.project.annotations.filter(a=>a.table===key);
+    const results=await runQuality(entries,state.catalog,msg=>active.request(msg));
+    if (job===active) state.quality.push(...results);
+  } finally {
+    if (active!==engine) active.close();
+    if (job===active) { job=null; busy(false); drawCatalog(); }
   }
-  if (view) {
-    if (view.layer==="gold") inspect.append(button("Create dashboard",()=>boards.create(keyOf(view))));
-    inspect.append(node("h3","View definition"),node("pre",view.sql,"readout"),
-      button("Edit definition",()=>openQuery({...view,title:"Edit "+state.selected,target:state.selected})));
-  }
-  inspect.append(button(source?.pattern?"Remove table":source?"Remove file":"Remove view",()=>{
-    const downstream = state.catalog.filter(x=>x.depends.includes(state.selected));
-    if (downstream.length) return problem(Error("Remove or edit dependent views first: "+downstream.map(keyOf).join(", ")));
-    modal("Remove "+state.selected+"?",node("p","Original files stay on disk. Pipelines that need this table lose their visual settings. Save the project first to keep them."));
-    const b = button("Remove",async()=>{
-      try {await install({...state.project,sources:state.project.sources.filter(s=>s!==source),views:state.project.views.filter(v=>v!==view)});}
-      catch(e){problem(e);}
-    });
-    $("actions").append(b);
+}
+
+function removeRelation(source,view) {
+  const key=state.selected;
+  const downstream = state.catalog.filter(x=>x.depends.includes(key));
+  if (downstream.length) return problem(Error("Remove or edit dependent views first: "+downstream.map(keyOf).join(", ")));
+  const annotations=state.project.annotations.filter(a=>a.table!==key);
+  const warning=annotations.length!==state.project.annotations.length?
+    " Its descriptions, tags, and expectations will also be removed.":"";
+  modal("Remove "+key+"?",node("p","Original files stay on disk. Pipelines that need this table lose their visual settings."+warning));
+  $("actions").append(button("Remove",async()=>{
+    try {
+      await install({...state.project,annotations,sources:state.project.sources.filter(s=>s!==source),
+        views:state.project.views.filter(v=>v!==view)});
+    } catch(e){problem(e);}
   },"remove"));
-  if (name==="sample") {
-    if (deferred) $("sample").replaceChildren(button("Load sample",()=>showPanel("sample")));
-    else execute("sample",queryOf(t).slice(0,-1)+"\nLIMIT 5");
-  }
 }
 
 function selectDraft(index,run=false) {
@@ -434,7 +470,7 @@ function reset(restart=true) {
   boards.restore();
   dismiss();
   clearDownloads();
-  Object.assign(state,{project:blank(),catalog:[],selected:"",version:"",drafts:[],active:0,tutorial:null});
+  Object.assign(state,{project:blank(),quality:[],catalog:[],selected:"",version:"",drafts:[],active:0,tutorial:null});
   $("find").value = editor.value = "";
   $("notice").textContent = $("details").textContent = "";
   $("notice").hidden = true;

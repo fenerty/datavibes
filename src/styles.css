@@ -166,7 +166,7 @@ dialog form button {float:right; font-size:20px; padding:1px 10px}
   .workbench {grid-template-columns:var(--sidebar) minmax(0,1fr); grid-template-rows:auto 1fr}
   .workbench nav {display:flex; grid-column:1/-1; top:0; z-index:3; justify-content:start;
     background:var(--shell); padding:0 0 7px; gap:5px}
-  .workspaceViews,.tableViews {display:flex; gap:3px}
+  .workspaceViews {display:flex; gap:3px}
   nav h2 {display:none}
   nav :is(button,a) {justify-content:center; width:auto; padding:7px 12px}
   nav #newQuery {margin:0}
@@ -184,14 +184,14 @@ dialog form button {float:right; font-size:20px; padding:1px 10px}
   .workbench {display:block}
   .workspace {border-radius:0 0 8px 8px}
   .workbench nav {gap:0}
-  nav #newQuery,.tableViews svg {display:none}
+  nav #newQuery {display:none}
   nav button {padding:7px 9px}
-  nav .workspaceViews,nav .tableViews {flex:auto}
-  nav .workspaceViews button,nav .tableViews button {flex:auto}
+  nav .workspaceViews {flex:auto}
+  nav .workspaceViews button {flex:auto}
   #browse {display:block!important; border:1px solid var(--rule); border-bottom:none; min-height:40px;
     width:100%; padding-inline:var(--gutter-x); text-align:left; color:var(--blue); border-radius:8px 8px 0 0; background:var(--surface)}
   #browse::before {content:"☰"; margin-right:8px}
-  #browse[aria-expanded=false]+aside {display:none}
+  #browse[aria-expanded=false]~#sidebar {display:none}
   aside {border-width:1px 1px 0; border-radius:0; padding:12px}
   #find {font-size:16px}
   #tree button {font-size:14px}
@@ -211,7 +211,6 @@ dialog form button {float:right; font-size:20px; padding:1px 10px}
   .utilities {gap:0}
   .workbench nav {display:block}
   .workspaceViews button {min-height:38px}
-  .tableViews button {font-size:13px; min-height:35px; padding:6px 1px}
   #path {width:100%}
   #editor,#inspect {padding:12px}
   #examples {flex-basis:100%; max-width:none; font-size:15px}
@@ -300,15 +299,12 @@ header button.theme-toggle svg {
 }
 @media(max-width:800px) {
  .workbench nav {display:flex;flex-wrap:wrap;gap:3px}
- .workspaceViews,.tableViews {flex:auto}
+ .workspaceViews {flex:auto}
  #newQuery {display:flex!important}
- .tableViews {order:4}
  nav button {font-size:13px}
 }
 @media(max-width:650px) {
  .workbench nav {position:static}
- .tableViews {width:100%}
- .tableViews button {height:31px;min-height:31px}
  #editor .buttons {gap:5px}
  #connection {font-size:12px}
  .bar {flex-wrap:wrap}
@@ -327,7 +323,6 @@ header button.theme-toggle svg {
  .menu {grid-template-columns:1fr}
  .workbench nav {font-size:12px}
  .workbench nav button {font-size:12px;padding-inline:5px;gap:4px}
- .workbench nav .tableViews {gap:1px}
 }
 
 /* Local query profiler, adapted from the portfolio workspace. */
@@ -501,7 +496,6 @@ header button.theme-toggle svg {
  .building .compute {gap:7px}
 }
 @media(max-width:800px) {
- .building .tableViews {display:none}
  #builder {overflow:auto;padding:0 12px;border:1px solid var(--rule);border-top:0;border-radius:0}
  #steps {border-radius:8px 8px 0 0}
  #toggleSettings {display:flex;align-items:center;justify-content:space-between;border:0;padding:8px 1px;color:var(--blue)}
@@ -520,7 +514,6 @@ header button.theme-toggle svg {
  .workbench nav #newQuery {font-size:0;gap:0;padding:6px;width:32px;height:32px}
  .workbench nav .workspaceViews {min-width:0}
  .workbench nav .workspaceViews button {padding-inline:5px}
- nav .tableViews {gap:2px}
  .building .hint,.building #connection.ready,#mode span {display:none}
  .building .codebox,#editor .codebox {height:132px}
  #steps {flex-wrap:wrap;gap:3px 8px;padding:0 10px}
@@ -563,7 +556,7 @@ header button.theme-toggle svg {
  #toggleSettings span {white-space:normal;overflow-wrap:anywhere;line-height:16px}
 }
 @media(max-width:650px) {
- .workbench:has(#lesson:not([hidden])) .workspace>.bar {display:none}
+ .workbench:has(#editor:not([hidden]) #lesson:not([hidden])) .workspace>.bar {display:none}
  #lesson {margin-bottom:4px}
  .workbench:has(#lesson:not([hidden])) :is(#connection.ready,#details,.hint) {display:none}
  .workbench:has(#lesson:not([hidden])) .compute {margin-block:6px;gap:5px}
@@ -756,10 +749,6 @@ header button.theme-toggle svg {
  #dashInspector {top:52px;max-height:calc(100dvh - 60px);width:236px}
  .workbench nav .workspaceViews button {padding-inline:7px}
 }
-@media(min-width:801px) and (max-width:920px) {
- .workbench nav .tableViews button {padding-inline:7px}
- .workbench nav .tableViews svg {display:none}
-}
 @media(max-width:800px) {
  #dashBody {flex-direction:column}
  #dashCanvas {width:100%}
@@ -784,7 +773,6 @@ header button.theme-toggle svg {
  .dashName {font-size:16px}
  .dashTitle {flex-basis:auto;width:100%}
  .dashSource {width:100%}
- .dashboarding .tableViews {display:none}
 }
 @media(max-width:545px) {
  .workbench nav .workspaceViews button svg {display:none}
@@ -821,6 +809,13 @@ header button.theme-toggle svg {
  .shareChoice {gap:6px}
  .shareChoice span {width:48px;font-size:12px}
  .shareChoice input[type=checkbox] {margin-inline:0}
+}
+
+@@CATALOG@@
+#tree .qualityWarning {margin-left:7px;display:inline-grid;place-items:center;background:var(--rust);
+  color:var(--surface);font-size:12px;font-weight:700;width:16px;height:16px;border-radius:50%}
+@media(max-width:360px) {
+ .workbench nav .workspaceViews button {padding-inline:2px;font-size:11px}
 }
 
 /* Saved HTML settings belong to the project. The public viewer stays separate. */

@@ -1,0 +1,133 @@
+/* The Explorer shares its breadcrumb, catalog tree, and inspector with SQL. */
+#inspect {container:catalog / inline-size; overflow-wrap:anywhere}
+.catalogRow,.catalogControls,.catalogHeading h2,.catalogTabs,.catalogTags,.catalogTags span,.catalogText,
+.catalogTagInput,.catalogBounds {display:flex;align-items:center;gap:8px}
+.catalogRow {justify-content:space-between;flex-wrap:wrap;margin:18px 0 10px}
+#inspect .catalogRow :is(h3,p) {margin:0}
+#inspect .catalogHeading {margin:7px 0 12px;gap:10px 16px}
+#inspect .catalogHeading h2 {font:650 19px/26px var(--ui)}
+#inspect .catalogHeading p {margin:3px 0 0}
+.catalogHeading svg,.catalogText svg,.catalogEdit svg {
+  flex:none;display:block;width:16px;height:16px;fill:none;stroke:currentColor;
+  stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round
+}
+.catalogHeading h2 svg {width:20px;height:20px;color:var(--quiet)}
+.catalogControls {flex-wrap:wrap}
+.catalogTabs {gap:18px;border-bottom:1px solid var(--rule)}
+.catalogTabs button {
+  padding:9px 2px;flex:none;border:0;border-radius:0;background:none;color:var(--quiet);font-size:14px
+}
+.catalogTabs button:hover {color:var(--ink)}
+.catalogTabs button[aria-selected="true"] {box-shadow:inset 0 -2px var(--action);color:var(--blue)}
+.catalogCount {margin-left:6px;font:500 12px/18px var(--ui);padding:1px 6px;
+  border-radius:10px;background:var(--wash);color:var(--quiet)}
+.catalogHint {color:var(--quiet)}
+.catalogCaution {color:var(--bronze)}
+.catalogDescription {white-space:pre-wrap;color:var(--ink)}
+.catalogDescription.catalogHint {color:var(--quiet)}
+.catalogAdd::before {content:none}
+.catalogTags {gap:4px;flex-wrap:wrap}
+.catalogTags span {gap:4px;font:500 12px/18px var(--ui);padding:1px 7px;
+  border-radius:4px;background:var(--wash);max-width:100%}
+.catalogTags span button {font-size:16px;padding:0 3px}
+.catalogTags span button,.catalogText,.catalogField,.catalogEdit {
+  border:0;background:transparent;color:var(--blue)
+}
+.catalogText {font-size:13px;gap:5px;padding:4px}
+.catalogText svg {width:14px;height:14px}
+.catalogField {font:inherit;padding:0;text-align:left;white-space:pre-wrap;
+  max-width:100%;overflow-wrap:anywhere}
+.catalogText:hover,.catalogField:hover {text-decoration:underline;background:none}
+.catalogEdit {padding:5px;color:var(--quiet)}
+.catalogEdit:hover {background:var(--wash);color:var(--blue)}
+.catalogRow input {width:188px;padding:4px 8px;font-size:13px}
+.catalogGrid {max-height:min(55vh,580px);border-radius:6px}
+.catalogGrid table {font-size:13px;line-height:19px}
+.catalogGrid :is(td,th) {font-family:var(--ui);padding:9px 12px;vertical-align:middle;white-space:normal;border-left:0}
+.catalogGrid td:first-child,.catalogColumns td:nth-child(2) {font-family:var(--mono);white-space:pre-wrap}
+.catalogColumns td:nth-child(2) {color:var(--teal)}
+.catalogColumns td:nth-child(3) {white-space:pre-wrap}
+.catalogColumns th:first-child,.catalogColumns th:nth-child(2) {width:20%}
+.catalogColumns th:nth-child(4) {width:22%}
+.catalogColumns th:last-child {width:52px}
+.catalogColumns td:last-child {padding-block:4px}
+.catalogMissing::before {content:"—";color:var(--quiet)}
+.catalogQuality .catalogControls {gap:4px}
+.catalogQuality th:nth-child(3) {white-space:nowrap}
+.catalogQuality td:nth-child(3),.catalogQuality th:nth-child(3) {text-align:right}
+.catalogQuality th:last-child {width:34%}
+.catalogStatus {white-space:nowrap;color:var(--quiet);font-weight:550}
+.catalogStatus::before {display:inline-block;content:"";width:7px;height:7px;margin-right:6px;border-radius:50%;background:currentColor}
+.catalogStatus.pass {color:var(--teal)}
+.catalogStatus.fail {color:var(--rust)}
+.catalogRow .field {display:flex;align-items:center;gap:10px;font-size:13px;max-width:100%}
+.catalogRow .field select {max-width:min(260px,50cqw);font-family:var(--mono);text-overflow:ellipsis}
+#inspect .catalogFlow {
+  border:1px solid var(--rule);border-radius:7px;padding:16px;
+  background:radial-gradient(var(--rule) 1px,transparent 1px) 0 0 / 14px 14px;
+}
+#inspect .catalogFlow h3 {font-size:13px;margin:0 0 12px}
+.catalogFlow .catalogBranch {max-height:min(60vh,550px);overflow:auto;scrollbar-width:thin;padding:3px}
+.catalogFlow .node {
+  text-align:left;border:1px solid var(--edge);background:var(--surface);color:var(--ink);
+  overflow-wrap:anywhere;box-shadow:0 1px 2px #0000000a;line-height:18px
+}
+.catalogFlow .node span {display:block}
+.catalogFlow .node span::before {
+  content:"";display:inline-block;background:var(--layer);width:8px;height:8px;border-radius:2px;margin-right:7px
+}
+.catalogFlow .node strong {display:block;margin:6px -8px -5px;padding:5px 8px 0;
+  border-top:1px solid var(--rule);font-weight:400;white-space:pre-wrap}
+.catalogFlow .node small {display:block;font:12px var(--ui);color:var(--bronze);margin-top:6px}
+.catalogFlow button.node:hover {border-color:var(--action);color:var(--blue)}
+.catalogFlow .node.catalogTarget {background:color-mix(in srgb,var(--action) 7%,var(--surface));
+  border-color:var(--action);color:var(--blue);width:calc(100% - 6px);margin:15px 3px 0}
+.catalogFlow .projectReview {text-align:left;margin:0}
+.catalogFlow .node:last-child {margin-bottom:0}
+.catalogFlow > div+div::before {top:42px}
+.catalogForm {overflow-wrap:anywhere}
+.catalogForm code {font:13px var(--mono);color:var(--quiet)}
+.catalogForm textarea {display:block;width:100%;resize:vertical;min-height:74px;padding:8px 10px;margin-top:5px;
+  background:var(--surface);border:1px solid var(--edge);border-radius:4px;color:var(--ink);font:14px/21px var(--ui)}
+.catalogForm textarea:focus-visible {outline:2px solid var(--focus)}
+.catalogTagInput,.catalogBounds {align-items:flex-end}
+.catalogTagInput .field,.catalogBounds .field {flex:1}
+.catalogTagInput button {flex:none;margin-bottom:12px;padding:7px 12px;font-size:14px}
+#content .catalogForm .catalogTagInput .field {margin-top:0}
+#content .catalogForm .catalogHint {font-size:13px}
+#dialog:has(.catalogForm) #actions {position:sticky;bottom:-20px;background:var(--surface);padding:12px 0 18px;margin-bottom:-18px}
+@media(max-width:650px) {
+  #dialog:has(.catalogForm) #actions {bottom:-14px;padding-bottom:12px;margin-bottom:-12px}
+}
+@container catalog (max-width:640px) {
+  .catalogGrid :is(th,td) {padding-inline:8px}
+  .catalogTabs {gap:12px}
+  .catalogTabs button {font-size:13px}
+  #inspect .catalogFlow {display:grid;grid-template-columns:1fr;gap:28px;padding:12px}
+  .catalogFlow > div+div::before {content:"↓";top:-27px;left:48%}
+  #inspect .catalogFlow h3 {margin-bottom:4px}
+  .catalogFlow .node.catalogTarget {margin-top:7px}
+}
+@container catalog (max-width:560px) {
+  .catalogGrid table,.catalogGrid tbody {display:block}
+  .catalogGrid thead {position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
+  .catalogGrid tbody tr {
+    display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:4px 10px;padding:9px 10px
+  }
+  .catalogGrid tbody tr+tr {border-top:1px solid var(--rule)}
+  .catalogGrid tr:hover {background:var(--wash)}
+  .catalogGrid tbody td {padding:0;border:none;min-width:0}
+  .catalogColumns td:nth-child(3),.catalogColumns td:nth-child(4),.catalogQuality td:last-child {grid-column:1/-1}
+  .catalogColumns td:last-child {grid-area:1/3}
+  .catalogColumns td.catalogMissing {display:none}
+  .catalogQuality tbody tr {grid-template-columns:1fr auto}
+  .catalogQuality td:nth-child(4) {grid-area:1/2;text-align:right}
+  .catalogQuality td:nth-child(3)::before {content:"Failed rows ";color:var(--quiet)}
+}
+@container catalog (max-width:410px) {
+  .catalogRow input {width:145px}
+  .catalogTabs {gap:2px 12px;flex-wrap:wrap}
+  .catalogTabs button {font-size:12px;padding-inline:0}
+  .catalogTabs .catalogCount {display:none}
+  .catalogControls {gap:4px}
+}

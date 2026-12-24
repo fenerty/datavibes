@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>From ride logs to a dashboard · datavibes visual guide</title>
-  <meta name="description" content="Follow the cycling example, build a dashboard, share a snapshot, refresh a local folder, and edit a project built from the command line.">
+  <meta name="description" content="Build and share a cycling dashboard, refresh a local folder, and edit a project built from the command line. Trace columns and check data quality in the catalog.">
   <link rel="canonical" href="https://apf.fyi/datavibes/guide/">
   <link rel="icon" href="../datavibes.svg" type="image/svg+xml">
   <link rel="stylesheet" href="guide.css">
@@ -47,6 +47,7 @@
         <a href="#share"><span>03</span> Share and save</a>
         <a href="#refresh"><span>04</span> Refresh a folder</a>
         <a href="#cli"><span>05</span> Open a CLI project</a>
+        <a href="#catalog"><span>06</span> Inspect the catalog</a>
         <p>Open the workspace in a second tab. Select any screenshot to see it full size.</p>
       </nav>
       <div class="chapters">
@@ -211,14 +212,14 @@
               <p>Reconnect <code>bronze.rides</code> to <code>data/rides.csv</code>. Check <strong>Expected columns</strong> and expand <strong>Review SQL and settings</strong> before choosing <strong>Open and run</strong>.</p>
             </div>
             <figure>
-              <a href="images/cli-open.png" target="_blank" rel="noopener"><img src="images/cli-open.png" width="601" height="700" loading="lazy" alt="Review project with rides.csv reconnected to bronze.rides and the expected columns expanded."></a>
-              <figcaption>The project contains two SQL views and one dashboard. Keep the original CSV to reproduce the result.</figcaption>
+              <a href="images/cli-open.png" target="_blank" rel="noopener"><img src="images/cli-open.png" width="601" height="752" loading="lazy" alt="Review project with rides.csv reconnected to bronze.rides and the expected columns expanded."></a>
+              <figcaption>The project includes two SQL views, a dashboard, and five catalog expectations. Keep the original CSV to reproduce the result.</figcaption>
             </figure>
           </div>
         </div>
         <div class="step">
           <h3>Trace the total back to Silver</h3>
-          <p>Look for five rides and 91 miles on <strong>Cycling overview</strong>. Select <strong>Lineage</strong> in the sidebar and <strong>ride_log</strong> under Gold. The diagram shows which table feeds this view. The SQL below it explains why the sixth row drops out.</p>
+          <p>Look for five rides and 91 miles on <strong>Cycling overview</strong>. Select <strong>Catalog</strong> in the sidebar, choose <strong>ride_log</strong> under Gold, then open the <strong>Lineage</strong> tab. The diagram shows which table feeds this view. The SQL below it explains why the sixth row drops out.</p>
           <figure>
             <a href="images/cli-lineage.png" target="_blank" rel="noopener"><img src="images/cli-lineage.png" width="1360" height="850" loading="lazy" alt="Lineage for gold.ride_log with silver.rides as its input, the accepted ride filter, and Edit definition."></a>
             <figcaption><strong>Downstream views</strong> lists other saved views that use this table. Cycling overview reads <code>gold.ride_log</code> directly.</figcaption>
@@ -234,6 +235,39 @@
           </figure>
           <p>Choose <strong>Save as view → Replace view</strong>. Return to <strong>Dashboards</strong>. The three rides now total 36 miles before you apply any filters. Use <strong>Save → Entire workspace</strong> to keep a new copy.</p>
           <aside><strong>Rebuild from the terminal.</strong> A browser download leaves the project directory untouched. Make the same edit in <code>gold/ride_log.sql</code>. Update <code>checks/weekly.sql</code> and the check’s name in <code>datavibes.json</code> to reflect three rides and 36 miles. Run the build again with <code>--out short-rides.datavibes.json</code> to keep both versions.</aside>
+        </div>
+      </section>
+      <section id="catalog">
+        <div class="step">
+          <h2><span>06</span> Inspect the catalog</h2>
+          <p class="lead">Why are there six Silver rows if you took five rides? Start in a fresh tab with the built-in cycling example. No terminal setup is needed.</p>
+          <h3>Describe what each row means</h3>
+          <p>Choose <strong>Catalog</strong>, then <strong>rides</strong> under Silver. In <strong>Overview → Edit details</strong>, describe the table as one row per exported entry, including repeats. Add a <code>cycling</code> tag and save.</p>
+          <p>Use the pencil beside <code>ride_id</code> to explain why its leading zeros matter. Tag it <code>identifier</code>. Find it again with <strong>Filter columns</strong>. Clear the filter before continuing.</p>
+          <figure>
+            <a href="images/catalog-overview.png" target="_blank" rel="noopener"><img src="images/catalog-overview.png" width="1360" height="850" loading="lazy" alt="Silver rides overview with a description, searchable tags, and column notes."></a>
+            <figcaption>Tags are searchable labels. Anyone with access to the files can still read them.</figcaption>
+          </figure>
+        </div>
+        <div class="step">
+          <h3>Follow miles from Bronze to Gold</h3>
+          <p>Select the <code>dv_value</code> column name to open <strong>Lineage</strong>. Each Bronze export supplied a <code>miles</code> field. The Silver query turns it into a number used in all three weekly totals.</p>
+          <figure>
+            <a href="images/catalog-lineage.png" target="_blank" rel="noopener"><img src="images/catalog-lineage.png" width="1360" height="850" loading="lazy" alt="Two Bronze miles columns feed Silver dv_value, which contributes to three different Gold calculations."></a>
+            <figcaption>Choose a source or downstream column to follow it. Choose All columns to see table dependencies.</figcaption>
+          </figure>
+          <p>Trace <code>by_ride_id</code> under Gold and read the SQL. It includes only accepted distances. Return to <strong>silver.rides</strong> before the next step.</p>
+          <aside><strong>What the arrows mean.</strong> They follow projected values. A join or filter can change which records contribute. If a trace is partial, inspect the SQL before drawing conclusions.</aside>
+        </div>
+        <div class="step">
+          <h3>Find both copies of the same ride</h3>
+          <p>Open <strong>Quality → Add expectation</strong>. Choose <code>ride_id</code> and <strong>Unique</strong>. Add a second rule for <strong>Not blank</strong> on the same field. On <code>dv_value</code> choose <strong>In range</strong> and set the minimum to 0. Select <strong>Run checks</strong>.</p>
+          <figure>
+            <a href="images/catalog-quality.png" target="_blank" rel="noopener"><img src="images/catalog-quality.png" width="1360" height="850" loading="lazy" alt="Two rows fail the unique ID rule. Both the not blank and minimum distance checks pass."></a>
+            <figcaption>Two records share ID 003. The uniqueness check flags both. The pipeline counts one ride.</figcaption>
+          </figure>
+          <p>Choose <strong>View failed rows</strong> to inspect the two Thursday entries in the SQL editor. <strong>View SQL</strong> shows how the check works. The original records stay untouched.</p>
+          <aside><strong>Keep your rules.</strong> Save the project to carry descriptions, tags, and expectations into another session. Open and run recalculates the checks against the reconnected data.</aside>
         </div>
       </section>
       </div>
