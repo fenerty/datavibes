@@ -1,0 +1,18 @@
+# Security and privacy
+
+Use public or synthetic data while evaluating this project. There has been no independent security audit. Do not treat the workspace as an approved environment for regulated records, credentials, or confidential financial data.
+
+## What the design protects
+
+The local edition should run entirely from its downloaded document. It should never send filenames, schemas, SQL, rows, results, errors, or usage events to a service. There is no data account or hosted query processor. Files enter through user selection. Queries run in a dedicated worker. Project state belongs to the tab. Saving a table, copying SQL, or saving a project is an explicit action.
+
+## What it cannot guarantee
+
+- A download host can see normal web request metadata. A tampered build can change behavior. Obtain the build from a trusted source and verify it before opening files.
+- Browser extensions, operating system caches, crash recovery, clipboard managers, backups, and sync software may retain copies. Closing a tab or clearing the workspace cannot guarantee forensic erasure.
+- A synced folder or network drive can transfer bytes outside the device. Check where downloads go. Recipes can contain sensitive SQL literals, aliases, and column names.
+- Treat files and SQL as untrusted. Use only sources you can evaluate. Malformed or expensive inputs may exhaust the tab. Do not assume SQL is safe solely because it begins with SELECT. See [DuckDB's security guidance](https://duckdb.org/docs/stable/operations_manual/securing_duckdb/overview).
+
+## Reporting
+
+Report suspected vulnerabilities privately through [GitHub private vulnerability reporting](https://github.com/fenerty/datavibes/security/advisories/new) if available. If unavailable, open an issue requesting a private contact channel without technical details. Never post personal data, credentials, or a working exploit. A browser version, build identifier, and synthetic reproduction help verify a fix.

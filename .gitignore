@@ -1,0 +1,27 @@
+# Personal inputs and outputs. Never publish working data or local recipes.
+*.csv
+*.tsv
+*.parquet
+*.duckdb*
+*.sqlite*
+*.xlsx
+*.zip
+*.datavibes.json
+data/
+private/
+.env*
+*.pem
+*.key
+*.log
+
+# Local experiments and working notes from before this repository.
+/PLAN.md
+/proof/
+/ride-lab.html
+.work/
+node_modules/
+dist/
+test-results/
+playwright-report/
+.DS_Store
+Thumbs.db

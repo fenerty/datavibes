@@ -1,0 +1,29 @@
+# Product brief
+
+**Can I turn my own exports into an answer I trust, then rerun the work next month?**
+
+Build for someone who already keeps a spreadsheet and someone learning data engineering. Either should be able to finish a real task in one sitting. An engineer should be able to check the SQL, reproduce the result, and explain the decision that changed it.
+
+## The first workflow
+
+1. Start with a working example or choose local files. No account or tutorial gate. Show a readable table name before importing each file.
+2. Expose the original records in Bronze. Preserve text identifiers, make file boundaries visible, and never modify the source. A view of a mutable file is only as reproducible as the copy the user keeps.
+3. Turn a question about duplicates or types into a Silver view. Make the rule visible and editable as SQL. Distinguish missing keys and conflicting records from identical repeats. Leave ambiguous choices to the user.
+4. Summarize validated records in Gold. Show totals, groups, and assumptions. A chart must disclose when it shows preview rows. A download must use the full query.
+5. Save results to a new Parquet file. Let people take the logic with them and reconnect it to files they choose. Never persist their work by surprise.
+
+The reference case has six rows across two files. The sum is 104 miles. Counting the repeated Thursday ride once gives 91. Counting each distance once gives 78 because two different rides cover 13 miles. Use those three answers to test changes to the workflow.
+
+## Design direction
+
+Keep the compact SQL workspace from the portfolio. Use the original mark, typography, catalog tree, stage colors, editor gutter, query actions, and results grid. Put common tasks where the user needs them. Let a control generate ordinary SQL, then let the user inspect and change it. Keep feedback close to the action. Explain failures in terms of what users can do next.
+
+Retain drafts when inspecting a table. Make keyboard navigation, visible focus, dark mode, narrow screens, long names, and useful empty states part of each feature. Prefer a small working tool to a disabled control for a future idea. Keep promotional and social links out of private sessions.
+
+## Boundaries
+
+Start with one browser tab, one person, and local files. Keep the source, SQL, and results under the user's control. No jobs, clusters, account system, shared catalog, remote query endpoint, AI service, or compatibility claims about Spark or Delta Lake. The three layers describe the work on the data. This is a single-device analytical workspace.
+
+## What would make this worth keeping?
+
+Observe people trying it with public or synthetic data. Can they explain why a total changed within a minute, create a view without help, and rerun an analysis without recreating the steps? Fix friction in those tasks before adding a connector. Measure through voluntary feedback and reproducible tests. Do not instrument private work.

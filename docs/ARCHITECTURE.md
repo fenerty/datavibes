@@ -1,0 +1,25 @@
+# A workspace that runs from a file
+
+## Decisions
+
+1. Ship a self-contained HTML document. Build it from separate, reviewable sources, pinned DuckDB-Wasm, licensed fonts, the original datavibes mark, and signed extensions. A local session needs no web server, account, API key, CDN, telemetry, or persistent browser database. Keep build traffic separate from runtime. Do not ship the feasibility experiment as the product.
+2. Preserve the interaction model of the SQL workspace from [Present on Admission: Standard Error](https://apf.fyi/poa-se/site/catalog.html). The left rail changes tools. The catalog selects a table. The right pane holds the editable query, its bounded result, and inspection views. Keep the wave, DM Sans, DM Mono, density, theme support, shortcuts, and restrained medallion colors. datavibes is independent. Do not copy vendor branding or imply endorsement.
+3. The tab owns a list of source files and ordered view definitions. A disposable worker owns the database. Adding sources or changing definitions builds a candidate worker from the full list. Commit that change only when all definitions bind. On failure, retain the previous project. Stop terminates an active query. Rebuild from the in-memory list. Reset releases the list as well.
+4. Bronze maps each selected CSV or Parquet file to a read-only relation. Read CSV columns as text to protect identifiers. Let explicit Silver SQL perform conversion, checks, unions, and joins. Gold represents measures and comparisons. Save views as SQL, materialize a complete chosen result as Parquet on request, and keep the preview limit independent. A project describes transformations. Reproducing a prior answer also requires the corresponding input versions.
+5. Only application code may create views, open files, and write an export. Enforce both engine settings and the parsed statement policy. Treat file contents, headers, queries, and project documents as untrusted data. Render text as text. No user-controlled URLs, external SQL functions, automatic extension downloads, imported scripts, or arbitrary writes.
+
+## Worker contract
+
+One message at a time per worker. Each request receives one reply, either the payload below or `{error: string}`. Ignore results from retired workers. Lowercase ASCII table aliases match `[a-z_][a-z0-9_]{0,62}`. Use quoted identifiers in generated SQL. Dependencies use two-part names such as `bronze.rides`.
+
+| Request | Reply |
+| --- | --- |
+| `{op:"start", core, parquet, json, sources, views}` | `{version, catalog}`. Core is gzip bytes. Extensions are plain bytes. Sources are `{name, file, format}` with a File and format csv or parquet. Views are ordered `{layer, name, sql}` definitions in silver or gold. |
+| `{op:"run", sql}` | `{fields, types, rows, more, ms, depends}` with at most 200 rows. Each row is an array. Render large integers and decimals without losing significant digits. |
+| `{op:"export", sql}` | `{bytes}` containing the complete Parquet result for the same validated query. |
+
+Each catalog entry has `{layer, name, columns, depends}`. Columns are ordered pairs of name and DuckDB type. Dependencies are direct references, not a claim about row-level provenance. Restrict Silver to Bronze and earlier Silver views. Gold may also use earlier Gold views. Do not infer a dependency from a string match in SQL.
+
+## Change policy
+
+Before adding an output, identify its source, transformation, denominator, and failure behavior. Before adding any networking, persistence, or execution capability, document the new boundary and review it independently. A hosted edition, provider connectors, multi-user features, arbitrary notebooks, and distributed storage are outside this build.
