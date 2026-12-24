@@ -1,3 +1,4 @@
+import { runTrial } from "./eval-trial.js";
 import { createColumnTracer } from "./column-lineage.js";
 
 // The build prepends DuckDB's blocking browser bindings. This worker owns one
@@ -332,18 +333,21 @@ import { createColumnTracer } from "./column-lineage.js";
       const view = addRelation(layer, name, sql, depends);
       view.lineage = traceColumns(root, view.columns);
     }
-    if (checkViews === true) {
-      for (const {layer, name} of views) {
-        // A count alone can skip expressions such as casts. Consume every
-        // value in a scalar aggregate without returning the rows to JS.
-        try {
-          connection.query("SELECT bit_xor(hash(*COLUMNS(*))) FROM " + relation(layer, name));
-        } catch (error) {
-          throw Error("Could not refresh " + layer + "." + name + ". " + error.message);
-        }
+    if (checkViews === true) scanViews();
+    return {version:scalar(connection.query("SELECT version()")), catalog:[...catalog.values()], folderStats};
+  }
+
+  function scanViews() {
+    for (const {layer, name} of catalog.values()) {
+      if (layer === "bronze") continue;
+      // A count alone can skip expressions such as casts. Consume every
+      // value in a scalar aggregate without returning the rows to JS.
+      try {
+        connection.query("SELECT bit_xor(hash(*COLUMNS(*))) FROM " + relation(layer, name));
+      } catch (error) {
+        throw Error("Could not refresh " + layer + "." + name + ". " + error.message);
       }
     }
-    return {version:scalar(connection.query("SELECT version()")), catalog:[...catalog.values()], folderStats};
   }
 
   function display(text, type) {
@@ -457,6 +461,8 @@ import { createColumnTracer } from "./column-lineage.js";
         postMessage(result);
       } else if (status === "ready" && data.op === "run") {
         postMessage(run(data));
+      } else if (status === "ready" && data.op === "trial") {
+        postMessage(runTrial(data,{connection,catalog,run,scanViews}));
       } else if (status === "ready" && data.op === "describe") {
         const {sql, allColumns} = inspect(data.sql, catalogWidth);
         postMessage({canonicalSql:sql, allColumns});

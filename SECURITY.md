@@ -25,13 +25,15 @@ The web version shares a browser origin with other pages at `https://apf.fyi`. A
 
 ## Local catalog
 
-Descriptions, tags, and expectation thresholds are included in a saved project, including the definitions-only option. Keep private notes out of a file you intend to share. The browser renders metadata as text and restricts rules to a small set of generated queries. Reviewing failed rows can expose sensitive values in the SQL editor. Query results, pass counts, and computed lineage stay out of project files. The standalone dashboard exporter does not include catalog annotations or lineage.
+Descriptions, tags, accepted values, and expectation thresholds are included in a saved project, including the definitions-only option. Keep private notes out of a file you intend to share. The browser renders metadata as text and restricts rules to a small set of generated queries. Reviewing failed rows can expose sensitive values in the SQL editor. Query results, pass counts, and computed lineage stay out of project files. The standalone dashboard exporter does not include catalog annotations or lineage.
 
 Tags label data. They confer no privileges, masking, or redaction. A projected value can depend on records selected by other fields. A lineage diagram cannot certify that a value is safe to release. Use file permissions and an isolated environment to control access.
 
 ## Command line and coding agents
 
 Use a trusted checkout, a fresh build, and a browser executable you control. The CLI runs locally with your account's permissions. It reads a manifest, mapped CSV or Parquet inputs, and SQL in the directory you select. It creates a starter directory on request. The explicit `annotate` command edits one annotation in the local manifest. Only explicit output commands write projects or Parquet. Keep outputs out of public repositories, synced folders, and shared build logs. The optional runner uses a disposable offline browser context and the same worker policy as the app. The rest of your shell, IDE, agent, and operating system are outside that boundary.
+
+An explicit `eval --init` creates a starter suite. `eval` reads a project-relative suite and any named SQL assertions. It can materialize full table copies in the disposable worker. It rolls back input variations without writing source files or exporting records. Reports contain case names, check names, counts, and changes in totals that could reveal individual values. Keep reports, match keys, and replacement values private. Use a fixed, approved sample. Anyone able to edit the project or suite can change what passes.
 
 Review a directory before running it. Use a dedicated local folder with no secrets or unrelated data. Do not run against a directory another process can alter during execution. Path checks and SQL restrictions do not sandbox the caller, stop concurrent filesystem changes, or limit everything a separately installed agent can read. A local sample or a subset of columns may still be sensitive. Files on network or synchronized storage can cause traffic outside the runner.
 

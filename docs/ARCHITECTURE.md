@@ -36,7 +36,7 @@ Guided previews count the full query separately from the bounded sample. The cou
 
 ## Local catalog
 
-Optional `annotations` attach descriptions, tags, and declarative expectations to a qualified relation and optionally an exact column. Keep one entry per target. Validate types, limits, and bindings against the candidate catalog before replacing anything. Save annotations in project version 6, including definitions-only projects. Continue emitting earlier versions when there is no metadata. Never serialize observed counts, rows, or generated lineage. The CLI manifest uses the same entries. Its explicit annotate command edits that manifest only.
+Optional `annotations` attach descriptions, tags, and declarative expectations to a qualified relation and optionally an exact column. Keep one entry per target. Validate types, limits, and bindings against the candidate catalog before replacing anything. Save annotations in project version 6 or 7, including definitions-only projects. Continue emitting earlier versions when there is no metadata. Never serialize observed counts, rows, or generated lineage. The CLI manifest uses the same entries. Its explicit annotate command edits that manifest only.
 
 Use the regular worker to evaluate generated read-only expectation queries over complete relations. Report how many rows fail each rule. In the browser allow inspection and repair of failed records. In the CLI require expectations to pass before publishing. Invalidate checks when definitions or inputs change. Expectations are data, never executable code. A tag such as "sensitive" has no effect on file permissions or exports.
 
@@ -104,6 +104,7 @@ One message at a time per worker. Each request receives one reply, either the pa
 | `{op:"run", sql}` | `{fields, types, rows, more, ms, depends}` with at most 200 rows. Each row is an array. Render large integers and decimals without losing significant digits. |
 | `{op:"run", sql, guided:true, inspectChecks?, status?}` | Also return validated `canonicalSql`, ordered `allColumns`, and `stats` with total rows. Request status counts only for a generated repeat check. Show up to 150 columns. |
 | `{op:"profile", sql}` | `{plan, ms}` for an explicit rerun of the validated statement, capped at 201 rows. Only the application supplies EXPLAIN ANALYZE. |
+| `{op:"trial", trial, assertions, quality}` | CLI variations return scalar comparisons and failed check counts. Resolve explicit files in the CLI and run checks through the regular query policy. |
 | `{op:"export", sql}` | `{bytes}` containing the complete Parquet result for the same validated query. |
 
 Each catalog entry has `{layer, name, columns, depends}`. Columns are ordered pairs of name and DuckDB type. Views also have a `lineage` array in output order, with direct `inputs` and a `complete` flag per column. Dependencies describe direct references only. Restrict Silver to Bronze and earlier Silver views. Gold may also use earlier Gold views. Do not infer a dependency from a string match in SQL.
