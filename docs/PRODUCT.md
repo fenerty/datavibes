@@ -26,6 +26,12 @@ Save from any step, even halfway through writing a query. In a fresh tab, open t
 
 Let a person drop monthly exports into one folder and update all related tables together. Show which files are in scope, how repeats are handled, and how the new totals compare. Refreshing the same files twice should leave the answer unchanged. A renamed copy, overlapping records, and a changed record with the same ID are different cases. Preserve the last working project until the person accepts a successful refresh. On reopen, request the folder once for all its tables.
 
+## Dashboards
+
+After saving Gold, let a person pick a table and start with a dashboard they can use immediately. Support more than one named dashboard. In Edit, provide field and calculation choices, counters, comparisons, trends, and detail tables. Keep the layout and source of each visualization visible. Allow inspection of the generated query and a path into the SQL editor. Make filters work across visualizations using the same table. Show scope, missing values, and display limits clearly.
+
+Refresh the visible dashboard with the rest of the lakehouse. Reopening a project should restore the dashboard designs and active selection without storing chart data. A failed refresh, cancelled change, or incompatible view replacement must leave the last working dashboard available.
+
 ## Design direction
 
 Keep the compact SQL workspace from the portfolio. Use the original mark, typography, catalog tree, stage colors, editor gutter, query actions, and results grid. Put common tasks where the user needs them. Let a control generate ordinary SQL, then let the user inspect and change it. Keep feedback close to the action. Explain failures in terms of what users can do next.
