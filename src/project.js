@@ -80,7 +80,7 @@ FROM silver.rides`}
 }
 
 export const demoQueries = [
-  {title:"Did I really ride 100 miles this week?", target:"gold.weekly_miles",layer:"gold",
+  {title:"Did I ride 100 miles?", target:"gold.weekly_miles",layer:"gold",
    note:"Two exports overlap. Compare the rules, then inspect the repeated ride in the next query.",
    sql:`SELECT 'Every row' AS counting_rule, all_rows AS miles
 FROM gold.weekly_miles

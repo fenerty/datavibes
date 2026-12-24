@@ -51,11 +51,12 @@ test("overlap and reordered headers keep 104, 91, and 78 distinct", () => {
     {ride_id:"003", dv_source:"bronze.second_week", dv_row:"1", dv_status:"repeat"},
     {ride_id:"005", dv_source:"bronze.second_week", dv_row:"3", dv_status:"accepted"}
   ]);
-  const gold = goldSQL(silver, {operation:"sum", measure:"dv_value"});
+  const gold = goldSQL(silver, {operation:"sum", measure:"dv_value", checked:true});
   assert.match(gold, /WHERE dv_status = 'accepted'/);
   assert.deepEqual(rows(gold), [{total:"91.000000", valid_count:"5", invalid_count:"0"}]);
-  assert.deepEqual(rows(goldSQL(silver, {operation:"count"})), [{row_count:"5"}]);
-  assert.deepEqual(rows(goldSQL(silver, {operation:"count", group:"dv_source"})), [
+  assert.deepEqual(rows(goldSQL(silver, {operation:"count", checked:true})), [{row_count:"5"}]);
+  assert.deepEqual(rows(goldSQL(silver, {operation:"count"})), [{row_count:"6"}]);
+  assert.deepEqual(rows(goldSQL(silver, {operation:"count", group:"dv_source", checked:true})), [
     {dv_source:"bronze.first_week", row_count:"3"},
     {dv_source:"bronze.second_week", row_count:"2"}
   ]);

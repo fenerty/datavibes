@@ -7,6 +7,7 @@ const {hash, randomUUID} = require("node:crypto");
 const {pathToFileURL} = require("node:url");
 const {chromium} = require("playwright");
 const {silverSQL, goldSQL} = require("../src/transforms.js");
+const {sourceSQL, prepareSQL} = require("../src/pipeline-sql.js");
 
 test("offline worker reconciles CSV, views, and full Parquet exports", {timeout: 60000}, async t => {
   // Use the release CSP and the exact script payloads shipped in the document.
@@ -39,9 +40,16 @@ test("offline worker reconciles CSV, views, and full Parquet exports", {timeout:
   const measured = { ...silver, columns: [...columns, ["dv_source", "VARCHAR"], ["dv_row", "BIGINT"],
     ["dv_value", "DECIMAL(24,6)"], ["dv_status", "VARCHAR"]]};
   const gold = {name: "total", layer: "gold",
-    sql: goldSQL(measured, {operation: "sum", measure: "dv_value"})};
+    sql: goldSQL(measured, {operation: "sum", measure: "dv_value", checked:true})};
+  const stack = {name:"stacked", layer:"silver", sql:sourceSQL(tables, {mode:"append"})};
+  const subset = {name:"subset", layer:"silver",
+    sql:prepareSQL("SELECT * FROM silver.stacked", [...columns, ["dv_input", "VARCHAR"]], {
+      columns:[{name:"ride_id"}, {name:"miles"}],
+      filter:{name:"ride_id", op:"eq", value:"0203"}
+    }) + "; -- only these records"};
+  const join = sourceSQL(tables, {mode:"inner", leftKey:"ride_id", rightKey:"ride_id"});
 
-  const result = await page.evaluate(async views => {
+  const result = await page.evaluate(async ({views, join}) => {
     const binary = id => Uint8Array.from(atob(document.getElementById(id).textContent), c => c.charCodeAt(0));
     const workerURL = URL.createObjectURL(new Blob([binary("worker")], {type: "text/javascript"}));
     const modules = {core: binary("core"), parquet: binary("parquet"), json: binary("json")};
@@ -59,6 +67,7 @@ test("offline worker reconciles CSV, views, and full Parquet exports", {timeout:
       return reply;
     }
     const run = sql => checked({op: "run", sql});
+    const guided = (sql, status) => checked({op: "run", sql, guided:true, inspectChecks:true, status});
     const csv = (name, lines) => ({name, format: "csv",
       file: new File(["ride_id,miles\n" + lines.join("\n") + "\n"], name + ".csv")});
     const valid = Array.from({length: 202}, (_, i) => String(i + 1).padStart(4, "0") + ",1.25");
@@ -76,6 +85,38 @@ test("offline worker reconciles CSV, views, and full Parquet exports", {timeout:
         const reply = await request({op: "run", sql});
         rejected.push(Boolean(reply.error));
       }
+      const checkedSql = "SELECT * FROM silver.checked";
+      const accepted = await guided(checkedSql, "accepted");
+      const conflicts = await guided(checkedSql, "conflict");
+      const unusual = await guided("SELECT * REPLACE (CASE WHEN dv_row = 1 THEN NULL " +
+        "ELSE 'unrecognized' END AS dv_status) FROM silver.checked");
+      const partial = await guided("SELECT dv_status FROM silver.checked LIMIT 3");
+      const empty = await guided(checkedSql + " WHERE false", "repeat");
+
+      // Compose a new step using validated SQL, including literals and comments
+      // with embedded semicolons. A trailing terminator must not enter the step.
+      const appendSql = views.find(view => view.name === "stacked").sql;
+      const appended = await guided(appendSql + "; -- café; ignored");
+      const saved = await guided("SELECT * FROM silver.subset ORDER BY miles");
+      const filtered = await guided("SELECT 'café; ☀' AS label, ride_id FROM (\n" +
+        appended.canonicalSql + "\n) WHERE ride_id = '0203'; /* done; */");
+      const extras = Array.from({length: 155}, (_, i) => i + " AS c" + i).join(", ");
+      const wideSql = 'SELECT 7 AS "quoted; ""column", ' + extras + ", * FROM silver.checked LIMIT 1";
+      const wide = await guided(wideSql);
+      const projected = await guided("SELECT c154 FROM (\n" + wide.canonicalSql + "\n)");
+      for (const options of [
+        {status:"other"}, {status:null}, {status:"accepted", guided:false},
+        {sql:"SELECT dv_status FROM silver.checked", status:"accepted"},
+        {sql:wideSql, guided:false}, {sql:"SELECT 1; SELECT 2"},
+        {sql:"SELECT * FROM (SELECT * FROM read_csv('unselected.csv'))"}
+      ]) {
+        const reply = await request({op:"run", sql:checkedSql, guided:true, inspectChecks:true, ...options});
+        rejected.push(Boolean(reply.error));
+      }
+      const guide = {conflicts, count:accepted.rows.length, more:accepted.more, stats:accepted.stats,
+        joined:await guided(join),
+        unusual:unusual.stats, partial:partial.stats, empty, appended:appended.stats, saved,
+        canonical:appended.canonicalSql, filtered, wide, projected};
       const query = "WITH kept AS (SELECT ride_id, dv_value FROM silver.checked WHERE dv_status='accepted') " +
         "SELECT * FROM kept ORDER BY ride_id";
       const preview = await run(query);
@@ -92,21 +133,62 @@ test("offline worker reconciles CSV, views, and full Parquet exports", {timeout:
       const full = await run("SELECT count(*), count(DISTINCT ride_id), min(ride_id), " +
         "max(ride_id), sum(dv_value) FROM bronze.full");
       const small = await run("SELECT * FROM bronze.small");
-      return {boot, summary, counts, exact, rejected, full, small, more: preview.more,
+      return {boot, summary, counts, exact, rejected, guide, full, small, more: preview.more,
         length: preview.rows.length, first: preview.rows[0], depends: preview.depends};
     } finally {
       worker.terminate();
       URL.revokeObjectURL(workerURL);
     }
-  }, [silver, gold]);
+  }, {views:[silver, gold, stack, subset], join});
   assert.equal(result.boot.version, "v2.0.1");
-  assert.deepEqual(result.boot.catalog.map(t => t.depends), [[], [], ["bronze.first", "bronze.second"], ["silver.checked"]]);
+  assert.deepEqual(result.boot.catalog.map(t => t.depends), [
+    [], [], ["bronze.first", "bronze.second"], ["silver.checked"],
+    ["bronze.first", "bronze.second"], ["silver.stacked"]
+  ]);
   assert.deepEqual(result.counts.rows, [
     ["accepted", 202], ["conflict", 2], ["invalid_measure", 2], ["missing_key", 1], ["repeat", 1]
   ]);
   assert.deepEqual(result.summary.rows, [["252.500000", 202, 0]]);
   assert.deepEqual(result.exact.rows, [["café; ☀", "9007199254740993", "value"]]);
   assert.ok(result.rejected.every(Boolean), "a disallowed command ran");
+  const {conflicts, count, more, stats, unusual, partial, empty, appended, canonical,
+    filtered, wide, projected} = result.guide;
+  assert.deepEqual(stats, {total:208, statuses:{
+    accepted:202, repeat:1, conflict:2, invalid_measure:2, missing_key:1, other:0
+  }});
+  assert.equal(count, 200);
+  assert.equal(more, true);
+  assert.deepEqual(conflicts.stats, stats);
+  assert.equal(conflicts.more, false);
+  assert.deepEqual(conflicts.rows.map(row => row.slice(0, 4)), [
+    ["conflict", "bronze.first", "0203", "900"], ["conflict", "bronze.second", "0203", "901"]
+  ]);
+  assert.deepEqual(conflicts.fields.slice(0, 2), ["dv_status", "dv_source"]);
+  assert.deepEqual(conflicts.types.slice(0, 2), ["VARCHAR", "VARCHAR"]);
+  assert.deepEqual(conflicts.allColumns, measured.columns);
+  assert.equal(unusual.statuses.other, 208);
+  assert.deepEqual(partial, {total:3, statuses:null});
+  assert.deepEqual(empty.rows, []);
+  assert.equal(empty.stats.total, 0);
+  assert.ok(Object.values(empty.stats.statuses).every(n => n === 0));
+  assert.deepEqual(appended, {total:208, statuses:null});
+  assert.equal(canonical, stack.sql);
+  assert.deepEqual(result.guide.saved.rows, [["0203", "900"], ["0203", "901"]]);
+  assert.deepEqual(result.guide.saved.stats, {total:2, statuses:null});
+  assert.deepEqual(result.guide.joined.allColumns, [...columns, ["right_ride_id", "VARCHAR"], ["right_miles", "VARCHAR"]]);
+  assert.deepEqual(result.guide.joined.rows.sort(), [
+    ["0202", "1.25", "0202", "1.25"], ["0203", "900", "0203", "901"]
+  ]);
+  assert.equal(filtered.stats.total, 2);
+  assert.deepEqual(filtered.rows, [["café; ☀", "0203"], ["café; ☀", "0203"]]);
+  assert.equal(wide.fields.length, 150);
+  assert.equal(wide.types.length, 150);
+  assert.equal(wide.rows[0].length, 150);
+  assert.equal(wide.allColumns.length, 162);
+  assert.deepEqual(wide.allColumns.at(-1), ["dv_status", "VARCHAR"]);
+  assert.deepEqual(wide.fields.slice(0, 4), ["dv_status", "dv_source", 'quoted; "column', "c0"]);
+  assert.deepEqual(wide.rows[0].slice(0, 4), ["accepted", "bronze.first", 7, 0]);
+  assert.deepEqual(projected.rows, [[154]]);
   assert.deepEqual(result.depends, ["silver.checked"]);
   assert.equal(result.more, true);
   assert.equal(result.length, 200);
