@@ -24,7 +24,7 @@ One message at a time per worker. Each request receives one reply, either the pa
 | --- | --- |
 | `{op:"start", core, parquet, json, sources, views}` | `{version, catalog}`. Core is gzip bytes. Extensions are plain bytes. Sources are `{name, file, format}` with a File and format csv or parquet. Views are ordered `{layer, name, sql}` definitions in silver or gold. |
 | `{op:"run", sql}` | `{fields, types, rows, more, ms, depends}` with at most 200 rows. Each row is an array. Render large integers and decimals without losing significant digits. |
-| `{op:"run", sql, guided:true, status?}` | Also return validated `canonicalSql`, ordered `allColumns`, and `stats` with total rows and, for checked data, counts by status. Show up to 150 columns. |
+| `{op:"run", sql, guided:true, inspectChecks?, status?}` | Also return validated `canonicalSql`, ordered `allColumns`, and `stats` with total rows. Request status counts only for a generated repeat check. Show up to 150 columns. |
 | `{op:"profile", sql}` | `{plan, ms}` for an explicit rerun of the validated statement, capped at 201 rows. Only the application supplies EXPLAIN ANALYZE. |
 | `{op:"export", sql}` | `{bytes}` containing the complete Parquet result for the same validated query. |
 

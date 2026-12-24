@@ -7,6 +7,9 @@
   const catalog = new Map();
   const output = "result.parquet";
   const previewSize = 200;
+  const previewWidth = 150;
+  const catalogWidth = 1024;
+  const statusNames = ["accepted", "repeat", "conflict", "invalid_measure", "missing_key"];
   const quote = name => '"' + name.replaceAll('"', '""') + '"';
   const relation = (schema, name) => quote(schema) + "." + quote(name);
   const scalar = result => result.getChildAt(0).get(0);
@@ -156,7 +159,7 @@
     const table = relation(layer, name);
     connection.query("CREATE VIEW " + table + " AS\n" + sql + "\n");
     // A wide dataset can be catalogued without previewing all of its fields.
-    const columns = describe("SELECT * FROM " + table, 1024);
+    const columns = describe("SELECT * FROM " + table, catalogWidth);
     catalog.set(key, {layer, name, columns, depends});
   }
 
@@ -195,16 +198,58 @@
     return text;
   }
 
-  function run(input) {
+  function guidedPreview(from, allColumns, filter, inspectChecks) {
+    // Give every position an internal name so no input header enters SQL.
+    // Keep the original metadata in SQL order for subsequent projection.
+    const aliases = allColumns.map((_, i) => "dv_col_" + i);
+    const source = from + " AS dv_input(" + aliases.join(",") + ")";
+    const names = allColumns.map(([name]) => name);
+    const index = names.indexOf("dv_status");
+    const tracked = inspectChecks && index !== -1 && ["dv_source", "dv_row", "dv_value"].every(name => names.includes(name));
+    if (filter !== undefined && !tracked) throw Error("Check repeats before filtering by status.");
+    const predicates = tracked
+      ? statusNames.map(key => aliases[index] + "::VARCHAR = '" + key + "'") : [];
+
+    // Count the complete, validated result, including any explicit SQL LIMIT.
+    // Neither the display filter nor the preview cap changes this denominator.
+    const counts = ["count(*)", ...predicates.map(test => "count(*) FILTER (WHERE " + test + ")")];
+    const summary = connection.query("SELECT " + counts.join(",") + source);
+    const count = i => Number(summary.getChildAt(i).get(0));
+    const total = count(0);
+    if (!Number.isSafeInteger(total)) throw Error("Too many rows to count exactly. Narrow the query.");
+    const statuses = tracked ? {other: total} : null;
+    if (tracked) statusNames.forEach((key, i) => {
+      statuses[key] = count(i + 1);
+      statuses.other -= statuses[key];
+    });
+
+    const first = tracked ? [index, names.indexOf("dv_source")] : [];
+    const rest = allColumns.map((_, i) => i).filter(i => !first.includes(i));
+    const input = rest.indexOf(names.indexOf("dv_input"));
+    if (tracked && input>=0) rest.push(...rest.splice(input,1));
+    const visible = [...first, ...rest].slice(0, previewWidth);
+    const where = filter === undefined ? "" : " WHERE " + predicates[statusNames.indexOf(filter)];
+    return {
+      columns:visible.map(i => allColumns[i]),
+      query:"SELECT " + visible.map(i => "left(" + aliases[i] + "::VARCHAR, 100001)").join(",") + source + where,
+      stats:{total, statuses}
+    };
+  }
+
+  function run({sql:input, guided = false, status:filter, inspectChecks = false}) {
     const start = performance.now();
     const {sql, depends} = validate(input);
+    if (filter !== undefined && (guided !== true || !statusNames.includes(filter)))
+      throw Error("Choose a valid status for the guided preview.");
     const from = " FROM (\n" + sql + "\n)";
-    const columns = describe("SELECT *" + from, 150);
+    const allColumns = describe("SELECT *" + from, guided === true ? catalogWidth : previewWidth);
+    const preview = guided === true ? guidedPreview(from, allColumns, filter, inspectChecks===true) : null;
+    const columns = preview?.columns ?? allColumns;
     const fields = columns.map(([name]) => name), types = columns.map(([, type]) => type);
     // Let DuckDB render exact decimals, timestamps, and nested types. Avoid
     // passing them through Arrow's JS numbers before the user sees them.
-    const result = connection.query("SELECT left(COLUMNS(*)::VARCHAR, 100001)" +
-      from + " LIMIT " + (previewSize + 1));
+    const query = preview?.query ?? "SELECT left(COLUMNS(*)::VARCHAR, 100001)" + from;
+    const result = connection.query(query + " LIMIT " + (previewSize + 1));
     const vectors = fields.map((_, i) => result.getChildAt(i));
     let length = 0;
     const rows = Array.from({length:Math.min(previewSize, result.numRows)}, (_, row) =>
@@ -214,8 +259,10 @@
           throw Error("This preview is too large. Select fewer or shorter values.");
         return display(text, types[i]);
       }));
-    return {fields, types, rows, more:result.numRows > previewSize,
+    const reply = {fields, types, rows, more:result.numRows > previewSize,
       ms:Math.round(performance.now() - start), depends};
+    if (preview) Object.assign(reply, {canonicalSql:sql, allColumns, stats:preview.stats});
+    return reply;
   }
 
   function profile(input) {
@@ -254,7 +301,7 @@
         status = "ready";
         postMessage(result);
       } else if (status === "ready" && data.op === "run") {
-        postMessage(run(data.sql));
+        postMessage(run(data));
       } else if (status === "ready" && data.op === "profile") {
         postMessage(profile(data.sql));
       } else if (status === "ready" && data.op === "export") {
