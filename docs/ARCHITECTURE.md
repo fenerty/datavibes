@@ -26,6 +26,14 @@ Store the current pipeline separately from the others. Keep the previous workflo
 
 Guided previews count the full query separately from the bounded sample. The counts describe the output after filters. A status filter changes the preview only. Show that scope and keep it separate from the saved SQL. Repeated scans can differ for volatile queries or changing files. A failed scan must leave the editor available and block advancing with stale data.
 
+## Folder refresh
+
+One user-selected folder can supply several Bronze tables. Map each to a non-overlapping filename rule and a CSV or Parquet schema. Only direct children qualify. Keep a read-only directory handle in this tab where supported. Otherwise ask for a new directory selection on refresh. Persist rules in a versioned download. Never persist directory handles, paths, a list of scanned files, file digests, or records.
+
+Rebuild a snapshot from the full current set on demand. Read matched bytes into bounded, session-only files so a correction on disk cannot mutate the working snapshot. Compare file contents within a table to skip copies. For records, keep the highest number of identical occurrences in any one file. Alternatively, an explicit key counts identical records once and blocks refresh on blank keys or conflicting values. Never guess a key or choose a winning correction by modification time. Rules act independently per table.
+
+Stage every affected table, saved view, and workspace binding in a candidate session. Compare each file with the saved schema and preserve column order. Validate saved view results as well as definitions. Review changes and counts, including removals, before replacing the session. A failed or cancelled refresh leaves the current worker, controls, and answers intact. The app never watches a folder or writes to it.
+
 ## Worker contract
 
 One message at a time per worker. Each request receives one reply, either the payload below or `{error: string}`. Ignore results from retired workers. Lowercase ASCII table aliases match `[a-z_][a-z0-9_]{0,62}`. Use quoted identifiers in generated SQL. Dependencies use two-part names such as `bronze.rides`.
@@ -34,6 +42,7 @@ One message at a time per worker. Each request receives one reply, either the pa
 | --- | --- |
 | `{op:"start", core, parquet, json, sources, views, expected?}` | `{version, catalog}`. Core is gzip bytes. Extensions are plain bytes. Sources are `{name, file, format}` with a File and format csv or parquet. Views are ordered `{layer, name, sql}` definitions in silver or gold. Optional expected input schemas come from the reviewed project. |
 | `{op:"describe", sql}` | `{canonicalSql, allColumns}` after the same statement checks as Run. Used to reconstruct Prepare from a previously completed Source without running a draft preview. |
+| Folder inputs on start | Use `files: File[]` and `recordKey: string or null` instead of one file. Report `folderStats` per table. The optional `checkViews` flag requests full saved-view scans during refresh. |
 | `{op:"run", sql}` | `{fields, types, rows, more, ms, depends}` with at most 200 rows. Each row is an array. Render large integers and decimals without losing significant digits. |
 | `{op:"run", sql, guided:true, inspectChecks?, status?}` | Also return validated `canonicalSql`, ordered `allColumns`, and `stats` with total rows. Request status counts only for a generated repeat check. Show up to 150 columns. |
 | `{op:"profile", sql}` | `{plan, ms}` for an explicit rerun of the validated statement, capped at 201 rows. Only the application supplies EXPLAIN ANALYZE. |

@@ -22,6 +22,10 @@ A first-time visitor should be able to reproduce 91 from the original exports wi
 
 Save from any step, even halfway through writing a query. In a fresh tab, open the downloaded project, choose the new files by their roles, and return to the same step or editor draft. Changing a filename should require no edits to the workflow. Keep unfinished changes distinct from saved views. A file mismatch should identify the affected input, let the user retry, and leave the existing workspace intact.
 
+## Refresh a folder
+
+Let a person drop monthly exports into one folder and update all related tables together. Show which files are in scope, how repeats are handled, and how the new totals compare. Refreshing the same files twice should leave the answer unchanged. A renamed copy, overlapping records, and a changed record with the same ID are different cases. Preserve the last working project until the person accepts a successful refresh. On reopen, request the folder once for all its tables.
+
 ## Design direction
 
 Keep the compact SQL workspace from the portfolio. Use the original mark, typography, catalog tree, stage colors, editor gutter, query actions, and results grid. Put common tasks where the user needs them. Let a control generate ordinary SQL, then let the user inspect and change it. Keep feedback close to the action. Explain failures in terms of what users can do next.
