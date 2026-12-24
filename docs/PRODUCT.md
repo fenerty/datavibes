@@ -32,6 +32,10 @@ After saving Gold, let a person pick a table and start with a dashboard they can
 
 Refresh the visible dashboard with the rest of the lakehouse. Reopening a project should restore the dashboard designs and active selection without storing chart data. A failed refresh, cancelled change, or incompatible view replacement must leave the last working dashboard available.
 
+## Share a dashboard
+
+Let the author review and download one dashboard as an interactive, self-contained HTML snapshot. Let the recipient inspect and compare published chart values and switch between explicitly approved filtered views offline. Make the date and fixed scope clear. Keep detail rows and the underlying lakehouse out of the file. Allow the author to omit widgets and rename titles for sharing. Show every value being shared, including optional views. Exporting never sends a file or grants access to the live project.
+
 ## Design direction
 
 Keep the compact SQL workspace from the portfolio. Use the original mark, typography, catalog tree, stage colors, editor gutter, query actions, and results grid. Put common tasks where the user needs them. Let a control generate ordinary SQL, then let the user inspect and change it. Keep feedback close to the action. Explain failures in terms of what users can do next.

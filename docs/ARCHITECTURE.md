@@ -44,6 +44,14 @@ Version 4 adds dashboard definitions and active dashboard selection to full work
 
 Validate dashboard bindings before replacing a catalog. Keep existing designs on additive changes, require repair before removing required fields, and clear data on reset. On a successful refresh, recompute the visible board from the new worker. Inactive boards query that worker when selected. Never represent prior rows as current after a failed widget query. A cancelled candidate cannot change the displayed board.
 
+## Standalone dashboard snapshots
+
+Treat a shareable HTML file as an explicit publication of everything inside it. Build a separate offline viewer with a fixed script and restrictive content security policy. Never export the running workspace, its DOM, the query engine, or a hidden copy of a dataset. Insert escaped inert JSON into a fixed template. Render all text as text. The viewer needs no network, storage, worker, file picker, or access to the author's computer.
+
+Start from the active dashboard's current filtered answers. Select only counters and grouped charts. Exclude detail tables, failed answers, filter menus and selections, identifiers for source views and fields, queries, previews beyond the display limit, other boards, and project settings. Rebuild each published object from allowed presentation fields, labels, and exact aggregate numbers. Preserve missing values and disclose clipped charts. Offer editable public titles separately from the workspace.
+
+Optional linked views must be explicitly chosen from visible groups on one included chart. Use the same validated queries and active restrictions to precompute the other selected summaries for each approved group. Keep other sources fixed. Never compute new data in the recipient's browser. A failed or interrupted preparation cannot silently widen the selection or publish partial answers. Before download, show the complete projected values for each included view. Download that exact payload. Group names, small groups, extreme values, and comparisons can disclose private facts. No anonymity or revocation guarantee is possible.
+
 ## Worker contract
 
 One message at a time per worker. Each request receives one reply, either the payload below or `{error: string}`. Ignore results from retired workers. Lowercase ASCII table aliases match `[a-z_][a-z0-9_]{0,62}`. Use quoted identifiers in generated SQL. Dependencies use two-part names such as `bronze.rides`.
