@@ -62,7 +62,7 @@ function viewer({SANS,MARK}) {
   }
   const script = build.outputFiles[0].text;
   const css = stylesheet("share-viewer").replace("@@SANS@@", SANS);
-  const license = text("assets/dm-sans-license.md");
+  const license = "datavibes viewer software\n\n"+text("LICENSE")+"\n\nDM Sans\n\n"+text("assets/dm-sans-license.md");
   if (/<\/script/i.test(script) || /<\/style/i.test(css) || license.includes("-->"))
     throw Error("Unsafe viewer template");
   const html = text("src/share-viewer.html")
@@ -71,7 +71,7 @@ function viewer({SANS,MARK}) {
     .replace("@@SCRIPT_HASH@@", sha256(script,"base64"))
     .replace("@@CSS@@", () => css)
     .replace("@@VIEWER_JS@@", () => script)
-    .replace("@@FONT_LICENSE@@", () => license);
+    .replace("@@VIEWER_NOTICES@@", () => license);
   if (html.split("__DV_SNAPSHOT__").length !== 2 || /@@[A-Z_]+@@/.test(html))
     throw Error("Check the viewer template slots");
   return Buffer.from(html).toString("base64");

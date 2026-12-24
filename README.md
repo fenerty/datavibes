@@ -93,7 +93,7 @@ The editor accepts one read-only SELECT or WITH query using approved functions. 
 
 ## Development
 
-The UI and worker build from separate source modules. The DuckDB 2.0.1 core uses the pinned prerelease JavaScript wrapper listed in [package.json](package.json). Tests exercise the actual browser and Node Wasm engines. The local workspace does not require a portfolio checkout.
+The UI, worker, and standalone dashboard viewer build from separate source modules. The DuckDB 2.0.1 core uses the pinned prerelease JavaScript wrapper listed in [package.json](package.json). Tests exercise the actual browser and Node Wasm engines. The local workspace does not require a portfolio checkout.
 
 Build with Node 24 and pnpm 11.25.0 from the repository root. The first build needs the package registry and DuckDB extension host. Open `dist/datavibes.html` directly for offline use. The Pages site is staged separately in `dist/pages/`.
 

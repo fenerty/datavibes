@@ -15,14 +15,24 @@ test("linked snapshots keep active restrictions and only approved views, includi
   t.after(() => browser.close());
   const file = path.join(os.tmpdir(), "datavibes-linked-" + randomUUID() + ".html");
   t.after(() => { if (fs.existsSync(file)) fs.unlinkSync(file); });
-  const page = await browser.newPage({offline:true, serviceWorkers:"block"});
+  const page = await browser.newPage({serviceWorkers:"block"});
   page.setDefaultTimeout(15000);
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   const board = page.locator("#dashboard");
   const dialog = page.locator("#dialog");
   const command = name => dialog.getByRole("button", {name,exact:true}).click();
-  await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
+  // Also cover the hosted entry point. Only its initial request can succeed.
+  const url="https://host.test/datavibes/app/";
+  const requests=[];
+  await page.route(/^https?:/,route=>{
+    requests.push(route.request().url());
+    return requests.length===1 && requests[0]===url
+      ? route.fulfill({path:path.resolve(__dirname,"../dist/pages/app/index.html"),contentType:"text/html"})
+      : route.abort();
+  });
+  await page.goto(url);
+  await page.context().setOffline(true);
   await page.locator("#lesson").waitFor();
   await page.locator("#dashboards").click();
   await board.locator(".plotPoint").first().waitFor();
@@ -75,6 +85,7 @@ test("linked snapshots keep active restrictions and only approved views, includi
   const html = fs.readFileSync(file,"utf8");
   assert.doesNotMatch(html,/ride_day|weekly_miles|gold\.ride_log|Miles per ride|1 Mon|2 Tue|25\+ mi/);
   await page.close();
+  assert.deepEqual(requests,[url]);
 
   const viewer = await browser.newPage({offline:true,serviceWorkers:"block",
     viewport:{width:390,height:820},colorScheme:"dark"});

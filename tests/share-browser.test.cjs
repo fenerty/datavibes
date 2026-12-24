@@ -105,6 +105,10 @@ async function exportSnapshot(browser, file, unexpected) {
 
 function inspectFile(file) {
   const html = fs.readFileSync(file, "utf8");
+  for (const name of ["LICENSE","assets/dm-sans-license.md"]) {
+    const notice=fs.readFileSync(path.resolve(__dirname,"..",name),"utf8").replaceAll("\r\n","\n");
+    assert.ok(html.includes(notice),"Missing viewer notice for "+name);
+  }
   assert.ok(!/private_|983740\.1234|DuckDB|WebAssembly|\.wasm\b|CREATE VIEW|SELECT private/i.test(html),
     "The file contains a private marker, query, or runtime");
   const scripts = Array.from(html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi));
