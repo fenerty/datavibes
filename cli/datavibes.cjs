@@ -12,6 +12,9 @@ const {lineageFor, runQuality, qualitySQL} = require("../src/catalog-model.js");
 
 const commands = {
   init:      {flags:["example"], description:"Create a new directory. Try --example rides or --example high-street."},
+  exercise:  {flags:["example","init","table"], description:"Create a private --example high-street or use --init on your solved project."},
+  pack:      {flags:["out"], description:"Write only learner materials to a new --out directory."},
+  grade:     {flags:["submission"], description:"Compare --submission FILE or DIR with the private exercise."},
   eval:      {flags:["init","input","table","file","case","list"], description:"Run evals.json. Use --init to start, --list to see cases, or --case NAME."},
   catalog:   {flags:["table"], description:"List schemas, annotations and dependencies. Optional --table gold.name."},
   annotate:  {flags:["table","column","file","clear","replace"], description:"Edit --table gold.name [--column field] with --file note.json or --clear."},
@@ -27,12 +30,13 @@ const help = ["datavibes · local SQL workspace",
   ...Object.entries(commands).map(([name,{description}]) => "  " + name.padEnd(10) + description),
   "", "Use --replace to overwrite an existing output or a whole target annotation.",
   "Try eval DIR --init --table gold.results --input bronze.events for replay and reverse cases.",
+  "See docs/TRAINING.md for training packages and automatic grading.",
   "Use eval DIR --file suite.json to run a separate suite. See docs/EVALS.md and docs/CLI.md."].join("\n");
 
 function parse(args) {
   const opts = {help:{type:"boolean", short:"h"}};
   for (const name of ["json","clear","replace","show-sql","init","list"]) opts[name] = {type:"boolean"};
-  for (const name of ["example","file","sql","table","column","out","input","case"]) opts[name] = {type:"string"};
+  for (const name of ["example","file","sql","table","column","out","input","case","submission"]) opts[name] = {type:"string"};
   const {values, positionals, tokens} = parseArgs({args, options:opts, allowPositionals:true, tokens:true});
   const [command, folder] = positionals;
   if (values.help || !args.length || command === "help") return {help:true};
@@ -48,6 +52,11 @@ function parse(args) {
   }
   if (command === "query" && used.has("file") === used.has("sql"))
     throw Error("Choose exactly one of --sql and --file.");
+  if (command === "exercise" && (used.has("init") === used.has("example") ||
+      (used.has("example") && (!values.example || used.has("table")))))
+    throw Error("Use exercise DIR --example high-street or exercise DIR --init [--table gold.name].");
+  if (command === "pack" && !values.out?.trim()) throw Error("Choose a new learner directory with --out.");
+  if (command === "grade" && !values.submission?.trim()) throw Error("Use --submission with a project JSON file or CLI directory.");
   if (command === "eval") {
     if (values.init && (values.list || used.has("case") || used.has("file")))
       throw Error("Use --init alone or with --table and --input.");
@@ -86,6 +95,9 @@ async function run(args) {
   if (opts.help) return {help};
   const {dir, command, replace} = opts;
   if (command === "init") return init(dir, opts.example);
+  if (command === "exercise") return require("./exercise.cjs").exercise(opts);
+  if (command === "pack") return require("./exercise.cjs").pack(opts);
+  if (command === "grade") return require("./grade.cjs").grade(opts);
   const original = manifest.source(dir);
   const project = manifest.read(dir, original);
   const {sources, views, boards, annotations} = project;
@@ -161,6 +173,7 @@ async function main(args) {
   catch (e) { response = {ok:false, error:e.message}; }
   if (!response.ok) process.exitCode = 1;
   if (json) console.log(JSON.stringify(response));
+  else if (response.tables && response.possible) console.log(require("./grade.cjs").format(response));
   else if (response.summary && response.baseline) console.log(evaluation.format(response));
   else if (response.help) console.log(response.help);
   else if (!response.ok) console.error(response.quality?.length ?

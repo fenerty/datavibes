@@ -83,4 +83,4 @@ function publish(dest, bytes, replace) {
   }
 }
 
-module.exports = {directory, input, text, sql, output, publish};
+module.exports = {directory, parts, input, text, sql, output, publish};
