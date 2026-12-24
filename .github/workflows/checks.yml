@@ -1,0 +1,35 @@
+name: Workspace checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    name: Build and test offline workspace
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm install --global pnpm@11.25.0 --ignore-scripts
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm build
+      - name: Verify a second build from the checked runtime cache
+        run: |
+          sha256sum dist/datavibes.html > "$RUNNER_TEMP/datavibes.sha256"
+          pnpm build
+          sha256sum --check "$RUNNER_TEMP/datavibes.sha256"
+      - name: Run the worker and browser tests
+        run: pnpm test
+        env:
+          DV_BROWSER: /usr/bin/google-chrome
