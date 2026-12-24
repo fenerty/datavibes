@@ -1,28 +1,34 @@
 // These helpers only generate editable SQL. The worker checks the SQL and
 // resolves the catalog again when the user runs it or saves a view.
-const quote = name => '"' + name.replaceAll('"', '""') + '"';
-const relation = table => quote(table.layer) + "." + quote(table.name);
-const markers = ["dv_source", "dv_row", "dv_value", "dv_status"];
+export const quote = name => '"' + name.replaceAll('"', '""') + '"';
+export const relation = table => quote(table.layer) + "." + quote(table.name);
+export const markers = Object.freeze(["dv_source", "dv_row", "dv_value", "dv_status"]);
 const reserved = new Set([...markers, "dv_key", "dv_record", "dv_variants", "dv_copy"]);
 
-function schema(table) {
+export function schema(table) {
   if (!["bronze", "silver", "gold"].includes(table?.layer) ||
-      typeof table.name !== "string" || !/^[a-z_][a-z0-9_]{0,62}$/.test(table.name) ||
-      !Array.isArray(table.columns) || !table.columns.length)
+      typeof table.name !== "string" || !/^[a-z_][a-z0-9_]{0,62}$/.test(table.name))
     throw Error("Choose a table from the catalog.");
+  return columnMap(table.columns);
+}
+
+export function columnMap(columns) {
+  if (!Array.isArray(columns) || !columns.length) throw Error("Choose a source with columns.");
   const seen = new Set();
-  for (const [name, type] of table.columns) {
-    if (typeof name !== "string" || !name || name.includes("\0") || typeof type !== "string")
+  for (const pair of columns) {
+    if (!Array.isArray(pair) || pair.length !== 2) throw Error("Check the column names and types.");
+    const [name, type] = pair;
+    if (typeof name !== "string" || !name || name.includes("\0") || typeof type !== "string" || !type)
       throw Error("Check the column names and types.");
     if (seen.has(name.toLowerCase())) throw Error("Rename duplicate columns before combining tables.");
     seen.add(name.toLowerCase());
   }
-  return new Map(table.columns);
+  return new Map(columns);
 }
 
 // TRY_CAST alone rounds excess fractional digits. Refuse to quietly round a
 // real value to zero. Allow trailing zeroes beyond the six decimal places.
-function decimal(field, type) {
+export function decimal(field, type) {
   const value = quote(field);
   if (type === "DECIMAL(24,6)") return value;
   return `CASE WHEN regexp_full_match(trim(${value}::VARCHAR), '[+-]?[0-9]*[.]?[0-9]{0,6}0*')
@@ -36,15 +42,9 @@ function decimal(field, type) {
  * dv_status is missing_key, conflict, invalid_measure, repeat, or accepted,
  * in that priority order. Only identical copies can have a winner.
  */
-export function silverSQL(tables, {key, measure}) {
+export function silverSQL(tables, options) {
   if (!Array.isArray(tables) || !tables.length) throw Error("Select at least one source table.");
   const columns = schema(tables[0]);
-  if (!columns.has(key) || !columns.has(measure) || key === measure)
-    throw Error("Choose different columns for the key and measure.");
-  for (const field of columns.keys()) {
-    if (reserved.has(field.toLowerCase()))
-      throw Error("Rename " + field + " first. This check adds a column with that name.");
-  }
   const seen = new Set();
   const combined = tables.map(table => {
     const current = schema(table);
@@ -57,7 +57,23 @@ export function silverSQL(tables, {key, measure}) {
     return `  SELECT *, '${source}' AS dv_source, row_number() OVER () AS dv_row
   FROM ${relation(table)}`;
   }).join("\n  UNION ALL BY NAME\n");
+  return checkedSQL(combined, columns, options);
+}
 
+// Only an unedited generated append has a known provenance column. A user's
+// own field named dv_input participates in comparisons like any other field.
+export function checkedSQL(combined, columns, {key, measure}, {provenance = false, selection = "*"} = {}) {
+  if (!columns.has(key) || !columns.has(measure) || key === measure ||
+      (provenance && (key === "dv_input" || measure === "dv_input")))
+    throw Error("Choose different original columns for the key and measure.");
+  for (const field of columns.keys()) {
+    if (reserved.has(field.toLowerCase()))
+      throw Error("Rename " + field + " first. This check adds a column with that name.");
+  }
+
+  const output = selection === "*"
+    ? "* EXCLUDE (dv_key, dv_record, dv_variants, dv_copy)"
+    : selection + ",\n  dv_source, dv_row, dv_value";
   return `WITH combined AS (
 ${combined}
 ), typed AS (
@@ -65,7 +81,7 @@ ${combined}
     NULLIF(trim(${quote(key)}::VARCHAR), '') AS dv_key,
     ${decimal(measure, columns.get(measure))} AS dv_value,
     -- Compare every original column, including nulls.
-    ROW(*COLUMNS(* EXCLUDE (dv_source, dv_row))) AS dv_record
+    ROW(*COLUMNS(* EXCLUDE (dv_source, dv_row${provenance ? ", dv_input" : ""}))) AS dv_record
   FROM combined
 ), checked AS (
   SELECT *,
@@ -73,7 +89,7 @@ ${combined}
     row_number() OVER (PARTITION BY dv_key ORDER BY dv_source, dv_row) AS dv_copy
   FROM typed
 )
-SELECT * EXCLUDE (dv_key, dv_record, dv_variants, dv_copy),
+SELECT ${output},
   CASE
     WHEN dv_key IS NULL OR regexp_full_match(dv_key, '[[:space:]]*') THEN 'missing_key'
     WHEN dv_variants > 1 THEN 'conflict'
@@ -88,22 +104,28 @@ ORDER BY dv_source, dv_row`;
 /**
  * Count rows, sum, or average. If a measure is chosen, count valid and
  * invalid values among the rows in scope. A sum of no valid values is NULL.
- * Only the complete set of Silver markers activates the acceptance filter.
+ * Acceptance filtering requires an explicit rule and the complete Silver markers.
  */
-export function goldSQL(table, {measure = "", group = "", operation}) {
+export function goldSQL(table, {measure = "", group = "", operation, period = "none", checked = false} = {}) {
   const columns = schema(table);
-  if (!["sum", "avg", "count"].includes(operation)) throw Error("Choose sum, average, or count.");
+  if (!["sum", "avg", "min", "max", "count"].includes(operation))
+    throw Error("Choose sum, average, minimum, maximum, or count.");
   if ((operation !== "count" || measure !== "") && !columns.has(measure))
     throw Error("Choose a measure from the selected table.");
   if (group !== "" && !columns.has(group)) throw Error("Choose a group from the selected table.");
-  const filter = table.layer === "silver" && markers.every(name => columns.has(name))
-    ? "\n  WHERE dv_status = 'accepted'" : "";
+  if (!["none", "day", "month", "year"].includes(period)) throw Error("Choose a valid time period.");
+  if (period !== "none" && !group) throw Error("Choose a date column to group by time.");
+  const groupExpr = period === "none" ? quote(group) :
+    `date_trunc('${period}', TRY_CAST(${quote(group)} AS TIMESTAMP))::DATE`;
+  if (checked && (table.layer !== "silver" || !markers.every(name => columns.has(name))))
+    throw Error("Check repeats in Silver before selecting accepted rows.");
+  const filter = checked ? "\n  WHERE dv_status = 'accepted'" : "";
   const grouped = group ? "\nGROUP BY 1\nORDER BY 1" : "";
-  const groupLabel = ["total", "average", "row_count", "valid_count", "invalid_count"]
+  const groupLabel = ["total", "average", "minimum", "maximum", "row_count", "valid_count", "invalid_count"]
     .includes(group.toLowerCase()) ? "group_value" : group;
 
   if (!measure) {
-    const key = group ? quote(group) + " AS " + quote(groupLabel) + ", " : "";
+    const key = group ? groupExpr + " AS " + quote(groupLabel) + ", " : "";
     return `SELECT ${key}count(*) AS row_count
 FROM ${relation(table)}${filter}${grouped}`;
   }
@@ -111,11 +133,13 @@ FROM ${relation(table)}${filter}${grouped}`;
   const result = {
     sum:"sum(dv_amount) AS total",
     avg:"avg(dv_amount) AS average",
+    min:"min(dv_amount) AS minimum",
+    max:"max(dv_amount) AS maximum",
     count:"count(*) AS row_count"
   }[operation];
   return `WITH measured AS (
   SELECT
-    ${group ? quote(group) + " AS dv_group,\n    " : ""}${decimal(measure, columns.get(measure))} AS dv_amount
+    ${group ? groupExpr + " AS dv_group,\n    " : ""}${decimal(measure, columns.get(measure))} AS dv_amount
   FROM ${relation(table)}${filter}
 )
 SELECT
