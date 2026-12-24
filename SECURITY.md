@@ -23,6 +23,16 @@ The web version shares a browser origin with other pages at `https://apf.fyi`. A
 - Select a dedicated folder. The browser can grant access to more files than a rule matches. Some pickers supply a list that includes nested entries. datavibes filters to direct children, reads matched bytes, and keeps snapshots, content digests, and any directory handle in the tab. It requests read access only. Browser permission settings and folder sync remain outside the app. A saved filename pattern can reveal a filename. Check patterns and matches before opening a project from someone else.
 - Treat files and SQL as untrusted. Use only sources you can evaluate. Malformed or expensive inputs may exhaust the tab. Do not assume SQL is safe solely because it begins with SELECT. See [DuckDB's security guidance](https://duckdb.org/docs/stable/operations_manual/securing_duckdb/overview).
 
+## Using an external agent
+
+**Design with agent** prepares a request for one Gold view. Datavibes makes no connection to an agent. **Copy request** puts the displayed text on your clipboard. **Download JSON** saves it as a plaintext file. Review your goal, row description, field descriptions, and units before sharing. The app includes broad field types, temporary IDs, instructions, and an example. It leaves out the local name mapping, records, results, SQL, and project settings.
+
+Give the agent only the reviewed request. Keep project files, data folders, screenshots, and local previews private. Use a conversation without access to your files or tools. An external service may retain messages or attachments. Datavibes cannot control permissions you grant separately or remove a copy you have shared.
+
+Treat the reply as untrusted. Pasting or choosing a file runs no queries. **Preview dashboard** checks the current request, fields, and design, then runs app-generated queries locally. Check the titles, units, and totals before choosing **Add dashboard**. An accepted layout and its titles can appear in your saved project and subsequent exports. The request and response documents are excluded. A reply cannot authorize an export or replace an existing dashboard.
+
+See [the dashboard walkthrough and response format](docs/AGENT-WORKFLOWS.md).
+
 ## Sharing dashboard snapshots
 
 **Export HTML** creates an unencrypted copy of selected chart labels, aggregate values, titles, display settings, and optional linked views. It records the export time and whether a filter applied. It excludes source files, the SQL engine, project configuration, detail tables, filter lists, and other dashboards. All included views are inspectable, even if a recipient never opens them in the interface.
