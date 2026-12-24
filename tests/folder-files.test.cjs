@@ -107,6 +107,18 @@ test("refresh compares names and contents by alias, independent of timestamps an
   assert.ok(rerun.every(s => s.manifest.every(m => m.change === "unchanged")));
 });
 
+test("a copy sorting before the original never relabels it on refresh", async () => {
+  const original=file("rides-2026-01.csv");
+  const inputs=[file("rides-2026-01-copy.csv"),original];
+  const first=await scanFiles([original],[rides]);
+  const next=await scanFiles(inputs,[rides],first);
+  const again=await scanFiles(inputs,[rides],next);
+  for (const [source] of [next,again]) {
+    assert.deepEqual(names(source.files),[original.name]);
+    assert.deepEqual(source.manifest.map(item=>item.duplicateOf),[original.name,null]);
+  }
+});
+
 test("read failure, size change and cancellation discard the candidate and stop later reads", async () => {
   let reads = 0;
   const first = {name:"rides-a.csv", size:4, arrayBuffer() { throw Error("internal error"); }};

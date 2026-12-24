@@ -114,6 +114,7 @@ export async function scanFiles(files, rules, previous = [], signal) {
   for (const [i, source] of sources.entries()) {
     const old = previous.find(s => s.name === source.name)?.manifest || [];
     const hashes = new Map(old.map(item => [item.name, item.hash]));
+    const originals = new Map(old.filter(item=>!item.duplicateOf).map(item=>[item.hash,item.name]));
     const copies = new Map();
     for (const file of groups[i]) {
       const {name, size} = file;
@@ -124,12 +125,19 @@ export async function scanFiles(files, rules, previous = [], signal) {
       signal?.throwIfAborted();
       const hash = Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, "0")).join("");
       const change = !hashes.has(name) ? "added" : hashes.get(name) === hash ? "unchanged" : "changed";
-      const duplicateOf = copies.get(hash) ?? null;
-      source.manifest.push({name, hash, size, duplicateOf, change});
-      if (duplicateOf === null) {
-        copies.set(hash, name);
-        source.files.push(new File([bytes], name, {type:file.type, lastModified:file.lastModified}));
+      const item = {name, hash, size, duplicateOf:null, change};
+      source.manifest.push(item);
+      const known = copies.get(hash);
+      // Keep labeling the existing file as the original even when a newly
+      // added copy happens to sort before it.
+      if (!known || name===originals.get(hash) || (known.item.change!=="unchanged" && change==="unchanged")) {
+        copies.set(hash,{item,file:new File([bytes], name, {type:file.type, lastModified:file.lastModified})});
       }
+    }
+    for (const item of source.manifest) {
+      const original=copies.get(item.hash);
+      if (item===original.item) source.files.push(original.file);
+      else item.duplicateOf=original.item.name;
     }
   }
   return sources;

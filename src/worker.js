@@ -233,6 +233,10 @@
     const readers = sources.map(({name, format, file, files}) => {
       const batch = files === undefined ? [file] : files;
       if (!Array.isArray(batch) || !batch.length) throw Error("No files selected for bronze." + name + ".");
+      // Folder snapshots need one consistent CSV dialect across exports.
+      // A leading # is data. Only an unquoted empty field denotes NULL.
+      const dialect = files === undefined ? "" : ", delim=',', comment='', skip=0, quote='\"', escape='\"'," +
+        " null_padding=false, allow_quoted_nulls=false";
       return batch.map(input => {
         if (!(input instanceof File) || !["csv", "parquet"].includes(format))
           throw Error("Select a CSV or Parquet file.");
@@ -241,7 +245,7 @@
         paths.push(path);
         db.registerFileHandle(path, input, duckdb.DuckDBDataProtocol.BROWSER_FILEREADER, true);
         return format === "csv"
-          ? "read_csv('" + path + "', header=true, all_varchar=true, parallel=false, strict_mode=true)"
+          ? "read_csv('" + path + "', header=true, all_varchar=true, parallel=false, strict_mode=true" + dialect + ")"
           : "read_parquet('" + path + "', hive_partitioning=false)";
       });
     });
