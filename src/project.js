@@ -1,5 +1,6 @@
 import { silverSQL } from "./transforms.js";
 import { projectName, readWorkspace } from "./workspace.js";
+import { validatePattern } from "./folder-files.js";
 
 export const maxProjectBytes = 2_000_000;
 export const keyOf = t => t.layer + "." + t.name;
@@ -24,20 +25,22 @@ export function validateName(name) {
 }
 
 export function recipe(project, catalog, workspace) {
-  const inputs = project.sources.map(({name, format}) => ({
-    name, format, columns:catalog.find(t => t.layer === "bronze" && t.name === name).columns
+  const inputs = project.sources.map(({name, format, pattern, recordKey}) => ({
+    name, format, columns:catalog.find(t => t.layer === "bronze" && t.name === name).columns,
+    ...(pattern ? {pattern,recordKey} : {})
   }));
   const base={sample:!!project.demo, inputs, views:project.views.map(({layer,name,sql}) => ({layer,name,sql}))};
-  return workspace?{version:2,name:projectName(project.name || "Workspace"),...base,workspace:readWorkspace(workspace)}:
-    {version:1,...base};
+  const version=inputs.some(t=>t.pattern)?3:workspace?2:1;
+  return workspace?{version,name:projectName(project.name || "Workspace"),...base,workspace:readWorkspace(workspace)}:
+    {version,...base};
 }
 
 export function parseRecipe(text) {
   if (new Blob([text]).size>maxProjectBytes) throw Error("Choose a project up to 2 MB.");
   let data;
   try { data = JSON.parse(text); } catch { throw Error("Choose a datavibes project JSON file."); }
-  if (![1,2].includes(data?.version) || !Array.isArray(data.inputs) || !Array.isArray(data.views))
-    throw Error("Choose a version 1 or 2 datavibes project.");
+  if (![1,2,3].includes(data?.version) || !Array.isArray(data.inputs) || !Array.isArray(data.views))
+    throw Error("Choose a version 1, 2, or 3 datavibes project.");
   if (data.inputs.length>1024 || data.views.length>1024 || typeof data.sample!=="boolean")
     throw Error("Invalid project catalog or too many tables.");
   const seen = new Set();
@@ -55,8 +58,18 @@ export function parseRecipe(text) {
     if (!["csv","parquet"].includes(format) || !Array.isArray(columns) || !columns.length ||
         columns.length > 1024 || columns.some(c => !Array.isArray(c) || c.length !== 2 || c.some(s => typeof s !== "string")))
       throw Error("Invalid input specification.");
+    if ("pattern" in input || "recordKey" in input) {
+      const {pattern,recordKey}=input;
+      if (data.version!==3 || data.sample) throw Error("Unexpected folder rule.");
+      validatePattern(pattern,format);
+      if (recordKey!==null && (typeof recordKey!=="string" || !recordKey.trim() || recordKey.includes("\0") ||
+          !columns.some(([key])=>key===recordKey))) throw Error("Invalid record ID for bronze."+name+".");
+      return {name,format,columns,pattern,recordKey};
+    }
     return {name, format, columns};
   });
+  const rules=inputs.filter(t=>t.pattern);
+  if (data.version===3 && (!rules.length || rules.length>32)) throw Error("Expected 1 to 32 folder tables.");
   const views = data.views.map(view => {
     const {layer,name,sql}=view || {};
     if (!["silver","gold"].includes(layer) || typeof sql !== "string" || !sql.trim() || sql.length > 16000)
@@ -65,7 +78,7 @@ export function parseRecipe(text) {
     return {layer,name,sql};
   });
   const base = {version:data.version,sample:data.sample,inputs,views};
-  if (data.version===1) return base;
+  if (data.version===1 || (data.version===3 && !("workspace" in data))) return base;
   const workspace=readWorkspace(data.workspace);
   if (workspace.selected ? !seen.has(workspace.selected) : seen.size>0 || workspace.panel!=="editor")
     throw Error("The selected table is missing from this project.");

@@ -20,8 +20,14 @@ export class Session {
     try { this.worker = new Worker(url); }
     finally { URL.revokeObjectURL(url); }
   }
-  start({sources,views}, expected) {
-    return this.request({op:"start",sources,views,expected,
+  start({sources,views}, expected, checkViews=false) {
+    // A folder refresh grants the worker only the selected snapshots. Leave
+    // handles, filename rules, and any other UI metadata in the main thread.
+    const inputs = sources.map(({name,format,columns,file,files,recordKey}) => ({
+      name,format,columns,...(files===undefined?{file}:{files,recordKey})
+    }));
+    const schemas = Array.isArray(expected) ? expected.map(({name,format,columns}) => ({name,format,columns})) : expected;
+    return this.request({op:"start",sources:inputs,views,expected:schemas,checkViews,
       core:binary("core"),json:binary("json"),parquet:binary("parquet")});
   }
   request(message) {

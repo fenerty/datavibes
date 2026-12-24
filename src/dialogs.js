@@ -1,5 +1,6 @@
 import { projectDialogs } from "./project-dialogs.js";
-import { $, action, download, field, modal, node, picker, select, textbox } from "./ui.js";
+import { $, action, button, download, field, modal, node, picker, select, textbox } from "./ui.js";
+import { folderDialog } from "./folders.js";
 import { keyOf, suggest, validateName } from "./project.js";
 import { binary } from "./engine.js";
 
@@ -9,6 +10,7 @@ const formatOf = file => file?.name.split(".").pop().toLowerCase();
 
 export function dialogs(state, options) {
   const {install}=options;
+  const folder=(refresh=false)=>folderDialog(state,options,refresh);
   function importFiles(initial=[]) {
     const fileInput = picker(".csv,.parquet",true);
     const list = node("div");
@@ -17,6 +19,8 @@ export function dialogs(state, options) {
       ? "Importing starts a new project and replaces the cycling example. Save any changes you want to keep first."
       : "Add original files as read-only Bronze tables. CSV files need a header row. CSV values start as text."),
       field("Choose CSV or Parquet files",fileInput),list,
+      button(state.project.folder?"Manage folder":"Choose folder",()=>folder()),
+      node("span","Refresh monthly exports together.","folderPrompt"),
       note("Use public or synthetic data while testing. Files are read on this device. Cloud folders may sync separately."));
     let rows = [];
     function load(files) {
@@ -86,5 +90,5 @@ export function dialogs(state, options) {
       note("Engine · DuckDB "+(state.version || "starting")));
     action("Open-source notices",()=>download(binary("notices"),"datavibes-notices.txt"));
   }
-  return {importFiles,saveView,about,...projectDialogs(state,options)};
+  return {importFiles,saveView,about,folder,...projectDialogs(state,{...options,folder})};
 }

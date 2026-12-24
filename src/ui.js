@@ -38,10 +38,16 @@ export function picker(accept,multiple=false) {
   return input;
 }
 
+// Directory reads can outlive a dialog, including when the page is hidden.
+let lifetime;
+export const dialogSignal = () => lifetime.signal;
+
 // Clear the dialog's nodes on close so discarded selections are released.
 export function dismiss() {
+  lifetime?.abort();
   $("dialog").close();
   $("title").textContent = "";
+  $("title").removeAttribute("tabindex");
   $("actions").before($("error"));
   $("content").replaceChildren();
   $("actions").replaceChildren();
@@ -59,6 +65,7 @@ $("close").onclick = dismiss;
 
 export function modal(title,...children) {
   dismiss();
+  lifetime=new AbortController();
   $("title").textContent = title;
   $("content").append(...children);
   $("dialog").showModal();

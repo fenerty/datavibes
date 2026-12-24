@@ -33,16 +33,32 @@ Start with **Build this pipeline → Prepare data → Save Silver & continue →
 
 Editing a step's SQL pauses its controls. Run with Ctrl+Enter or ⌘+Enter. Continue with the edited query or choose **Use controls** to return to generated SQL. The edited query remains a draft in **SQL editor**. Use **Lineage** on a saved view to inspect its inputs and edit its definition.
 
+## Refresh monthly exports
+
+1. Put your CSV or Parquet exports in one dedicated folder. Choose **Project → Connect folder → Choose folder**. Keep older files there if their records should still count.
+2. Map a filename pattern such as `rides-*.csv` to a Bronze table named `rides`. Expand its file count to see what matched. **Add table** can map `stations-*.csv` to a second table in the same folder. To upgrade an existing single-file table, select **Replace bronze.rides** under **Destination** so your pipeline and SQL keep working.
+3. Choose **Review files**. Check row counts and skipped copies. If every ride has a unique identifier, select it under **Match records by** and choose **Recheck rows**. Then **Connect folder**, build your pipeline, and save the project.
+4. Add next month's exports, then choose **Refresh**. Review additions, corrections, removals, and counts before **Apply refresh**. The entire folder is read again on request. Repeating a refresh does not append another batch. A failed or cancelled refresh leaves your last working tables in place. **Project → Manage folder** changes the rules.
+5. After closing the tab, open the saved project and select the folder once for all its tables. Browsers without reusable folder access need a folder selection on each refresh. Standalone inputs still need separate files on reopen. The app never watches the folder or writes into it.
+
+**What counts as a repeat?** Each folder table handles its own files. Identical file contents count once. With **All columns**, if January contains two identical rows and February contains three, the result contains three. Different values in any column count separately. Without an ID, identical records from different months can be indistinguishable. Include an event date or ID when the distinction matters.
+
+With a **unique ID**, identical rows count once even within one file. Blank IDs or conflicting values for the same ID block the update. IDs use exact values, including spaces. Replace an incorrect export or resolve the conflict in the source files. For a series of full snapshots, keep only the desired snapshot if old records should disappear. Joins, manual appends, and separate tables can still introduce repeats.
+
+Only top-level files are matched. Patterns ignore case and use `*` for variable text. Use comma-separated CSV with a header or Parquet with matching columns and types. Names starting with a dot or tilde, common temporary suffixes, and default `result.parquet` downloads including numbered copies are skipped. Keep renamed outputs outside the input folder. A file cannot match two rules. Limits are 32 folder tables, 10,000 entries, 128 matching files, and 256 MiB of matched input including copies. Large scans can exhaust memory earlier.
+
+Folder CSV expects consistent line endings within each file. Quoted empty text and a missing value are distinct. DuckDB can accept an extra empty field after a trailing comma. File validation cannot guarantee that every record was entered correctly.
+
 ## Pick up next month
 
 1. Choose **Save** or press Ctrl+S or ⌘+S. Name the project, keep **Entire workspace** selected, review its contents, then choose **Download project**. You can save halfway through a step, even with an unfinished query.
-2. Keep the downloaded `.datavibes.json` file and the original inputs separately. To update a table called `bronze.orders`, choose February's export for that same table when reopening. The original file is needed only to reproduce January's results.
+2. Keep the downloaded `.datavibes.json` file and the original inputs separately. For a standalone table called `bronze.orders`, choose February's export for that same table when reopening. For a folder table, keep all the exports you want included.
 3. In a fresh tab, choose **Project → Open project → Review project**. Match each Bronze table to a CSV or Parquet file of the same format, column names, and types. Filenames and column order may change. Check the mapping yourself when several files have the same schema. A failed match leaves your current workspace intact.
 4. Choose **Open and run** for a fresh preview or **Open without preview** to resume editing first. Both validate inputs and saved views. Unfinished custom SQL waits for **Run**. The saved views remain separate from your edits until you explicitly save them. Use **Project → Other pipelines** to switch among workflows.
 
 The full workspace includes saved view definitions, visual settings, active step or editor selection, and original and edited SQL, including inactive drafts. Editing an earlier step keeps the prior downstream workflow under **Other pipelines**. Downloads are separate snapshots. Save again to keep subsequent changes. There is no automatic browser storage.
 
-Project files are plain text, limited to 2 MB. They omit source files, rows, and cached results. Names, filters, and SQL can still contain private values. **Saved views and schemas only** exports the smaller version 1 format and leaves out visual settings and drafts. Older version 1 files still open.
+Project files are plain text, limited to 2 MB. They omit source files, rows, and cached results. Names, patterns, filters, and SQL can still contain private values. **Saved views and schemas only** leaves out visual settings and drafts. Folder projects use version 3 and include filename patterns and record matching rules. Version 1 and 2 projects still open.
 
 ## Know what counted
 

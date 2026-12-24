@@ -1,6 +1,7 @@
 import { $, action, button, dismiss, download, field, modal, node, picker, problem, select, textbox } from "./ui.js";
 import { examples, maxProjectBytes, parseRecipe, recipe } from "./project.js";
 import { projectName } from "./workspace.js";
+import { folderPicker, matchSummary } from "./folder-picker.js";
 
 const note = text=>node("p",text);
 const count = (n,label)=>n+" "+label+(n===1?"":"s");
@@ -16,7 +17,7 @@ function inventory(spec) {
     const where=w.panel==="pipeline" ? stages[w.pipeline.index]+(step.customSql!==null?" · Custom SQL":""):
       w.panel==="editor"?"SQL editor · "+w.drafts[w.active].title:({columns:"Columns",lineage:"Lineage",sample:"Sample data"})[w.panel]+" · "+w.selected;
     info.append(node("strong","Resume in "+where));
-  } else info.append(node("strong","Definitions only · Version 1"));
+  } else info.append(node("strong","Definitions only · Version "+spec.version));
   return info;
 }
 
@@ -31,7 +32,7 @@ function filename(name) {
   return (base || "Workspace")+".datavibes.json";
 }
 
-export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reopen}) {
+export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reopen,folder}) {
   function saveProject() {
     const name=textbox(state.project.name || (state.project.demo?"Cycling":"Workspace"));
     name.maxLength=80;
@@ -57,7 +58,8 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
       try {
         const {spec,json}=build();
         content.replaceChildren(inventory(spec),
-          note(spec.sample?"The cycling files reconnect automatically.":spec.inputs.length?
+          note(spec.sample?"The cycling files reconnect automatically.":spec.version===3?
+            "Includes filename patterns and matching rules. Reconnect the folder once on open. Any separate files still need individual selection.":spec.inputs.length?
             "Keep your files separately. Reconnect them or choose new exports next time.":"You can reopen this project without source files."),
           note(spec.workspace?
             "This plain-text file includes pipeline settings, original and edited SQL, and drafts. Names, filters, and edits may reveal private information. Source files and results are excluded.":
@@ -79,10 +81,22 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
   function confirmOpen(spec) {
     const rows=[];
     const mapping=node("div",null,"inputMapping");
+    const rules=spec.inputs.filter(t=>t.pattern);
+    const matches=node("div",null,"matchList");
+    const directory=rules.length?folderPicker(files=>{
+      matches.replaceChildren();
+      if (files) matches.append(...matchSummary(files,rules));
+    }):null;
     if (!spec.sample && spec.inputs.length) {
-      mapping.append(node("h3","Reconnect Bronze tables"),
+      mapping.append(node("h3","Reconnect Bronze tables"));
+      if (directory) {
+        mapping.append(note("Choose one folder for these tables. Only matching files at the top level are read."),
+          ...rules.map(t=>node("div","bronze."+t.name+" · "+t.pattern+" · "+(t.recordKey?"ID "+t.recordKey:"All columns"),"savedRule")),
+          directory.root,matches);
+      }
+      if (spec.inputs.length>rules.length) mapping.append(
         note("Use the original or a replacement for each table. Filenames and column order may change. Keep column names and types. Check files with identical columns carefully."));
-      for (const t of spec.inputs) {
+      for (const t of spec.inputs.filter(t=>!t.pattern)) {
         const input=picker("."+t.format);
         const status=node("small",count(t.columns.length,"column")+" expected");
         const row=node("div",null,"mappingRow");
@@ -122,8 +136,12 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
         input.removeAttribute("aria-invalid");
       }
       const sample=spec.sample?examples().sources:[];
-      const sources=spec.sample?spec.inputs.map(t=>sample.find(s=>s.name===t.name)):rows.map(item=>{
-        const {t,input}=item;
+      if (directory && !await directory.rescan()) return;
+      const selection=directory?.selection;
+      const sources=spec.sample?spec.inputs.map(t=>sample.find(s=>s.name===t.name)):spec.inputs.map(t=>{
+        if (t.pattern) return t;
+        const item=rows.find(row=>row.t===t);
+        const {input}=item;
         const file=input.files[0];
         if (!file || !file.size || !file.name.toLowerCase().endsWith("."+t.format)) {
           markInput(item);
@@ -132,8 +150,9 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
         return {name:t.name,file,format:t.format};
       });
       try {
-        await install({name:spec.name,sources,views:spec.views,demo:spec.sample},
-          {replace:true,expected:spec.inputs,workspace:spec.workspace,preview});
+        const folderPlan=selection && {files:selection.files,confirm:"Open project"};
+        await install({name:spec.name,sources,views:spec.views,demo:spec.sample,folder:selection?.binding},
+          {replace:true,expected:spec.inputs,workspace:spec.workspace,preview,folderPlan});
       } catch(e) {
         const match=rows.find(({t})=>e.message.startsWith("Input changed for bronze."+t.name+":"));
         if (match) markInput(match);
@@ -162,6 +181,8 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
       note("Work stays in this tab until you download a project. Save before closing or replacing it."));
     const menu=node("div",null,"menu");
     menu.append(button("Save project",saveProject),button("Open project",openProject),
+      button(state.project.folder?"Manage folder":"Connect folder",()=>folder()),
+      ...(state.project.folder?[button("Refresh folder",()=>folder(true))]:[]),
       button("Load cycling example",()=>{
         modal("Replace this session?",note("This clears all current inputs, results, views, and drafts."));
         action("Load example",()=>install(examples(),{replace:true}),"accent");

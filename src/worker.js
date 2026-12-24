@@ -160,13 +160,13 @@
     return {sql, depends, from, allColumns:describe("SELECT *" + from, limit)};
   }
 
-  function addView(layer, name, sql, depends) {
+  function addRelation(layer, name, sql, depends, materialize = false) {
     if (typeof name !== "string" || !/^[a-z_][a-z0-9_]{0,62}$/.test(name))
       throw Error("Use a lowercase table name of up to 63 letters, numbers, and underscores.");
     const key = layer + "." + name;
     if (catalog.has(key)) throw Error("A table named " + key + " already exists.");
     const table = relation(layer, name);
-    connection.query("CREATE VIEW " + table + " AS\n" + sql + "\n");
+    connection.query((materialize ? "CREATE TABLE " : "CREATE VIEW ") + table + " AS\n" + sql + "\n");
     // A wide dataset can be catalogued without previewing all of its fields.
     const columns = describe("SELECT * FROM " + table, catalogWidth);
     catalog.set(key, {layer, name, columns, depends});
@@ -228,31 +228,116 @@
     return "SELECT " + expected.map(([key]) => quote(key)).join(", ") + from;
   }
 
-  async function start(data) {
-    const {sources, views, expected} = data;
-    const schemas = expectedSchemas(sources, expected);
-    await loadEngine(data);
-    const paths = sources.map(({file, format}, i) => {
-      if (!(file instanceof File) || !["csv", "parquet"].includes(format))
-        throw Error("Select a CSV or Parquet file.");
-      if (!file.size) throw Error("A selected file is empty.");
-      const path = "input_" + i + "." + format;
-      db.registerFileHandle(path, file, duckdb.DuckDBDataProtocol.BROWSER_FILEREADER, true);
-      return path;
+  function registerInputs(sources) {
+    const paths = [];
+    const readers = sources.map(({name, format, file, files}) => {
+      const batch = files === undefined ? [file] : files;
+      if (!Array.isArray(batch) || !batch.length) throw Error("No files selected for bronze." + name + ".");
+      // Folder snapshots need one consistent CSV dialect across exports.
+      // A leading # is data. Only an unquoted empty field denotes NULL.
+      const dialect = files === undefined ? "" : ", delim=',', comment='', skip=0, quote='\"', escape='\"'," +
+        " null_padding=false, allow_quoted_nulls=false";
+      return batch.map(input => {
+        if (!(input instanceof File) || !["csv", "parquet"].includes(format))
+          throw Error("Select a CSV or Parquet file.");
+        if (!input.size) throw Error("A selected file for bronze." + name + " is empty.");
+        const path = "input_" + paths.length + "." + format;
+        paths.push(path);
+        db.registerFileHandle(path, input, duckdb.DuckDBDataProtocol.BROWSER_FILEREADER, true);
+        return format === "csv"
+          ? "read_csv('" + path + "', header=true, all_varchar=true, parallel=false, strict_mode=true" + dialect + ")"
+          : "read_parquet('" + path + "', hive_partitioning=false)";
+      });
     });
     lockEngine(paths);
-    sources.forEach(({name, format}, i) => {
-      const reader = format === "csv"
-        ? "read_csv('" + paths[i] + "', header=true, all_varchar=true, parallel=false, strict_mode=true)"
-        : "read_parquet('" + paths[i] + "', hive_partitioning=false)";
-      addView("bronze", name, bronzeQuery(name, reader, schemas[i]), []);
+    return readers;
+  }
+
+  function addFolder({name, format, recordKey, files}, readers, expected) {
+    let columns = expected, fields, key;
+    // Aggregate complete typed records within each file, including nulls.
+    // Use internal names so headers cannot collide with the bookkeeping.
+    // Loading one file at a time avoids a deep UNION for long histories.
+    for (const [i, reader] of readers.entries()) {
+      try {
+        const sql = bronzeQuery(name, reader, columns);
+        if (readers.length === 1 && recordKey === null) {
+          // No cross-file overlap is possible. Skip both grouping passes.
+          addRelation("bronze", name, sql, [], true);
+          const raw = Number(scalar(connection.query("SELECT count(*) FROM " + relation("bronze", name))));
+          return {name, raw, kept:raw};
+        }
+        if (i === 0) {
+          columns ??= describe(sql, catalogWidth, name);
+          fields = columns.map((_, n) => "c" + n);
+          key = fields[columns.findIndex(([label]) => label === recordKey)];
+          if (recordKey !== null && !key)
+            throw Error("Choose an existing record key column for bronze." + name + ".");
+        }
+        const dest = i === 0 ? "CREATE TEMP TABLE dv_files AS " : "INSERT INTO dv_files ";
+        connection.query(dest + "SELECT *, count(*) AS copies FROM (" + sql +
+          ") AS records(" + fields.join(",") + ") GROUP BY ALL");
+      } catch (error) {
+        // DuckDB's full parser diagnostics may echo records and suggest
+        // disabling strict mode. Give a correction the user can make instead.
+        if (format === "csv" && /^(Invalid Input|Conversion) Error/i.test(error.message))
+          throw Error("Could not read " + files[i].name + " for bronze." + name +
+            ". Check the CSV header, comma separators, field counts, quotes, and line endings.");
+        throw Error(error.message + " Check " + files[i].name + ".");
+      }
+    }
+    // For counts [2, 3, 1] keep three copies, or one for a unique key.
+    // Each distinct record now occupies one row, so a repeated key here
+    // necessarily has different payloads and must block the refresh.
+    connection.query("CREATE TEMP TABLE dv_counts AS SELECT " + fields.join(",") +
+      ", sum(copies)::BIGINT AS raw, " + (key ? "1" : "max(copies)") + " AS kept FROM dv_files GROUP BY ALL");
+    connection.query("DROP TABLE dv_files");
+    const checks = key ? ", count(*) FILTER (WHERE " + key + " IS NULL OR regexp_full_match(" +
+      key + "::VARCHAR, '[[:space:]\\p{Z}\\x{FEFF}]*')), count(*) - count(DISTINCT " + key + ")" : "";
+    const stats = connection.query("SELECT coalesce(sum(raw),0)::BIGINT, coalesce(sum(kept),0)::BIGINT, count(*)" +
+      checks + " FROM dv_counts");
+    const count = i => Number(stats.getChildAt(i).get(0));
+    const raw = count(0), kept = count(1);
+    if (!Number.isSafeInteger(raw) || !Number.isSafeInteger(kept))
+      throw Error("Too many rows to count exactly in bronze." + name + ".");
+    if (key && count(3)) throw Error("Missing or blank record keys in bronze." + name + ". Check the selected column.");
+    if (key && count(4)) throw Error("Conflicting records share a key in bronze." + name + ". Review the source files.");
+
+    // Materialize only the kept rows in this worker's in-memory database.
+    const projection = columns.map(([label], i) => fields[i] + " AS " + quote(label));
+    const repeat = kept > count(2) ? ", LATERAL range(kept)" : "";
+    addRelation("bronze", name, "SELECT " + projection.join(",") + " FROM dv_counts" + repeat, [], true);
+    connection.query("DROP TABLE dv_counts");
+    return {name, raw, kept};
+  }
+
+  async function start(data) {
+    const {sources, views, expected, checkViews} = data;
+    const schemas = expectedSchemas(sources, expected);
+    await loadEngine(data);
+    const readers = registerInputs(sources);
+    const folderStats = [];
+    sources.forEach((source, i) => {
+      if (source.files !== undefined) folderStats.push(addFolder(source, readers[i], schemas[i]));
+      else addRelation("bronze", source.name, bronzeQuery(source.name, readers[i][0], schemas[i]), []);
     });
     for (const {layer, name, sql:input} of views) {
       if (!["silver", "gold"].includes(layer)) throw Error("Save a view in Silver or Gold.");
       const {sql, depends} = validate(input, layer);
-      addView(layer, name, sql, depends);
+      addRelation(layer, name, sql, depends);
     }
-    return {version:scalar(connection.query("SELECT version()")), catalog:[...catalog.values()]};
+    if (checkViews === true) {
+      for (const {layer, name} of views) {
+        // A count alone can skip expressions such as casts. Consume every
+        // value in a scalar aggregate without returning the rows to JS.
+        try {
+          connection.query("SELECT bit_xor(hash(*COLUMNS(*))) FROM " + relation(layer, name));
+        } catch (error) {
+          throw Error("Could not refresh " + layer + "." + name + ". " + error.message);
+        }
+      }
+    }
+    return {version:scalar(connection.query("SELECT version()")), catalog:[...catalog.values()], folderStats};
   }
 
   function display(text, type) {
