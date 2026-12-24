@@ -29,6 +29,11 @@ function dashboardVersion(boards) {
   return boards.items.some(board => board.exportSettings !== undefined) ? 5 : 4;
 }
 
+function catalogVersion(annotations) {
+  const added = ["accepted_values","relationship","balance","reconcile"];
+  return annotations.some(a => a.expectations?.some(rule => added.includes(rule.type))) ? 7 : 6;
+}
+
 export function recipe(project, catalog, workspace) {
   const inputs = project.sources.map(({name, format, pattern, recordKey}) => ({
     name, format, columns:catalog.find(t => t.layer === "bronze" && t.name === name).columns,
@@ -38,7 +43,7 @@ export function recipe(project, catalog, workspace) {
   const saved=workspace?readWorkspace(workspace):null;
   const annotations=validateAnnotations(project.annotations,catalog);
   if (annotations.length) base.annotations=annotations;
-  const version=annotations.length || saved?.panel==="quality" ? 6 :
+  const version=annotations.length || saved?.panel==="quality" ? catalogVersion(annotations) :
     saved?.boards?dashboardVersion(saved.boards):inputs.some(t=>t.pattern)?3:saved?2:1;
   return saved?{version,name:projectName(project.name || "Workspace"),...base,workspace:saved}:
     {version,...base};
@@ -48,12 +53,12 @@ export function parseRecipe(text) {
   if (new Blob([text]).size>maxProjectBytes) throw Error("Choose a project up to 2 MB.");
   let data;
   try { data = JSON.parse(text); } catch { throw Error("Choose a datavibes project JSON file."); }
-  if (![1,2,3,4,5,6].includes(data?.version) || !Array.isArray(data.inputs) || !Array.isArray(data.views))
-    throw Error("Choose a version 1 through 6 datavibes project.");
+  if (![1,2,3,4,5,6,7].includes(data?.version) || !Array.isArray(data.inputs) || !Array.isArray(data.views))
+    throw Error("Choose a version 1 through 7 datavibes project.");
   if (data.version<6 && (data.version>=4)!==(data.workspace?.boards!==undefined))
-    throw Error("Dashboard settings require a version 4, 5, or 6 workspace.");
+    throw Error("Dashboard settings require a version 4 or later workspace.");
   if (data.version<6 && ("annotations" in data || data.workspace?.panel==="quality"))
-    throw Error("Catalog settings require a version 6 project.");
+    throw Error("Catalog settings require a version 6 or later project.");
   if (data.inputs.length>1024 || data.views.length>1024 || typeof data.sample!=="boolean")
     throw Error("Invalid project catalog or too many tables.");
   const seen = new Set();
@@ -91,11 +96,14 @@ export function parseRecipe(text) {
     return {layer,name,sql};
   });
   const base = {version:data.version,sample:data.sample,inputs,views};
-  if (data.version===6) {
+  if (data.version>=6) {
     const annotations=readAnnotations(data.annotations);
     if (!annotations.length && data.workspace?.panel!=="quality")
-      throw Error("Expected version 6 catalog settings.");
-    if (annotations.some(a=>!seen.has(a.table))) throw Error("An annotated table is missing from this project.");
+      throw Error("Expected catalog settings.");
+    if (data.version !== catalogVersion(annotations))
+      throw Error("These catalog settings require project version " + catalogVersion(annotations) + ".");
+    if (annotations.some(a=>!seen.has(a.table) || a.expectations?.some(r=>r.source && !seen.has(r.source))))
+      throw Error("A table referenced by the catalog is missing from this project.");
     if (annotations.length) base.annotations=annotations;
     if (!("workspace" in data)) return base;
   }

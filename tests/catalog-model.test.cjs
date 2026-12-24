@@ -114,3 +114,98 @@ test("fractional limits work on large exact numbers without changing the column 
     assert.deepEqual(results.map(r=>r.failed),[1,1,1,0,1]);
   });
 });
+
+test("extended rules validate both sides of the check and use version 7 only when needed", () => {
+  const charges = {layer:"silver",name:"charges",columns:[["id","VARCHAR"],["fee","DECIMAL(8,2)"],["value","DOUBLE"]]};
+  const catalog = [t, charges];
+  const source = "silver.charges";
+  const membership = {type:"relationship",source,sourceColumn:"id"};
+  const sum = {type:"reconcile",source,key:"code",sourceKey:"id",measure:"fee"};
+  const amount = rule => ({table,column:"amount",expectations:[rule]});
+  const code = rule => ({table,column:"code",expectations:[rule]});
+  for (const entry of [
+    ...[[], [" "], ["ok","ok"], ["a\n"], ["x".repeat(101)], [1], [null], "yes", null,
+      Array.from({length:101},(_,i)=>String(i))].map(values => code({type:"accepted_values",values})),
+    code({type:"accepted_values",values:["OK"],sql:"SELECT 1"}),
+    code({...membership,source:"missing"}), code({...membership,source:"silver.missing"}),
+    code({...membership,sourceColumn:"fee"}), code({...membership,sourceColumn:"ID"}),
+    amount({type:"balance",totalColumn:"amount",subtract:"code"}),
+    amount({type:"balance",totalColumn:"missing",subtract:"amount"}),
+    code(sum), amount({...sum,sourceKey:"fee"}), amount({...sum,key:"other"}),
+    amount({...sum,measure:"value"}), amount({...sum,measure:"id"}),
+    amount({...sum,measure:null}), amount({...sum,key:""}), amount({...sum,source:source+";"}),
+    code({type:"constructor"})
+  ]) assert.throws(()=>validateAnnotations([entry],catalog));
+  const project = {name:"Orders",sources:[{name:"orders",format:"parquet"}],
+    views:[{...charges,sql:"SELECT code AS id, amount AS fee FROM bronze.orders"}],
+    annotations:[code(membership),amount(sum)]};
+  const workspace = {drafts:[{title:"Orders",sql:"",original:""}],active:0,selected:table,panel:"quality",
+    chart:null,pipeline:null,others:[]};
+  for (const w of [undefined,workspace]) {
+    const spec = recipe(project,catalog,w);
+    assert.equal(spec.version,7);
+    assert.deepEqual(parseRecipe(JSON.stringify(spec)),spec);
+    assert.throws(()=>parseRecipe(JSON.stringify({...spec,version:6})),/version 7/);
+    assert.throws(()=>parseRecipe(JSON.stringify({...spec,views:[]})),/missing/);
+  }
+});
+
+test("generated checks and failed-row queries agree on quoted labels, orphans, and sums per key",
+  {timeout:90000}, async () => {
+    const views = [
+      {layer:"silver",name:"detail",sql:`SELECT * FROM (VALUES
+        ('001', 1.25), ('001', 2.00), ('002', 4.00), ('003', NULL), ('003', 1.00),
+        ('004', 2.00), ('005', 1.00), ('006', 1.00), ('007', 1.00), ('missing', 5.00), (NULL, 9.00)
+      ) AS d("key.""id", "sum")`},
+      {layer:"gold",name:"totals",sql:`SELECT * FROM (VALUES
+        ('001', 'O''Brien', 8.25, 3.25, 5.00),
+        ('002', 'paid',     5.00, 4.00, 0.00),
+        ('003', 'Paid',     7.00, 1.00, 6.00),
+        ('004', NULL,       6.00, 1.99, 4.01),
+        ('005', ' paid ',   NULL, 1.00, 4.00),
+        ('006', 'paid',     3.00, NULL, 2.00),
+        ('007', 'paid',     3.00, 1.00, NULL),
+        ('008', 'paid',     8.00, 0.00, 8.00),
+        ('009', 'paid',     8.00, 1.00, 7.00),
+        (NULL,  'paid',     5.00, 0.00, 5.00)
+      ) AS t(group_key, "odd""label", gross, expected, net)`}
+    ];
+    const table = "gold.totals", source = "silver.detail";
+    const rules = [
+      {table:source,column:'key."id',expectations:[{type:"relationship",source:table,sourceColumn:"group_key"}]},
+      {table,column:'odd"label',expectations:[{type:"accepted_values",values:["paid","O'Brien","' OR 1=1 --"]}]},
+      {table,column:"net",expectations:[{type:"balance",totalColumn:"gross",subtract:"expected"}]},
+      {table,column:"expected",expectations:[{type:"reconcile",key:"group_key",source,sourceKey:'key."id',measure:"sum"}]}
+    ];
+    const bad = [["missing"],["003","005"],["002","005","006","007"],["003","004","006","009",null]];
+    await withSession({sources:[],views}, async ({catalog,request})=>{
+      const results = await runQuality(rules,catalog,request);
+      for (const [i,entry] of rules.entries()) {
+        const [rule] = entry.expectations;
+        assert.deepEqual(results[i],{column:entry.column,table:entry.table,...rule,
+          total:i===0?11:10,failed:bad[i].length,passed:false});
+        const sql = qualitySQL(entry,rule,catalog[i===0?0:1],true);
+        const {rows,fields} = await request({op:"run",sql});
+        assert.equal(fields.length,i===0?2:5);
+        assert.deepEqual(rows.map(r=>r[0]).sort(),bad[i]);
+      }
+    });
+  });
+
+test("exact sums expose one-unit mistakes in wide integers and high-precision decimals", async () => {
+  const large = "9007199254740992";
+  const views = [
+    {layer:"silver",name:"detail",sql:`SELECT 1 AS id, ${large}::UHUGEINT AS units, ${large}.10 AS dollars`},
+    {layer:"gold",name:"summary",sql:`SELECT 1 AS id, ${large}::UHUGEINT + 1::UHUGEINT AS units, ${large}.11 AS dollars,
+      'NaN'::DOUBLE AS invalid, 0::DOUBLE AS other, 1::UINTEGER AS income, 2::UINTEGER AS expense, -1 AS balance`}
+  ];
+  const table = "gold.summary";
+  const rules = ["units","dollars"].map(column=>({table,column,expectations:[
+    {type:"reconcile",key:"id",source:"silver.detail",sourceKey:"id",measure:column}
+  ]}));
+  rules.push({table,column:"invalid",expectations:[{type:"balance",totalColumn:"invalid",subtract:"other"}]});
+  rules.push({table,column:"balance",expectations:[{type:"balance",totalColumn:"income",subtract:"expense"}]});
+  await withSession({sources:[],views}, async ({catalog,request})=>{
+    assert.deepEqual((await runQuality(rules,catalog,request)).map(r=>r.failed),[1,1,1,0]);
+  });
+});
