@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   offline:
-    name: Build and test offline workspace
+    name: Build and test the offline and hosted workspace
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -33,3 +33,37 @@ jobs:
         run: pnpm test
         env:
           DV_BROWSER: /usr/bin/google-chrome
+      - name: Save the tested offline file and checksum for release
+        if: github.event_name == 'push' && github.repository == 'fenerty/datavibes'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: datavibes-offline
+          path: |
+            dist/datavibes.html
+            dist/datavibes.html.sha256
+          if-no-files-found: error
+          retention-days: 7
+      - name: Stage the tested Pages site
+        if: github.event_name == 'push' && github.repository == 'fenerty/datavibes'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: dist/pages
+
+  deploy:
+    name: Publish datavibes on GitHub Pages
+    needs: offline
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'fenerty/datavibes'
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - id: publish
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
