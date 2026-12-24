@@ -60,6 +60,14 @@ Keep the selected column mapping in memory for this dialog only. Bind it to the 
 
 The visual guide lives beside the landing page. Capture only synthetic workflows in an isolated browser. Stage only reviewed guide files. Use the contribution checklist and local capture scripts to keep it current without a separate CI workflow.
 
+## Pipeline design handoff
+
+Use the generated Source step to establish the Bronze inputs and any append or join rules locally. Bind an opaque B1 request to that exact source and its approved scalar fields. Only the goal, row meaning, selected descriptions, broad types, optional units, temporary IDs, instructions, and an example may leave via explicit copy or download. Exclude provenance, identifiers, paths, values, counts, SQL, and project metadata. Keep the mapping in memory while the dialog is open.
+
+Validate a single bounded JSON reply before running its plan. Allow supported column conversions on selected fields, an optional blank or present filter, an optional repeat check, one native Gold calculation with an optional grouping or period, and an aggregate dashboard bound to the generated outputs. Accept no SQL, code, literal filter values, file references, or writes from the agent. Use the regular generators for all three steps. Repeat checks compare original input rows, including unselected fields, before projection. Only accepted records from a checked Silver view feed Gold.
+
+Build additive views with fresh names. Validate against the current catalog, run checks and dashboard queries in a disposable worker, and show the local review before applying. On acceptance keep the verified candidate together with the native editable steps and dashboard. Preserve the user's existing views, drafts, pipelines, and boards. A failed or abandoned preview cannot install a partial design. Full projects carry the ordinary workflow settings and generated SQL with no packet, response, or preview rows. No new project version, service, or dependency is needed.
+
 ## Standalone dashboard snapshots
 
 Treat a shareable HTML file as an explicit publication of everything inside it. Build a separate offline viewer with a fixed script and restrictive content security policy. Never export the running workspace, its DOM, the query engine, or a hidden copy of a dataset. Insert escaped inert JSON into a fixed template. Render all text as text. The viewer needs no network, storage, worker, file picker, or access to the author's computer.

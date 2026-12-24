@@ -24,7 +24,7 @@
         <p class="kicker">Cycling example &nbsp; / &nbsp; No SQL required</p>
         <h1>From ride logs <br>to a dashboard</h1>
         <p>Did you ride 100 miles this week? Two files say yes. Follow the extra ride through your lakehouse and build a dashboard you can trust.</p>
-        <a href="#build">Start the walkthrough ↓</a> <a href="#agent">Design with your agent ↓</a>
+        <a href="#build">Start the walkthrough ↓</a> <a href="#pipeline-agent">Build with your agent ↓</a>
       </div>
       <div class="score">
         <div>
@@ -44,9 +44,10 @@
         <p class="kicker">In this guide</p>
         <a href="#build"><span>01</span> Build a pipeline</a>
         <a href="#explore"><span>02</span> Explore a dashboard</a>
-        <a href="#agent"><span>03</span> Use your agent</a>
-        <a href="#share"><span>04</span> Share and save</a>
-        <a href="#refresh"><span>05</span> Refresh a folder</a>
+        <a href="#agent"><span>03</span> Agent dashboards</a>
+        <a href="#pipeline-agent"><span>04</span> Agent pipelines</a>
+        <a href="#share"><span>05</span> Share and save</a>
+        <a href="#refresh"><span>06</span> Refresh a folder</a>
         <p>Open the workspace in a second tab. Select any screenshot to see it full size.</p>
       </nav>
       <div class="chapters">
@@ -103,7 +104,7 @@
 
       <section id="agent">
         <div class="step">
-          <h2><span>03</span> Use your agent</h2>
+          <h2><span>03</span> Design a dashboard from Gold</h2>
           <p class="lead">Your agent designs a layout from descriptions. Your browser computes the numbers. Start in a fresh cycling example or continue from the last chapter.</p>
           <blockquote>“How far did I ride each day, and how many rides and miles did I log in total?”</blockquote>
           <h3>Describe one Gold table</h3>
@@ -148,14 +149,72 @@
         </div>
       </section>
 
+      <section id="pipeline-agent">
+        <div class="step">
+          <h2><span>04</span> Build from Bronze with your agent</h2>
+          <p class="lead">Start with files and a question. One reply gives you an editable pipeline and a dashboard. Try the entire workflow with the sample reply, even if you don’t have an agent.</p>
+          <h3>Choose the inputs locally</h3>
+          <p>Open a <a href="../app/" target="_blank" rel="noopener">fresh workspace</a> and choose <strong>Pipeline</strong>. The cycling example stacks two files in <strong>Source</strong>. Check the six rows, then choose <strong>Design with agent</strong> under <strong>Choose data</strong>.</p>
+          <figure>
+            <a href="images/pipeline-source.png" target="_blank" rel="noopener"><img src="images/pipeline-source.png" width="1360" height="850" loading="lazy" alt="Bronze Source with two cycling tables selected for Append rows and the Design with agent button above them."></a>
+            <figcaption>For your own data, import a file or connect a folder first. Source also supports appending matching files or joining two tables. Multiple matches can multiply rows.</figcaption>
+          </figure>
+        </div>
+        <div class="step">
+          <h3>Describe the records and your question</h3>
+          <p>Choose <strong>Use cycling example</strong>. Notice how the question identifies the overlap, names a unique key, and asks for two totals and a chart. Select the fields you want in Silver. Describe them in general terms and include the units.</p>
+          <figure>
+            <a href="images/pipeline-fields.png" target="_blank" rel="noopener"><img src="images/pipeline-fields.png" width="749" height="754" loading="lazy" alt="Goal, row meaning, and descriptions for ride identifier, day of week, and decimal distance in miles."></a>
+            <figcaption>CSV starts as text. Explain which fields represent numbers or dates. Under <strong>Local view names</strong> you can choose names for the two new views.</figcaption>
+          </figure>
+          <aside><strong>Another question to try</strong><br>“Each row is a grocery purchase. Group spending by month, flag repeated transaction IDs, and show the total and a trend line.” Select the ID, date, and amount. Leave out private details.</aside>
+        </div>
+        <div class="step">
+          <h3>Review what the agent can see</h3>
+          <p>Choose <strong>Review request</strong>. The combined input becomes <code>B1</code> and selected fields get IDs such as <code>F1</code>. Check your wording. Keep this dialog open.</p>
+          <ul>
+            <li><strong>For the example</strong>, choose <strong>Use sample reply</strong>. It loads the design an agent made from these descriptions.</li>
+            <li><strong>For a new design</strong>, copy or download just the reviewed request. Give it to an agent without access to your files or browser. Paste its JSON reply or choose its file.</li>
+          </ul>
+          <figure>
+            <a href="images/pipeline-request.png" target="_blank" rel="noopener"><img src="images/pipeline-request.png" width="749" height="670" loading="lazy" alt="Anonymous pipeline request above the response field with Use sample reply and Choose JSON file controls."></a>
+            <figcaption>Only send the request. An outside service may keep what you send. Keep projects, screenshots, original files, and the next screen private.</figcaption>
+          </figure>
+        </div>
+        <div class="step">
+          <h3>Follow the six rows through the preview</h3>
+          <p>Choose <strong>Preview pipeline</strong>. Expand a stage for its generated SQL. Silver keeps six rows and flags one repeat. Gold sums the five accepted rides by weekday. Check the ID, units, and the 91-mile total.</p>
+          <figure>
+            <a href="images/pipeline-preview.png" target="_blank" rel="noopener"><img src="images/pipeline-preview.png" width="969" height="964" loading="lazy" alt="Local review of all three stages and the Cycling mileage dashboard showing 91 miles and five accepted rides."></a>
+            <figcaption>Silver checks all original fields for conflicts, including unselected fields. Review warnings for missing IDs, invalid numbers, and excluded rows. Choose <strong>Back</strong> to revise or close to discard.</figcaption>
+          </figure>
+        </div>
+        <div class="step">
+          <h3>Test a result you can recognize</h3>
+          <p>Choose <strong>Add pipeline and dashboard</strong>. Select <strong>Thu</strong> in the weekday filter. The two copies of Thursday’s ride should contribute just 13 miles. Choose <strong>Reset filters</strong> to see all five rides.</p>
+          <figure>
+            <a href="images/pipeline-board.png" target="_blank" rel="noopener"><img src="images/pipeline-board.png" width="1360" height="850" loading="lazy" alt="Cycling mileage dashboard filtered to Thursday with 13 miles and one accepted ride."></a>
+            <figcaption>Use <strong>Edit</strong> to change the visualizations. If you use your own agent, its layout and titles can differ.</figcaption>
+          </figure>
+        </div>
+        <div class="step">
+          <h3>Take over the controls</h3>
+          <p>Choose <strong>Pipeline</strong> to open the Gold calculation. Use <strong>Prepare</strong> to inspect conversions and repeat rules, or <strong>Source</strong> to inspect the inputs. Each step has editable controls and SQL.</p>
+          <figure>
+            <a href="images/pipeline-gold.png" target="_blank" rel="noopener"><img src="images/pipeline-gold.png" width="1360" height="850" loading="lazy" alt="Generated Gold query, Summarize controls, and five weekday totals in the standard pipeline editor."></a>
+            <figcaption>Editing an earlier step can branch the pipeline. Existing dashboards stay bound to their saved Gold views. Use <strong>Save → Entire workspace</strong> to keep your work and refresh it later without the agent.</figcaption>
+          </figure>
+        </div>
+      </section>
+
       <section id="share">
         <div class="step split">
           <div>
-            <h2><span>04</span> Share and save</h2>
+            <h2><span>05</span> Share and save</h2>
             <p class="lead">Keep the project for yourself. Share a separate HTML file containing only the views you reviewed.</p>
             <h3>Make a copy for a friend</h3>
             <ol>
-              <li>Switch back to <strong>Cycling overview</strong> and clear any filters. Choose <strong>Export HTML</strong>.</li>
+              <li>Open <strong>Cycling overview</strong> from <a href="#explore">chapter 2</a> and clear any filters. If needed, open a fresh workspace and choose <strong>Dashboards</strong>. Choose <strong>Export HTML</strong>.</li>
               <li>Leave only <strong>Total miles</strong> and <strong>Rides by distance</strong> checked. Set <strong>Interactive filter</strong> to <strong>Rides by distance</strong>. Select <strong>Under 15 mi</strong>.</li>
               <li>Choose <strong>Review export</strong>. Check every label, number, and group. Even a difference between two views can reveal something private.</li>
               <li>Choose <strong>Save settings</strong> to reuse this setup, then <strong>Download HTML</strong>. Open <code>dashboard.html</code> offline and try the filter before sharing.</li>
@@ -182,7 +241,7 @@
 
       <section id="refresh">
         <div class="step">
-          <h2><span>05</span> Refresh a folder</h2>
+          <h2><span>06</span> Refresh a folder</h2>
           <p class="lead">Try a second project with monthly CSV files. January and February overlap by one ride. March adds two more rides and another overlap.</p>
           <aside class="samples">
             <strong>Practice files · Synthetic rides</strong>

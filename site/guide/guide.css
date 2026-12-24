@@ -59,7 +59,8 @@ nav p.kicker {margin:0 0 14px 12px; color:var(--quiet)}
 nav a {gap:13px; color:var(--body); padding:10px 12px; border-radius:5px; font-size:15px}
 nav span {color:var(--teal)}
 nav a:hover,body:has(#build:target) a[href="#build"],body:has(#explore:target) a[href="#explore"],
-body:has(#agent:target) a[href="#agent"],body:has(#share:target) a[href="#share"],body:has(#refresh:target) a[href="#refresh"] {
+body:has(#agent:target) a[href="#agent"],body:has(#pipeline-agent:target) a[href="#pipeline-agent"],
+body:has(#share:target) a[href="#share"],body:has(#refresh:target) a[href="#refresh"] {
   background:var(--fog); color:var(--action)
 }
 nav p:last-child {margin:20px 12px; padding-top:18px; border-top:1px solid var(--line); color:var(--quiet); font-size:14px}

@@ -198,7 +198,7 @@ export function describeStep(index,s) {
     return (s.filtering?"Filtered · ":"")+s.columns.filter(c=>c.keep).length+" columns";
   }
   const what = s.checkedMeasure && s.measure==="dv_value"?s.checkedMeasure:s.measure;
-  const group = s.period==="none"?s.group:s.period;
+  const group = s.period==="none"?s.group:s.period+" of "+s.group;
   return calculations.find(([k])=>k===s.operation)[1]+(s.operation==="count"?"":" "+what)+
     (group?" by "+group:"")+(s.checked?" · accepted only":group?"":" · all rows");
 }

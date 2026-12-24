@@ -3,8 +3,8 @@ import { createRequest, compileProposal, fieldType, maxProposalBytes } from "./a
 import { previewGrid, previewResults } from "./agent-preview.js";
 import { named } from "./dashboard-editor.js";
 
-const note=text=>node("p",text,"agentNote");
-function showStep(index,body) {
+export const note=text=>node("p",text,"agentNote");
+export function showStep(index,body,title="Design with agent") {
   const steps=node("ol",null,"agentSteps");
   for (const [i,label] of ["Describe","Ask your agent","Preview"].entries()) {
     const step=node("li");
@@ -13,23 +13,24 @@ function showStep(index,body) {
     steps.append(step);
   }
   body.className="agentForm dashForm"+(index===2?" agentPreview":"");
+  body.querySelector(".agentSteps")?.remove();
   body.prepend(steps);
-  modal("Design with agent",body);
+  modal(title,body);
 }
 
-function report(error) {
+export function report(error) {
   problem(error);
   $("error").scrollIntoView({block:"center"});
 }
 
-function input(placeholder,limit) {
+export function input(placeholder,limit) {
   const box=textbox("");
   box.placeholder=placeholder;
   box.maxLength=limit;
   return box;
 }
 
-function fieldPicker(source) {
+export function fieldPicker(source) {
   const root=node("div",null,"agentFields");
   const header=node("div",null,"agentRow");
   header.append(node("strong","Local field"),node("strong","Description for your agent"),node("strong","Unit"));
@@ -93,7 +94,7 @@ function panel(label) {
   return text;
 }
 
-function fieldReview(packet,chosen) {
+export function fieldReview(packet,chosen) {
   const details=node("details",null,"agentSQL");
   details.append(node("summary","Check field mapping"));
   packet.fields.forEach(({id,description,unit},i)=>{
@@ -104,7 +105,9 @@ function fieldReview(packet,chosen) {
   return details;
 }
 
-function handoff(context,packet,mapping,back) {
+// A single manual copy/file exchange serves both designers. Each caller
+// validates the response against its own dialog-scoped field mapping.
+export function handoff(packet,{title,filename,previewLabel,back,run,sample}) {
   const body=node("div");
   const request=panel("Request for your agent");
   request.id="agentRequest";
@@ -123,7 +126,7 @@ function handoff(context,packet,mapping,back) {
       status.textContent="Text selected. Copy it with Ctrl+C or ⌘C.";
     }
   });
-  const save=button("Download JSON",()=>download(json,"dashboard-request.json"));
+  const save=button("Download JSON",()=>download(json,filename));
   const tools=node("div",null,"agentLine");
   tools.append(copy,save,status);
   const answer=panel("Agent response");
@@ -137,48 +140,75 @@ function handoff(context,packet,mapping,back) {
   body.append(node("strong","Review the entire request"),
     note("Remove private details. Send only this JSON to an agent without access to your files or browser. Never attach your project or data."),
     request,tools,reply,answer,note("Keep this dialog open. Only a reply to this request will work. Nothing runs until you preview."));
-  let revision=0;
-  answer.oninput=()=>{revision++; $("error").hidden=true;};
+  let revision=0,use;
+  answer.oninput=()=>{
+    revision++;
+    $("error").hidden=true;
+    if (use) use.hidden=!!answer.value.trim();
+  };
+  function loadReply(text) {
+    answer.value=text;
+    answer.oninput();
+    answer.focus();
+    answer.setSelectionRange(0,0);
+    answer.scrollTop=0;
+  }
+  if (sample) {
+    use=button("Use sample reply",()=>{
+      if (answer.value.trim()) return;
+      loadReply(JSON.stringify(sample,null,2));
+    },"linkAction");
+    reply.append(use);
+  }
   file.onchange=async()=>{
     const input=file.files[0];
     if (!input) return;
     file.value="";
     answer.value="";
-    const token=++revision;
+    answer.oninput();
+    const token=revision;
     const signal=dialogSignal();
     try {
       if (!input.size || input.size>maxProposalBytes) throw Error();
       const text=await input.text();
       if (signal.aborted || token!==revision) return;
-      answer.value=text;
-      answer.focus();
-      $("error").hidden=true;
+      loadReply(text);
     } catch {
       if (!signal.aborted && token===revision) report(Error("Choose a readable JSON response up to 32 KiB."));
     }
   };
 
   function show() {
-    showStep(1,body);
+    showStep(1,body,title);
     action("Back",back);
-    action("Preview dashboard",async()=>{
+    action(previewLabel,async()=>{
       revision++;
       const signal=dialogSignal();
-      const source=context.table(context.key);
-      const progress=node("div","Checking this design locally… ","shareProgress");
-      progress.append(button("Stop",context.stop));
       try {
-        const board=compileProposal(answer.value,packet,source);
-        $("actions").before(progress);
-        progress.scrollIntoView({block:"nearest"});
-        const results=await previewResults(board,source,context.queryBatch);
-        if (!signal.aborted) preview(context,source,packet.oneRow,mapping,board,results,show);
+        await run(answer.value,show,signal);
       } catch (error) {
         if (!signal.aborted) report(error);
-      } finally {progress.remove();}
+      }
     },"accent");
   }
   show();
+}
+
+function dashboardRequest(context,packet,mapping,back) {
+  handoff(packet,{filename:"dashboard-request.json",previewLabel:"Preview dashboard",back,
+    async run(text,show,signal) {
+      const source=context.table(context.key);
+      const board=compileProposal(text,packet,source);
+      const progress=node("div","Checking this design locally… ","shareProgress");
+      progress.append(button("Stop",context.stop));
+      $("actions").before(progress);
+      progress.scrollIntoView({block:"nearest"});
+      try {
+        const results=await previewResults(board,source,context.queryBatch);
+        if (!signal.aborted) preview(context,source,packet.oneRow,mapping,board,results,show);
+      } finally {progress.remove();}
+    }
+  });
 }
 
 function preview(context,source,oneRow,mapping,board,results,back) {
@@ -245,7 +275,7 @@ export function designDashboard(context) {
         const packet=createRequest(source,{goal:goal.value,oneRow:oneRow.value,fields:chosen.map(
           ({name,description,unit})=>({name,description:description.value,unit:unit.value})
         )});
-        handoff(context,packet,fieldReview(packet,chosen),describe);
+        dashboardRequest(context,packet,fieldReview(packet,chosen),describe);
       } catch (error) {report(error);}
     },"accent");
   }

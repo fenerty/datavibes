@@ -452,6 +452,7 @@ header button.theme-toggle svg {
 #toggleSettings {display:none}
 #setupTitle {padding:0}
 #instruction {margin:6px 0 14px}
+#designPipeline {margin:0 0 16px;width:100%;color:var(--blue);font-weight:600}
 #setup h3 {font-size:13px;margin:12px 0 5px}
 #settings {padding:0;margin:0;border:none}
 #setup .field {display:block;margin:0 0 12px;font-weight:600}
@@ -902,4 +903,36 @@ header button.theme-toggle svg {
  .agentSteps {display:grid;grid-template-columns:1fr 1.5fr 1fr;align-items:start}
  .agentSteps li {flex-direction:column;text-align:center;overflow-wrap:normal;gap:2px}
  #dialog:has(.agentStart) {scroll-padding-bottom:110px}
+}
+
+.pipelineNames {margin-top:10px}
+#dialog:has(.agentForm)>.bar {flex-wrap:nowrap}
+#dialog:has(.agentForm) #close {flex:none}
+.agentForm textarea.pipelineGoal {font:400 14px/1.45 var(--ui);margin-top:5px;padding:7px 10px;height:60px}
+.pipelineNameFields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.pipelineStage {border:1px solid var(--rule);border-bottom:0}
+.pipelineStage:first-child {border-radius:6px 6px 0 0}
+.pipelineStage.gold {border-bottom:1px solid var(--rule);border-radius:0 0 6px 6px;margin-bottom:9px}
+.pipelineStage summary {padding-block:6px;font:13px/1.5 var(--mono)}
+.pipelineStage summary strong {font-weight:500;color:var(--tag);max-width:40%}
+.pipelineStage summary span {margin-left:4px;font-size:13px}
+.pipelineStage summary small {margin-left:auto;color:var(--blue);font:600 12px var(--ui)}
+.pipelineStage .grid,.pipelineStage .readout {max-height:210px;overflow:auto;margin:6px 10px;font-size:12px}
+#content .pipelineStage .agentNote {margin:8px 10px}
+#content .pipelineWarnings {border-left:3px solid var(--gold);padding:8px 12px;font-size:13px;background:var(--fog);color:var(--ink)}
+#content .pipelineReview h3 {margin-top:12px}
+@media (max-width:670px) {
+ .pipelineStage summary {display:grid;grid-template-columns:14px 1fr auto;gap:4px 8px}
+ .pipelineStage summary strong {max-width:none}
+ .pipelineStage summary span {grid-column:2/-1;grid-row:2;margin:0}
+ .pipelineStage summary small {grid-column:3;grid-row:1}
+ .pipelineNameFields {grid-template-columns:minmax(0,1fr);gap:0}
+}
+@media (max-width:410px) {
+ .agentForm textarea.pipelineGoal {height:94px}
+ .pipelineStage summary strong {font-size:12px}
+ .pipelineStage summary {padding-left:21px}
+ .pipelineStage summary::after {left:6px}
+ #dialog:has(.pipelineReview) #actions {gap:5px}
+ #dialog:has(.pipelineReview) #actions button {font-size:12px;padding-inline:6px}
 }
