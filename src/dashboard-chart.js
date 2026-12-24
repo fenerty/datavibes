@@ -1,4 +1,4 @@
-import { node } from "./ui.js";
+import { node } from "./dom.js";
 
 const decimal=new Intl.NumberFormat("en-US",{maximumFractionDigits:3});
 const compact=new Intl.NumberFormat("en-US",{notation:"compact",maximumFractionDigits:1});
@@ -82,8 +82,11 @@ function plot(box,widget,rows,filter) {
     const n=vals[i],cx=x(i),cy=Number.isFinite(n)?y(n):y(0);
     const text=category(label);
     const exact=text+" · "+(value===null?"No value":String(value));
+    const action=widget.pointAction?widget.pointAction(i):"Filter "+widget.source+" by "+widget.group;
     const point=svg("g",{class:"plotPoint",tabindex:0,role:"button",
-      "aria-label":exact+". Filter "+widget.source+" by "+widget.group});
+      "aria-label":exact+". "+(action || "No linked view")});
+    if (!action) point.setAttribute("aria-disabled","true");
+    if (widget.pointAction) point.setAttribute("aria-pressed",String(i===widget.selected));
     if (Number.isFinite(n)) {
       if (line) point.append(svg("circle",{cx,cy,r:radius,class:"plotDot"}));
       else {
@@ -101,16 +104,17 @@ function plot(box,widget,rows,filter) {
     }
     point.append(svg("rect",{x:cx-step/2,y:top-8,width:step,height:height-top+6,class:"plotTarget"}));
     const show=()=>{
-      tip.textContent=exact;
+      tip.textContent=action?exact:exact+" · No linked view";
       tip.hidden=false;
       tip.style.left=Math.max(0,Math.min(width-tip.offsetWidth,cx-tip.offsetWidth/2))+"px";
       tip.style.top=(cy<55?cy+12:cy-tip.offsetHeight-10)+"px";
     };
     point.onpointerenter=point.onfocus=show;
     point.onpointerleave=point.onblur=()=>{tip.hidden=true;};
-    point.onclick=()=>filter(label);
+    const activate=()=>{if (action) filter(label,i);};
+    point.onclick=activate;
     point.onkeydown=e=>{
-      if (e.key==="Enter" || e.key===" ") {e.preventDefault();filter(label);}
+      if (e.key==="Enter" || e.key===" ") {e.preventDefault();activate();}
       if (e.key==="Escape") tip.hidden=true;
       if (e.key==="ArrowLeft" || e.key==="ArrowRight") {
         e.preventDefault();

@@ -1,0 +1,44 @@
+#dashGrid {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--dashGap);align-items:stretch}
+.span-third {grid-column:span 2}
+.span-half {grid-column:span 3}
+.span-full,#dashGrid>.dashMessage,.dashEmpty {grid-column:1/-1}
+.tone-blue {--tone:#1473c9}
+.tone-teal {--tone:#008c84}
+.tone-purple {--tone:#8559c6}
+.tone-orange {--tone:#cc650d}
+.tone-rose {--tone:#c53d67}
+:root[data-theme=dark] .dashCard {--edge:#37444f}
+:root[data-theme=dark] .tone-blue {--tone:#63aff5}
+:root[data-theme=dark] .tone-teal {--tone:#44c6b6}
+:root[data-theme=dark] .tone-purple {--tone:#b994f0}
+:root[data-theme=dark] .tone-orange {--tone:#f69f47}
+:root[data-theme=dark] .tone-rose {--tone:#f482a2}
+.dashCard {border:1px solid color-mix(in srgb,var(--edge) 62%,var(--rule));box-shadow:0 1px 2px #132a4507;
+ border-radius:7px;background:var(--surface);display:flex;flex-direction:column;padding:12px 16px;gap:8px}
+.dashHeading {flex-wrap:nowrap;min-height:23px;margin:-1px -6px 0 0;gap:3px}
+.dashHeading h3 {font-size:15px;font-weight:600;flex:1;line-height:1.35}
+.dashHeading button {padding:3px 5px}
+.dashFoot {display:block;color:var(--quiet);font-size:12px;margin-top:auto}
+.dashNumber {font-size:clamp(28px,4.2cqw,38px);font-weight:600;line-height:1.2;letter-spacing:-.04em;
+ font-variant-numeric:tabular-nums;margin:2px 0}
+.dashCard:has(.dashNumber) h3::before {content:"";display:inline-block;width:3px;height:13px;
+ margin-right:8px;vertical-align:-1px;border-radius:2px;background:var(--tone)}
+.dashCard .grid {max-height:300px;border-radius:4px}
+.dashCard th,.dashCard td {padding:6px 10px;font-size:13px}
+.dashMessage {font-size:14px;color:var(--quiet);padding:12px 0;line-height:1.55}
+.dashPlot {height:212px;position:relative}
+.dashPlot svg {display:block;overflow:visible}
+.dashPlot text {fill:var(--quiet);font:12px var(--ui);font-variant-numeric:tabular-nums}
+.plotGrid {stroke:var(--rule);stroke-dasharray:3 3}
+.plotZero {stroke:var(--edge)}
+.plotDot {fill:var(--tone);stroke:var(--surface);stroke-width:1.5}
+.plotArea {fill:var(--tone);opacity:.085}
+.plotLine {stroke:var(--tone);stroke-width:2.5;fill:none;stroke-linejoin:round}
+.plotBar {fill:var(--tone)}
+.dashPlot .barValue {fill:var(--ink);font-weight:550}
+.plotTarget {fill:transparent}
+.plotPoint {cursor:pointer;outline:none}
+.plotPoint:is(:focus-visible,:hover) .plotTarget {fill:var(--tone);fill-opacity:.08;stroke:var(--tone);stroke-opacity:.5}
+.plotPoint:is(:focus-visible,:hover) .plotDot {r:6}
+.dashTip {position:absolute;z-index:2;max-width:100%;background:var(--ink);color:var(--surface);pointer-events:none;
+ border-radius:5px;padding:5px 10px;font-size:13px;font-weight:550;box-shadow:0 2px 8px #0002}
