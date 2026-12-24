@@ -51,7 +51,7 @@ async function capture(browser, group) {
 (async()=>{
   const selected=process.argv.slice(2);
   if (!selected.length) selected.push(...Object.keys(groups));
-  if (selected.some(group=>!Object.hasOwn(groups,group))) throw Error("Choose workspace, folder, or agent.");
+  if (selected.some(group=>!Object.hasOwn(groups,group))) throw Error("Choose a capture group from "+Object.keys(groups).join(", "));
   const browser=await chromium.launch({headless:true,chromiumSandbox:true,executablePath:process.env.DV_BROWSER||undefined});
   try {
     for (const group of selected) await capture(browser,group);

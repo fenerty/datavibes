@@ -48,6 +48,19 @@ Calculations use the complete filtered Gold view. A widget can show up to 100 gr
 
 ## Design with your agent
 
+### Start from Bronze
+
+Try the [pipeline walkthrough](https://apf.fyi/datavibes/guide/#pipeline-agent) in a fresh workspace. Choose **Pipeline → Design with agent → Use cycling example → Review request → Use sample reply → Preview pipeline**. The built-in reply came from an agent that received only the cycling descriptions. Check for six incoming rows, five accepted rides, and 91 miles.
+
+1. For your own files, start in **Source**. Choose a table, append matching tables, or set up a join. Choose **Design with agent**. Describe the goal, what a combined row represents, and the fields to keep in Silver. Identify a reliable record key if you want a repeat check. **Local view names** lets you choose where to save the results.
+2. Choose **Review request**. Give only the reviewed request to an agent without access to your files or browser. Leave the dialog open. Paste its JSON reply or choose its file. Choose **Preview pipeline**.
+3. Expand Bronze, Silver, and Gold to check the generated SQL. Inspect the local rows, excluded records, grouping, and dashboard. **Add pipeline and dashboard** saves both views and opens the new dashboard. Closing the preview discards the proposal.
+4. Use **Edit** for charts and **Pipeline** for the visual steps and SQL. **Save → Entire workspace** keeps the design for refresh and reopen. Editing an earlier step may produce a separate pipeline. The original dashboard continues to use its saved Gold view.
+
+Each reply builds one preparation, one Gold calculation with an optional group or calendar period, and one dashboard. See the [request and reply formats](docs/AGENT-WORKFLOWS.md) for the supported choices.
+
+### Start from Gold
+
 Try the [illustrated walkthrough](https://apf.fyi/datavibes/guide/#agent) with the built-in rides or start from one saved Gold view.
 
 1. Choose **Dashboards → New dashboard**, select `gold.ride_log`, then **Design with agent → Use cycling example**. For your own table, describe what you want to learn, what each row represents, and the fields the agent can use.

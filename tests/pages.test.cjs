@@ -71,6 +71,8 @@ test("the project page has working local assets, keyboard demo, and distribution
   await page.getByRole("link",{name:"Guide",exact:true}).click();
   await page.locator("nav a[href='#agent']").click();
   assert.equal(page.url(),root+"guide/#agent");
+  await page.locator("nav a[href='#pipeline-agent']").click();
+  assert.equal(page.url(),root+"guide/#pipeline-agent");
   assert.equal(await link("Open workspace"),root+"app/");
   const shots=await page.locator("figure img").evaluateAll(async elements=>Promise.all(elements.map(async image=>{
     image.loading="eager";

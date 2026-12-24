@@ -25,13 +25,15 @@ The web version shares a browser origin with other pages at `https://apf.fyi`. A
 
 ## Using an external agent
 
-**Design with agent** prepares a request for one Gold view. Datavibes makes no connection to an agent. **Copy request** puts the displayed text on your clipboard. **Download JSON** saves it as a plaintext file. Review your goal, row description, field descriptions, and units before sharing. The app includes broad field types, temporary IDs, instructions, and an example. It leaves out the local name mapping, records, results, SQL, and project settings.
+**Design with agent** prepares a request for your chosen Bronze inputs or one Gold view. Datavibes makes no connection to an agent. **Copy request** puts the displayed text on your clipboard. **Download JSON** saves it as a plaintext file. Review your goal, row description, field descriptions, and units before sharing. The app includes broad field types, temporary IDs, instructions, and an example. It leaves out the local name mapping, filenames, join keys, records, counts, results, SQL, and project settings. Clipboard history and synced folders may retain your copy.
 
 Give the agent only the reviewed request. Keep project files, data folders, screenshots, and local previews private. Use a conversation without access to your files or tools. An external service may retain messages or attachments. Datavibes cannot control permissions you grant separately or remove a copy you have shared.
 
 Treat the reply as untrusted. Pasting or choosing a file runs no queries. **Preview dashboard** checks the current request, fields, and design, then runs app-generated queries locally. Check the titles, units, and totals before choosing **Add dashboard**. An accepted layout and its titles can appear in your saved project and subsequent exports. The request and response documents are excluded. A reply cannot authorize an export or replace an existing dashboard.
 
-See [the dashboard walkthrough and response format](docs/AGENT-WORKFLOWS.md).
+For a pipeline, you control the Source step. The reply cannot read more files, submit SQL, or choose additional inputs. **Preview pipeline** builds new views and a dashboard in a separate local session. The repeat check compares all original fields, including unselected ones, before projecting the selected columns. Unselected fields can therefore affect conflict counts. Check the results locally. Never send an error or preview containing real data to your agent. **Add pipeline and dashboard** applies the reviewed design together. Closing the review keeps your previous session.
+
+See [both agent walkthroughs and response formats](docs/AGENT-WORKFLOWS.md).
 
 ## Sharing dashboard snapshots
 
