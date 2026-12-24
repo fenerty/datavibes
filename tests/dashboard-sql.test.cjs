@@ -90,6 +90,21 @@ test("filters match exact displayed text and distinguish NULL, literal NULL, and
   assert.deepEqual(rows(optionsSQL(sales, item)), [[""],["NULL"],["O'Brien; blue"],[null]]);
 });
 
+test("selecting floating zero includes both signs grouped into the same chart mark", () => {
+  const readings = view("signed_zero", `SELECT x::DOUBLE AS precise, y::FLOAT AS single, x AS raw
+    FROM (VALUES ('0.0','-0.0'), ('-0.0','0.0'), ('-2.5','-2.5'), (NULL,NULL)) t(x,y)`);
+  for (const group of ["precise", "single"]) {
+    const plot = {...chart, group, measure:null, op:"count", sort:"label"};
+    const choices = rows(optionsSQL(readings, group));
+    assert.deepEqual(choices, [["-2.5"],["0.0"],[null]]);
+    assert.deepEqual(rows(dashboardSQL(readings, plot)), [["-2.5","1"],["0.0","2"],[null,"1"]]);
+    const filter = [{column:group, value:choices[1][0]}];
+    assert.deepEqual(rows(dashboardSQL(readings, counter, filter)), [["2"]]);
+    assert.deepEqual(rows(dashboardSQL(readings, plot, filter)), [["0.0","2"]]);
+  }
+  assert.deepEqual(rows(dashboardSQL(readings, counter, [{column:"raw", value:"0.0"}])), [["1"]]);
+});
+
 test("tables preserve Gold data types, project up to 150 fields, and sort on a later column", () => {
   const fields = Array.from({length:150}, (_, i) => "i + " + i + " AS c" + i);
   const wide = view("wide", "SELECT " + fields.join(", ") + ", i AS ordering FROM range(3) t(i)");

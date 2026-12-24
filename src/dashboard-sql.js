@@ -16,6 +16,14 @@ function field(columns, name) {
   return "g." + quote(name);
 }
 
+// DuckDB groups both signs of floating zero together but preserves the
+// sign when casting to text. Use the same label for the group and its rows.
+function asLabel(column, type) {
+  const value = /^(FLOAT|REAL|DOUBLE)$/i.test(type)
+    ? "(CASE WHEN " + column + " = 0 THEN 0 ELSE " + column + " END)" : column;
+  return value + "::VARCHAR";
+}
+
 function where(columns, filters) {
   if (!Array.isArray(filters)) throw Error("Check the dashboard filters.");
   if (!filters.length) return "";
@@ -24,7 +32,7 @@ function where(columns, filters) {
     const value = filter.value;
     if (value === null) return column + " IS NULL";
     if (typeof value !== "string" || value.includes("\0")) throw Error("Choose a valid filter value.");
-    return column + "::VARCHAR = '" + value.replaceAll("'", "''") + "'";
+    return asLabel(column, columns.get(filter.column)) + " = '" + value.replaceAll("'", "''") + "'";
   });
   return "\nWHERE " + tests.join("\n  AND ");
 }
@@ -37,8 +45,9 @@ function checked(sql) {
 // Compare and sort native values. Convert labels to text only for display
 // and the exact-match filters, retaining a separate option for SQL NULL.
 export function optionsSQL(table, column) {
-  const group = field(goldColumns(table), column);
-  return checked(`SELECT ${group}::VARCHAR AS label
+  const columns = goldColumns(table);
+  const group = field(columns, column);
+  return checked(`SELECT ${asLabel(group, columns.get(column))} AS label
 FROM ${relation(table)} AS g
 GROUP BY ${group}
 ORDER BY ${group} ASC NULLS LAST`);
@@ -77,7 +86,7 @@ export function dashboardSQL(table, widget, filters = []) {
   const order = (sort === "value" ? "value DESC NULLS LAST, " : "") +
     dimension + (sort === "recent" ? " DESC" : " ASC") + " NULLS LAST";
   return checked(`SELECT
-  ${dimension}::VARCHAR AS label,
+  ${asLabel(dimension, columns.get(group))} AS label,
   ${value} AS value${source}
 GROUP BY ${dimension}
 ORDER BY ${order}`);
