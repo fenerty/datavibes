@@ -77,8 +77,21 @@ async function build() {
   const scripts = [...page.matchAll(/<script>([\s\S]*?)<\/script>/gi)];
   if (scripts.length !== 1 || !page.includes("@@SCRIPT_HASH@@")) throw Error("Expected one hashed app script");
   const html = page.replace("@@SCRIPT_HASH@@", sha256(scripts[0][1], "base64"));
-  fs.mkdirSync(path.join(root, "dist"), {recursive: true});
-  fs.writeFileSync(path.join(root, "dist/datavibes.html"), html);
+  const dist = path.join(root, "dist");
+  const pages = path.join(dist, "pages");
+  fs.mkdirSync(path.join(pages, "app"), {recursive: true});
+  fs.writeFileSync(path.join(dist, "datavibes.html"), html);
+  fs.writeFileSync(path.join(dist, "datavibes.html.sha256"), sha256(html, "hex") + "  datavibes.html\n");
+
+  // Stage only public, reviewed assets. Never ship the checkout or a local data folder.
+  fs.copyFileSync(path.join(dist, "datavibes.html"), path.join(pages, "app/index.html"));
+  for (const file of [
+    "site/index.html", "site/site.css", "assets/datavibes.svg",
+    "assets/dm-sans-latin.woff2", "assets/dm-mono-latin.woff2"
+  ]) fs.copyFileSync(path.join(root, file), path.join(pages, path.basename(file)));
+  fs.writeFileSync(path.join(pages, "licenses.txt"), [
+    text("LICENSE"), text("assets/dm-mono-license.md"), text("assets/dm-sans-license.md")
+  ].join("\n\n"));
   console.log("Built dist/datavibes.html with DuckDB " + engine.version + " (" + Buffer.byteLength(html) + " bytes)");
   console.log("SHA-256 " + sha256(html, "hex"));
 }
