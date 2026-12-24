@@ -7,14 +7,14 @@ import { keyOf } from "./project.js";
 const options=columns=>columns.map(([name])=>[name,name]);
 const sources=catalog=>catalog.filter(t=>t.layer==="gold").map(t=>[keyOf(t),keyOf(t)]);
 const rows=[["","Count rows"]];
-const named=(title,names)=>{
+export const named=(title,names)=>{
   const name=title.trim();
   if (!name || name.length>80 || /[\x00-\x1f\x7f]/.test(name)) throw Error("Enter a dashboard name up to 80 characters.");
   if (names.includes(name)) throw Error("Choose a different dashboard name.");
   return name;
 };
 
-export function createBoard(catalog,preferred,names,save) {
+export function createBoard(catalog,preferred,names,save,design) {
   const gold=sources(catalog);
   if (!gold.length) return;
   if (names.length>=12) {
@@ -49,6 +49,7 @@ export function createBoard(catalog,preferred,names,save) {
   layout.onchange=()=>form.hidden=layout.value==="empty";
   setup();
   modal("Create dashboard",field("Gold table",source),field("Dashboard name",title),field("Start with",layout),form);
+  action("Design with agent",()=>design(source.value),"agentStart");
   action("Create dashboard",()=>{
     const name=named(title.value,names);
     const table=catalog.find(t=>keyOf(t)===source.value);

@@ -103,11 +103,11 @@ p {color:var(--quiet)}
 .codebox pre,textarea {margin:0; white-space:pre; font:14px/21px var(--mono); tab-size:2; padding:11px 14px; letter-spacing:0; font-variant-ligatures:none}
 .codebox pre {overflow:hidden; pointer-events:none}
 #lines {text-align:right; color:var(--quiet); background:var(--fog); border-right:1px solid var(--rule); min-width:44px}
-#paint,textarea {width:100%; height:100%; position:absolute; inset:0; overflow:auto}
+#paint,#sql {width:100%; height:100%; position:absolute; inset:0; overflow:auto}
 #paint {scrollbar-color:transparent transparent}
 
-textarea {background:transparent; resize:none; color:transparent; caret-color:var(--ink); border:none; outline:none}
-textarea::selection {background:#a5cafd80; color:transparent}
+#sql {background:transparent; resize:none; color:transparent; caret-color:var(--ink); border:none; outline:none}
+#sql::selection {background:#a5cafd80; color:transparent}
 .keyword {color:var(--blue)}
 .number {color:var(--number)}
 .literal {color:var(--teal)}
@@ -237,7 +237,7 @@ dialog form button {float:right; font-size:20px; padding:1px 10px}
 }
 @media (forced-colors:active) {
   #paint {display:none}
-  textarea {color:CanvasText}
+  #sql {color:CanvasText}
   nav button[aria-pressed=true] {text-decoration:underline}
 }
 /* The same compact, keyboard-operable switch appears in each header. */
@@ -841,4 +841,65 @@ header button.theme-toggle svg {
  #dialog:has(.shareForm) .shareProgress {bottom:86px}
  #dialog:has(.shareForm) #actions {gap:5px}
  #dialog:has(.shareForm) #actions button {font-size:12px;padding-inline:6px}
+}
+
+/* Agent requests are text-only. The field mapping stays inside the dialog. */
+.agentStart {margin-right:auto}
+#dialog:has(.agentForm) {width:min(748px,94vw);overflow-wrap:anywhere}
+#dialog:has(.agentPreview) {width:min(968px,94vw)}
+.agentSteps,.agentLine,.agentRow label {display:flex;align-items:center;gap:10px}
+.agentSteps {list-style:none;background:var(--fog);border-radius:5px;margin:0 0 16px;padding:10px 13px;gap:22px;font-size:13px}
+.agentSteps li {display:flex;align-items:center;gap:7px;color:var(--quiet)}
+.agentSteps span {display:grid;place-items:center;width:20px;height:20px;flex:none;
+ border-radius:50%;background:var(--surface);border:1px solid var(--edge);font-weight:600}
+.agentSteps [aria-current] {font-weight:600;color:var(--ink)}
+.agentSteps [aria-current] span {background:var(--action);border-color:var(--action);color:var(--on-action)}
+.agentLine {flex-wrap:wrap;gap:4px 12px;margin:8px 0}
+.agentExample,.agentCount {margin-left:auto}
+.agentLine code,.agentRow code {font:13px/1.4 var(--mono)}
+#content .agentNote,.agentCount {font-size:13px;color:var(--quiet)}
+#content .agentNote {margin:4px 0 8px}
+.agentForm textarea {white-space:pre-wrap;overflow-wrap:anywhere;resize:vertical;width:100%;
+ color:var(--ink);background:var(--surface);border:1px solid var(--edge);border-radius:5px;display:block;
+ font:12px/1.5 var(--mono);height:112px;padding:9px 11px}
+.agentForm textarea:focus-visible {outline:2px solid var(--focus)}
+.agentForm textarea[readonly] {height:185px;background:var(--fog)}
+.agentFields {margin-top:18px}
+.agentRow {display:grid;grid-template-columns:30% 1fr 100px;align-items:center;gap:10px;
+ padding:7px 9px;border-bottom:1px solid var(--rule);font-size:13px}
+.agentFields>.agentRow {background:var(--fog);font-size:12px;border-radius:4px 4px 0 0;margin-top:8px}
+.agentRow label {cursor:pointer;gap:9px}
+.agentRow small {display:block;color:var(--quiet);font-size:12px}
+.agentRow input[type=checkbox] {margin:0;flex:none;width:15px;height:15px;accent-color:var(--action)}
+.agentRow input:disabled {opacity:.5}
+.agentRows {max-height:32vh;overflow:auto}
+.agentSummary {display:grid;align-items:center;grid-template-columns:1fr 1fr;gap:18px}
+.agentPreview {container-type:inline-size}
+.agentGrid {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-top:10px}
+#content .agentGrid h3 {margin:0}
+.agentSQL summary {padding-left:23px;font:600 13px var(--ui);color:var(--blue);min-height:26px}
+.agentSQL summary::after {left:6px}
+.agentSQL summary::before {display:none}
+.agentSQL .readout {font-size:12px;max-height:145px}
+.agentSQL[open] {max-height:min(320px,55dvh);overflow:auto}
+.agentGrid .plotPoint[aria-pressed=true] .plotTarget {fill:var(--tone);fill-opacity:.1}
+@media(max-width:590px) {
+ .agentSteps {gap:7px;padding:8px;justify-content:space-between;font-size:12px}
+ .agentSteps li {gap:4px}
+ .agentSteps span {width:17px;height:17px}
+ .agentSummary {display:block}
+ .agentFields>.agentRow {display:none}
+ .agentRow {grid-template-columns:1fr 84px;padding:8px 0;gap:5px}
+ .agentRow label {grid-column:1/-1}
+ .agentRow label span {display:flex;gap:8px;align-items:center}
+ .agentRow:not(:has(:checked)) input:not([type=checkbox]) {display:none}
+ .agentRows {max-height:39vh}
+ .agentLine button,.agentExample {margin:0;font-size:12px}
+ #dialog:has(.agentForm) #actions button {padding-inline:8px}
+ #actions:has(.agentStart) button {padding-inline:8px;font-size:13px;flex:1 0 auto}
+}
+@media(max-width:380px) {
+ .agentSteps {display:grid;grid-template-columns:1fr 1.5fr 1fr;align-items:start}
+ .agentSteps li {flex-direction:column;text-align:center;overflow-wrap:normal;gap:2px}
+ #dialog:has(.agentStart) {scroll-padding-bottom:110px}
 }
