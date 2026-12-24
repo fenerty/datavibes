@@ -20,8 +20,8 @@ export class Session {
     try { this.worker = new Worker(url); }
     finally { URL.revokeObjectURL(url); }
   }
-  start({sources,views}) {
-    return this.request({op:"start",sources,views,
+  start({sources,views}, expected) {
+    return this.request({op:"start",sources,views,expected,
       core:binary("core"),json:binary("json"),parquet:binary("parquet")});
   }
   request(message) {
