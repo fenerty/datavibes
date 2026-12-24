@@ -19,6 +19,16 @@ async function rides(project, write) {
   project.inputs.push({name:"rides", file:"data/rides.csv"});
   project.views.push({name:"silver.rides", file:"silver/rides.sql"},
     {name:"gold.ride_log", file:"gold/ride_log.sql"});
+  project.annotations.push(
+    {table:"bronze.rides", description:"Original ride entries from two overlapping exports.", tags:["cycling"]},
+    {table:"silver.rides", column:"dv_status", description:"Review this flag before counting a ride."},
+    {table:"gold.ride_log", description:"One row per accepted ride, ordered by riding day.",
+      tags:["cycling","weekly"], expectations:[{type:"nonempty"}]},
+    {table:"gold.ride_log", column:"ride_id", description:"Original ride identifier with leading zeroes.",
+      expectations:[{type:"not_blank"},{type:"unique"}]},
+    {table:"gold.ride_log", column:"miles", description:"Distance covered on this ride.", tags:["miles"],
+      expectations:[{type:"not_null"},{type:"range",min:"0"}]}
+  );
   project.checks.push({name:"Five rides and 91 miles", file:"checks/weekly.sql"});
   project.dashboards.push({
     name:"Cycling overview", source:"gold.ride_log", filters:["ride_day","distance_band"],
@@ -35,7 +45,7 @@ async function rides(project, write) {
 
 async function init(dir, example) {
   if (example !== undefined && example !== "rides") throw Error("Available example: rides.");
-  const project = {version:1, name:projectName(path.basename(dir)), inputs:[], views:[], checks:[], dashboards:[]};
+  const project = {version:1, name:projectName(path.basename(dir)), inputs:[], views:[], annotations:[], checks:[], dashboards:[]};
   if (fs.existsSync(dir)) throw Error("Choose a new directory for init.");
   fs.mkdirSync(path.dirname(dir), {recursive:true});
   fs.mkdirSync(dir);

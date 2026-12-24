@@ -2,6 +2,7 @@ const {validateName, recipe, parseRecipe, queryOf, keyOf, maxProjectBytes} = req
 const {projectName} = require("../src/workspace.js");
 const {readBoards, validateBoards} = require("../src/dashboard-model.js");
 const {dashboardSQL, optionsSQL} = require("../src/dashboard-sql.js");
+const {readAnnotations, validateAnnotations} = require("../src/catalog-model.js");
 const files = require("./files.cjs");
 
 function shape(value, fields, label) {
@@ -48,11 +49,16 @@ function board({name, source, filters = [], widgets}) {
   return {name, source, widgets:design, filters:dropdowns};
 }
 
-function read(dir) {
-  let doc;
-  try { doc = JSON.parse(files.text(dir, "datavibes.json", maxProjectBytes)); }
+function source(dir) {
+  try { return files.text(dir, "datavibes.json", maxProjectBytes); }
   catch (e) { throw Error("Cannot read datavibes.json. " + e.message); }
-  shape(doc, ["version","name","inputs","views","checks","dashboards"], "manifest");
+}
+
+function read(dir, text = source(dir)) {
+  let doc;
+  try { doc = JSON.parse(text); }
+  catch (e) { throw Error("Cannot read datavibes.json. " + e.message); }
+  shape(doc, ["version","name","inputs","views","checks","dashboards","annotations"], "manifest");
   if (doc.version !== 1) throw Error("Expected manifest version 1.");
   const name = projectName(doc.name);
   const seen = new Set();
@@ -88,7 +94,39 @@ function read(dir) {
     return board(item);
   });
   const boards = items.length ? readBoards({active:0, items}) : undefined;
-  return {name, sources, views, boards, checks};
+  const annotations = readAnnotations(doc.annotations);
+  return {name, sources, views, boards, checks, annotations};
+}
+
+// Explicit edits replace one whole target. Check that target in isolation
+// so a renamed column elsewhere never prevents repairing stale annotations.
+function edit({dir, table, column, file, clear, replace}, annotations, catalog) {
+  const index = annotations.findIndex(a => a.table === table && a.column === column);
+  const next = annotations.slice();
+  if (clear) {
+    if (index < 0) throw Error("There is no annotation to clear for this target.");
+    next.splice(index, 1);
+  } else {
+    if (index >= 0 && !replace) throw Error("Annotation already exists. Use --replace to update it.");
+    if (!file.endsWith(".json")) throw Error("Choose a .json annotation file.");
+    const data = JSON.parse(files.text(dir, file, maxProjectBytes));
+    shape(data, ["description","tags","expectations"], "annotation");
+    const target = column === undefined ? {table} : {table, column};
+    const [annotation] = validateAnnotations([{...target, ...data}], catalog);
+    if (!annotation) throw Error("Add a description, tag, or expectation. Use --clear to remove an annotation.");
+    next[index < 0 ? next.length : index] = annotation;
+  }
+  return readAnnotations(next);
+}
+
+function writeAnnotations(dir, original, annotations) {
+  const doc = JSON.parse(original);
+  doc.annotations = annotations;
+  const json = JSON.stringify(doc, null, 2) + "\n";
+  if (Buffer.byteLength(json) > maxProjectBytes) throw Error("Keep datavibes.json within 2 MB.");
+  const dest = files.input(dir, "datavibes.json", maxProjectBytes);
+  if (source(dir) !== original) throw Error("datavibes.json changed during this operation. Retry the edit.");
+  files.publish(dest, json, true);
 }
 
 // CLI SQL remains editable as saved definitions. Never invent controls for an
@@ -127,4 +165,4 @@ async function validate(project, {catalog, request}) {
   return checks;
 }
 
-module.exports = {read, serialize, validate};
+module.exports = {source, read, edit, writeAnnotations, serialize, validate};
