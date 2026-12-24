@@ -56,6 +56,18 @@ The file is a dated snapshot. Refreshing the lakehouse leaves existing copies un
 
 **Everything in the file is readable.** The export excludes detail tables, project files, source queries, and filter menus. A title can contain a field name, and a group label or a total for one person can reveal individual data. Only include results you are comfortable sharing.
 
+### Reuse an export next month
+
+1. On **Review export**, choose **Save settings**. This keeps one setup on the dashboard in this tab. The public titles, included visualizations, filters, interactive chart, and linked groups are remembered. **Download HTML** alone creates a one-time copy.
+2. Choose **Save → Entire workspace → Download project** to keep the setup on disk. The private project includes the exact selected labels and filter values in plain text. Keep the project and the report separate.
+3. Reopen the project, reconnect the inputs, and refresh your lakehouse. **Export HTML** on that dashboard now opens a fresh review with the saved settings. Check all views, then choose **Download HTML**. Refreshing alone never creates or sends a file.
+
+The saved export keeps its own filters, including selections made by clicking chart points. If a filter says January, it still means January after a refresh. To change it, filter the dashboard, choose **Export HTML → Edit settings → Use dashboard filters**, then **Review export → Replace settings**. Save the project again after changes. For a rolling report, put the period rule in the Gold view.
+
+Linked groups follow their labels when rankings change. If a group vanishes or is outside the chart limit, review the available groups and choose a replacement or **Overview only**. A filter or linked label must match one distinct group in its source, even when two different values display the same way. You can save up to 64 filters with up to 4,096 characters per selected value or group.
+
+New charts begin excluded. Moving a chart keeps its shared title. Changing a shared calculation or dataset requires confirmation and removes the affected visualization from the setup. **New export** starts from your current dashboard and leaves the saved setup intact unless you replace it. Use **Edit settings → Remove settings** to forget it.
+
 ## Refresh monthly exports
 
 1. Put your CSV or Parquet exports in one dedicated folder. Choose **Project → Connect folder → Choose folder**. Keep older files there if their records should still count.
@@ -83,7 +95,7 @@ Folder CSV expects consistent line endings within each file. Quoted empty text a
 
 The full workspace includes saved view definitions, visual settings, active step or editor selection, and original and edited SQL, including inactive drafts. Editing an earlier step keeps the prior downstream workflow under **Other pipelines**. Downloads are separate snapshots. Save again to keep subsequent changes. There is no automatic browser storage.
 
-Project files are plain text, limited to 2 MB. They omit source files, rows, and cached results. Names, patterns, filters, and SQL can still contain private values. **Saved views and schemas only** leaves out dashboards, visual settings, and drafts. Version 4 saves dashboard designs and the active dashboard, including any version 3 folder rules. Files without dashboards still use the earlier formats. Versions 1 through 3 still open.
+Project files are plain text, limited to 2 MB. They omit source files, rows, and cached results. Names, patterns, filters, and SQL can still contain private values. **Saved views and schemas only** leaves out dashboards, export settings, visual settings, and drafts. A full project with saved exports uses version 5. Projects with dashboards but no saved exports use version 4. Versions 1 through 4 still open.
 
 ## Know what counted
 
@@ -108,6 +120,7 @@ Alternatively, point the `DV_BROWSER` environment variable at a local Chrome or 
 
 - [Product scope](docs/PRODUCT.md) explains the first workflow and what belongs in the workspace.
 - [Architecture](docs/ARCHITECTURE.md) defines how a local session runs.
+- [Working with your own agent](docs/AGENT-WORKFLOWS.md) proposes how an agent could design dashboards and pipelines with a reviewed description of your data. There is no agent connection in the current app.
 - [Security and privacy](SECURITY.md) describes the trust boundaries and how to report a problem.
 - [Contributing](CONTRIBUTING.md) describes the review and release process.
 

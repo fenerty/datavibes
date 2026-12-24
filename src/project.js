@@ -24,6 +24,10 @@ export function validateName(name) {
     throw Error("Choose a name starting with a lowercase letter or underscore. Use up to 63 lowercase letters, numbers, and underscores.");
 }
 
+function dashboardVersion(boards) {
+  return boards.items.some(board => board.exportSettings !== undefined) ? 5 : 4;
+}
+
 export function recipe(project, catalog, workspace) {
   const inputs = project.sources.map(({name, format, pattern, recordKey}) => ({
     name, format, columns:catalog.find(t => t.layer === "bronze" && t.name === name).columns,
@@ -31,7 +35,7 @@ export function recipe(project, catalog, workspace) {
   }));
   const base={sample:!!project.demo, inputs, views:project.views.map(({layer,name,sql}) => ({layer,name,sql}))};
   const saved=workspace?readWorkspace(workspace):null;
-  const version=saved?.boards?4:inputs.some(t=>t.pattern)?3:saved?2:1;
+  const version=saved?.boards?dashboardVersion(saved.boards):inputs.some(t=>t.pattern)?3:saved?2:1;
   return saved?{version,name:projectName(project.name || "Workspace"),...base,workspace:saved}:
     {version,...base};
 }
@@ -40,10 +44,10 @@ export function parseRecipe(text) {
   if (new Blob([text]).size>maxProjectBytes) throw Error("Choose a project up to 2 MB.");
   let data;
   try { data = JSON.parse(text); } catch { throw Error("Choose a datavibes project JSON file."); }
-  if (![1,2,3,4].includes(data?.version) || !Array.isArray(data.inputs) || !Array.isArray(data.views))
-    throw Error("Choose a version 1, 2, 3, or 4 datavibes project.");
-  if ((data.version===4)!==(data.workspace?.boards!==undefined))
-    throw Error("Dashboard settings require a version 4 workspace.");
+  if (![1,2,3,4,5].includes(data?.version) || !Array.isArray(data.inputs) || !Array.isArray(data.views))
+    throw Error("Choose a version 1 through 5 datavibes project.");
+  if ((data.version>=4)!==(data.workspace?.boards!==undefined))
+    throw Error("Dashboard settings require a version 4 or 5 workspace.");
   if (data.inputs.length>1024 || data.views.length>1024 || typeof data.sample!=="boolean")
     throw Error("Invalid project catalog or too many tables.");
   const seen = new Set();
@@ -83,6 +87,8 @@ export function parseRecipe(text) {
   const base = {version:data.version,sample:data.sample,inputs,views};
   if (data.version===1 || (data.version===3 && !("workspace" in data))) return base;
   const workspace=readWorkspace(data.workspace);
+  if (workspace.boards && dashboardVersion(workspace.boards)!==data.version)
+    throw Error("Version 5 requires a saved dashboard export. Older versions cannot include one.");
   if (workspace.selected ? !seen.has(workspace.selected) : seen.size>0 || workspace.panel!=="editor")
     throw Error("The selected table is missing from this project.");
   for (const board of workspace.boards?.items || []) {

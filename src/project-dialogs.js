@@ -12,6 +12,8 @@ function inventory(spec) {
   const counts=[count(spec.inputs.length,"source"),count(spec.views.length,"view")];
   if (w) counts.push(count(w.others.length+Number(!!w.pipeline),"pipeline"),count(w.drafts.length,"SQL draft"));
   if (w?.boards) counts.push(count(w.boards.items.length,"dashboard"));
+  const exports=w?.boards?.items.filter(b=>b.exportSettings).length;
+  if (exports) counts.push(count(exports,"saved export"));
   info.append(node("span",counts.join(" · ")));
   if (w) {
     const step=w.pipeline?.steps[w.pipeline.index];
@@ -20,6 +22,7 @@ function inventory(spec) {
       w.panel==="editor"?"SQL editor · "+w.drafts[w.active].title:({columns:"Columns",lineage:"Lineage",sample:"Sample data"})[w.panel]+" · "+w.selected;
     info.append(node("strong","Resume in "+where));
   } else info.append(node("strong","Definitions only · Version "+spec.version));
+  if (exports) info.append(note("Saved export titles, selected group labels, and exact filter values are included in plain text. Keep this project private."));
   return info;
 }
 
@@ -64,7 +67,7 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
             "Includes filename patterns and matching rules. Reconnect the folder once on open. Any separate files still need individual selection.":spec.inputs.length?
             "Keep your files separately. Reconnect them or choose new exports next time.":"You can reopen this project without source files."),
           note(spec.workspace?
-            "This plain-text file includes pipelines, dashboard layouts, original and edited SQL, and drafts. Names, filters, and edits may reveal private information. Source files, results, and dashboard selections are excluded.":
+            "This plain-text file includes pipelines, dashboard layouts, original and edited SQL, and drafts. Names, filters, and edits may reveal private information. Source files, results, and temporary selections are excluded.":
             "Includes table names, column types, and saved SQL in plain text. Excludes dashboards, controls, drafts, source files, and results."),
           review(json));
         $("error").hidden=true;

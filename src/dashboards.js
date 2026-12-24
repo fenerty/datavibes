@@ -3,8 +3,9 @@ import { dashboardSQL, optionsSQL } from "./dashboard-sql.js";
 import { addFilter, addWidget, createBoard, inspector, manageBoard } from "./dashboard-editor.js";
 import { category, displayValue, plotArea } from "./dashboard-chart.js";
 import { describeMetric, labelOf, rideBoard, rideView } from "./dashboard-presets.js";
-import { keyOf } from "./project.js";
+import { keyOf, maxProjectBytes, recipe } from "./project.js";
 import { exportDashboard } from "./share-dialog.js";
+import { exportChangeNote, remapExport } from "./export-bindings.js";
 
 const matches=(a,b)=>a.source===b.source && a.column===b.column;
 const info=text=>node("p",text,"dashMessage");
@@ -22,7 +23,7 @@ function iconButton(name,fn,path,cls="") {
   return b;
 }
 
-export function dashboards(state,{table,install,show:enter,queryBatch,openQuery,stop,startPipeline}) {
+export function dashboards(state,{table,install,show:enter,queryBatch,openQuery,stop,startPipeline,saveProject,snapshot}) {
   const root=$("dashboard"),head=$("dashHead"),filters=$("dashFilters"),canvas=$("dashGrid");
   const status=$("dashStatus"),panel=$("dashInspector");
   const plots=plotArea();
@@ -102,6 +103,18 @@ export function dashboards(state,{table,install,show:enter,queryBatch,openQuery,
     } else box.append(button("Open pipeline",startPipeline,"dashPrimary"));
     canvas.replaceChildren(box);
   }
+  function storeExport(settings) {
+    const current=board();
+    if (settings) {
+      const workspace=snapshot();
+      const items=workspace.boards.items.map(b=>b===current?{...b,exportSettings:settings}:b);
+      const candidate=recipe(state.project,state.catalog,{...workspace,boards:{...workspace.boards,items}});
+      if (new Blob([JSON.stringify(candidate,null,2)]).size>maxProjectBytes)
+        throw Error("These settings would exceed the 2 MB project limit. Try fewer linked groups or shorter labels.");
+      current.exportSettings=settings;
+    } else delete current.exportSettings;
+    renderHeader();
+  }
   function renderHeader() {
     const current=board();
     const title=select(names().map((name,i)=>[i,name]),state.boards.active);
@@ -129,8 +142,14 @@ export function dashboards(state,{table,install,show:enter,queryBatch,openQuery,
       filter.disabled=current.filters.length>=4 || !current.widgets.length;
       tools.append(add,filter);
     } else {
-      const share=button("Export HTML",()=>exportDashboard({board:current,results,values,table,queryBatch,stop}));
+      const share=button("Export HTML",()=>exportDashboard({
+        board:current,results,values,table,queryBatch,stop,storeExport,saveProject
+      }));
       share.id="dashExport";
+      if (current.exportSettings) {
+        share.className="hasExport";
+        share.title="Review saved export · "+current.exportSettings.title;
+      }
       tools.append(button("New dashboard",()=>create(current.source),"dashAdd"),share);
     }
     tools.append(toggle);
@@ -312,9 +331,17 @@ export function dashboards(state,{table,install,show:enter,queryBatch,openQuery,
   }
   // A layout change keeps the matching result with its widget. Avoid
   // rescanning source tables or rerunning volatile SQL for a resize.
+  function replaceWidgets(current,widgets) {
+    const settings=remapExport(current,widgets);
+    if (settings) current.exportSettings=settings;
+    else delete current.exportSettings;
+    current.widgets=widgets;
+  }
   function move(from,to) {
-    const {widgets,filters}=board();
+    const {filters}=board();
+    const widgets=board().widgets.slice();
     widgets.splice(to,0,...widgets.splice(from,1));
+    replaceWidgets(board(),widgets);
     results.splice(filters.length+to,0,...results.splice(filters.length+from,1));
     selected=to;
     renderTiles();
@@ -334,10 +361,11 @@ export function dashboards(state,{table,install,show:enter,queryBatch,openQuery,
       },
       move:target=>move(selected,target),
       remove:()=>{
-        modal("Remove visualization?",info(widgets[selected].title));
+        const impact=exportChangeNote(current,selected);
+        modal("Remove visualization?",info(widgets[selected].title),...(impact?[info(impact)]:[]));
         action("Remove",()=>{
           dismiss();
-          widgets.splice(selected,1);
+          replaceWidgets(current,widgets.filter((_,i)=>i!==selected));
           selected=Math.max(0,selected-1);
           refresh();
         },"accent");

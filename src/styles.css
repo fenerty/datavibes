@@ -822,3 +822,23 @@ header button.theme-toggle svg {
  .shareChoice span {width:48px;font-size:12px}
  .shareChoice input[type=checkbox] {margin-inline:0}
 }
+
+/* Saved HTML settings belong to the project. The public viewer stays separate. */
+#dashExport.hasExport::before {content:"";display:inline-block;width:9px;height:12px;margin-right:7px;
+ background:var(--action);clip-path:polygon(0 0,100% 0,100% 100%,50% 74%,0 100%)}
+.shareStatus,.shareScope {padding:9px 12px;background:var(--fog);border-radius:5px;font-size:13px;
+ border:1px solid var(--rule);margin:10px 0}
+.shareStatus {display:flex;align-items:center;gap:4px 10px;flex-wrap:wrap;margin-top:0}
+#content .shareStatus .shareNote {margin:0}
+.shareStatus button {margin-left:auto;font-size:13px}
+.shareScope {white-space:pre-wrap}
+.shareScope.different {border-left:3px solid var(--gold)}
+#content .shareScope .shareNote {color:var(--ink);margin-bottom:0}
+.shareScope button {margin-top:7px}
+.removeExport {color:var(--rust);margin-right:auto}
+@media(max-width:480px) {
+ #dialog:has(.shareForm) {scroll-padding-bottom:110px}
+ #dialog:has(.shareForm) .shareProgress {bottom:86px}
+ #dialog:has(.shareForm) #actions {gap:5px}
+ #dialog:has(.shareForm) #actions button {font-size:12px;padding-inline:6px}
+}
