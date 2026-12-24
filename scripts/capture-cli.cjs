@@ -33,7 +33,8 @@ async function captureCli({page, shot, open}) {
     await command("Open and run");
     await counters(91, 5);
 
-    await page.click('[data-panel="lineage"]');
+    await page.click('[data-panel="columns"]');
+    await page.click("#catalogTab-lineage");
     await page.locator("#tree .gold").getByRole("button", {name:"ride_log"}).click();
     await page.locator(".flow").getByText("silver.rides", {exact:true}).waitFor();
     await shot("cli-lineage");

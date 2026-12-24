@@ -10,6 +10,7 @@ function inventory(spec) {
   const w=spec.workspace;
   const info=node("div",null,"projectInfo");
   const counts=[count(spec.inputs.length,"source"),count(spec.views.length,"view")];
+  if (spec.annotations) counts.push(count(spec.annotations.length,"catalog annotation"));
   if (w) {
     const guided=w.others.length+Number(!!w.pipeline);
     if (guided) counts.push(count(guided,"guided pipeline"));
@@ -19,11 +20,12 @@ function inventory(spec) {
   const exports=w?.boards?.items.filter(b=>b.exportSettings).length;
   if (exports) counts.push(count(exports,"saved export"));
   info.append(node("span",counts.join(" · ")));
+  if (spec.annotations) info.append(note("Descriptions, tags, and expectations are plain text. Review them before sharing."));
   if (w) {
     const step=w.pipeline?.steps[w.pipeline.index];
     const where=w.panel==="dashboard"?"Dashboard · "+w.boards.items[w.boards.active].name:
       w.panel==="pipeline" ? stages[w.pipeline.index]+(step.customSql!==null?" · Custom SQL":""):
-      w.panel==="editor"?"SQL editor · "+w.drafts[w.active].title:({columns:"Columns",lineage:"Lineage",sample:"Sample data"})[w.panel]+" · "+w.selected;
+      w.panel==="editor"?"SQL editor · "+w.drafts[w.active].title:({columns:"Overview",quality:"Quality",lineage:"Lineage",sample:"Sample data"})[w.panel]+" · "+w.selected;
     info.append(node("strong","Resume in "+where));
   } else info.append(node("strong","Definitions only · Version "+spec.version));
   if (exports) info.append(note("Saved export titles, selected group labels, and exact filter values are included in plain text. Keep this project private."));
@@ -45,14 +47,16 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
   function saveProject() {
     const name=textbox(state.project.name || (state.project.demo?"Cycling":"Workspace"));
     name.maxLength=80;
-    const kind=select([["workspace","Entire workspace"],["recipe","Saved views and schemas only"]]);
+    const kind=select([["workspace","Entire workspace"],["recipe",state.project.annotations?.length?"Views, schemas, and catalog annotations":"Saved views and schemas only"]]);
     const content=node("div");
     modal("Save project",field("Project name",name),field("Include",kind),content);
     function build() {
       const spec=recipe({...state.project,name:projectName(name.value)},state.catalog,
         kind.value==="workspace"?snapshot():null);
       const json=JSON.stringify(spec,null,2);
-      if (new Blob([json]).size>maxProjectBytes) throw Error("Project exceeds 2 MB. Try saving just the views and schemas.");
+      if (new Blob([json]).size>maxProjectBytes) throw Error(kind.value==="workspace" ?
+        "Project exceeds 2 MB. Try saving without the workspace." :
+        "Project exceeds 2 MB. Shorten catalog descriptions or reduce the number of views.");
       // Reject an invalid snapshot before offering a download.
       parseRecipe(json);
       return {spec,json};
@@ -160,7 +164,7 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
       });
       try {
         const folderPlan=selection && {files:selection.files,confirm:"Open project"};
-        await install({name:spec.name,sources,views:spec.views,demo:spec.sample,folder:selection?.binding},
+        await install({name:spec.name,sources,views:spec.views,annotations:spec.annotations,demo:spec.sample,folder:selection?.binding},
           {replace:true,expected:spec.inputs,workspace:spec.workspace,preview,folderPlan});
       } catch(e) {
         const match=rows.find(({t})=>e.message.startsWith("Input changed for bronze."+t.name+":"));

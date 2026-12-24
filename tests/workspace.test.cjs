@@ -114,7 +114,7 @@ test("one local project from Bronze to Gold, download, clear, and reopen", {time
   await page.locator("#finish").getByText("View lineage").click();
   await page.locator("#inspect").getByText("silver.transactions",{exact:true}).click();
   assert.ok((await page.locator("#inspect").innerText()).includes("bronze.second"));
-  await hit('[data-panel="sample"]');
+  await hit("#catalogTab-sample");
   await page.locator("#sample tbody td").first().waitFor();
   await page.locator("#tree button").getByText("spending").click();
   await hit("#queryTable");

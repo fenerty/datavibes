@@ -81,7 +81,7 @@ test("CLI checks and dashboard validation precede publishing and preserve the pr
   assert.deepEqual(report.checks,[{name:"Five rides and 91 miles",passed:true}]);
   const original = read(target);
   assert.doesNotMatch(original, /rides\.csv|001,Mon|weekly\.sql|data\/rides/);
-  assert.equal(parseRecipe(original).version,4);
+  assert.equal(parseRecipe(original).version,6);
   assert.match(call("build",dir).error,/already exists/);
   write("checks/weekly.sql","SELECT NULL::BOOLEAN");
   const failed = call("build",dir,"--replace");
@@ -95,7 +95,7 @@ test("CLI checks and dashboard validation precede publishing and preserve the pr
     {...manifest.dashboards[0],name:"Other",filters:["missing"]}]});
   await assert.rejects(run(["build",dir,"--replace"]), /missing/);
   assert.equal(read(target),original);
-  save({checks:[],dashboards:[]});
+  save({checks:[],dashboards:[],annotations:[]});
   await run(["build",dir,"--replace"]);
   const updated = parseRecipe(read(target));
   assert.equal(updated.version,2);
@@ -134,7 +134,11 @@ test("a generated project reopens offline, edited Gold updates charts and surviv
   }
   await open(report.output);
   await expectBoard("91");
-  await page.click('[data-panel="lineage"]');
+  await page.keyboard.press("Control+k");
+  await dialog.getByRole("searchbox").fill("weekly");
+  await dialog.locator("#matches button").filter({hasText:"gold.ride_log"}).click();
+  await page.locator('#catalogTab-columns[aria-selected="true"]').waitFor();
+  await page.click("#catalogTab-lineage");
   await page.getByText("Downstream views",{exact:true}).waitFor();
   await page.getByRole("button",{name:"Edit definition",exact:true}).click();
   const sql = await page.inputValue("#sql");

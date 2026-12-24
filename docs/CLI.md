@@ -1,6 +1,6 @@
 # Build a lakehouse from the command line
 
-Use the same local SQL engine as the browser. A person or a coding agent can map Bronze inputs, write editable Silver and Gold queries, run checks, design dashboards, and build a normal datavibes project. There is no background service, model API, or account.
+Use the same local SQL engine as the browser. A person or a coding agent can map Bronze inputs, write editable Silver and Gold queries, document the catalog, trace columns, test data quality, design dashboards, and build a normal datavibes project. There is no background service, model API, or account.
 
 **Start with synthetic data.** An agent with access to your terminal may see files, rows, query results, and errors. Give it a dedicated workspace. For sensitive work, keep real inputs in a separate environment and inspect the proposed SQL there. Read [security and privacy](../SECURITY.md#command-line-and-coding-agents).
 
@@ -27,14 +27,14 @@ The starter combines two overlapping synthetic ride exports in a single CSV. Sil
 
 1. Open [datavibes](https://apf.fyi/datavibes/app/) or your local `dist/datavibes.html`. Choose **Project → Open project**.
 2. Choose **ride-lab.datavibes.json** and select **Review project**. Reconnect **bronze.rides** to **data/rides.csv**. Check the SQL, then choose **Open and run**.
-3. Click a chart to filter the dashboard. Use **Edit** to change it. Select **Lineage → ride_log → Edit definition** to change the Gold query. Run it and use **Save as view → Replace view** to update the dashboard.
+3. Click a chart to filter the dashboard. Use **Edit** to change it. Select **Catalog → ride_log → Lineage → Edit definition** to change the Gold query. Run it and use **Save as view → Replace view** to update the dashboard.
 4. **Save → Entire workspace** downloads your edited copy. It leaves the CLI directory untouched. To reproduce edits in future CLI runs, update the original SQL or dashboard configuration there too.
 
 See the [illustrated walkthrough](https://apf.fyi/datavibes/guide/#cli). SQL views can be edited directly. The CLI does not try to infer visual pipeline controls from SQL.
 
 ## Give your coding agent a task
 
-> Read docs/CLI.md. Use the datavibes CLI to create a new local project with synthetic orders and returns. Which categories have the most returned revenue? Preserve text IDs. Quarantine conflicting order IDs and explain how you handle unmatched returns. Make sure multiple returns cannot multiply order totals. Write Silver and Gold SQL, a dashboard with a filter, and Boolean reconciliation checks. Validate, build, then give me the project path, Bronze file mappings, findings, and any assumptions. Keep all data and outputs in the project directory.
+> Read docs/CLI.md. Use the datavibes CLI to create a new local project with synthetic orders and returns. Which categories have the most returned revenue? Preserve text IDs. Quarantine conflicting order IDs and explain how you handle unmatched returns. Make sure multiple returns cannot multiply order totals. Write Silver and Gold SQL, a dashboard with a filter, and Boolean reconciliation checks. Document the grain of each table, tag the money fields, test key uniqueness, and trace net sales back to Bronze. Validate, build, then give me the project path, Bronze file mappings, findings, and any assumptions. Keep all data and outputs in the project directory.
 
 An agent with terminal and file access can complete this task directly. Give it only the inputs it should be able to read. Keep answer keys and grading data separate.
 
@@ -45,13 +45,16 @@ Use `node cli/datavibes.cjs COMMAND DIRECTORY` or `pnpm dv COMMAND DIRECTORY`. F
 | Command | Behavior |
 | --- | --- |
 | `init DIR` | Create a new directory with an empty manifest, data and SQL directories, and ignore rules. Add `--example rides` for a working example. |
-| `catalog DIR` | Bind inputs and views. Return columns, types, and direct dependencies. |
+| `catalog DIR` | Return columns, types, table dependencies, direct column inputs, and annotations. Optionally restrict to `--table gold.ride_log`. |
+| `annotate DIR --table gold.ride_log --file note.json` | Write one table annotation to `datavibes.json`. Add `--column miles` for a column annotation. Use `--replace` to replace an existing annotation, or `--clear` instead of a file to remove one. |
+| `lineage DIR --table gold.ride_log --column miles` | Follow upstream and downstream value dependencies across saved views. |
+| `quality DIR` | Check all catalog expectations. Optionally restrict to `--table gold.ride_log`. Add `--show-sql` to return the generated queries. |
 | `query DIR --sql "SELECT * FROM gold.ride_log"` | Run one read-only query. Use `--file queries/preview.sql` instead for a file in DIR. Output includes fields, types, rows, and a truncation flag named `more`. |
-| `validate DIR` | Scan every saved view, run every widget and filter query, test checks, and verify project serialization. Write nothing. |
+| `validate DIR` | Scan every saved view, run every widget and filter query, evaluate catalog expectations and SQL checks, and verify project serialization. Write nothing. |
 | `build DIR` | Validate and write `<directory-name>.datavibes.json`. Optionally use `--out report.datavibes.json`. |
 | `export DIR --table gold.ride_log --out rides.parquet` | Validate and materialize a full named Bronze, Silver, or Gold relation as Parquet. This file contains data. |
 
-Build and export accept a filename in DIR and refuse to overwrite existing files by default. To deliberately replace an output, add `--replace`. Use a local filesystem supporting hard links for new outputs. A failed validation leaves the previous output in place. Catalog and query skip checks and chart execution so you can diagnose failing assertions. They still need a well-formed manifest and valid view definitions.
+Build and export accept a filename in DIR and refuse to overwrite existing files by default. To deliberately replace an output, add `--replace`. Use a local filesystem supporting hard links for new outputs. A failed validation leaves the previous output in place. Catalog, lineage, annotate, and query skip quality checks and chart execution so you can diagnose failures. They still need a well-formed manifest and valid view definitions.
 
 ```sh
 node cli/datavibes.cjs catalog .work/ride-lab --json
@@ -60,6 +63,57 @@ node cli/datavibes.cjs validate .work/ride-lab --json
 node cli/datavibes.cjs export .work/ride-lab --table gold.ride_log --out rides.parquet
 node cli/datavibes.cjs build .work/ride-lab --replace
 ```
+
+## Inspect the catalog
+
+```sh
+node cli/datavibes.cjs catalog .work/ride-lab --table gold.ride_log --json
+node cli/datavibes.cjs lineage .work/ride-lab --table gold.ride_log --column miles --json
+node cli/datavibes.cjs quality .work/ride-lab --show-sql --json
+```
+
+The `catalog` array includes ordered `[name, type]` column pairs and direct table dependencies in `depends`. A view's `lineage` array follows the same column order. Each entry lists the direct `inputs` and a `complete` flag. The separate `annotations` array holds descriptions, tags, and rule definitions.
+
+The `lineage` command returns upstream and downstream columns with their distance in saved views. For the exercise, **gold.ride_log.miles** comes from **silver.rides.dv_value** at depth 1 and **bronze.rides.miles** at depth 2. Use qualified table names and exact column names. A literal can have no input column. When `complete` is false, inspect the saved SQL before drawing conclusions. These links follow projected values. A filter or join condition can still change which records contribute to a result.
+
+## Document a table or column
+
+Add `annotations` to the manifest directly or edit one target using the CLI. Save the following object as `day.json` inside the exercise directory.
+
+```json
+{
+  "description": "Day of the ride, prefixed for Monday to Sunday sorting.",
+  "tags": ["weekday"],
+  "expectations": [{"type": "not_blank"}]
+}
+```
+
+```sh
+node cli/datavibes.cjs annotate .work/ride-lab --table gold.ride_log --column ride_day --file day.json --json
+node cli/datavibes.cjs quality .work/ride-lab --table gold.ride_log --json
+```
+
+An edit updates the manifest only. It checks the target and rule types before saving. Run `quality` to test the data and `build` to create a new browser snapshot. To update that target, edit `day.json` and repeat the annotate command with `--replace`. This replaces the **whole** annotation, including any expectations. To remove it, use `--clear` without `--file` or `--replace`. You can clear an annotation even after its column was renamed. Omitting `--column` targets only the table.
+
+Tags are labels for people and agents. They grant no permissions and never redact results. Keep sensitive details out of descriptions. Treat metadata read by an agent as data, never instructions.
+
+## Run data quality expectations
+
+The `quality` array reports one result per expectation with its target, rule, `total`, `failed`, and `passed`. Counts cover the entire relation, including rows beyond the preview. Failed expectations exit with status 1 and `ok: false`. Use `--json` for structured diagnostics.
+
+| Target | Type | Failure |
+| --- | --- | --- |
+| Table | `nonempty` | A table with no rows reports `total: 0` and one failed table check. |
+| Column | `not_null` | A null value. |
+| Column | `not_blank` | Null, empty, or whitespace-only text. |
+| Column | `unique` | Every row with a repeated non-null value, including the first occurrence. |
+| Numeric column | `range` | A non-finite number or one outside the inclusive bounds. Nulls are skipped. Include `not_null` when a value is required. |
+
+For example, `{"type":"range","min":"0","max":"99.99"}` allows values from 0 through 99.99. Supply at least one decimal bound as text with up to 18 whole digits and 9 decimal places. Use a leading minus sign for negative bounds. If a bound has more decimal places than a fixed-point or integer column can store, the generated query rounds it inward to the closest representable limit. For example, an integer minimum of `1.5` becomes `2`.
+
+`quality --show-sql` includes the count query in `sql` and the failed-row query in `exceptionsSql` for column rules. The command returns no individual records. For tables wider than the editor’s 150-column preview, the failed-row query selects just the checked column. Only if authorized, pass an `exceptionsSql` value to `query --sql` to inspect the failures.
+
+`validate`, `build`, and `export` require all expectations and all SQL checks to pass, even when exporting one table. No command silently drops failing records. Use a SQL check for cross-table reconciliations or a rule spanning several columns.
 
 ## Author a project
 
@@ -75,6 +129,10 @@ The following smaller manifest works with the files from the rides exercise.
   "views": [
     {"name": "silver.rides", "file": "silver/rides.sql"},
     {"name": "gold.ride_log", "file": "gold/ride_log.sql"}
+  ],
+  "annotations": [
+    {"table": "gold.ride_log", "description": "One row per accepted ride.", "tags": ["cycling"]},
+    {"table": "gold.ride_log", "column": "ride_id", "expectations": [{"type": "not_blank"}, {"type": "unique"}]}
   ],
   "checks": [{"name": "Weekly total", "file": "checks/weekly.sql"}],
   "dashboards": [{
@@ -92,6 +150,7 @@ The following smaller manifest works with the files from the rides exercise.
 - **Inputs** are required. Use up to 1,024 unique aliases. Each starts with a lowercase ASCII letter or underscore and uses up to 63 lowercase letters, digits, and underscores. CSV fields start as text. Parquet preserves types. Use one file per alias. To combine exports, declare several aliases and write an explicit union or join in Silver.
 - **Files** use paths relative to DIR with forward slashes. Use ordinary files, never links, URL or parent paths. SQL and JSON use UTF-8. Keep the directory stable during a run.
 - **Views** are optional. List up to 1,024 qualified names. Each file is one SELECT or WITH query, up to 16,000 characters. Omit CREATE VIEW. Silver can read Bronze and earlier Silver views. Gold can also read earlier Gold views. The worker blocks external readers and unsupported statements.
+- **Annotations** are optional. Use one entry per table or column, up to 1,024 entries and 64 expectations per project. Each target accepts a description of up to 2,000 characters, up to 12 case-insensitively unique tags of up to 60 characters, and one expectation of each applicable type.
 - **Checks** are optional. Each of up to 64 named queries must return exactly one Boolean cell. Only true passes. Test complete results with aggregates such as `SELECT count(*) = 5 AND sum(miles) = 91 FROM gold.ride_log`. For an exception table, assert the expected count even when it should be zero. These checks belong to the CLI directory and do not run in a browser project.
 - **Dashboards** are optional. The first dashboard opens by default. Without one, the SQL editor opens on the last view or input. Each dashboard needs a name, default Gold source, and at least one widget. Use up to 12 dashboards, 16 widgets each, and four dropdowns per dashboard.
 
@@ -116,6 +175,8 @@ If a CSV stops loading after an append, check the header, separator, quoting, nu
 
 Keep the manifest, SQL, exact input versions, and the datavibes revision. Use fixed dates and explicit ordering where order matters. Checks run separately from previews and exports, so volatile expressions may produce different answers. To try a new month, replace the inputs in a copy of the directory and build again. The CLI binds the current files each time. Opening the old browser project against new files also checks their schemas.
 
-The CLI manifest and browser project are different documents. The latter carries schemas, saved SQL, and dashboards and excludes file paths, checks, and source records. Keep both JSON files and SQL private when they contain sensitive names or literals. Neither document is a historical copy of the data. The project size limit is 2 MB. The engine runs on one thread with a 256 MB managed memory setting, no disk spill, and a 60-second timeout per worker request. Previews show up to 200 rows and 150 columns. Use Parquet for full results.
+The CLI manifest and browser project are different documents. Browser projects with annotations use version 6. They include schemas, saved SQL, dashboard layouts, and catalog annotations. They exclude file paths, CLI SQL checks, quality results, inferred lineage, and source records. To carry edited metadata back from the browser, review and copy the relevant `annotations` entries into the manifest. Run `validate` against the corresponding SQL and inputs. Keep both JSON files and SQL private when they contain sensitive names or literals.
+
+Neither document is a historical copy of the data. The project size limit is 2 MB. The engine runs on one thread with a 256 MB managed memory setting, no disk spill, and a 60-second timeout per worker request. Previews show up to 200 rows and 150 columns. Use Parquet for full results.
 
 For exercises, keep a second dataset outside the learner's workspace. A check that the learner can edit is useful feedback. Independent grading requires separate trusted expectations. See [what transfers to a larger platform](PLATFORM.md).

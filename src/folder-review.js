@@ -49,7 +49,7 @@ function counts(source,old) {
 
 // Keep the old controls (including file inputs) intact until the staged
 // snapshot is accepted. Back releases the candidate and returns to the form.
-export function reviewFolder(project,{previous=[],confirm,editKeys}) {
+export function reviewFolder(project,{previous=[],confirm,editKeys},quality=[]) {
   const content=$("content"),actions=$("actions"),title=$("title");
   const saved={content:[...content.childNodes],actions:[...actions.childNodes],title:title.textContent};
   const view=node("div",null,"folderReview");
@@ -58,6 +58,16 @@ export function reviewFolder(project,{previous=[],confirm,editKeys}) {
   const n=project.views.length;
   view.append(node("p",project.folder.name+" · "+tables.length+" Bronze "+(tables.length===1?"table":"tables")+
     (n?" · "+n+" saved "+(n===1?"view":"views")+" checked":"")));
+  if (quality.length) {
+    const failed=quality.filter(q=>!q.passed);
+    view.append(node("p",(quality.length-failed.length)+" of "+quality.length+" expectations passed.",
+      failed.length?"loss":""));
+    for (const result of failed) {
+      const target=result.table+(result.column?" · "+result.column:"");
+      view.append(node("p",target+" · "+result.type.replaceAll("_"," ")+" · "+
+        (result.total?result.failed.toLocaleString()+" failed rows":"Empty table"),"loss"));
+    }
+  }
   for (const source of tables) {
     const old=previous.find(s=>s.name===source.name);
     const section=node("section");

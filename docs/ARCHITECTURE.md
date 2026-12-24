@@ -34,6 +34,14 @@ Store the current pipeline separately from the others. Keep the previous workflo
 
 Guided previews count the full query separately from the bounded sample. The counts describe the output after filters. A status filter changes the preview only. Show that scope and keep it separate from the saved SQL. Repeated scans can differ for volatile queries or changing files. A failed scan must leave the editor available and block advancing with stale data.
 
+## Local catalog
+
+Optional `annotations` attach descriptions, tags, and declarative expectations to a qualified relation and optionally an exact column. Keep one entry per target. Validate types, limits, and bindings against the candidate catalog before replacing anything. Save annotations in project version 6, including definitions-only projects. Continue emitting earlier versions when there is no metadata. Never serialize observed counts, rows, or generated lineage. The CLI manifest uses the same entries. Its explicit annotate command edits that manifest only.
+
+Use the regular worker to evaluate generated read-only expectation queries over complete relations. Report how many rows fail each rule. In the browser allow inspection and repair of failed records. In the CLI require expectations to pass before publishing. Invalidate checks when definitions or inputs change. Expectations are data, never executable code. A tag such as "sensitive" has no effect on file permissions or exports.
+
+Derive direct column inputs from the parsed SQL of saved views. Follow value expressions and aliases, keeping table dependencies separate from column origins. Row selection, join predicates, and grouping can affect a result without supplying a projected value. Indicate partial coverage when an expression cannot be traced. Build the upstream and reverse walks from this session only. Do not infer lineage from name similarity, persisted hints, or sample records.
+
 ## Folder refresh
 
 Version 3 adds `pattern` and `recordKey` only to folder inputs. A null key means compare all columns. A named key must exist in the saved input schema. Support definitions alone or a full workspace and allow single-file inputs alongside the rules. Continue to emit versions 1 and 2 for projects without folder tables.
@@ -98,7 +106,7 @@ One message at a time per worker. Each request receives one reply, either the pa
 | `{op:"profile", sql}` | `{plan, ms}` for an explicit rerun of the validated statement, capped at 201 rows. Only the application supplies EXPLAIN ANALYZE. |
 | `{op:"export", sql}` | `{bytes}` containing the complete Parquet result for the same validated query. |
 
-Each catalog entry has `{layer, name, columns, depends}`. Columns are ordered pairs of name and DuckDB type. Dependencies are direct references, not a claim about row-level provenance. Restrict Silver to Bronze and earlier Silver views. Gold may also use earlier Gold views. Do not infer a dependency from a string match in SQL.
+Each catalog entry has `{layer, name, columns, depends}`. Columns are ordered pairs of name and DuckDB type. Views also have a `lineage` array in output order, with direct `inputs` and a `complete` flag per column. Dependencies describe direct references only. Restrict Silver to Bronze and earlier Silver views. Gold may also use earlier Gold views. Do not infer a dependency from a string match in SQL.
 
 ## Runtime and portability
 

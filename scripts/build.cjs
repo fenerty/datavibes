@@ -50,6 +50,7 @@ function notices(...builds) {
 function stylesheet(name) {
   return text("src/"+name+".css")
     .replace("@@BASE@@", () => text("src/base.css"))
+    .replace("@@CATALOG@@", () => text("src/catalog.css"))
     .replace("@@CARDS@@", () => text("src/cards.css"));
 }
 
@@ -94,7 +95,7 @@ function viewer({SANS,MARK}) {
 async function build() {
   const engine = await runtime();
   const bindings = bundle(engine.bindings, "duckdb");
-  const worker = bindings.outputFiles[0].text + "\n" + text("src/worker.js");
+  const worker = bindings.outputFiles[0].text + "\n" + bundle("src/worker.js").outputFiles[0].text;
   const app = bundle("src/app.js");
   const core = gzipSync(engine.core, {level: 9});
   // Use the RFC 1952 default OS field so Windows and Linux builds agree.

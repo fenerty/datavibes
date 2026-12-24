@@ -171,6 +171,30 @@ test("refresh a folder through Gold without double counting or replacing a good 
     [["rides", "rides-*.csv", null]]);
   assert.doesNotMatch(json, /PRIVATE_|rides-(jan|feb|copy|mar)\.csv|notes\.csv|95\.000000|[0-9a-f]{64}/i);
   await click("#close");
+  // One unexpected repeated value is deliberately held for inspection.
+  // The refresh review can be cancelled without changing the last run.
+  await click('[data-panel="columns"]');
+  await click("#tree .bronze button");
+  await click("#catalogTab-quality");
+  await page.locator("#inspect").getByText("Add expectation",{exact:true}).click();
+  await dialog.getByLabel("Column",{exact:true}).selectOption("miles");
+  await dialog.getByLabel("Expectation",{exact:true}).selectOption("unique");
+  await button("Add expectation").click();
+  await click("#runExpectations");
+  const status=page.locator(".catalogStatus");
+  await status.filter({hasText:"Passed"}).waitFor();
+  await files(both);
+  const candidate=await review();
+  assert.match(candidate,/0 of 1 expectations passed/);
+  assert.match(candidate,/2 failed rows/);
+  await button("Back").click();
+  await click("#close");
+  assert.equal(await status.innerText(),"Passed");
+  await review();
+  await button("Apply refresh").click();
+  await ready();
+  assert.equal(await status.innerText(),"Failed");
+  assert.equal(await page.locator("#tree .qualityWarning").count(),1);
   assert.deepEqual(await page.evaluate(() => window.syntheticFolder.modes), ["read"]);
   assert.deepEqual(await page.evaluate(async () => [
     localStorage.length, sessionStorage.length, (await indexedDB.databases()).length, (await caches.keys()).length

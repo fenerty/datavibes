@@ -4,11 +4,25 @@ Suppose a store sends sales and refunds each month. Two identical sales overlap.
 
 ## Who can see which data?
 
-The datavibes catalog tree lists actual DuckDB relations. It shows column names and types, supports queries, and traces direct dependencies between saved views. The layers are local schemas. A table called `gold.receipts` is meaningful only inside this session and the project that recreates it.
+The datavibes catalog tree lists actual DuckDB relations. It shows descriptions, tags, expectations, and the sources of column values through saved views. The layers are local schemas. A table called `gold.receipts` is meaningful only inside this session and the project that recreates it.
 
 In Databricks, **Catalog Explorer** is the user interface. [Unity Catalog](https://docs.databricks.com/aws/en/data-governance/unity-catalog/) applies governance across interfaces. A shared catalog can hold `retail.gold.receipts` with owners, grants, storage locations, and access rules that apply when someone queries it. It also supports audit records and [lineage down to individual columns for supported workloads](https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-lineage).
 
 A datavibes learner can trace a refund total back to a view. Testing whether a junior analyst can see only their store, whether a service account can write a table, or who queried a particular field last week requires an environment with identities and enforced permissions. Hiding a column in a dashboard does not restrict access to the file.
+
+### When would a permissions exercise help?
+
+For one person inspecting their own exports, the catalog can answer what a column means, how it was calculated, and which records need review. Adding roles would create extra setup for the same person who controls all of the files.
+
+An instructor might instead ask a learner to prepare three different outputs from the same synthetic retail project.
+
+| Intended reader | Appropriate output | Mistake a reviewer could catch |
+| --- | --- | --- |
+| Store manager | Their store's net sales by month | A filter that includes the other stores |
+| Finance analyst | Gross sales, refunds, and net sales for all stores | Counting a sale twice when two refunds match |
+| Public reader | Approved aggregate totals | A receipt ID in a chart label or a drill-down |
+
+This exercise can use saved views and separate checks against the published output. A learner with the original files can still inspect every row. A role simulator would be useful only for a lesson on policy behavior, such as predicting an allow or deny decision. Actual enforcement and auditing need an independent security boundary.
 
 ## Which version of a sale is correct?
 
