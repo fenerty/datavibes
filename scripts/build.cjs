@@ -123,6 +123,11 @@ async function build() {
     "site/index.html", "site/site.css", "assets/datavibes.svg",
     "assets/dm-sans-latin.woff2", "assets/dm-mono-latin.woff2"
   ]) fs.copyFileSync(path.join(root, file), path.join(pages, path.basename(file)));
+  const captures = Object.values(require("./guide-images.cjs")).flat();
+  fs.mkdirSync(path.join(pages, "guide/images"), {recursive: true});
+  for (const file of ["index.html", "guide.css", ...captures.map(name=>"images/"+name+".png")]) {
+    fs.copyFileSync(path.join(root, "site/guide", file), path.join(pages, "guide", file));
+  }
   fs.writeFileSync(path.join(pages, "licenses.txt"), [
     text("LICENSE"), text("assets/dm-mono-license.md"), text("assets/dm-sans-license.md")
   ].join("\n\n"));

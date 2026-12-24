@@ -11,6 +11,7 @@
   },
   "scripts": {
     "build": "node scripts/build.cjs",
+    "guide:capture": "node scripts/capture-guide.cjs",
     "test": "node --test tests/*.test.cjs"
   },
   "devDependencies": {

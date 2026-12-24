@@ -8,6 +8,8 @@ const {chromium} = require("playwright");
 const dist = path.resolve(__dirname, "../dist");
 const pages = path.join(dist, "pages");
 const landing = ["index.html","site.css","datavibes.svg","dm-sans-latin.woff2","dm-mono-latin.woff2"];
+const images = Object.values(require("../scripts/guide-images.cjs")).flat().map(name=>"images/"+name+".png");
+const guide = ["index.html","guide.css",...images].map(file=>"guide/"+file);
 
 test("embedded gzip header omits the build OS and preserves the pinned engine", () => {
   const html = fs.readFileSync(path.join(dist,"datavibes.html"),"utf8");
@@ -22,7 +24,7 @@ test("only reviewed assets ship on Pages and the release checksum matches the do
   const files = fs.readdirSync(pages, {recursive:true, withFileTypes:true})
     .filter(entry=>!entry.isDirectory())
     .map(entry=>path.relative(pages,path.join(entry.parentPath,entry.name)).replaceAll("\\","/"));
-  assert.deepEqual(files.sort(),[...landing,"app/index.html","licenses.txt"].sort());
+  assert.deepEqual(files.sort(),[...landing,...guide,"app/index.html","licenses.txt"].sort());
   const digest = createHash("sha256").update(fs.readFileSync(path.join(dist,"datavibes.html"))).digest("hex");
   assert.equal(fs.readFileSync(path.join(dist,"datavibes.html.sha256"),"utf8"),digest+"  datavibes.html\n");
 });
@@ -35,8 +37,8 @@ test("the project page has working local assets, keyboard demo, and distribution
   const unexpected = [];
   await context.route("**/*", route=>{
     const url = route.request().url();
-    const file = url === root ? "index.html" : url.slice(root.length);
-    if (url.startsWith(root) && landing.includes(file)) return route.fulfill({path:path.join(pages,file)});
+    const file = url.slice(root.length)+(url.endsWith("/")?"index.html":"");
+    if (url.startsWith(root) && [...landing,...guide].includes(file)) return route.fulfill({path:path.join(pages,file)});
     unexpected.push(url);
     return route.abort();
   });
@@ -47,6 +49,7 @@ test("the project page has working local assets, keyboard demo, and distribution
   assert.ok(await page.evaluate(()=>document.images[0].naturalWidth>0 && [...document.fonts].every(f=>f.status==="loaded")));
   const link = name=>page.getByRole("link",{name,exact:true}).evaluate(a=>a.href);
   assert.equal(await link("Launch datavibes"),root+"app/");
+  assert.equal(await link("Guide"),root+"guide/");
   assert.equal(await link("View source on GitHub"),"https://github.com/fenerty/datavibes");
   assert.equal(await link("Download for offline use"),"https://github.com/fenerty/datavibes/releases/latest/download/datavibes.html");
   for (const width of [320,390,768,921,1101,1440]) {
@@ -62,5 +65,27 @@ test("the project page has working local assets, keyboard demo, and distribution
   assert.match(await value(),/^104 mi\s+6 entries$/);
   await page.keyboard.press("Space");
   assert.match(await value(),/^91 mi\s+5 rides$/);
+
+  // Check the published guide in the existing Pages test. Real screenshot
+  // capture is an opt-in local command, never a pixel comparison in CI.
+  await page.getByRole("link",{name:"Guide",exact:true}).click();
+  await page.locator("nav a[href='#agent']").click();
+  assert.equal(page.url(),root+"guide/#agent");
+  assert.equal(await link("Open workspace"),root+"app/");
+  const shots=await page.locator("figure img").evaluateAll(async elements=>Promise.all(elements.map(async image=>{
+    image.loading="eager";
+    await image.decode();
+    if (!image.alt || image.closest("a").href!==image.src) throw Error("Check the guide image description and link");
+    return image.getAttribute("src");
+  })));
+  assert.deepEqual(shots.sort(),images.slice().sort());
+  const samples=await page.locator("a[download]").evaluateAll(links=>
+    Object.fromEntries(links.map(a=>[a.download,decodeURIComponent(a.href.split(",")[1])])));
+  assert.deepEqual(samples,require("../scripts/capture-folder.cjs").practiceFiles);
+  assert.ok(await page.locator('a[href^="#"]').evaluateAll(links=>links.every(a=>document.getElementById(a.hash.slice(1)))));
+  for (const width of [320,768,1440]) {
+    await page.setViewportSize({width,height:850});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"guide overflow at "+width);
+  }
   assert.deepEqual(unexpected,[]);
 });
