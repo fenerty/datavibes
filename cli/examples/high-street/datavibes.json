@@ -1,0 +1,250 @@
+{
+  "version": 1,
+  "name": "High Street · Sales and refunds",
+  "inputs": [
+    {"name": "sales", "file": "data/sales.csv"},
+    {"name": "refunds", "file": "data/refunds.csv"}
+  ],
+  "views": [
+    {"name": "silver.events", "file": "silver/events.sql"},
+    {"name": "silver.sales", "file": "silver/sales.sql"},
+    {"name": "silver.refunds", "file": "silver/refunds.sql"},
+    {"name": "silver.accepted_refunds", "file": "silver/accepted_refunds.sql"},
+    {"name": "gold.receipts", "file": "gold/receipts.sql"},
+    {"name": "gold.exceptions", "file": "gold/exceptions.sql"},
+    {"name": "gold.store_totals", "file": "gold/store_totals.sql"}
+  ],
+  "annotations": [
+    {
+      "table": "bronze.sales",
+      "description": "One row from sales.csv, including repeated or disputed receipts. All four fields arrive as text.",
+      "tags": ["source", "sales"],
+      "expectations": [
+        {"type": "nonempty"}
+      ]
+    },
+    {"table": "bronze.sales", "column": "receipt", "description": "Receipt ID as printed. Keep leading zeros when matching refunds.", "tags": ["identifier"]},
+    {"table": "bronze.sales", "column": "sold_on", "description": "Sale date as entered. Silver checks whether it parses as a date.", "tags": ["date"]},
+    {"table": "bronze.sales", "column": "store", "description": "Shop that issued the receipt. A blank shop puts the sale on hold.", "tags": ["store"]},
+    {"table": "bronze.sales", "column": "amount", "description": "Original gross price in USD. Silver flags fractional cents before conversion.", "tags": ["money", "raw"]},
+
+    {"table": "bronze.refunds", "description": "One row from refunds.csv. Several requests can refer to the same sale. Each request has its own refund ID.", "tags": ["source", "refunds"]},
+    {"table": "bronze.refunds", "column": "refund_id", "description": "Identifies a request. Exact copies count once. Conflicting versions all wait for review.", "tags": ["identifier"]},
+    {"table": "bronze.refunds", "column": "receipt", "description": "Sale to credit. Match the full text, including leading zeros.", "tags": ["join key"]},
+    {"table": "bronze.refunds", "column": "amount", "description": "Requested refund in USD as entered. A positive amount reduces sales only if accepted.", "tags": ["money", "raw"]},
+
+    {"table": "silver.events", "description": "One row per source record from either CSV. Each row gets a first decision. Eligible sales proceed to Gold. Eligible refunds still need a matching sale and a check against its price.", "tags": ["audit", "validation"]},
+    {"table": "silver.events", "column": "kind", "description": "sale for sales.csv or refund for refunds.csv. Each file has its own IDs.", "tags": ["source"]},
+    {"table": "silver.events", "column": "source_row", "description": "Position in the source file, starting at 1 after the header. Use with kind.", "tags": ["audit"]},
+    {"table": "silver.events", "column": "event_id", "description": "Receipt ID for a sale or request ID for a refund. Compare versions within each kind.", "tags": ["identifier"]},
+    {"table": "silver.events", "column": "receipt", "description": "Sale identifier shared by a sale and its refund requests.", "tags": ["join key"]},
+    {"table": "silver.events", "column": "sold_on", "description": "Original date text from sales.csv. Refund rows have no date.", "tags": ["date", "raw"]},
+    {"table": "silver.events", "column": "store", "description": "Original shop name. Refund requests get their shop from the sale in Gold.", "tags": ["store"]},
+    {"table": "silver.events", "column": "amount", "description": "Original USD text. Different spellings on the same ID can signal a conflict.", "tags": ["money", "raw"]},
+    {"table": "silver.events", "column": "sale_date", "description": "Parsed sale date. NULL for refund requests and unparseable dates.", "tags": ["date"]},
+    {"table": "silver.events", "column": "usd", "description": "Dollars and cents from either file. Extra decimal places yield NULL. The status check rejects zero.", "tags": ["money", "USD"]},
+    {
+      "table": "silver.events", "column": "status",
+      "description": "First applicable reason or eligible. A conflict holds every version. For valid exact copies only the first proceeds.",
+      "tags": ["decision"],
+      "expectations": [
+        {"type": "not_blank"}
+      ]
+    },
+
+    {"table": "silver.sales", "description": "One row per eligible sale. Use this amount as the ceiling for all refunds on the receipt together.", "tags": ["sales", "accepted"]},
+    {
+      "table": "silver.sales", "column": "receipt",
+      "description": "Unique sale ID. One receipt can match several refund requests.",
+      "tags": ["primary key"],
+      "expectations": [
+        {"type": "not_blank"},
+        {"type": "unique"}
+      ]
+    },
+    {
+      "table": "silver.sales", "column": "sale_date",
+      "description": "Original sale date used to assign both sales and refunds to a month.",
+      "tags": ["date"],
+      "expectations": [
+        {"type": "not_null"}
+      ]
+    },
+    {
+      "table": "silver.sales", "column": "store",
+      "description": "Shop credited for the sale and charged for its refunds.",
+      "tags": ["store"],
+      "expectations": [
+        {"type": "not_blank"}
+      ]
+    },
+    {
+      "table": "silver.sales", "column": "gross_usd",
+      "description": "Price before refunds. The sale must be worth at least one cent.",
+      "tags": ["money", "USD"],
+      "expectations": [
+        {"type": "not_null"},
+        {"type": "range", "min": "0.01"}
+      ]
+    },
+
+    {"table": "silver.refunds", "description": "One row per eligible request, including requests held for review. Compare all requests for a receipt together. If they exceed the price, hold the entire group.", "tags": ["refunds", "validation"]},
+    {"table": "silver.refunds", "column": "source_row", "description": "Data row in refunds.csv, counting from 1 after the header.", "tags": ["audit"]},
+    {
+      "table": "silver.refunds", "column": "refund_id",
+      "description": "Unique request left after the initial checks. Two requests can share a receipt.",
+      "tags": ["primary key"],
+      "expectations": [
+        {"type": "not_blank"},
+        {"type": "unique"}
+      ]
+    },
+    {"table": "silver.refunds", "column": "receipt", "description": "Links this request to the original sale. A missing match puts the request on hold.", "tags": ["join key"]},
+    {"table": "silver.refunds", "column": "amount", "description": "Original text retained for comparison with refunds.csv.", "tags": ["money", "raw"]},
+    {"table": "silver.refunds", "column": "usd", "description": "Amount for this request alone. Sum accepted rows by receipt before joining to sales.", "tags": ["money", "USD"]},
+    {"table": "silver.refunds", "column": "gross_usd", "description": "Price of the matched sale, repeated for each request. NULL when unmatched. Never sum this column.", "tags": ["money", "reference"]},
+    {"table": "silver.refunds", "column": "requested_usd", "description": "Total eligible requests for the receipt. Each request shows the same total, so count it once.", "tags": ["money", "reference"]},
+    {
+      "table": "silver.refunds", "column": "status",
+      "description": "Only accepted requests reduce sales. Look for unmatched when no sale qualifies or over_refund when requests exceed the price.",
+      "tags": ["decision"],
+      "expectations": [
+        {"type": "not_blank"}
+      ]
+    },
+
+    {"table": "silver.accepted_refunds", "description": "One row per accepted refund. A receipt can have several matching requests.", "tags": ["refunds", "accepted"]},
+    {"table": "silver.accepted_refunds", "column": "refund_id", "description": "Unique request after filtering rejected and repeated requests.", "tags": ["primary key"]},
+    {
+      "table": "silver.accepted_refunds", "column": "receipt",
+      "description": "Links this refund back to its eligible sale.",
+      "tags": ["join key"],
+      "expectations": [
+        {"type": "relationship", "source": "silver.sales", "sourceColumn": "receipt"}
+      ]
+    },
+    {"table": "silver.accepted_refunds", "column": "usd", "description": "Amount to subtract from the original sale. Sum all refunds for that receipt.", "tags": ["money", "USD"]},
+
+    {
+      "table": "gold.receipts",
+      "description": "One row per accepted sale. We total accepted refunds by receipt first, so a second refund never doubles the sale. Compare stores by summing net_usd.",
+      "tags": ["sales", "dashboard"],
+      "expectations": [
+        {"type": "nonempty"}
+      ]
+    },
+    {"table": "gold.receipts", "column": "sale_date", "description": "Date of the original sale, even when the customer returns a purchase later.", "tags": ["date"]},
+    {"table": "gold.receipts", "column": "store", "description": "Shop that made the sale and absorbs any accepted refunds.", "tags": ["store", "filter"]},
+    {
+      "table": "gold.receipts", "column": "receipt",
+      "description": "One sale per ID. Find 0001 to see how two refunds affect one receipt.",
+      "tags": ["primary key"],
+      "expectations": [
+        {"type": "not_blank"},
+        {"type": "unique"}
+      ]
+    },
+    {
+      "table": "gold.receipts", "column": "gross_usd",
+      "description": "Original sale price, counted once before any refunds.",
+      "tags": ["money", "USD"],
+      "expectations": [
+        {"type": "not_null"},
+        {"type": "range", "min": "0.01"}
+      ]
+    },
+    {
+      "table": "gold.receipts", "column": "refunded_usd",
+      "description": "Sum of accepted requests on this receipt. Zero if none qualified.",
+      "tags": ["money", "USD"],
+      "expectations": [
+        {"type": "not_null"},
+        {"type": "range", "min": "0"},
+        {"type": "reconcile", "key": "receipt", "source": "silver.accepted_refunds", "sourceKey": "receipt", "measure": "usd"}
+      ]
+    },
+    {
+      "table": "gold.receipts", "column": "net_usd",
+      "description": "Gross less accepted refunds. A full refund leaves zero. Sum by store to find the leader.",
+      "tags": ["money", "USD"],
+      "expectations": [
+        {"type": "not_null"},
+        {"type": "range", "min": "0"},
+        {"type": "balance", "totalColumn": "gross_usd", "subtract": "refunded_usd"}
+      ]
+    },
+    {"table": "gold.receipts", "column": "sale_month", "description": "Year and month of the sale. Refunds reduce sales for that same month.", "tags": ["date", "filter"]},
+    {
+      "table": "gold.receipts", "column": "refund_type",
+      "description": "Full, Partial, or No accepted refund. The last group includes requests still on hold.",
+      "tags": ["refunds", "filter"],
+      "expectations": [
+        {"type": "accepted_values", "values": ["Full", "Partial", "No accepted refund"]}
+      ]
+    },
+
+    {"table": "gold.exceptions", "description": "One row per excluded source record. Use kind and source_row to find it in the CSV. Only accepted requests can reduce a sale in gold.receipts.", "tags": ["audit", "dashboard"]},
+    {
+      "table": "gold.exceptions", "column": "kind",
+      "description": "Select sale for sales.csv or refund for refunds.csv.",
+      "tags": ["source", "filter"],
+      "expectations": [
+        {"type": "not_blank"}
+      ]
+    },
+    {
+      "table": "gold.exceptions", "column": "source_row",
+      "description": "Count data rows from 1, skipping the header. Row numbers restart in each file.",
+      "tags": ["audit"],
+      "expectations": [
+        {"type": "not_null"},
+        {"type": "range", "min": "1"}
+      ]
+    },
+    {"table": "gold.exceptions", "column": "event_id", "description": "Receipt ID for a sale or request ID for a refund. Missing IDs can appear here.", "tags": ["identifier"]},
+    {"table": "gold.exceptions", "column": "receipt", "description": "Receipt as supplied. Look for 0015 to find both requests held together.", "tags": ["join key"]},
+    {"table": "gold.exceptions", "column": "amount", "description": "Original text, including fractional cents. Adding these amounts would mix errors, copies, and disputed requests.", "tags": ["money", "raw"]},
+    {
+      "table": "gold.exceptions", "column": "reason",
+      "description": "First reason for exclusion. A repeat is an extra copy. A conflict holds all versions. An over_refund holds the group.",
+      "tags": ["decision", "filter"],
+      "expectations": [
+        {"type": "not_blank"}
+      ]
+    },
+
+    {"table": "gold.store_totals", "description": "One row per shop across both months. Test changes to the ranking here.", "tags": ["sales", "summary"]},
+    {"table": "gold.store_totals", "column": "store", "description": "Shop that made the sale.", "tags": ["store"]},
+    {"table": "gold.store_totals", "column": "net_usd", "description": "Total net sales for the shop, counting each receipt once even when two sales have the same price.", "tags": ["money", "USD"]}
+  ],
+  "checks": [
+    {"name": "Each sale appears once with its original value", "file": "checks/grain.sql"},
+    {"name": "Sales less accepted refunds equal net sales", "file": "checks/money.sql"},
+    {"name": "Every input row is counted or flagged", "file": "checks/coverage.sql"}
+  ],
+  "dashboards": [
+    {
+      "name": "High Street · Who leads after refunds?",
+      "source": "gold.receipts",
+      "filters": ["sale_month", "store", "refund_type"],
+      "widgets": [
+        {"kind": "counter", "title": "Gross sales (USD)", "op": "sum", "measure": "gross_usd"},
+        {"kind": "counter", "title": "Refunded (USD)", "op": "sum", "measure": "refunded_usd", "color": "purple"},
+        {"kind": "counter", "title": "Net sales (USD)", "op": "sum", "measure": "net_usd", "color": "teal"},
+        {"kind": "bar", "title": "Gross by store (USD)", "op": "sum", "measure": "gross_usd", "group": "store", "sort": "label"},
+        {"kind": "bar", "title": "Net by store (USD)", "op": "sum", "measure": "net_usd", "group": "store", "color": "teal", "sort": "label"},
+        {"kind": "table", "title": "Receipts after accepted refunds", "group": "store"}
+      ]
+    },
+    {
+      "name": "High Street · Review queue",
+      "source": "gold.exceptions",
+      "filters": ["kind", "reason"],
+      "widgets": [
+        {"kind": "counter", "title": "Excluded rows", "op": "count", "width": "half", "color": "purple"},
+        {"kind": "bar", "title": "Rows by reason", "group": "reason", "op": "count", "color": "purple"},
+        {"kind": "table", "title": "Trace back to the CSV", "group": "reason"}
+      ]
+    }
+  ]
+}

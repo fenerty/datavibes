@@ -4,6 +4,7 @@ const {examples} = require("../src/project.js");
 const {silverSQL} = require("../src/transforms.js");
 const {rideView} = require("../src/dashboard-presets.js");
 const {projectName} = require("../src/workspace.js");
+const {highStreet} = require("./high-street.cjs");
 
 // Use the browser's own synthetic records and computation rules. Leave plain
 // editable files behind so the exercise has no dependency on sample mode.
@@ -44,7 +45,8 @@ async function rides(project, write) {
 }
 
 async function init(dir, example) {
-  if (example !== undefined && example !== "rides") throw Error("Available example: rides.");
+  if (example !== undefined && !["rides","high-street"].includes(example))
+    throw Error("Available examples include rides and high-street.");
   const project = {version:1, name:projectName(path.basename(dir)), inputs:[], views:[], annotations:[], checks:[], dashboards:[]};
   if (fs.existsSync(dir)) throw Error("Choose a new directory for init.");
   fs.mkdirSync(path.dirname(dir), {recursive:true});
@@ -52,7 +54,12 @@ async function init(dir, example) {
   const write = (name, value) => fs.writeFileSync(path.join(dir, name), value, {flag:"wx"});
   for (const folder of ["data","silver","gold","checks"]) fs.mkdirSync(path.join(dir, folder));
   write(".gitignore", "data/\n*.datavibes.json\n*.parquet\n*.csv\n");
-  if (example) await rides(project, write);
+  if (example === "high-street") {
+    fs.mkdirSync(path.join(dir, "queries"));
+    highStreet(write);
+    return {manifest:path.join(dir, "datavibes.json"), evals:path.join(dir, "evals.json"), next:"eval"};
+  }
+  if (example === "rides") await rides(project, write);
   write("datavibes.json", JSON.stringify(project, null, 2) + "\n");
   return {manifest:path.join(dir, "datavibes.json"), next:example ? "build" : "Add inputs to datavibes.json."};
 }

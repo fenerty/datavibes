@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "Replay the same files",
+      "change": "replay",
+      "expect": [
+        {"unchanged": "gold.receipts"},
+        {"unchanged": "gold.exceptions"},
+        {"unchanged": "gold.store_totals"}
+      ]
+    },
+    {
+      "name": "Reverse the sales rows",
+      "input": "bronze.sales",
+      "change": "reverse",
+      "expect": [
+        {"unchanged": "gold.receipts"},
+        {"unchanged": "gold.store_totals"}
+      ]
+    },
+    {
+      "name": "Repeat receipt 0002",
+      "input": "bronze.sales",
+      "change": "duplicate",
+      "row": 2,
+      "expect": [
+        {"unchanged": "gold.receipts"},
+        {"unchanged": "gold.store_totals"},
+        {"table": "gold.exceptions", "rowsDelta": 1}
+      ]
+    },
+    {
+      "name": "New receipt at the same price",
+      "input": "bronze.sales",
+      "change": "copy",
+      "match": {"receipt": "0002"},
+      "set": {"receipt": "0021"},
+      "expect": [
+        {"table": "gold.receipts", "rowsDelta": 1},
+        {"table": "gold.store_totals", "sum": "net_usd", "delta": "89.99"},
+        {"file": "checks/market.sql"}
+      ]
+    },
+    {
+      "name": "Missing sale amount",
+      "input": "bronze.sales",
+      "change": "update",
+      "match": {"receipt": "0002"},
+      "set": {"amount": null},
+      "expect": [
+        {"table": "gold.exceptions", "rowsDelta": 1},
+        {"table": "gold.receipts", "rowsDelta": -1},
+        {"table": "gold.store_totals", "sum": "net_usd", "delta": "-89.99"}
+      ]
+    },
+    {
+      "name": "Another partial refund",
+      "input": "bronze.refunds",
+      "change": "copy",
+      "match": {"refund_id": "R01"},
+      "set": {"refund_id": "R12", "amount": "3.25"},
+      "expect": [
+        {"table": "gold.receipts", "rowsDelta": 0},
+        {"table": "gold.receipts", "sum": "refunded_usd", "delta": "3.25"},
+        {"table": "gold.store_totals", "sum": "net_usd", "delta": "-3.25"}
+      ]
+    }
+  ]
+}
