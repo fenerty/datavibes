@@ -4,5 +4,6 @@ module.exports = {
   folder: ["import", "folder", "refresh", "reopen"],
   cli: ["cli-open", "cli-lineage", "cli-edit"],
   catalog: ["catalog-overview", "catalog-lineage", "catalog-quality"],
-  evals: ["eval-dashboard", "eval-reconcile", "eval-failed", "eval-receipts"]
+  evals: ["eval-dashboard", "eval-reconcile", "eval-failed", "eval-receipts"],
+  training: ["training-start", "training-open", "training-save"]
 };

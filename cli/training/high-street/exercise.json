@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "title": "High Street · Close the month",
+  "outputs": [
+    {"table": "silver.sales", "points": 15},
+    {"table": "silver.accepted_refunds", "points": 25},
+    {"table": "gold.review", "points": 25},
+    {"table": "gold.monthly_close", "points": 35}
+  ],
+  "datasets": [
+    {"name": "winter", "inputs": {"sales": "private/winter-sales.csv", "refunds": "private/winter-refunds.csv"}},
+    {"name": "clearance", "inputs": {"sales": "private/clearance-sales.csv", "refunds": "private/clearance-refunds.csv"}}
+  ]
+}

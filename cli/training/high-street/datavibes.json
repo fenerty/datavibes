@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "name": "High Street · Close the month",
+  "inputs": [
+    {"name": "sales", "file": "data/sales.csv"},
+    {"name": "refunds", "file": "data/refunds.csv"}
+  ],
+  "views": [
+    {"name": "silver.sales", "file": "silver/sales.sql"},
+    {"name": "silver.refund_decisions", "file": "silver/refund_decisions.sql"},
+    {"name": "silver.accepted_refunds", "file": "silver/accepted_refunds.sql"},
+    {"name": "gold.review", "file": "gold/review.sql"},
+    {"name": "gold.monthly_close", "file": "gold/monthly_close.sql"}
+  ],
+  "annotations": [
+    {"table": "silver.sales", "description": "One purchase per receipt, including fully refunded purchases."},
+    {"table": "silver.sales", "column": "receipt", "description": "Exact text as printed on the receipt.", "expectations": [{"type": "unique"}, {"type": "not_blank"}]},
+    {"table": "silver.refund_decisions", "description": "One row per distinct refund request. A null reason means the request posted."},
+    {"table": "silver.refund_decisions", "column": "refund_id", "description": "Request ID shared with the accepted and review views.", "expectations": [{"type": "unique"}, {"type": "not_blank"}]},
+    {"table": "silver.accepted_refunds", "description": "One payment per accepted refund ID. The refund date determines its reporting month."},
+    {"table": "gold.review", "description": "One rejected request per refund ID with the first applicable reason."},
+    {"table": "gold.monthly_close", "description": "Cash activity by store and first day of the month, including months with only refunds."}
+  ]
+}

@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>From ride logs to a dashboard · datavibes visual guide</title>
-  <meta name="description" content="Build and share a cycling dashboard, refresh a local folder, and edit a project built from the command line. Trace columns and check data quality in the catalog.">
+  <meta name="description" content="Build and share a cycling dashboard, refresh a local folder, and edit a project built from the command line. Trace columns, check data quality, and grade a retail exercise.">
   <link rel="canonical" href="https://apf.fyi/datavibes/guide/">
   <link rel="icon" href="../datavibes.svg" type="image/svg+xml">
   <link rel="stylesheet" href="guide.css">
@@ -49,6 +49,7 @@
         <a href="#cli"><span>05</span> Open a CLI project</a>
         <a href="#catalog"><span>06</span> Inspect the catalog</a>
         <a href="#evals"><span>07</span> Test a lakehouse</a>
+        <a href="#training"><span>08</span> Assign and grade</a>
         <p>Open the workspace in a second tab. Select any screenshot to see it full size.</p>
       </nav>
       <div class="chapters">
@@ -316,6 +317,42 @@
             <figcaption>Reopen the original project to undo the practice edit. Browser changes leave the CLI files untouched.</figcaption>
           </figure>
           <aside><strong>Try a harder case in the terminal.</strong> In <code>gold/store_totals.sql</code>, change <code>sum(net_usd)</code> to <code>sum(DISTINCT net_usd)</code>. Run <code>eval</code> again. The baseline passes, but a second purchase at the same price should add $89.99 and adds $0. Restore the original sum and rerun. Follow the <a href="https://github.com/fenerty/datavibes/blob/main/docs/EVALS.md">evaluation cookbook</a> to write your own tests.</aside>
+        </div>
+      </section>
+
+      <section id="training">
+        <div class="step">
+          <h2><span>08</span> Assign and grade</h2>
+          <p class="lead">High Street has a new question. If a customer returns a March purchase in April, what should each store report for each month?</p>
+          <p><strong>Instructor.</strong> From a <a href="https://github.com/fenerty/datavibes/blob/main/docs/CLI.md#setup">built checkout</a>, make a private answer key and a separate handout. Keep the same key for everyone in a group.</p>
+          <pre><code>node cli/datavibes.cjs exercise .work/key --example high-street</code>
+<code>node cli/datavibes.cjs pack .work/key --out .work/handout</code></pre>
+          <figure>
+            <a href="images/training-start.png" target="_blank" rel="noopener"><img src="images/training-start.png" width="1360" height="850" loading="lazy" alt="High Street month-end brief with two source files, workspace setup, and four expandable views worth 100 points."></a>
+            <figcaption>Open START-HERE.html to review the handout. Expand a view to check the columns and types.</figcaption>
+          </figure>
+          <aside><strong>Share only the handout folder.</strong> Zip it and send it to the learner. Keep the key, private inputs, and source repository outside their workspace. The example solution is public in the repository. For a confidential exercise, <a href="https://github.com/fenerty/datavibes/blob/main/docs/TRAINING.md">write your own</a>.</aside>
+        </div>
+        <div class="step">
+          <h3>Start with two files and a blank project</h3>
+          <p><strong>Learner.</strong> Extract the handout. Open <strong>START-HERE.html → Open workspace</strong>. Choose <strong>Project → Open project</strong>, select <code>Starter.datavibes.json</code>, then choose <strong>Review project</strong>.</p>
+          <figure>
+            <a href="images/training-open.png" target="_blank" rel="noopener"><img src="images/training-open.png" width="601" height="696" loading="lazy" alt="Review project shows two Bronze sources and zero saved views, with sales.csv and refunds.csv selected."></a>
+            <figcaption>Match sales and refunds to the two CSVs in data. Check for 2 sources and 0 views. Choose Open and run.</figcaption>
+          </figure>
+          <p>Use <strong>SQL editor → Run → Save as view</strong>. Save each helper before the views that use it. Match all four view names, column names, and types in the handout.</p>
+          <aside><strong>Using an agent?</strong> Give it only the extracted handout. Ask it to read <code>START-HERE.md</code>, <code>BRIEF.md</code>, and <code>assignment.json</code>, then return a single <code>submission.json</code> as described there.</aside>
+        </div>
+        <div class="step">
+          <h3>Return one file and check all four views</h3>
+          <p><strong>Learner.</strong> Choose <strong>Save → Saved views and schemas only</strong>. Review the SQL and choose <strong>Download project</strong>. Send that JSON file to your instructor. Unsaved editor drafts do not count.</p>
+          <figure>
+            <a href="images/training-save.png" target="_blank" rel="noopener"><img src="images/training-save.png" width="601" height="478" loading="lazy" alt="Save project includes saved views and schemas only. The project has two sources and five saved views."></a>
+            <figcaption>This submission has four required views and one helper. The original CSVs stay with the learner.</figcaption>
+          </figure>
+          <p><strong>Instructor.</strong> Review the returned file. Save a copy as <code>.work/return.json</code> and grade it against your original key in a separate environment.</p>
+          <pre><code>node cli/datavibes.cjs grade .work/key --submission .work/return.json</code></pre>
+          <p>Look for <strong>sample passed · private 2/2</strong> on each view. A monthly close that passes the sample and one private dataset earns 23.33 of 35 points. Ask the learner which stores or months might be missing. Add <code>--json</code> to collect the score automatically.</p>
         </div>
       </section>
       </div>

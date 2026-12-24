@@ -117,6 +117,12 @@ The CLI can load a separate, bounded, versioned evals.json file. A starter can b
 
 Keep the engine local. Only trusted worker code can stage temporary snapshots and substitute a Bronze relation in memory. Validate fields against the catalog, bind or quote values separately from identifiers, and roll back after each trial, including failures. Never write varied input files. Bound work per case and keep the existing session timeout and memory limits. No ambient setup scripts, model calls, external data access, or automatic evaluation on ordinary builds. Exercise files and reports are private and independent of browser projects.
 
+## Training packages
+
+A trusted CLI solution, a public BRIEF.md, and a private exercise.json define a grading directory. Author the output contracts and the complete held-out input mappings there. The only learner distribution is a newly generated directory. Use an explicit allowlist of mapped public inputs, the authored brief, an input-only project and manifest, public output requirements, instructions, and the offline application. Never copy an instructor directory recursively. Grade from the trusted checkout and original mappings. Learner-supplied paths, scripts, dashboards, input data, checks, and grading settings cannot choose the answer key.
+
+Load only ordered view definitions from a submission. Run the reference and submission in separate disposable offline sessions per dataset. Compare complete output multisets in a third session with no submitted SQL, keeping transport in memory. Match by column name and compatible type. Do not truncate to the editor preview. Reject unsupported comparisons and fail closed on incomplete runs. Report status per required table and a weighted score across sample and private inputs. Keep raw differences, held-out records, and reference SQL out of reports. The public example's source is inspectable. Use independent projects and grading environments for confidential assessments.
+
 ## Runtime and portability
 
 The build bundles DuckDB 2.0.1 using the pinned `@duckdb/duckdb-wasm` prerelease wrapper, the single-threaded base module, and matching signed JSON and Parquet modules. The core and extensions are checked against SHA-256 pins. The lockfile pins JS dependencies. The CSP allows the hashed UI script, local blob workers, local module blobs, inline styles, and embedded fonts and images. Review build source and dependencies before trusting a release. An inline script hash cannot establish the provenance of the file containing it.

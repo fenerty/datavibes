@@ -89,6 +89,23 @@ Expect six passing cases. Open `shops.datavibes.json` and reconnect the two CSVs
 
 For your own CLI project, use `node cli/datavibes.cjs eval DIR --init` to create a starter. Edit `evals.json` and run `node cli/datavibes.cjs eval DIR --json`. Variations run in memory. Ordinary builds and exports only run the baseline checks. See the [evaluation cookbook](docs/EVALS.md) for examples, limits, and a prompt for your agent.
 
+## Assign a retail exercise
+
+Can a junior engineer or agent close the books when a refund arrives a month after the sale? **High Street · Close the month** starts with two exports, four required views, and no saved solution. After [CLI setup](docs/CLI.md#setup), create an instructor project and a handout.
+
+```sh
+node cli/datavibes.cjs exercise .work/key --example high-street
+node cli/datavibes.cjs pack .work/key --out .work/handout
+```
+
+**Give the learner only the handout folder.** They can open `START-HERE.html` offline or follow `START-HERE.md` with an agent. Collect one JSON file and run the following command in your grading environment.
+
+```sh
+node cli/datavibes.cjs grade .work/key --submission .work/return.json
+```
+
+The score covers the public sample and two private datasets. Add `--json` for automation. Keep the instructor project outside the learner's reach. This example's source is public. For confidential tasks, use a private reference project and separate environments. See the [illustrated handoff](https://apf.fyi/datavibes/guide/#training) or [turn your own project into an exercise](docs/TRAINING.md#write-your-own).
+
 ## Working with older projects
 
 Open saved projects as usual. The separate agent request and reply dialogs have been retired. Accepted workflows remain editable as regular views, pipeline steps, and dashboards. Unapplied request or response files are not projects.
