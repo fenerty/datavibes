@@ -53,6 +53,20 @@ function stylesheet(name) {
     .replace("@@CARDS@@", () => text("src/cards.css"));
 }
 
+// Local CLI only. Share Session and the worker bytes without booting the
+// workspace, staging user files, or exposing a network service.
+function runner(assets) {
+  const script = bundle("src/engine.js", "datavibes").outputFiles[0].text;
+  if (/<\/script/i.test(script)) throw Error("Unsafe runner script");
+  const policy = "default-src 'none'; script-src 'sha256-" + sha256(script, "base64") +
+    "' 'wasm-unsafe-eval'; worker-src blob:; connect-src blob:; form-action 'none'; base-uri 'none'";
+  return '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' +
+    policy + '"><title>datavibes CLI</title><input type="file" multiple hidden>\n' +
+    Object.entries({worker:assets.WORKER, core:assets.ENGINE, parquet:assets.PARQUET, json:assets.JSON})
+      .map(([id,data]) => '<script type="application/octet-stream" id="' + id + '">' + data + '</script>\n')
+      .join("") + "<script>" + script + "</script>\n";
+}
+
 // Compile an independent viewer. Only the inert JSON slot changes at export.
 function viewer({SANS,MARK}) {
   const build = bundle("src/share-viewer.js");
@@ -116,6 +130,7 @@ async function build() {
   fs.mkdirSync(path.join(pages, "app"), {recursive: true});
   fs.writeFileSync(path.join(dist, "datavibes.html"), html);
   fs.writeFileSync(path.join(dist, "datavibes.html.sha256"), sha256(html, "hex") + "  datavibes.html\n");
+  fs.writeFileSync(path.join(dist, "runner.html"), runner(assets));
 
   // Stage only public, reviewed assets. Never ship the checkout or a local data folder.
   fs.copyFileSync(path.join(dist, "datavibes.html"), path.join(pages, "app/index.html"));
