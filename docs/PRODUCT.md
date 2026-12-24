@@ -38,6 +38,12 @@ Let someone ask their own agent for an editable dashboard without giving it the 
 
 Publish a separate visual guide using real browser captures of the synthetic example. Keep it usable on a narrow screen and keep guide assets out of the workspace download. Maintain the guide as part of each visible change.
 
+## Design a pipeline with an agent
+
+Start with a question and the Bronze inputs chosen in Source. Let people describe the combined rows once, whether they are using a file, a folder table, matching exports, or an explicit join. Give the agent only a reviewed description and temporary field IDs. A single reply should build an editable Silver preparation, a Gold summary, and an attached dashboard without writing SQL or exposing records.
+
+Show the actual calculations, counts, exceptions, and charts locally before accepting the whole design. Make it easy to spot a mistaken repeat key, invalid amounts, or a count of groups mistaken for records. A failed or cancelled design must leave the workspace intact. Keep the regular controls, SQL editor, project save, and refresh workflow after acceptance.
+
 ## Share a dashboard
 
 Let the author review and download one dashboard as an interactive, self-contained HTML snapshot. Let the recipient inspect and compare published chart values and switch between explicitly approved filtered views offline. Make the date and fixed scope clear. Keep detail rows and the underlying lakehouse out of the file. Allow the author to omit widgets and rename titles for sharing. Show every value being shared, including optional views. Exporting never sends a file or grants access to the live project.
