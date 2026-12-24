@@ -52,12 +52,15 @@ async function build() {
   const bindings = bundle(engine.bindings, "duckdb");
   const worker = bindings.outputFiles[0].text + "\n" + text("src/worker.js");
   const app = bundle("src/app.js");
+  const core = gzipSync(engine.core, {level: 9});
+  // Use the RFC 1952 default OS field so Windows and Linux builds agree.
+  core[9] = 255;
   const assets = {
     MARK: Buffer.from(text("assets/datavibes.svg")).toString("base64"),
     SANS: asset("dm-sans-latin.woff2"),
     MONO: asset("dm-mono-latin.woff2"),
     WORKER: Buffer.from(worker).toString("base64"),
-    ENGINE: gzipSync(engine.core, {level: 9}).toString("base64"),
+    ENGINE: core.toString("base64"),
     PARQUET: engine.parquet.toString("base64"),
     JSON: engine.json.toString("base64"),
     LICENSES: notices(bindings, app)

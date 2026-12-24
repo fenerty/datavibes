@@ -9,6 +9,15 @@ const dist = path.resolve(__dirname, "../dist");
 const pages = path.join(dist, "pages");
 const landing = ["index.html","site.css","datavibes.svg","dm-sans-latin.woff2","dm-mono-latin.woff2"];
 
+test("embedded gzip header omits the build OS and preserves the pinned engine", () => {
+  const html = fs.readFileSync(path.join(dist,"datavibes.html"),"utf8");
+  const payload = html.match(/<script id="core"[^>]*>([^<]+)<\/script>/);
+  const core = Buffer.from(payload[1],"base64");
+  assert.equal(core[9],255);
+  const wasm = require.resolve("@duckdb/duckdb-wasm/dist/duckdb-base.wasm");
+  assert.ok(require("node:zlib").gunzipSync(core).equals(fs.readFileSync(wasm)));
+});
+
 test("only reviewed assets ship on Pages and the release checksum matches the download", () => {
   const files = fs.readdirSync(pages, {recursive:true, withFileTypes:true})
     .filter(entry=>!entry.isDirectory())
