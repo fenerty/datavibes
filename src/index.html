@@ -30,9 +30,10 @@
     <h1>Local SQL workspace</h1>
     <div class="workbench">
       <nav aria-label="Workspace">
-        <button id="newQuery"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v14M3 10h14"/></svg>New query</button>
+        <button id="newQuery" title="New query"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v14M3 10h14"/></svg>New query</button>
         <div class="workspaceViews">
           <button data-panel="editor" aria-pressed="true"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="1"/><path d="m5 7 3 3-3 3m5 0h5"/></svg>SQL editor</button>
+          <button id="pipeline" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="2" width="6" height="5" rx="1"/><rect x="12" y="13" width="6" height="5" rx="1"/><path d="M8 4.5h7V10m-3-3 3 3 3-3M5 7v5m-3 0h6v5H2z"/></svg>Pipeline</button>
           <button id="project"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 6h16v10H2zM2 6V3h6l3 3"/></svg>Project</button>
         </div>
         <div class="tableViews">
@@ -40,11 +41,6 @@
           <button data-panel="columns"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M2 8h16M7 8v9m6-9v9"/></svg>Columns</button>
           <button data-panel="sample"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M2 8h16M2 12.5h16M8 3v14"/></svg>Sample data</button>
           <button data-panel="lineage"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="1" y="8" width="5" height="4"/><rect x="13" y="2" width="6" height="4"/><rect x="13" y="14" width="6" height="4"/><path d="M6 10h3V4h4m-4 6v6h4"/></svg>Lineage</button>
-        </div>
-        <div class="workflows">
-          <h2>Transform</h2>
-          <button id="clean"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 3h16l-6 7v5l-4 2v-7z"/></svg>Check repeats</button>
-          <button id="summarize"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 2v15h16M6 13V9m4 4V4m4 9V7"/></svg>Summarize</button>
         </div>
       </nav>
       <button id="browse" class="mobile" aria-expanded="false" aria-controls="sidebar">Browse tables</button>
@@ -57,6 +53,22 @@
         <div id="tree"></div>
         <p class="footnote" id="session"></p>
       </aside>
+      <div id="steps" role="group" aria-label="Pipeline steps" hidden>
+        <button class="bronze"><span>Bronze</span>Source</button>
+        <button class="silver"><span>Silver</span>Prepare</button>
+        <button class="gold"><span>Gold</span>Summarize</button>
+        <button id="next" class="advance">Prepare data</button>
+      </div>
+      <aside id="builder" aria-label="Pipeline settings" hidden>
+        <button id="toggleSettings" aria-expanded="true" aria-controls="setup"></button>
+        <div id="setup">
+          <h2 id="setupTitle"></h2>
+          <p id="instruction"></p>
+          <div id="outputName"></div>
+          <fieldset id="settings" aria-labelledby="setupTitle"></fieldset>
+          <p id="controlNote"></p>
+        </div>
+      </aside>
       <section class="workspace" aria-label="Query workspace">
         <div class="bar">
           <div id="path"></div>
@@ -67,12 +79,19 @@
         <section id="editor">
           <div class="tools">
             <select id="examples" aria-label="Choose a query"></select>
+            <div id="mode" hidden></div>
             <div class="buttons">
+              <button id="useControls" hidden>Use controls</button>
               <button id="reset">Reset</button>
               <button id="copy">Copy SQL</button>
             </div>
           </div>
           <p id="context"></p>
+          <div id="lesson" hidden>
+            <span><strong>91 miles</strong> · Count Thursday’s ride once.</span>
+            <button id="trace">See the records</button>
+            <button id="buildExample">Build this pipeline</button>
+          </div>
           <div class="compute">
             <button id="run" class="primary" aria-keyshortcuts="Control+Enter Meta+Enter">Run</button>
             <button type="button" id="queryPlan" aria-haspopup="dialog" aria-controls="planGuide" hidden>
@@ -98,7 +117,10 @@
               <button id="download" title="Rerun and export the full result as Parquet">↓ Parquet</button>
             </div>
           </div>
+          <p id="answer" role="status" hidden></p>
+          <div id="statuses" role="group" aria-label="Preview by status" hidden></div>
           <div id="results"></div>
+          <div id="finish" hidden></div>
         </section>
         <section id="inspect" hidden aria-label="Selected table"></section>
       </section>

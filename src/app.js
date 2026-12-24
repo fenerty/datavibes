@@ -3,6 +3,7 @@ import { createQueryPlan } from "./query-plan.js";
 import { keyOf, examples, demoQueries, queryOf } from "./project.js";
 import { $, button, node, grid, paint, measures, chart, modal, dismiss, download, clearDownloads, problem } from "./ui.js";
 import { dialogs } from "./dialogs.js";
+import { pipeline } from "./pipeline.js";
 
 const blank = () => ({sources:[],views:[],demo:false});
 const state = {project:blank(),catalog:[],selected:"",version:"",drafts:[],active:0};
@@ -11,8 +12,11 @@ const profiler = createQueryPlan();
 const table = key => state.catalog.find(t=>keyOf(t)===key);
 const current = () => table(state.selected);
 const selectedView = () => state.project.views.find(t=>keyOf(t)===state.selected);
-const form = dialogs(state,{install,openQuery,reset});
+const form = dialogs(state,{install,reset});
 let engine, job, result, panel = "editor";
+const builder = pipeline(state,{execute,install,dropResult,enterEditor:()=>showPanel("editor"),
+  openProject:form.saveProject,showLineage:key=>{state.selected=key;drawCatalog();showPanel("lineage");},
+  importFiles:form.importFiles});
 const titleCase = word => word[0].toUpperCase()+word.slice(1);
 
 function busy(active, message) {
@@ -29,6 +33,8 @@ function busy(active, message) {
   $("run").textContent = active?"Stop":"Run";
   $("run").classList.toggle("stop",active);
   $("run").disabled = active && panel !== "editor";
+  $("buildExample").disabled = $("trace").disabled = active;
+  builder.busy(active);
   if (!active) {
     $("queryTable").disabled = !current();
     $("saveView").disabled = !editor.value.trim();
@@ -37,6 +43,7 @@ function busy(active, message) {
 
 function dropResult(message="Run to see the results.") {
   result = null;
+  $("lesson").hidden = true;
   $("results").replaceChildren(node("p",message));
   $("resultTools").hidden = $("details").hidden = $("queryPlan").hidden = true;
   $("metrics").textContent = "";
@@ -45,20 +52,28 @@ function renderResult(asChart=false) {
   $("chart").setAttribute("aria-pressed",String(asChart));
   $("chart").textContent = asChart?"Table":"Chart";
   $("results").replaceChildren(asChart ? chart(result) : grid(result.fields,result.rows,result.types));
+  if (!asChart && result.stats?.statuses) {
+    for (const [i,row] of $("results").querySelectorAll("tbody tr").entries()) {
+      row.classList.add(result.rows[i][0]==="accepted"?"accepted":"flagged");
+    }
+  }
 }
-function showResult(data,sql) {
-  result = {...data,sql};
+function showResult(data,sql,status) {
+  result = {...data,sql,status};
   $("resultTools").hidden = false;
-  $("chart").hidden = !measures(data).length;
+  $("chart").hidden = !measures(data).length || data.rows.length<2;
   $("metrics").textContent = (data.more?"First 200 rows":data.rows.length+(data.rows.length===1?" row":" rows"))+" · "+data.ms+" ms";
   $("details").hidden = $("queryPlan").hidden = false;
   $("details").textContent = data.depends.length+" input"+(data.depends.length===1?"":"s")+" · "+data.ms+" ms ↗";
+  if (builder.active) builder.show(data,status);
+  else $("lesson").hidden = !(sql===demoQueries[0].sql && state.tutorial?.every(v=>state.project.views.includes(v))
+    && data.rows.map(row=>row[1]).join(",")==="104,91,78");
   renderResult();
 }
 
 // Rebuild in isolation. A broken file or view must never replace a working
 // catalog. Only the winning worker is kept after all definitions bind.
-async function install(project,{replace=false,focus,validate,expected}={}) {
+async function install(project,{replace=false,focus,validate,expected,imported=false,guidedSave=false}={}) {
   if (job) return;
   const candidate = new Session();
   job = candidate;
@@ -83,7 +98,9 @@ async function install(project,{replace=false,focus,validate,expected}={}) {
     engine?.close();
     engine = candidate;
     dismiss();
+    if (!guidedSave) builder.clear(!replace);
     if (replace) {
+      state.tutorial = project.demo && !expected ? project.views : null;
       state.drafts = [];
       state.active = 0;
       clearDownloads();
@@ -100,7 +117,12 @@ async function install(project,{replace=false,focus,validate,expected}={}) {
     if (!successful) candidate.close();
     if (job===candidate) { job = null; busy(false); }
   }
-  if (replace && project.demo && !expected) {
+  if (guidedSave) {
+    drawCatalog();
+  } else if (imported) {
+    openQuery({title:"Query "+focus,target:focus,sql:queryOf(current()),layer:"silver"});
+    builder.start();
+  } else if (replace && project.demo && !expected) {
     state.drafts = demoQueries.map(d=>({...d,original:d.sql}));
     selectDraft(0,true);
   } else if (current()) {
@@ -110,8 +132,10 @@ async function install(project,{replace=false,focus,validate,expected}={}) {
   }
 }
 
-async function execute(op="run",sql=editor.value) {
+async function execute(op="run",sql=editor.value,status) {
   if (job) return;
+  const guided = op==="run" && builder.active;
+  if (guided) builder.invalidate();
   let active;
   try { active = !engine || engine.closed ? new Session() : engine; }
   catch (e) { problem(e); return; }
@@ -126,7 +150,7 @@ async function execute(op="run",sql=editor.value) {
       engine = active;
       state.version = started.version;
     }
-    const data = await engine.request({op:op==="sample"?"run":op,sql});
+    const data = await engine.request({op:op==="sample"?"run":op,sql,guided,status,inspectChecks:builder.inspectChecks});
     if (job!==active) return;
     if (op==="profile") {
       if ($("planGuide").open) profiler.render(data);
@@ -135,7 +159,7 @@ async function execute(op="run",sql=editor.value) {
       $("metrics").textContent = (result.more?"First 200 rows · ":"")+"Full Parquet download requested";
     } else if (op==="sample") {
       $("sample").replaceChildren(grid(data.fields,data.rows,data.types));
-    } else showResult(data,sql);
+    } else showResult(data,sql,status);
   } catch (error) {
     if (job!==active) return;
     if (active!==engine) active.close();
@@ -201,6 +225,12 @@ function showPanel(name) {
   if (job) return;
   const t = current();
   if (name!=="editor" && !t) return form.importFiles();
+  if (builder.active) {
+    builder.leave();
+    if (name==="editor") return selectDraft(state.active);
+    editor.value=state.drafts[state.active].sql;
+    dropResult();
+  }
   panel = name;
   $("notice").hidden = true;
   for (const b of document.querySelectorAll("[data-panel]"))
@@ -251,6 +281,7 @@ function showPanel(name) {
 
 function selectDraft(index,run=false) {
   if (job) return;
+  if (builder.active) builder.leave();
   state.active = index;
   const draft = state.drafts[index];
   if (table(draft.target)) state.selected = draft.target;
@@ -289,9 +320,10 @@ function reset(restart=true) {
   engine = null;
   $("planGuide").close();
   profiler.clear();
+  builder.clear();
   dismiss();
   clearDownloads();
-  Object.assign(state,{project:blank(),catalog:[],selected:"",version:"",drafts:[],active:0});
+  Object.assign(state,{project:blank(),catalog:[],selected:"",version:"",drafts:[],active:0,tutorial:null});
   $("find").value = editor.value = "";
   $("notice").textContent = $("details").textContent = "";
   $("notice").hidden = true;
@@ -308,6 +340,7 @@ function reset(restart=true) {
 }
 
 $("sql").oninput = () => {
+  if (builder.active) return builder.edit();
   paint();
   const draft = state.drafts[state.active];
   if (draft) draft.sql = editor.value;
@@ -319,7 +352,7 @@ $("sql").oninput = () => {
 editor.onkeydown = e => {
   if ((e.ctrlKey || e.metaKey) && e.key==="Enter") {
     e.preventDefault();
-    if (!job) execute();
+    if (!job && !$("run").disabled) execute();
   }
 };
 $("run").onclick = () => job?job.close():execute();
@@ -337,10 +370,12 @@ $("planGuide").oncancel = e=>{e.preventDefault();closePlan();};
 $("download").onclick = () => execute("export",result.sql);
 $("chart").onclick = () => renderResult($("chart").getAttribute("aria-pressed")!=="true");
 $("details").onclick = () => modal("Query details",
-  node("p","DuckDB "+state.version+" · "+result.ms+" ms · "+(result.more?"Preview limited to 200 rows.":"Complete result displayed.")),
+  node("p","DuckDB "+state.version+" · "+result.ms+" ms · "+(result.more?"First 200 rows":result.rows.length+" rows shown")+
+    (result.status?" · Filtered to "+result.status:"")+
+    (result.allColumns?" · "+result.fields.length+" of "+result.allColumns.length+" columns":"")),
   node("h3","Direct inputs"),node("p",result.depends.join(", ") || "No catalog tables"),
-  node("h3","Executed SQL"),node("pre",result.sql,"readout"),
-  node("p","Parquet export reruns the full query with its original data types."));
+  node("h3",result.status?"Base query before the preview filter":"Executed SQL"),node("pre",result.sql,"readout"),
+  node("p","Parquet export reruns the full query with all columns and their original data types."));
 $("newQuery").onclick = () => openQuery({title:"New query "+(state.drafts.length+1),sql:"",target:state.selected});
 $("reset").onclick = () => {
   const draft = state.drafts[state.active];
@@ -391,8 +426,7 @@ $("about").onclick = form.about;
 $("project").onclick = form.project;
 $("import").onclick = () => form.importFiles();
 $("saveView").onclick = form.saveView;
-$("clean").onclick = () => form.workflow(true);
-$("summarize").onclick = () => form.workflow(false);
+$("trace").onclick = () => openQuery(demoQueries[1],true);
 for (const event of ["dragover","drop"]) window.addEventListener(event,e=>{
   e.preventDefault();
   if (event==="drop" && !job && !document.querySelector("dialog[open]") && e.dataTransfer.files.length)

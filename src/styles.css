@@ -212,7 +212,7 @@ dialog form button {float:right; font-size:20px; padding:1px 10px}
   .workbench {grid-template-columns:var(--sidebar) minmax(0,1fr); grid-template-rows:auto 1fr}
   .workbench nav {display:flex; grid-column:1/-1; top:0; z-index:3; justify-content:start;
     background:var(--shell); padding:0 0 7px; gap:5px}
-  .workspaceViews,.tableViews,.workflows {display:flex; gap:3px}
+  .workspaceViews,.tableViews {display:flex; gap:3px}
   nav h2 {display:none}
   nav :is(button,a) {justify-content:center; width:auto; padding:7px 12px}
   nav #newQuery {margin:0}
@@ -346,16 +346,15 @@ header button.theme-toggle svg {
 }
 @media(max-width:800px) {
  .workbench nav {display:flex;flex-wrap:wrap;gap:3px}
- .workspaceViews,.workflows,.tableViews {flex:auto}
- .workflows button {flex:auto}
+ .workspaceViews,.tableViews {flex:auto}
  #newQuery {display:flex!important}
  .tableViews {order:4}
  nav button {font-size:13px}
 }
 @media(max-width:650px) {
  .workbench nav {position:static}
- .tableViews,.workflows {width:100%}
- .workflows button,.tableViews button {height:31px;min-height:31px}
+ .tableViews {width:100%}
+ .tableViews button {height:31px;min-height:31px}
  #editor .buttons {gap:5px}
  #connection {font-size:12px}
  .bar {flex-wrap:wrap}
@@ -463,3 +462,158 @@ header button.theme-toggle svg {
   #planSummary button {margin-left:0}
 }
 #queryPlan[hidden] {display:none}
+
+/* The builder uses the editor's panes, typography, and controls. */
+#lesson {display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;margin:10px 0 14px}
+#lesson button,#finish button {color:var(--blue)}
+#lesson strong {font-size:15px}
+#trace {border:none;padding-inline:2px}
+#buildExample {margin-left:auto}
+.workbench.building {--sidebar:clamp(278px,23vw,336px);grid-template-rows:auto 1fr}
+.building nav {grid-row:1/3}
+.building #sidebar,.building #browse,.building .workspace>.bar,
+.building :is(#context,#examples,#reset,#saveView) {display:none!important}
+.building .workspace {grid-column:3;grid-row:2;border-top:0;border-top-right-radius:0}
+#steps {grid-column:3;grid-row:1;background:var(--surface);border:1px solid var(--rule);
+ border-top-right-radius:9px;display:flex;align-items:center;padding:0 var(--gutter-x);min-height:61px;gap:10px}
+#steps button:disabled {cursor:default}
+#steps button:not(#next) {display:flex;flex-direction:column;align-items:flex-start;gap:0;position:relative;
+ padding:7px 15px 8px 5px;border:0;background:transparent;font-size:14px;border-radius:0;line-height:21px}
+#steps button:not(#next):disabled {opacity:1;color:var(--quiet)}
+#steps button:not(#next)::after {content:"";width:6px;height:6px;border:solid var(--edge);
+ border-width:1.6px 1.6px 0 0;transform:rotate(45deg);position:absolute;top:45%;right:0}
+#steps button.gold::after {display:none}
+#steps button:not(#next):enabled:hover {background:var(--wash)}
+#steps button:not(#next)[aria-current] {color:var(--blue);box-shadow:inset 0 -2px var(--action)}
+#steps button span {display:flex;align-items:center;gap:6px;color:var(--tag);font-size:12px;font-weight:600}
+#steps button span::before {content:"";width:10px;height:10px;background:var(--layer);border-radius:2px}
+#steps button.complete span::before {clip-path:polygon(0 50%,14% 36%,39% 61%,85% 10%,100% 23%,39% 90%);background:var(--teal);border-radius:0}
+#next {margin-left:auto;color:var(--on-action);background:var(--action);border-color:var(--action)}
+#next:enabled:hover {background:var(--action-hover)}
+#next:disabled {background:var(--fog);border-color:var(--edge);color:var(--quiet);opacity:1}
+#builder {grid-column:2;grid-row:1/3;padding:18px 12px}
+@media(min-width:801px) {
+ #setup {position:sticky;top:50px;overflow:auto;max-height:calc(100dvh - 98px);scrollbar-width:thin;padding:0 3px 5px}
+}
+#toggleSettings {display:none}
+#setupTitle {padding:0}
+#instruction {margin:6px 0 14px}
+#setup h3 {font-size:13px;margin:12px 0 5px}
+#settings {padding:0;margin:0;border:none}
+#setup .field {display:block;margin:0 0 12px;font-weight:600}
+#setup .field :is(input,select) {display:block;width:100%;margin-top:4px;padding:5px 8px;font-weight:400;text-overflow:ellipsis}
+#setup .check {display:flex;align-items:center;gap:8px;cursor:pointer;padding:7px 0;font-weight:600;overflow-wrap:anywhere}
+#setup .check input {flex:none;width:15px;height:15px;padding:0;margin:0;accent-color:var(--action)}
+#setup .explain {font-size:12px;line-height:18px;margin:4px 0 10px;overflow-wrap:anywhere}
+#settings .sourceName {font:13px/19px var(--mono);overflow-wrap:anywhere;margin:4px 0 10px}
+#settings:disabled {opacity:.63}
+#controlNote:not(:empty) {border-top:1px solid var(--rule);margin-top:12px;padding:10px 0;color:var(--blue)}
+#settings .projection {border-block:1px solid var(--rule);padding:3px 0;margin:4px 0}
+.projection summary {font:600 13px var(--ui);padding-left:22px}
+.projection summary::before {display:none}
+.projection summary::after {left:4px}
+.columnList {border:1px solid var(--rule);border-radius:5px;margin-bottom:10px;max-height:148px;overflow:auto}
+.columnList>div,.columnTools {display:flex;align-items:center;padding:0 5px}
+.columnTools {color:var(--quiet);margin-bottom:4px}
+.columnTools button,.columnList button {padding:2px 7px;border:none;color:var(--blue);font-weight:500}
+.columnTools button:first-child {margin-left:auto}
+.columnList button {font:13px/22px var(--mono);text-align:left;flex:1;color:var(--ink);white-space:nowrap;
+ overflow:hidden;text-overflow:ellipsis;margin-left:6px}
+.columnList button[aria-pressed=true] {background:var(--wash);color:var(--blue)}
+#mode {display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 10px;font-size:15px;font-weight:650}
+#mode span {font-size:13px;color:var(--quiet);font-weight:400}
+#useControls {color:var(--blue)}
+.building .compute {margin-top:8px}
+.building #run:not(.primary) {color:var(--blue);min-width:84px}
+.building #run:not(.primary)::before {content:"▶";margin-right:9px;font-size:12px}
+.building .codebox {height:clamp(166px,28dvh,400px);resize:vertical;min-height:100px}
+#statuses,#finish {display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 10px}
+#statuses button {padding:3px 9px;font-weight:500}
+#statuses button[aria-pressed=true] {color:var(--blue);border-color:var(--focus);background:var(--wash);font-weight:650}
+#finish {margin-top:16px;border-top:1px solid var(--rule);padding-top:12px;gap:7px 12px;overflow-wrap:anywhere}
+#finish strong {color:var(--teal)}
+#finish span {color:var(--quiet)}
+@media(max-width:1170px) {
+ #steps {gap:5px}
+ #steps button:not(#next) {padding-right:13px}
+ .building #details {display:none}
+}
+@media(max-width:1020px) {
+ .workbench.building {grid-template-rows:auto auto 1fr}
+ .building nav {grid-row:1}
+ #builder {grid-column:1;grid-row:2/4;padding:14px 11px}
+ #steps {grid-column:2;grid-row:2}
+ .building .workspace {grid-column:2;grid-row:3}
+ .building .compute {gap:7px}
+}
+@media(max-width:800px) {
+ .building .tableViews {display:none}
+ #builder {overflow:auto;padding:0 12px;border:1px solid var(--rule);border-top:0;border-radius:0}
+ #steps {border-radius:8px 8px 0 0}
+ #toggleSettings {display:flex;align-items:center;justify-content:space-between;border:0;padding:8px 1px;color:var(--blue)}
+ #toggleSettings::after {content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin-right:5px}
+ #toggleSettings[aria-expanded=true]::after {transform:rotate(225deg)}
+ #toggleSettings[aria-expanded=false]+#setup,#setupTitle {display:none}
+ #setup {padding-bottom:6px}
+ #instruction {margin:0 0 8px}
+ #setup .field {margin-bottom:7px}
+ .building .codebox,#editor .codebox {height:154px}
+ #steps button:not(#next) {font-size:13px}
+}
+@media(max-width:650px) {
+ .workbench nav {gap:0;padding-bottom:4px}
+ nav .workspaceViews button {min-height:32px;height:32px}
+ .workbench nav #newQuery {font-size:0;gap:0;padding:6px;width:32px;height:32px}
+ .workbench nav .workspaceViews {min-width:0}
+ .workbench nav .workspaceViews button {padding-inline:5px}
+ nav .tableViews {gap:2px}
+ .building .hint,.building #connection.ready,#mode span {display:none}
+ .building .codebox,#editor .codebox {height:132px}
+ #steps {flex-wrap:wrap;gap:3px 8px;padding:0 10px}
+ #steps button:not(#next) {padding:5px 10px 5px 1px;line-height:18px}
+ #steps button span {font-size:11px}
+ #next {padding:5px 8px;font-size:12px}
+ #steps button.gold {padding-right:0}
+ #steps:has(#next:disabled) #next {padding-inline:5px}
+ .building #editor {padding-top:7px}
+ .building .resultsbar {margin-top:10px;padding:7px 0}
+ .building #resultTools {margin-left:auto}
+ #lesson {margin:6px 0 8px;gap:4px}
+ #lesson span {width:100%}
+ .tools:has(#examples) {gap:4px}
+ .building .compute {margin-block:4px 8px}
+}
+@media(max-width:480px) {
+ #steps {display:grid;grid-template-columns:repeat(3,1fr);gap:0 8px}
+ #next {grid-column:1/-1;width:100%;margin:6px 0}
+ .building .resultsbar {flex-wrap:wrap}
+ #builder {max-height:38dvh}
+ #toggleSettings {position:sticky;top:0;z-index:2;background:var(--surface)}
+ .building #setup {scroll-margin-top:38px}
+ #editor .hint {font-size:11px}
+}
+@media(max-width:360px) {
+ .workspaceViews button svg {display:none}
+ .workbench nav .workspaceViews {gap:0}
+}
+
+#answer {color:var(--ink);margin:0 0 10px;overflow-wrap:anywhere}
+#answer strong {font-size:16px}
+#editor:has(#lesson:not([hidden])) #context {display:none}
+#results .flagged td {background:color-mix(in srgb,var(--highlight) 62%,var(--surface))}
+#results .flagged td:first-child {box-shadow:inset 3px 0 var(--gold);color:var(--gold);font-weight:650}
+#results .accepted td:first-child {color:var(--teal)}
+#toggleSettings span {flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;
+ font-size:12px;font-weight:400;color:var(--quiet);margin:0 12px}
+@media(max-width:360px) {
+ #toggleSettings span {white-space:normal;overflow-wrap:anywhere;line-height:16px}
+}
+@media(max-width:650px) {
+ .workbench:has(#lesson:not([hidden])) .workspace>.bar {display:none}
+ #lesson {margin-bottom:4px}
+ .workbench:has(#lesson:not([hidden])) :is(#connection.ready,#details,.hint) {display:none}
+ .workbench:has(#lesson:not([hidden])) .compute {margin-block:6px;gap:5px}
+ .workbench:has(#lesson:not([hidden])) .compute button {padding-inline:7px;min-width:auto}
+ #mode:has(+ .buttons #useControls:not([hidden])) {flex-basis:100%}
+ #mode:has(+ .buttons #useControls:not([hidden])) span {display:block}
+}

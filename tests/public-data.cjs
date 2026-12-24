@@ -63,6 +63,27 @@ async function main() {
     await page.locator("#results table").waitFor();
     await page.locator("#run:enabled").waitFor();
 
+    // Build a real Silver and Gold pair without ever filling the SQL editor.
+    const next = page.locator("#next:enabled");
+    const choose = (name,value)=>page.getByRole("combobox",{name,exact:true}).selectOption(value);
+    await choose("Source table","bronze.rides");
+    await page.locator("#run").click();
+    await next.click();
+    await page.locator("#setupTitle").getByText("Prepare rows").waitFor();
+    await next.click();
+    await page.locator("#setupTitle").getByText("Summarize data").waitFor();
+    await next.waitFor();
+    assert.equal(await page.locator("#results td").innerText(),"50661");
+    await choose("Group by","member_casual");
+    await page.locator("#run").click();
+    await next.click();
+    await page.locator("#finish:visible").waitFor();
+    const byMember = await page.locator("#results tbody tr").evaluateAll(rows=>
+      rows.map(row=>Array.from(row.cells,cell=>cell.textContent)));
+    assert.deepEqual(byMember,[["casual","7918"],["member","42743"]]);
+    console.log("Built and saved the 50,661-ride summary offline using the pipeline controls.");
+    await page.locator('[data-panel="editor"]').click();
+
     // Native DuckDB 1.5.6 baselines for the public files, checked independently.
     const counts = await run(page, `SELECT
       (SELECT count(*) FROM bronze.taxi) AS taxi_rows,

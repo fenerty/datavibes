@@ -1,6 +1,5 @@
 import { $, action, button, clearDownloads, dismiss, download, field, modal, node, picker, problem, select, textbox } from "./ui.js";
 import { examples, keyOf, parseRecipe, recipe, suggest, validateName } from "./project.js";
-import { silverSQL, goldSQL } from "./transforms.js";
 import { binary } from "./engine.js";
 
 const note = text => node("p",text);
@@ -8,9 +7,8 @@ const readout = text => node("pre",text,"readout");
 const formatOf = file => file?.name.split(".").pop().toLowerCase();
 const preview = spec => readout(JSON.stringify(spec,null,2));
 const maxProjectBytes = 2_000_000;
-const options = table => table.columns.map(([name,type])=>[name,name+" · "+type]);
 
-export function dialogs(state, {install, openQuery, reset}) {
+export function dialogs(state, {install, reset}) {
   function importFiles(initial=[]) {
     const fileInput = picker(".csv,.parquet",true);
     const list = node("div");
@@ -43,7 +41,7 @@ export function dialogs(state, {install, openQuery, reset}) {
       });
       const base = replacing?{sources:[],views:[]}:state.project;
       await install({...base,sources:[...base.sources,...added]},{
-        replace:replacing,focus:"bronze."+added[0].name
+        replace:replacing,imported:true,focus:"bronze."+added[0].name
       });
     },"accent");
     load(initial);
@@ -78,84 +76,11 @@ export function dialogs(state, {install, openQuery, reset}) {
     name.focus();
   }
 
-  function workflow(silver) {
-    const tables = state.catalog.filter(t=>!silver || t.layer!=="gold");
-    if (!tables.length) return importFiles();
-    const selected = tables.find(t=>keyOf(t)===state.selected) ||
-      tables.find(t=>t.layer==="bronze") || tables[0];
-    const settings = node("div");
-    modal(silver?"Check for repeated records":"Summarize a table",note(silver
-      ? "Choose matching tables. Every input row stays visible. Identical repeats count once. Conflicting records, missing keys, and invalid numbers are flagged."
-      : "Choose a table and a measure. A checked Silver table contributes accepted rows only. Inspect the generated SQL before saving."),settings);
-    let generate;
-    if (silver) {
-      const choices = tables.map(t=>{
-        const box = node("input");
-        box.type = "checkbox";
-        box.checked = t === selected;
-        const label = node("label",null,"check");
-        label.append(box,keyOf(t));
-        settings.append(label);
-        return {t,box};
-      });
-      const key = node("select"), measure = node("select");
-      settings.append(field("Record key",key),field("Numeric measure",measure));
-      function update() {
-        const first = choices.find(c=>c.box.checked)?.t;
-        const names = first ? options(first) : [];
-        const oldKey = key.value, oldMeasure = measure.value;
-        for (const dropdown of [key,measure]) {
-          dropdown.replaceChildren(...names.map(([value,title])=>new Option(title,value)));
-        }
-        key.value = names.find(([v])=>v===oldKey)?.[0] || names.find(([v])=>/(^|_)id$/i.test(v))?.[0] || names[0]?.[0] || "";
-        measure.value = names.find(([v])=>v===oldMeasure)?.[0] ||
-          names.find(([v])=>/^(miles|amount|value|distance|price|steps)$/i.test(v))?.[0] ||
-          names.find(([v])=>v!==key.value)?.[0] || "";
-      }
-      for (const c of choices) c.box.onchange = update;
-      update();
-      generate = () => {
-        const selected = choices.filter(c=>c.box.checked).map(c=>c.t);
-        const sql = silverSQL(selected,{key:key.value,measure:measure.value});
-        return {title:"Check repeats",layer:"silver",name:"checked",target:keyOf(selected[0]),sql,
-          note:"Inspect dv_status before saving. Summarize uses only accepted rows. dv_row is the position in this scan."};
-      };
-    } else {
-      const source = select(tables.map(t=>[keyOf(t),keyOf(t)]),keyOf(selected));
-      const operation = select([["sum","Sum"],["avg","Average"],["count","Count rows"]]);
-      const measure = node("select"), group = node("select");
-      settings.append(field("Source",source),field("Calculation",operation),field("Measure",measure),field("Group by",group));
-      const chosen = () => tables.find(t=>keyOf(t)===source.value);
-      function update() {
-        const columns = options(chosen());
-        measure.replaceChildren(...columns.map(([v,l])=>new Option(l,v)));
-        measure.value = columns.find(([v])=>v==="dv_value")?.[0] ||
-          columns.find(([v])=>/^(miles|amount|value|distance|price|steps)$/i.test(v))?.[0] || columns[0][0];
-        group.replaceChildren(new Option("All rows",""),...columns.map(([v,l])=>new Option(l,v)));
-      }
-      source.onchange = update;
-      operation.onchange = ()=>measure.disabled = operation.value==="count";
-      update();
-      generate = () => ({
-        title:"Summary",layer:"gold",name:"summary",target:source.value,
-        sql:goldSQL(chosen(),{measure:measure.disabled?"":measure.value,group:group.value,operation:operation.value}),
-        note:"Review the calculation and its scope, then save it as a Gold view."
-      });
-    }
-    $("content").append(note("Numeric checks accept plain decimals with up to six fractional digits. Edit the SQL for other formats."));
-    action("Preview SQL",()=>{
-      const draft = generate();
-      if (draft.sql.length>16000) throw Error("Select fewer tables for this query.");
-      dismiss();
-      openQuery(draft,true);
-    },"accent");
-  }
-
   function saveProject() {
     const spec = recipe(state.project,state.catalog);
     const json = JSON.stringify(spec,null,2);
     if (new Blob([json]).size > maxProjectBytes) throw Error("Project exceeds 2 MB. Save fewer or narrower views.");
-    modal("Save project",note("Review before saving. This file includes table aliases, schema, and saved view SQL. Those can reveal sensitive information. It excludes input rows, results, and unsaved drafts."),
+    modal("Save project",note("Review before saving. This file includes column names and types, table names suggested from filenames, and saved SQL. Filter values and other text in the SQL can reveal private information. Input rows, results, drafts, and control settings are excluded."),
       note(spec.sample?"The built-in cycling files will reconnect automatically.":
         "Keep your original files. You’ll select them again when opening this project."),preview(spec));
     action("Download project",()=>{download(json,"workspace.datavibes.json");dismiss();},"accent");
@@ -207,12 +132,12 @@ export function dialogs(state, {install, openQuery, reset}) {
   function about() {
     modal("About datavibes",note("A local SQL workspace by Austin P. Fenerty. Inspired by the Databricks SQL editor. Independent of Databricks."),
       node("h3","Start with your files"),
-      note("Import CSV or Parquet into Bronze. Use Check repeats to compare matching exports, then save the query as a Silver view. Summarize it and save the result as Gold. Project lets you save the steps."),
+      note("Import CSV or Parquet into Bronze. Use Pipeline to prepare a Silver view and summarize it in Gold. Run previews after making changes. Save the project to keep your view definitions."),
       node("h3","Privacy and limits"),
       note("This early build is for public or synthetic data. The app runs in your browser without a remote query service. Browser recovery, extensions, device caches, and folder sync are outside its control."),
       note("Queries have a 60-second timeout. Large scans, sorts, and exports may exceed memory. Exports run the full SQL again, so time-dependent results can change."),
       note("Engine · DuckDB "+(state.version || "starting")));
     action("Open-source notices",()=>download(binary("notices"),"datavibes-notices.txt"));
   }
-  return {importFiles,saveView,project,about,workflow};
+  return {importFiles,saveView,project,about,saveProject};
 }

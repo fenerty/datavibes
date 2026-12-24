@@ -40,7 +40,7 @@ test("one local project from Bronze to Gold, download, clear, and reopen", {time
   };
   const save = async name=>{
     await hit("#saveView");
-    await page.getByLabel("View name").fill(name);
+    await page.getByLabel("View name",{exact:true}).fill(name);
     await command("Save view");
     return waitDone();
   };
@@ -69,28 +69,55 @@ test("one local project from Bronze to Gold, download, clear, and reopen", {time
     await page.setViewportSize({width,height:850});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"overflow at "+width);
   }
+  const next = async heading=>{
+    await hit("#next");
+    await page.locator("#setupTitle").getByText(heading,{exact:true}).waitFor();
+    return result();
+  };
+  await hit("#buildExample");
+  assert.equal((await result()).length,6);
+  assert.deepEqual((await next("Prepare rows")).map(r=>r[0]),
+    ["accepted","accepted","accepted","repeat","accepted","accepted"]);
+  const miles = [["91.000000","5","0"]];
+  assert.deepEqual(await next("Summarize data"),miles);
+  assert.ok(await page.locator("#chart").isHidden());
+  await hit("#next");
+  await page.locator("#finish:visible").waitFor();
+  await hit("#next");
+  const demo = await download(()=>command("Download project"));
+  await project("Open project");
+  await page.locator("dialog input").setInputFiles({name:"sample.json",mimeType:"application/json",buffer:demo});
+  await command("Review project");
+  await command("Open and run");
+  assert.deepEqual(await waitDone(),miles);
   await hit("#import");
   await page.locator("#content input[type=file]").setInputFiles(files);
   await command("Import to Bronze");
   assert.equal((await waitDone())[0][0],"001");
-  await hit("#clean");
-  await page.getByLabel("bronze.second").check();
-  await command("Preview SQL");
-  assert.deepEqual((await waitDone()).map(row=>row.at(-1)),
+  await page.getByLabel("Combine tables").selectOption("append");
+  await page.getByRole("checkbox",{name:"bronze.second"}).check();
+  await hit("#run");
+  assert.equal((await result()).length,7);
+  assert.equal((await next("Prepare rows")).length,7);
+  await page.getByLabel("Check repeats").check();
+  await page.getByLabel("Silver view name").fill("transactions");
+  await hit("#run");
+  assert.deepEqual((await result()).map(row=>row[0]),
     ["accepted","accepted","conflict","repeat","conflict","invalid_measure","accepted"]);
-  await save("transactions");
-  await hit("#summarize");
-  await page.getByLabel("Group by").selectOption("category");
-  await command("Preview SQL");
+  await next("Summarize data");
+  await page.getByLabel("Gold view name").fill("spending");
+  await page.getByRole("combobox",{name:"Group by",exact:true}).selectOption("category");
+  await hit("#run");
   const expected = [["Cafe","19.100000","2","0"],["Market","8.000000","1","0"]];
-  assert.deepEqual(await waitDone(),expected);
-  assert.deepEqual(await save("spending"),expected);
-  await hit('[data-panel="lineage"]');
+  assert.deepEqual(await result(),expected);
+  await hit("#next");
+  await page.locator("#finish").getByText("View lineage").click();
   await page.locator("#inspect").getByText("silver.transactions",{exact:true}).click();
   assert.ok((await page.locator("#inspect").innerText()).includes("bronze.second"));
   await hit('[data-panel="sample"]');
   await page.locator("#sample tbody td").first().waitFor();
-  await hit('[data-panel="editor"]');
+  await page.locator("#tree button").getByText("spending").click();
+  await hit("#queryTable");
   assert.deepEqual(await result(),expected);
   const bytes = await download(()=>hit("#download"));
   assert.equal(bytes.subarray(0,4).toString(),"PAR1");
@@ -106,6 +133,7 @@ test("one local project from Bronze to Gold, download, clear, and reopen", {time
   await page.press("#sql","Control+Enter");
   assert.deepEqual(await result(),[["<b>plain</b>"]]);
   assert.equal(await page.locator("#results b").count(),0);
+  assert.deepEqual(await save("literal"),[["<b>plain</b>"]]);
   await project("Clear workspace");
   await command("Clear workspace");
   assert.equal(await page.locator("#sql").inputValue(),"");
