@@ -143,6 +143,9 @@ test("editable steps keep user SQL, safe defaults, and saved definitions on narr
   await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
   await click("#buildExample");
   await ready();
+  // The preconfigured cycling example leaves room for SQL and results.
+  assert.equal(await page.locator("#toggleSettings").getAttribute("aria-expanded"),"false");
+  assert.ok(await page.locator("#settings").isHidden());
   await edit("SELECT ride_id, miles FROM bronze.rides_a; -- a note");
   await click("#next");
   await ready();

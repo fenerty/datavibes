@@ -8,7 +8,6 @@ import { pipeline } from "./pipeline.js";
 import { refreshCounts, resumeProject } from "./resume.js";
 import { dashboards } from "./dashboards.js";
 import { validateBoards } from "./dashboard-model.js";
-import { designPipeline } from "./agent-pipeline-dialog.js";
 
 const blank = () => ({sources:[],views:[],demo:false});
 const state = {project:blank(),catalog:[],selected:"",version:"",drafts:[],active:0};
@@ -23,8 +22,7 @@ const boards=dashboards(state,{table,install,queryBatch,openQuery,show:()=>showP
   stop:()=>job?.close(),startPipeline:()=>$("pipeline").click(),saveProject:form.saveProject,snapshot});
 const builder = pipeline(state,{execute,install,dropResult,enterEditor:()=>showPanel("editor"),
   openProject:form.saveProject,showLineage:key=>{state.selected=key;drawCatalog();showPanel("lineage");},
-  importFiles:form.importFiles,createDashboard:boards.create,
-  design:(source,meta,current)=>designPipeline({state,source,meta,current,snapshot,install})});
+  importFiles:form.importFiles,createDashboard:boards.create});
 const titleCase = word => word[0].toUpperCase()+word.slice(1);
 
 function snapshot() {
@@ -118,7 +116,7 @@ function showResult(data,sql,status) {
 
 // Rebuild in isolation. A broken file or view must never replace a working
 // catalog. Only the winning worker is kept after all definitions bind.
-async function install(project,{replace=false,focus,validate,expected,imported=false,guidedSave=false,workspace,preview=true,folderPlan,design}={}) {
+async function install(project,{replace=false,focus,validate,expected,imported=false,guidedSave=false,workspace,preview=true,folderPlan}={}) {
   if (job) return;
   const candidate = new Session();
   job = candidate;
@@ -132,12 +130,11 @@ async function install(project,{replace=false,focus,validate,expected,imported=f
     $("actions").before(progress);
     const stop = button("Stop",()=>{scan.abort(Error("Stopped."));candidate.close();});
     progress.append(" ",stop);
-    if (folderPlan || design) progress.scrollIntoView({block:"nearest"});
+    if (folderPlan) progress.scrollIntoView({block:"nearest"});
   }
   try {
     if (folderPlan) project=await snapshotFolder(project,folderPlan,AbortSignal.any([scan.signal,dialogSignal()]));
     const {catalog,version,folderStats=[]} = await candidate.start(project,expected,!!folderPlan);
-    if (design) workspace=design.workspace(catalog);
     validateBoards(replace?workspace?.boards:state.boards,catalog);
     if (workspace) restored=await resumeProject(workspace,project,catalog,candidate,preview);
     const sources=project.sources.map(s=>({...s,columns:catalog.find(t=>t.layer==="bronze" && t.name===s.name).columns,
@@ -145,12 +142,6 @@ async function install(project,{replace=false,focus,validate,expected,imported=f
     if (folderPlan) {
       progress.remove();
       if (job!==candidate || !await reviewFolder({...project,sources},folderPlan)) return;
-    }
-    if (design) {
-      const review=await design.inspect(restored,candidate);
-      progress.remove();
-      if (job!==candidate || candidate.closed || !await design.review(review)) return;
-      if (!design.current() || candidate.closed) return;
     }
     if (validate) await candidate.request({op:"run",sql:queryOf(catalog.find(t=>keyOf(t)===focus))});
     const changed=!replace && !guidedSave && (state.project.sources.some(s=>!project.sources.includes(s)) ||
@@ -378,8 +369,7 @@ function showPanel(name,deferred=false) {
     inspect.append(flow,node("p","Direct table references in saved definitions. Select a table to follow its inputs."));
   }
   if (view) {
-    if (view.layer==="gold") inspect.append(button("Create dashboard",()=>boards.create(keyOf(view))),
-      button("Design with agent",()=>boards.design(keyOf(view))));
+    if (view.layer==="gold") inspect.append(button("Create dashboard",()=>boards.create(keyOf(view))));
     inspect.append(node("h3","View definition"),node("pre",view.sql,"readout"),
       button("Edit definition",()=>openQuery({...view,title:"Edit "+state.selected,target:state.selected})));
   }
