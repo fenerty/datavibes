@@ -218,6 +218,22 @@
       ms:Math.round(performance.now() - start), depends};
   }
 
+  function profile(input) {
+    const {sql} = validate(input);
+    const start = performance.now();
+    const report = connection.query("EXPLAIN (ANALYZE, FORMAT JSON) SELECT * FROM (\n" +
+      sql + "\n) LIMIT " + (previewSize + 1));
+    const raw = report.getChildAt(1)?.get(0);
+    if (typeof raw !== "string" || raw.length > 2000000) throw Error("Plan unavailable or too large.");
+    let plan = JSON.parse(raw).operator?.[0];
+    // 2.0 wraps the measured query in collection and profiling operators.
+    while (["RESULT_COLLECTOR","EXPLAIN_ANALYZE"].includes(plan?.name))
+      plan = plan.children?.[0];
+    if (!plan?.name)
+      throw Error("No operator profile returned.");
+    return {plan,ms:Math.round(performance.now()-start)};
+  }
+
   function exportParquet(input) {
     const {sql} = validate(input);
     // Export the original, full, typed query. The display projection and
@@ -239,6 +255,8 @@
         postMessage(result);
       } else if (status === "ready" && data.op === "run") {
         postMessage(run(data.sql));
+      } else if (status === "ready" && data.op === "profile") {
+        postMessage(profile(data.sql));
       } else if (status === "ready" && data.op === "export") {
         const result = exportParquet(data.sql);
         postMessage(result, [result.bytes.buffer]);
