@@ -389,7 +389,10 @@ test("folder snapshots check every file, count overlap per record and evaluate s
   for (const failed of [result.missing,result.blank]) assert.match(failed.error, /blank.*bronze\.keyed/i);
   assert.match(result.quotedBlank.error, /blank.*bronze\.codes/i);
   assert.match(result.emptyConflict.error, /conflict.*bronze\.empties/i);
-  for (const failed of [result.short,result.long]) assert.match(failed.error, /CSV|columns/i);
+  for (const failed of [result.short,result.long]) {
+    assert.match(failed.error, /part\.csv.*bronze\.logs.*CSV/);
+    assert.doesNotMatch(failed.error, /#A|#B|strict_mode/);
+  }
   assert.deepEqual(result.bound.folderStats, [{name:"logs", raw:205, kept:205}]);
   assert.match(result.cast.error, /silver\.priced.*conversion/i);
 });

@@ -253,7 +253,7 @@
     return readers;
   }
 
-  function addFolder({name, recordKey, files}, readers, expected) {
+  function addFolder({name, format, recordKey, files}, readers, expected) {
     let columns = expected, fields, key;
     // Aggregate complete typed records within each file, including nulls.
     // Use internal names so headers cannot collide with the bookkeeping.
@@ -278,6 +278,11 @@
         connection.query(dest + "SELECT *, count(*) AS copies FROM (" + sql +
           ") AS records(" + fields.join(",") + ") GROUP BY ALL");
       } catch (error) {
+        // DuckDB's full parser diagnostics may echo records and suggest
+        // disabling strict mode. Give a correction the user can make instead.
+        if (format === "csv" && /^(Invalid Input|Conversion) Error/i.test(error.message))
+          throw Error("Could not read " + files[i].name + " for bronze." + name +
+            ". Check the CSV header, comma separators, field counts, quotes, and line endings.");
         throw Error(error.message + " Check " + files[i].name + ".");
       }
     }
