@@ -43,7 +43,7 @@ export function dialogs(state, options) {
         if (!["csv","parquet"].includes(format)) throw Error("Use an uncompressed CSV or Parquet file.");
         return {name,file,format};
       });
-      const base = replacing?{sources:[],views:[]}:state.project;
+      const base = replacing?{sources:[],views:[],demo:false}:state.project;
       await install({...base,sources:[...base.sources,...added]},{
         replace:replacing,imported:true,focus:"bronze."+added[0].name
       });
