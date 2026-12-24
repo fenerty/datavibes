@@ -52,6 +52,14 @@ Version 4 adds dashboard definitions and active dashboard selection to full work
 
 Validate dashboard bindings before replacing a catalog. Keep existing designs on additive changes, require repair before removing required fields, and clear data on reset. On a successful refresh, recompute the visible board from the new worker. Inactive boards query that worker when selected. Never represent prior rows as current after a failed widget query. A cancelled candidate cannot change the displayed board.
 
+## Dashboard design handoff
+
+An explicit copy or download exports a versioned request for one Gold view. The person chooses up to 32 scalar fields and writes the goal, row meaning, descriptions, and optional units. Include only those inputs, broad types, opaque IDs, a fresh request ID, and fixed design instructions. Never send the project, identifiers from the catalog, raw records, sample values, statistics, generated SQL, or filter choices. The browser makes no agent request. The person decides whether to give the text to another service.
+
+Keep the selected column mapping in memory for this dialog only. Bind it to the exact catalog entry. Treat returned JSON as untrusted. Bound it to 32 KiB and require the current request ID, selected field IDs, valid operations and layouts, and a single new dashboard with no detail tables. Reject unknown properties and unsupported field types. Regenerate queries locally through the existing dashboard compiler and worker policy. Show a non-mutating preview with SQL and result limits. Only explicit acceptance adds the board. Closing, changing the request, replacing the catalog, or applying ends the handoff. Ordinary project saves carry the accepted layout, never the request or proposal.
+
+The visual guide lives beside the landing page. Capture only synthetic workflows in an isolated browser. Stage only reviewed guide files. Use the contribution checklist and local capture scripts to keep it current without a separate CI workflow.
+
 ## Standalone dashboard snapshots
 
 Treat a shareable HTML file as an explicit publication of everything inside it. Build a separate offline viewer with a fixed script and restrictive content security policy. Never export the running workspace, its DOM, the query engine, or a hidden copy of a dataset. Insert escaped inert JSON into a fixed template. Render all text as text. The viewer needs no network, storage, worker, file picker, or access to the author's computer.

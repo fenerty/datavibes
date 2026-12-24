@@ -32,6 +32,12 @@ After saving Gold, let a person pick a table and start with a dashboard they can
 
 Refresh the visible dashboard with the rest of the lakehouse. Reopening a project should restore the dashboard designs and active selection without storing chart data. A failed refresh, cancelled change, or incompatible view replacement must leave the last working dashboard available.
 
+## Design a dashboard with an agent
+
+Let someone ask their own agent for an editable dashboard without giving it the project, column names, or raw data. Start from one Gold view. The person writes a goal, what one row means, and descriptions for selected fields. Show the complete outgoing request for review. Accept only a bounded design in return. Run the calculations locally and show real values, assumptions, and generated SQL before adding a new dashboard. Keep the existing dashboard intact on failure or cancellation.
+
+Publish a separate visual guide using real browser captures of the synthetic example. Keep it usable on a narrow screen and keep guide assets out of the workspace download. Maintain the guide as part of each visible change.
+
 ## Share a dashboard
 
 Let the author review and download one dashboard as an interactive, self-contained HTML snapshot. Let the recipient inspect and compare published chart values and switch between explicitly approved filtered views offline. Make the date and fixed scope clear. Keep detail rows and the underlying lakehouse out of the file. Allow the author to omit widgets and rename titles for sharing. Show every value being shared, including optional views. Exporting never sends a file or grants access to the live project.
