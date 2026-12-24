@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>From ride logs to a dashboard · datavibes visual guide</title>
+  <meta name="description" content="Follow the cycling example, design a dashboard with your agent, share a snapshot, and refresh a local folder. Every step uses real screens from datavibes.">
+  <link rel="canonical" href="https://apf.fyi/datavibes/guide/">
+  <link rel="icon" href="../datavibes.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="guide.css">
+</head>
+<body>
+  <a class="skip" href="#build">Skip to the first step</a>
+  <header class="wrap">
+    <a class="brand" href="../"><img src="../datavibes.svg" width="28" height="28" alt="">datavibes</a>
+    <span>Visual guide</span>
+    <a class="launch" href="../app/" target="_blank" rel="noopener">Open workspace <span aria-hidden="true">↗</span></a>
+  </header>
+  <main class="wrap">
+    <div class="intro">
+      <div>
+        <p class="kicker">Cycling example &nbsp; / &nbsp; No SQL required</p>
+        <h1>From ride logs <br>to a dashboard</h1>
+        <p>Did you ride 100 miles this week? Two files say yes. Follow the extra ride through your lakehouse and build a dashboard you can trust.</p>
+        <a href="#build">Start the walkthrough ↓</a> <a href="#agent">Design with your agent ↓</a>
+      </div>
+      <div class="score">
+        <div>
+          <svg viewBox="0 0 28 22" aria-hidden="true"><circle cx="5.5" cy="15.5" r="4.5"/><circle cx="22.5" cy="15.5" r="4.5"/><path d="M5.5 15.5 10 7h9l-6 8.5H5.5M13 15.5 8.5 4H6m0 0h5m11.5 11.5L17.5 2h4"/></svg>
+          This week’s rides
+        </div>
+        <dl>
+          <div><dt>Six entries</dt><dd>104 mi</dd></div>
+          <div><dt>Thursday counted twice</dt><dd>−13 mi</dd></div>
+          <div><dt>Five rides</dt><dd>91 mi</dd></div>
+        </dl>
+      </div>
+    </div>
+
+    <div class="layout">
+      <nav id="chapters" aria-label="Chapters">
+        <p class="kicker">In this guide</p>
+        <a href="#build"><span>01</span> Build a pipeline</a>
+        <a href="#explore"><span>02</span> Explore a dashboard</a>
+        <a href="#agent"><span>03</span> Use your agent</a>
+        <a href="#share"><span>04</span> Share and save</a>
+        <a href="#refresh"><span>05</span> Refresh a folder</a>
+        <p>Open the workspace in a second tab. Select any screenshot to see it full size.</p>
+      </nav>
+      <div class="chapters">
+      <section id="build">
+        <div class="step">
+          <h2><span>01</span> Build a pipeline</h2>
+          <p class="lead">Open a fresh workspace. The built-in example uses invented ride logs, so you can follow along without importing a file.</p>
+          <h3>Compare the three totals</h3>
+          <p>Read the results below the SQL editor. Adding every row gives 104 miles. Counting each distance once gives 78 because two different rides were both 13 miles. Counting each <strong>ride ID</strong> once gives 91. Choose <strong>Build this pipeline</strong> above the editor.</p>
+          <figure>
+          <a href="images/workspace.png" target="_blank" rel="noopener"><img src="images/workspace.png" width="1360" height="850" alt="Weekly miles query with totals of 104, 91, and 78 and Build this pipeline above the editor."></a>
+          <figcaption>The left catalog shows the original files in Bronze, the checked rides in Silver, and the answer in Gold.</figcaption>
+        </figure>
+        </div>
+        <div class="step">
+          <h3>Find the extra Thursday ride</h3>
+          <p>Leave the two Bronze inputs selected. Choose <strong>Prepare data</strong> and then <strong>1 repeat</strong> above the results. Ride <code>003</code> appears in both files. The status button narrows the preview so you can inspect it.</p>
+          <figure>
+          <a href="images/prepare.png" target="_blank" rel="noopener"><img src="images/prepare.png" width="1360" height="850" loading="lazy" alt="Prepare step with ride 003 from the second file flagged as a repeat."></a>
+          <figcaption>Silver keeps the flagged row for review. The accepted status tells the next step which five rides to sum.</figcaption>
+        </figure>
+        </div>
+        <div class="step">
+          <h3>Save an answer you can check</h3>
+          <p>Choose <strong>Save Silver &amp; continue</strong>. Keep <strong>Sum</strong>, <strong>miles (checked)</strong>, and <strong>All rows</strong>. Choose <strong>Save Gold</strong>. You can inspect or edit the generated SQL at each step.</p>
+          <figure>
+          <a href="images/gold.png" target="_blank" rel="noopener"><img src="images/gold.png" width="1360" height="850" loading="lazy" alt="Summarize results and confirmation that gold.summary is saved in this tab."></a>
+          <figcaption>The Gold summary has one row. Look for 91 miles, five valid numbers, and zero invalid numbers.</figcaption>
+        </figure>
+          <aside><strong>Save before closing.</strong> A saved view lives in the current tab. Use <a href="#share">Save → Entire workspace</a> to keep your work on disk.</aside>
+        </div>
+      </section>
+
+      <section id="explore">
+        <div class="step">
+          <h2><span>02</span> Explore a dashboard</h2>
+          <p class="lead">Choose <strong>Dashboards</strong> in the left sidebar. The example opens <strong>Cycling overview</strong> using <code>gold.ride_log</code>. It has one row per ride, so you can filter by day or distance.</p>
+          <h3>Which rides were shorter than 15 miles?</h3>
+          <p>Select the <strong>Under 15 mi</strong> bar. The other charts and counters now describe just those rides. You can also focus a bar with the keyboard and press Enter.</p>
+          <figure>
+          <a href="images/dashboard.png" target="_blank" rel="noopener"><img src="images/dashboard.png" width="1151" height="844" loading="lazy" alt="Cycling overview filtered to Under 15 mi with counters, a line chart, a bar chart, and a table."></a>
+          <figcaption>Three short rides covered 36 miles, averaging 12 miles each. Choose <strong>Reset filters</strong> to get back to 91.</figcaption>
+        </figure>
+        </div>
+        <div class="step">
+          <h3>Change the question a chart answers</h3>
+          <p>Choose <strong>Edit</strong>, then the edit control on <strong>Rides by distance</strong>. The panel shows a bar for each distance band and counts the rides in it. Try changing its color. Use <strong>Done</strong> to return to the dashboard.</p>
+          <figure>
+          <a href="images/edit.png" target="_blank" rel="noopener"><img src="images/edit.png" width="1151" height="916" loading="lazy" alt="Dashboard editor with Rides by distance selected and its fields, calculation, and appearance controls."></a>
+          <figcaption>Use the same controls on charts you make yourself and ones your agent proposes.</figcaption>
+        </figure>
+        </div>
+      </section>
+
+      <section id="agent">
+        <div class="step">
+          <h2><span>03</span> Use your agent</h2>
+          <p class="lead">Your agent designs a layout from descriptions. Your browser computes the numbers. Start in a fresh cycling example or continue from the last chapter.</p>
+          <blockquote>“How far did I ride each day, and how many rides and miles did I log in total?”</blockquote>
+          <h3>Describe one Gold table</h3>
+          <p>Choose <strong>Dashboards → New dashboard</strong>. Select <code>gold.ride_log</code>, then <strong>Design with agent → Use cycling example</strong>. That fills in the question above and selects just two fields.</p>
+          <figure>
+          <a href="images/agent-fields.png" target="_blank" rel="noopener"><img src="images/agent-fields.png" width="749" height="698" loading="lazy" alt="Design with agent with two selected fields, descriptions, and mi as the distance unit."></a>
+          <figcaption>Each row is one accepted ride. Day and distance are enough to answer the question. The ride ID stays unchecked.</figcaption>
+        </figure>
+          <aside><strong>Using your own data?</strong> Start from a saved Gold view and choose <strong>Design with agent</strong>. Say what one row means. If each row is a month, counting rows counts months. Describe only the fields you need and include units.</aside>
+        </div>
+        <div class="step">
+          <h3>Give the agent only the reviewed request</h3>
+          <ol>
+            <li>Choose <strong>Review request</strong>. Read the whole text, including your wording. The app replaces table and field names with IDs like <code>G1</code> and <code>F2</code>.</li>
+            <li>Keep the dialog open. Choose <strong>Copy request</strong> or <strong>Download JSON</strong>. Give just that text or JSON file to an agent with no access to your browser or files. The instructions are already in the request.</li>
+            <li>Paste the reply under <strong>Agent response</strong> or use <strong>Choose JSON file</strong>. Choose <strong>Preview dashboard</strong>.</li>
+          </ol>
+          <figure>
+          <a href="images/agent-request.png" target="_blank" rel="noopener"><img src="images/agent-request.png" width="749" height="670" loading="lazy" alt="Review request with the question and field list above the JSON response."></a>
+          <figcaption>The request and response share a temporary ID. If you start over, send the new request. A reply from an earlier dialog will fail.</figcaption>
+        </figure>
+          <aside><strong>Keep private details out of your wording.</strong> An external service may retain what you send. Never give it the project, data files, results, or screenshots. The local preview will contain real values.</aside>
+        </div>
+        <div class="step">
+          <h3>Check the math before adding anything</h3>
+          <p>Expand <strong>Check field mapping</strong> to match the IDs to your local columns and units. Open <strong>Data and SQL</strong> under a chart to inspect the calculation. Check for five rides, 91 miles, and just 13 miles on Thursday.</p>
+          <figure>
+          <a href="images/agent-preview.png" target="_blank" rel="noopener"><img src="images/agent-preview.png" width="969" height="766" loading="lazy" alt="Local preview with Total rides 5, Total miles 91, and five bars showing miles by day."></a>
+          <figcaption>An agent that saw only the cycling request proposed these two counters and a bar chart. Your layout may differ.</figcaption>
+        </figure>
+          <details><summary>What if my reply fails or a total looks wrong?</summary>
+            <p>Use the JSON reply alone, with no explanation. Ask the agent to correct the design using the same request ID and field IDs. For a wrong calculation, choose <strong>Back</strong> and paste a revision. Keep the data and error screenshots local.</p>
+          </details>
+        </div>
+        <div class="step">
+          <h3>Make the design yours</h3>
+          <p>Name the dashboard and choose <strong>Add dashboard</strong>. Select <strong>Edit</strong> to change the chart order, fields, titles, or calculations. Use <strong>Done</strong> when you finish. Your other dashboards remain available in the name menu.</p>
+          <figure>
+          <a href="images/agent-dashboard.png" target="_blank" rel="noopener"><img src="images/agent-dashboard.png" width="1360" height="850" loading="lazy" alt="My rides and mileage in the regular dashboard workspace with Edit and Export HTML controls."></a>
+          <figcaption>Save the entire workspace to reuse this dashboard after a refresh. You only need the agent again if you want a new design.</figcaption>
+        </figure>
+        </div>
+      </section>
+
+      <section id="share">
+        <div class="step split">
+          <div>
+            <h2><span>04</span> Share and save</h2>
+            <p class="lead">Keep the project for yourself. Share a separate HTML file containing only the views you reviewed.</p>
+            <h3>Make a copy for a friend</h3>
+            <ol>
+              <li>Switch back to <strong>Cycling overview</strong> and clear any filters. Choose <strong>Export HTML</strong>.</li>
+              <li>Leave only <strong>Total miles</strong> and <strong>Rides by distance</strong> checked. Set <strong>Interactive filter</strong> to <strong>Rides by distance</strong>. Select <strong>Under 15 mi</strong>.</li>
+              <li>Choose <strong>Review export</strong>. Check every label, number, and group. Even a difference between two views can reveal something private.</li>
+              <li>Choose <strong>Save settings</strong> to reuse this setup, then <strong>Download HTML</strong>. Open <code>dashboard.html</code> offline and try the filter before sharing.</li>
+            </ol>
+          </div>
+          <figure>
+          <a href="images/export.png" target="_blank" rel="noopener"><img src="images/export.png" width="581" height="718" loading="lazy" alt="Review export showing the overview and one linked group and the buttons Save settings and Download HTML."></a>
+          <figcaption>Anyone with the HTML can read both views, including 91 miles overall and 36 for the short rides.</figcaption>
+        </figure>
+        </div>
+        <div class="step split">
+          <div>
+            <h3>Save the private project</h3>
+            <p>Choose <strong>Save</strong> in the workspace header. Select <strong>Entire workspace</strong>, check the saved export count, and choose <strong>Download project</strong>.</p>
+            <p>Keep the <code>.datavibes.json</code> file and your original inputs. The project remembers the pipeline, SQL, dashboards, and saved export choices. Names, filters, and edits can reveal private information.</p>
+            <p>After a refresh, <strong>Export HTML</strong> opens a fresh review. Recheck fixed filters such as a particular month. Download a new copy for your recipient.</p>
+          </div>
+          <figure>
+          <a href="images/project.png" target="_blank" rel="noopener"><img src="images/project.png" width="601" height="572" loading="lazy" alt="Save project dialog showing Entire workspace and one saved export."></a>
+          <figcaption>Your count will include any dashboards you added. A previously shared HTML file stays a snapshot.</figcaption>
+        </figure>
+        </div>
+      </section>
+
+      <section id="refresh">
+        <div class="step">
+          <h2><span>05</span> Refresh a folder</h2>
+          <p class="lead">Try a second project with monthly CSV files. January and February overlap by one ride. March adds two more rides and another overlap.</p>
+          <aside class="samples">
+            <strong>Practice files · Synthetic rides</strong>
+            <p>Save the first two files in a new folder called <strong>Cycling exports</strong>. Leave the third out until the refresh step. Keep the filenames as shown.</p>
+            <a download="rides-01.csv" href="data:text/csv;charset=utf-8,ride_id%2Cmiles%2Croute%0A001%2C30%2CRoad%0A002%2C25%2CTrail%0A003%2C13%2CRoad%0A">rides-01.csv ↓</a> <a download="rides-02.csv" href="data:text/csv;charset=utf-8,ride_id%2Cmiles%2Croute%0A003%2C13%2CRoad%0A004%2C10%2CTrail%0A005%2C13%2CRoad%0A">rides-02.csv ↓</a> <a download="rides-03.csv" href="data:text/csv;charset=utf-8,ride_id%2Cmiles%2Croute%0A005%2C13%2CRoad%0A006%2C20%2CTrail%0A007%2C11%2CRoad%0A">rides-03.csv ↓</a>
+          </aside>
+          <div class="split">
+            <div>
+              <h3>Start with one file</h3>
+              <p>Save your current work and open a fresh workspace. Choose <strong>Import files</strong> and select <code>rides-01.csv</code>. Name the Bronze table <code>rides</code> and choose <strong>Import to Bronze</strong>. This replaces the cycling demo.</p>
+              <p>If you already have a folder of exports, you can choose <strong>Choose folder</strong> here and create a new table directly.</p>
+            </div>
+            <figure>
+          <a href="images/import.png" target="_blank" rel="noopener"><img src="images/import.png" width="581" height="420" loading="lazy" alt="Import local files with rides-01.csv mapped to the Bronze table rides."></a>
+          <figcaption>CSV headers become columns. The short table name stays useful as more files arrive.</figcaption>
+        </figure>
+          </div>
+        </div>
+        <div class="step split">
+          <div>
+            <h3>Connect both months</h3>
+            <ol>
+              <li>Choose <strong>Project → Connect folder → Choose folder</strong> and select <strong>Cycling exports</strong>.</li>
+              <li>Choose <strong>Replace bronze.rides</strong>. Enter <code>rides-*.csv</code> and match records by <code>ride_id</code>. Check that both files appear.</li>
+              <li>Choose <strong>Review files</strong>. Look for five kept rides. Choose <strong>Connect folder</strong>.</li>
+            </ol>
+            <h3>Build a route summary</h3>
+            <p>Choose <strong>Prepare data</strong>, name Silver <code>clean_rides</code>, and choose <strong>Save Silver &amp; continue</strong>. Name Gold <code>route_totals</code>. Set <strong>Sum</strong> of <code>miles</code> grouped by <code>route</code>. Choose <strong>Run → Save Gold → Create dashboard</strong>.</p>
+            <p>Name it <strong>Miles by route</strong> and accept the suggested charts. Check for 91 miles.</p>
+          </div>
+          <figure>
+          <a href="images/folder.png" target="_blank" rel="noopener"><img src="images/folder.png" width="637" height="722" loading="lazy" alt="Connect a folder with the pattern rides-*.csv, match records by ride_id, and two matching files."></a>
+          <figcaption>Use an ID that uniquely identifies a ride. A blank ID or conflicting rows with the same ID stop the refresh.</figcaption>
+        </figure>
+        </div>
+        <div class="step split">
+          <div>
+            <h3>Add March and refresh</h3>
+            <p>Put <code>rides-03.csv</code> in the same folder. Keep the older files there. Choose <strong>Refresh</strong> and select the folder again if prompted.</p>
+            <p>Look for <strong>9 read</strong>, <strong>2 repeats excluded</strong>, and <strong>5 → 7 kept</strong>. Choose <strong>Apply refresh</strong> and check the dashboard for <strong>122 miles</strong>.</p>
+          </div>
+          <figure>
+          <a href="images/refresh.png" target="_blank" rel="noopener"><img src="images/refresh.png" width="637" height="484" loading="lazy" alt="Review folder changes listing two unchanged files and the new March file."></a>
+          <figcaption>Refreshing again with the same files should still give seven rides. Removing a file removes its unique records.</figcaption>
+        </figure>
+        </div>
+        <div class="step split">
+          <div>
+            <h3>Come back next month</h3>
+            <p>Save the entire workspace as <strong>Monthly rides</strong>. In a fresh tab choose <strong>Project → Open project</strong>. Select the saved file, choose <strong>Review project</strong>, and reconnect the folder once for its tables.</p>
+            <p>Check the matched files and review the SQL. For your own trusted project, choose <strong>Open and run</strong>. Check the counts in <strong>Review folder changes</strong>, then choose <strong>Open project</strong> to return to <strong>Miles by route</strong>.</p>
+            <p>Folder access depends on the browser. The app reads files on request. Keep your source files separate from your exports.</p>
+          </div>
+          <figure>
+          <a href="images/reopen.png" target="_blank" rel="noopener"><img src="images/reopen.png" width="601" height="690" loading="lazy" alt="Review project for Monthly rides with the three files and the Open and run button."></a>
+          <figcaption>The project remembers which files to match. You choose where to read them each session.</figcaption>
+        </figure>
+        </div>
+      </section>
+      </div>
+    </div>
+  </main>
+  <footer class="wrap">
+    <span>datavibes · <a href="https://apf.fyi/">Austin P. Fenerty</a></span>
+    <a href="https://github.com/fenerty/datavibes/blob/main/docs/AGENT-WORKFLOWS.md">Agent reference</a>
+    <a href="https://github.com/fenerty/datavibes/blob/main/SECURITY.md">Privacy and limits</a>
+    <a href="#chapters">Back to chapters ↑</a>
+  </footer>
+</body>
+</html>

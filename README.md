@@ -8,11 +8,11 @@ A personal lakehouse for local files by [Austin P. Fenerty](https://apf.fyi/). B
 
 This project grew out of the [SQL workspace in Present on Admission: Standard Error](https://apf.fyi/poa-se/site/catalog.html). It takes inspiration from the Databricks SQL editor and uses DuckDB-Wasm. It is an independent hobby project with no affiliation with Databricks.
 
-![The Prepare step with editable SQL, five accepted rides, and a highlighted repeat](docs/workspace.png)
+![The Prepare step with editable SQL, five accepted rides, and a highlighted repeat](site/guide/images/prepare.png)
 
 ## Try it
 
-**[Launch datavibes](https://apf.fyi/datavibes/app/)** · [Download for offline use](https://github.com/fenerty/datavibes/releases/latest/download/datavibes.html) · [Interactive example](https://apf.fyi/datavibes/)
+**[Launch datavibes](https://apf.fyi/datavibes/app/)** · [Visual guide](https://apf.fyi/datavibes/guide/) · [Download for offline use](https://github.com/fenerty/datavibes/releases/latest/download/datavibes.html) · [Interactive example](https://apf.fyi/datavibes/)
 
 Open the web app or download **datavibes.html** and open it in a desktop browser. The file includes the engine, extensions, fonts, and notices. For a fixed version and SHA-256 checksum, see [GitHub Releases](https://github.com/fenerty/datavibes/releases). The web app follows main and may include newer changes.
 
@@ -34,7 +34,7 @@ Editing a step's SQL pauses its controls. Run with Ctrl+Enter or ⌘+Enter. Cont
 
 Choose **Dashboards** in the cycling example. This adds a `gold.ride_log` view with one row per accepted ride and opens the cycling dashboard. Select the **Under 15 mi** bar to see the three rides that cover 36 miles. **Reset filters** returns to five rides and 91 miles.
 
-![Cycling overview with three counters, a line chart, a bar chart, and a detail table](docs/dashboard.png)
+![Cycling overview filtered to three short rides and 36 miles](site/guide/images/dashboard.png)
 
 1. After **Save Gold**, choose **Create dashboard**. You can also start from **Dashboards** or the Gold view in the catalog. Pick a main metric and a grouping field for a suggested layout, or start with a blank canvas.
 2. Choose **Edit → Add visualization**. Use the settings panel to change the Gold table, chart type, calculation, and fields. Choose a width and color. Drag a handle or use **Earlier** and **Later** to rearrange widgets. **Done** returns to the viewer.
@@ -45,6 +45,15 @@ Choose **Dashboards** in the cycling example. This adds a `gold.ride_log` view w
 Check what one Gold row represents. If a row summarizes each month, **Count rows** counts months. To count rides, sum the monthly ride counts. Averaging monthly averages can misrepresent individual rides. A Gold view needs the field you want to chart or filter, so keep the relevant grouping when saving it.
 
 Calculations use the complete filtered Gold view. A widget can show up to 100 groups or records. Data inspection and filter suggestions show up to 200 rows. Type an exact value to filter beyond the suggestion list. Table previews include up to 150 columns. Projects support 12 dashboards, each with 16 visualizations and four filter controls.
+
+## Design with your agent
+
+Try the [illustrated walkthrough](https://apf.fyi/datavibes/guide/#agent) with the built-in rides or start from one saved Gold view.
+
+1. Choose **Dashboards → New dashboard**, select `gold.ride_log`, then **Design with agent → Use cycling example**. For your own table, describe what you want to learn, what each row represents, and the fields the agent can use.
+2. Choose **Review request**. Check every word. The app substitutes temporary IDs for names and includes broad field types. Give only this request to an agent without access to your files or browser. Never attach your project, data, or screenshots. An external agent may keep what you send.
+3. Keep the dialog open. Paste the JSON reply or choose its file. Choose **Preview dashboard** to calculate the results locally. Check the field mapping, units, and **Data and SQL**. In the example, expect five rides and 91 miles.
+4. Choose **Add dashboard** and **Edit** to make changes. **Save → Entire workspace** keeps the layout for future refreshes. The design becomes a regular dashboard. The request and response documents stay out of the project.
 
 ## Share a dashboard offline
 
@@ -120,7 +129,7 @@ Alternatively, point the `DV_BROWSER` environment variable at a local Chrome or 
 
 - [Product scope](docs/PRODUCT.md) explains the first workflow and what belongs in the workspace.
 - [Architecture](docs/ARCHITECTURE.md) defines how a local session runs.
-- [Working with your own agent](docs/AGENT-WORKFLOWS.md) proposes how an agent could design dashboards and pipelines with a reviewed description of your data. There is no agent connection in the current app.
+- [Working with your own agent](docs/AGENT-WORKFLOWS.md) includes a sample prompt, a response you can try, and the supported dashboard format.
 - [Security and privacy](SECURITY.md) describes the trust boundaries and how to report a problem.
 - [Contributing](CONTRIBUTING.md) describes the review and release process.
 

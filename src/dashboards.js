@@ -6,6 +6,7 @@ import { describeMetric, labelOf, rideBoard, rideView } from "./dashboard-preset
 import { keyOf, maxProjectBytes, recipe } from "./project.js";
 import { exportDashboard } from "./share-dialog.js";
 import { exportChangeNote, remapExport } from "./export-bindings.js";
+import { designDashboard } from "./agent-dialog.js";
 
 const matches=(a,b)=>a.source===b.source && a.column===b.column;
 const info=text=>node("p",text,"dashMessage");
@@ -59,7 +60,11 @@ export function dashboards(state,{table,install,show:enter,queryBatch,openQuery,
     enter();
   }
   function create(key) {
-    createBoard(state.catalog,key,names(),append);
+    createBoard(state.catalog,key,names(),append,design);
+  }
+  function design(key) {
+    if (names().length>=12) return create(key);
+    designDashboard({key,table,names,append,queryBatch,stop,create,demo:state.project.demo});
   }
   async function open() {
     if (!board() && state.project.demo && state.tutorial?.every(v=>state.project.views.includes(v))) {
@@ -441,5 +446,5 @@ export function dashboards(state,{table,install,show:enter,queryBatch,openQuery,
     }
     refresh();
   }
-  return {open,create,restore,show,leave};
+  return {open,create,design,restore,show,leave};
 }

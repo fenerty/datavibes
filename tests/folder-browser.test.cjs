@@ -73,12 +73,20 @@ test("refresh a folder through Gold without double counting or replacing a good 
 
   await page.goto(url);
   await page.locator("#results td").first().waitFor();
+  // Start with a single CSV, then reconnect that same Bronze table to a
+  // folder while still on Source. Prepare must remain saveable after rebind.
+  await click("#import");
+  await dialog.locator('input[type="file"]').setInputFiles({
+    name:"rides.csv",mimeType:"text/csv",buffer:Buffer.from(january)
+  });
+  await button("Import to Bronze").click();
+  await ready();
   const initial = {"rides-jan.csv":january, "notes.csv":"other\nPRIVATE_IGNORED\n"};
   await files(initial);
   await click("#import");
   await button("Choose folder").click();
   await button("Choose folder").click();
-  await dialog.getByLabel("Bronze table").fill("rides");
+  await dialog.getByLabel("Destination").selectOption("rides");
   await dialog.getByLabel("Filename pattern").fill("rides-*.csv");
   await button("Review files").click();
   await button("Connect folder").click();
@@ -88,6 +96,10 @@ test("refresh a folder through Gold without double counting or replacing a good 
   // Leave Silver repeat checks off so they cannot mask a Bronze double count.
   await click("#next:enabled");
   await ready();
+  await click("#saveProject");
+  assert.deepEqual(await dialog.locator("#error:visible").allTextContents(),[]);
+  assert.equal(JSON.parse(await dialog.locator(".projectReview pre").textContent()).workspace.pipeline.steps[1].checking,false);
+  await click("#close");
   await page.getByLabel("Silver view name").fill("clean_rides");
   await click("#next:enabled");
   await ready();

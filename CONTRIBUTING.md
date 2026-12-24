@@ -6,6 +6,7 @@ Use a short-lived branch from main. Make focused commits. Open a pull request wi
 
 ## Review checklist
 
+- For UI or UX changes, complete the [visual guide review](#visual-guide) in the same change. Include the affected chapters in the PR or commit.
 - Compare the workflow with the portfolio on desktop and check narrow layouts, keyboard use, and both themes. Inspect error and empty states.
 - Reconcile input, accepted, excluded, and exported counts. Preserve leading zeroes and exact decimals. Exercise duplicates, conflicting identifiers, missing values, cancellation, invalid SQL, and results longer than the preview.
 - Compare dashboard figures to full Gold queries, including groups outside the preview. Test linked filters, keyboard selection, edits, reset, folder refresh, and project reopen. Check that only explicitly saved export restrictions and linked groups persist. Test a group that changes rank and another that disappears. Keep temporary filter choices, results, and generated HTML out of the project.
@@ -14,6 +15,17 @@ Use a short-lived branch from main. Make focused commits. Open a pull request wi
 - Build from a clean checkout with locked dependencies. Review runtime versions and notices, and record what actually ran. Do not label a release verified when a required check is missing.
 
 Keep the app small. Avoid speculative abstractions, unused controls, bundled personal datasets, and new dependencies for functions already provided by the browser. Update examples and user-facing limitations alongside behavior.
+
+## Visual guide
+
+Check [the guide](site/guide/index.html) whenever controls, steps, layouts, defaults, or visible results change. Update the affected instructions and image descriptions. Capture any changed screen from the current build. If a change has no visible guide impact, state why in the PR or commit. No need to regenerate unrelated images.
+
+1. Set `DV_BROWSER` to the executable for Chrome or Edge as for the tests. Run `pnpm build`.
+2. Run `pnpm guide:capture workspace` for pipelines, dashboard editing, and sharing, `pnpm guide:capture agent` for the designer, or `pnpm guide:capture folder` for import, refresh, and reopen. Combine group names or omit them to capture everything. The runner uses fresh offline browser contexts, synthetic rides, a simulated folder picker, and a fixed agent design. It needs no agent account.
+3. For a new screen, add a capture to the matching script and [image list](scripts/guide-images.cjs), then use it in the guide. Review each changed PNG for legibility, private details, and correct results. Use only the synthetic examples.
+4. Run `pnpm build` again to stage the guide. Check `dist/pages/guide/index.html` on desktop and at a narrow width. Follow the changed steps, check full-size image links, and run `pnpm test`. Commit guide changes alongside the feature.
+
+The existing Pages test checks public files, links, and image loading. It never regenerates screenshots or compares pixels.
 
 ## Verification
 

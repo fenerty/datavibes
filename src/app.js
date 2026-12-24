@@ -369,7 +369,8 @@ function showPanel(name,deferred=false) {
     inspect.append(flow,node("p","Direct table references in saved definitions. Select a table to follow its inputs."));
   }
   if (view) {
-    if (view.layer==="gold") inspect.append(button("Create dashboard",()=>boards.create(keyOf(view))));
+    if (view.layer==="gold") inspect.append(button("Create dashboard",()=>boards.create(keyOf(view))),
+      button("Design with agent",()=>boards.design(keyOf(view))));
     inspect.append(node("h3","View definition"),node("pre",view.sql,"readout"),
       button("Edit definition",()=>openQuery({...view,title:"Edit "+state.selected,target:state.selected})));
   }
