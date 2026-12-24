@@ -38,6 +38,31 @@ test("version 1 stays readable and excludes all workspace edits",()=>{
   assert.doesNotMatch(JSON.stringify(old),/EXCLUDED|SELECT/);
 });
 
+test("folder projects keep rules alongside standalone files, never folder access or manifests",()=>{
+  const folder={...project,folder:{handle:"EXCLUDED_HANDLE",name:"EXCLUDED_DIR"},
+    sources:[{name:"orders",format:"csv",pattern:"orders-*.csv",recordKey:"id",files:["EXCLUDED"],
+      manifest:[{name:"EXCLUDED_NAME",hash:"EXCLUDED_HASH"}],kept:592},project.sources[1]]};
+  for (const settings of [workspace,null]) {
+    const data=recipe(folder,[a,b],settings);
+    assert.equal(data.version,3);
+    assert.equal(data.inputs[0].pattern,"orders-*.csv");
+    assert.equal(data.inputs[0].recordKey,"id");
+    assert.doesNotMatch(JSON.stringify(data),/EXCLUDED|592/);
+    data.inputs[0].manifest="EXCLUDED";
+    const parsed=parseRecipe(JSON.stringify(data));
+    delete data.inputs[0].manifest;
+    assert.deepEqual(parsed,data);
+    for (const change of [
+      d=>d.version=2, d=>d.inputs[0].pattern="../*.csv", d=>d.inputs[0].pattern="*.parquet",
+      d=>d.inputs[0].recordKey="absent",d=>delete d.inputs[0].recordKey,d=>d.inputs[1].recordKey=null
+    ]) {
+      const changed=structuredClone(data);
+      change(changed);
+      assert.throws(()=>parseRecipe(JSON.stringify(changed)));
+    }
+  }
+});
+
 test("reject malformed selections, oversized SQL, and invalid pipeline settings",()=>{
   for (const change of [
     d=>d.version=3,

@@ -1,0 +1,124 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {validatePattern, matchFiles, scanFiles} = require("../src/folder-files.js");
+
+const rides = {name:"rides", format:"csv", pattern:"rides*.csv", recordKey:"ride ID"};
+const routes = {name:"routes", format:"parquet", pattern:"*.parquet", recordKey:null};
+const file = (name, text = "ride ID\n001\n", lastModified = 1) => new File([text], name, {lastModified});
+const names = files => files.map(f => f.name);
+
+test("patterns require a visible basename and a matching format", () => {
+  assert.equal(validatePattern("Rides *-*.CSV", "csv"), "Rides *-*.CSV");
+  assert.equal(validatePattern("all.parquet", "parquet"), "all.parquet");
+  for (const pattern of [null, 7, "", "x".repeat(252)+".csv", ".csv", ".hidden*.csv", "~$data.csv",
+    "../*.csv", "input\\*.csv", "C:*.csv", "a\0.csv", "bad\n.csv", "bad?.csv", "*.txt", "*.csv*", "*.parquet"])
+    assert.throws(() => validatePattern(pattern, "csv"));
+  assert.throws(() => validatePattern("*.json", "json"), /CSV or Parquet/);
+  assert.throws(() => validatePattern("result (2).parquet", "parquet"), /exports/);
+});
+
+test("only * varies, with both ends anchored and literal segments in order", () => {
+  const files = ["2026 (a)+[b].CSV","2026 (a)+[b]-2.csv","2026 aaaab.csv","12026 (a)+[b].csv",
+    "Rides.csv","rides.csv.old","rides_2026_01.csv","rides_01_2026.csv"].map(n => file(n));
+  const select = pattern => names(matchFiles(files, [{...rides, pattern}])[0]);
+  assert.deepEqual(select("2026 (A)+[B].csv"), ["2026 (a)+[b].CSV"]);
+  assert.deepEqual(select("2026 (A)+[B]*.csv"), ["2026 (a)+[b]-2.csv", "2026 (a)+[b].CSV"]);
+  assert.deepEqual(select("rides**2026*01*.csv"), ["rides_2026_01.csv"]);
+  assert.deepEqual(select("rides*.csv"), ["Rides.csv","rides_01_2026.csv","rides_2026_01.csv"]);
+  assert.throws(() => select("rides*es.csv"), /No files/);
+  const many = file("a".repeat(240)+".csv");
+  assert.throws(() => matchFiles([many], [{...rides, pattern:"a*".repeat(100)+"*b*.csv"}]), /No files/);
+});
+
+test("group direct children by rule, skipping hidden, temporary and export files", () => {
+  const fixtures = ["rides-b.csv","result.parquet","Result (1).PARQUET","result (15).parquet",
+    ".hidden.parquet","~$routes.parquet","rides.tmp.csv","rides.partial.csv","rides.part.csv",
+    "rides-a.CSV","result-set.parquet","routes.parquet","other.csv"].map(n => file(n));
+  const nested = Object.assign(file("rides-nested.csv"), {webkitRelativePath:"folder/sub/inside.csv"});
+  const top = Object.assign(file("rides.csv"), {webkitRelativePath:"folder/rides.csv"});
+  const files = [nested, top, ...fixtures];
+  const expected = [["result-set.parquet","routes.parquet"], ["rides-a.CSV","rides-b.csv","rides.csv"]];
+  assert.deepEqual(matchFiles(files, [routes, rides]).map(names), expected);
+  assert.deepEqual(matchFiles(files.toReversed(), [routes, rides]).map(names), expected);
+  assert.equal(matchFiles(files, [rides])[0][2], top);
+});
+
+test("each table needs a valid name, an input and exclusive ownership of matching files", () => {
+  const files = [file("rides.csv")];
+  const all = {...rides, name:"all", pattern:"*.csv"};
+  assert.throws(() => matchFiles(files, []), /Bronze tables/);
+  assert.throws(() => matchFiles(files, [rides, rides]), /second bronze\.rides/);
+  for (const name of ["", "Rides", "x.x", "1a", "bad name", "x".repeat(64)])
+    assert.throws(() => matchFiles(files, [{...rides,name}]), /table name/);
+  for (const recordKey of [1, "", " ", "bad\0key"])
+    assert.throws(() => matchFiles(files, [{...rides,recordKey}]), /key column/);
+  assert.throws(() => matchFiles(files, [rides, routes]), /No files.*bronze\.routes/);
+  assert.throws(() => matchFiles(files, [rides, all]), /rides\.csv.*bronze\.rides.*bronze\.all/);
+  assert.throws(() => matchFiles([...files, ...files], [rides]), /unique filenames/);
+});
+
+test("preflight caps the full selection and matched bytes before reading any input", async () => {
+  let reads = 0;
+  const large = {name:"rides.csv", size:128*1024*1024, arrayBuffer() { reads++; }};
+  const second = {...large, name:"rides-copy.csv"};
+  assert.equal(matchFiles([large, second], [rides])[0].length, 2);
+  await assert.rejects(scanFiles([large, second, file("routes.parquet","x")], [rides, routes]), /256 MiB/);
+  const copies = Array.from({length:129}, (_,i) => file("rides"+i+".csv"));
+  assert.throws(() => matchFiles(copies, [rides]), /128 files/);
+  assert.throws(() => matchFiles(Array(10001).fill(large), [rides]), /10,000/);
+  assert.throws(() => matchFiles([large], Array(33).fill(rides)), /32 Bronze tables/);
+  assert.equal(reads, 0);
+});
+
+test("snapshot files are independent and identical bytes count once per alias", async () => {
+  const other = {...rides, name:"other", pattern:"other.csv", recordKey:null};
+  const original = file("rides-1.csv");
+  const inputs = [file("rides-2.csv"), file("other.csv"), original, file("rides-3.csv", "ride ID\n002\n")];
+  const [a,b] = await scanFiles(inputs, [rides, other]);
+  assert.equal(a.recordKey, rides.recordKey);
+  assert.equal(b.recordKey, null);
+  assert.deepEqual(names(a.files), ["rides-1.csv","rides-3.csv"]);
+  assert.deepEqual(names(b.files), ["other.csv"]);
+  assert.notEqual(a.files[0], original);
+  assert.ok(a.files.every(f => f instanceof File));
+  assert.equal(await a.files[0].text(), await original.text());
+  assert.ok(a.manifest.every(m => m.change === "added" && m.size === original.size));
+  assert.deepEqual(a.manifest.map(m => m.duplicateOf), [null, "rides-1.csv", null]);
+  assert.equal(b.manifest[0].duplicateOf, null);
+  assert.match(a.manifest[0].hash, /^[a-f0-9]{64}$/);
+  assert.equal(a.manifest[0].hash, a.manifest[1].hash);
+  assert.equal(a.manifest[0].hash, b.manifest[0].hash);
+  assert.notEqual(a.manifest[0].hash, a.manifest[2].hash);
+});
+
+test("refresh compares names and contents by alias, independent of timestamps and rule order", async () => {
+  const previous = await scanFiles([file("rides-A.csv"), file("rides-B.csv"), file("rides-C.csv"),
+    file("routes.parquet")], [rides, routes]);
+  const current = [file("rides-C.csv", undefined, 99), file("rides-B.csv","ride ID\n002\n"),
+    file("rides-D.csv"), file("routes.parquet")];
+  const [a,b] = await scanFiles(current, [routes, rides], previous);
+  assert.equal(a.manifest[0].change, "unchanged");
+  assert.deepEqual(b.manifest.map(m => [m.name, m.change, m.duplicateOf]), [
+    ["rides-B.csv","changed",null], ["rides-C.csv","unchanged",null], ["rides-D.csv","added","rides-C.csv"]
+  ]);
+  assert.deepEqual(names(b.files), ["rides-B.csv","rides-C.csv"]);
+  assert.deepEqual(names(previous[0].files), ["rides-A.csv"]);
+  const rerun = await scanFiles(current, [routes, rides], [a,b]);
+  assert.ok(rerun.every(s => s.manifest.every(m => m.change === "unchanged")));
+});
+
+test("read failure, size change and cancellation discard the candidate and stop later reads", async () => {
+  let reads = 0;
+  const first = {name:"rides-a.csv", size:4, arrayBuffer() { throw Error("internal error"); }};
+  const second = {...first, name:"rides-b.csv", arrayBuffer() { reads++; }};
+  await assert.rejects(scanFiles([first, second], [rides]), /Could not read rides-a.csv/);
+  first.arrayBuffer = async () => new ArrayBuffer(3);
+  await assert.rejects(scanFiles([first, second], [rides]), /changed while reading/);
+  first.arrayBuffer = () => new Promise(() => {});
+  const controller = new AbortController();
+  const pending = scanFiles([first, second], [rides], [], controller.signal);
+  controller.abort();
+  await assert.rejects(pending, {name:"AbortError"});
+  await assert.rejects(scanFiles([second], [rides], [], controller.signal), {name:"AbortError"});
+  assert.equal(reads, 0);
+});
