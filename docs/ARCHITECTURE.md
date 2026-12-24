@@ -108,6 +108,14 @@ One message at a time per worker. Each request receives one reply, either the pa
 
 Each catalog entry has `{layer, name, columns, depends}`. Columns are ordered pairs of name and DuckDB type. Views also have a `lineage` array in output order, with direct `inputs` and a `complete` flag per column. Dependencies describe direct references only. Restrict Silver to Bronze and earlier Silver views. Gold may also use earlier Gold views. Do not infer a dependency from a string match in SQL.
 
+## Quality and repeatable evaluations
+
+Version 7 adds accepted values, relationships, same-row balances, and per-key reconciliation to the shared catalog rules. Continue emitting earlier versions for older features. Bind both ends of a reference to real catalog columns before installing a project. Preserve exact identifiers and decimal amounts. Only generated SQL and the existing restricted SELECT path may evaluate expectations.
+
+The CLI can load a separate, bounded, versioned evals.json file. A starter can be generated on explicit request. Validate the unchanged project first, including its view scans, dashboards, catalog expectations, and SQL checks. Run each variation independently against the same original inputs. Compare complete results as unordered multisets, or check exact count and sum changes. Support additional read-only SQL assertions. Report counts, deltas, and outcomes by case, excluding original records. A failed check, an empty suite, or a case that could not run cannot earn a passing result.
+
+Keep the engine local. Only trusted worker code can stage temporary snapshots and substitute a Bronze relation in memory. Validate fields against the catalog, bind or quote values separately from identifiers, and roll back after each trial, including failures. Never write varied input files. Bound work per case and keep the existing session timeout and memory limits. No ambient setup scripts, model calls, external data access, or automatic evaluation on ordinary builds. Exercise files and reports are private and independent of browser projects.
+
 ## Runtime and portability
 
 The build bundles DuckDB 2.0.1 using the pinned `@duckdb/duckdb-wasm` prerelease wrapper, the single-threaded base module, and matching signed JSON and Parquet modules. The core and extensions are checked against SHA-256 pins. The lockfile pins JS dependencies. The CSP allows the hashed UI script, local blob workers, local module blobs, inline styles, and embedded fonts and images. Review build source and dependencies before trusting a release. An inline script hash cannot establish the provenance of the file containing it.
