@@ -24,7 +24,10 @@ function bundle(entry, globalName) {
 // already inlined. Their notices are supplied together in assets/. Collect
 // additional licenses from the package files used by either browser bundle.
 function notices(...builds) {
-  const parts = [text("assets/duckdb-license.txt")];
+  const parts = [
+    "datavibes", text("LICENSE"),
+    "Third-party software and fonts", text("assets/duckdb-license.txt")
+  ];
   const dirs = new Set();
   for (const build of builds) {
     for (const input of Object.keys(build.metafile.inputs)) {

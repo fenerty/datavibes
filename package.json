@@ -2,6 +2,7 @@
   "name": "datavibes",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "A self-contained browser SQL workspace for local data",
   "packageManager": "pnpm@11.25.0",
