@@ -48,6 +48,7 @@
         <a href="#refresh"><span>04</span> Refresh a folder</a>
         <a href="#cli"><span>05</span> Open a CLI project</a>
         <a href="#catalog"><span>06</span> Inspect the catalog</a>
+        <a href="#evals"><span>07</span> Test a lakehouse</a>
         <p>Open the workspace in a second tab. Select any screenshot to see it full size.</p>
       </nav>
       <div class="chapters">
@@ -268,6 +269,53 @@
           </figure>
           <p>Choose <strong>View failed rows</strong> to inspect the two Thursday entries in the SQL editor. <strong>View SQL</strong> shows how the check works. The original records stay untouched.</p>
           <aside><strong>Keep your rules.</strong> Save the project to carry descriptions, tags, and expectations into another session. Open and run recalculates the checks against the reconnected data.</aside>
+        </div>
+      </section>
+      <section id="evals">
+        <div class="step">
+          <h2><span>07</span> Test a lakehouse</h2>
+          <p class="lead">Quarry sold the most. Did it keep the most? High Street has three fictional stores, two input files, and six ways to test your answer.</p>
+          <p>From a <a href="https://github.com/fenerty/datavibes/blob/main/docs/CLI.md">built checkout</a>, create a fresh exercise. The second command checks the original data and six variations. Look for <strong>6/6 cases passed</strong>.</p>
+          <pre><code>node cli/datavibes.cjs init .work/shops --example high-street</code>
+<code>node cli/datavibes.cjs eval .work/shops</code>
+<code>node cli/datavibes.cjs build .work/shops</code></pre>
+          <p>Choose <strong>Project → Open project</strong>. Select <code>shops.datavibes.json</code> in the new folder and choose <strong>Review project</strong>. Map sales and refunds to the matching CSVs in <code>data</code>. Choose <strong>Open and run</strong>.</p>
+          <figure>
+            <a href="images/eval-dashboard.png" target="_blank" rel="noopener"><img src="images/eval-dashboard.png" width="1360" height="850" loading="lazy" alt="High Street dashboard showing $1,480 in sales and $1,305.26 after refunds."></a>
+            <figcaption>Market leads after refunds with $490. Click its teal bar to inspect the six receipts.</figcaption>
+          </figure>
+        </div>
+        <div class="step">
+          <h3>Match a refund to the right sale</h3>
+          <p>Choose <strong>Catalog → Gold → receipts → Quality</strong>. Find the rule on <code>refunded_usd</code> that adds up matching refunds. Use its pencil to see how it works.</p>
+          <figure>
+            <a href="images/eval-reconcile.png" target="_blank" rel="noopener"><img src="images/eval-reconcile.png" width="1360" height="850" loading="lazy" alt="Reconcile by key sums usd from silver.accepted_refunds using receipt on both sides."></a>
+            <figcaption>Two accepted refunds for receipt 0001 add up to $50. The repeated refund is excluded.</figcaption>
+          </figure>
+          <p>Choose <strong>Cancel</strong>. To create this rule on your own data, use <strong>Add expectation → Reconcile by key</strong>. Pick the amount to check, the detail table, a column to sum, and the matching key on each side.</p>
+          <aside><strong>Check both directions.</strong> A receipt without refunds should show zero. A refund without a sale needs a separate <strong>Relationship</strong> check on the detail table. Use <strong>Accepted values</strong> for valid labels and <strong>Balance</strong> to verify net equals gross minus refunds.</aside>
+        </div>
+        <div class="step">
+          <h3>Make a mistake that keeps the grand total right</h3>
+          <p>In this practice copy of <code>gold.receipts</code>, choose <strong>Edit definition</strong>. Replace only <code>USING (receipt)</code> with the following join condition. It swaps the refund assignments of two receipts.</p>
+          <pre><code>ON r.receipt = CASE
+  WHEN s.receipt = '0002' THEN '0001'
+  WHEN s.receipt = '0001' THEN '0002'
+  ELSE s.receipt END</code></pre>
+          <p>Choose <strong>Run → Save as view → Replace view</strong>. Return to <strong>Catalog → Gold → receipts → Quality</strong> and select <strong>Run checks</strong>.</p>
+          <figure>
+            <a href="images/eval-failed.png" target="_blank" rel="noopener"><img src="images/eval-failed.png" width="1360" height="850" loading="lazy" alt="The reconciliation check finds two failed rows among 18 receipts."></a>
+            <figcaption>The stores still earned $1,305.26 combined. The check caught the error by comparing each receipt separately.</figcaption>
+          </figure>
+        </div>
+        <div class="step">
+          <h3>Follow the $50</h3>
+          <p>Select <strong>View failed rows</strong>. Compare <code>refunded_usd</code> with the two accepted refunds on receipt 0001. Market was charged for a refund that belonged to Quarry.</p>
+          <figure>
+            <a href="images/eval-receipts.png" target="_blank" rel="noopener"><img src="images/eval-receipts.png" width="1360" height="850" loading="lazy" alt="The two incorrect rows show no refund on Quarry receipt 0001 and a $50 refund on Market receipt 0002."></a>
+            <figcaption>Reopen the original project to undo the practice edit. Browser changes leave the CLI files untouched.</figcaption>
+          </figure>
+          <aside><strong>Try a harder case in the terminal.</strong> In <code>gold/store_totals.sql</code>, change <code>sum(net_usd)</code> to <code>sum(DISTINCT net_usd)</code>. Run <code>eval</code> again. The baseline passes, but a second purchase at the same price should add $89.99 and adds $0. Restore the original sum and rerun. Follow the <a href="https://github.com/fenerty/datavibes/blob/main/docs/EVALS.md">evaluation cookbook</a> to write your own tests.</aside>
         </div>
       </section>
       </div>
