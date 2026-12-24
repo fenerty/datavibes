@@ -19,7 +19,7 @@ const selectedView = () => state.project.views.find(t=>keyOf(t)===state.selected
 const form = dialogs(state,{install,reset,snapshot,otherPipelines:()=>builder.list(),reopen:i=>builder.reopen(i)});
 let engine, job, result, panel = "editor";
 const boards=dashboards(state,{table,install,queryBatch,openQuery,show:()=>showPanel("dashboard"),
-  stop:()=>job?.close(),startPipeline:()=>$("pipeline").click()});
+  stop:()=>job?.close(),startPipeline:()=>$("pipeline").click(),saveProject:form.saveProject,snapshot});
 const builder = pipeline(state,{execute,install,dropResult,enterEditor:()=>showPanel("editor"),
   openProject:form.saveProject,showLineage:key=>{state.selected=key;drawCatalog();showPanel("lineage");},
   importFiles:form.importFiles,createDashboard:boards.create});

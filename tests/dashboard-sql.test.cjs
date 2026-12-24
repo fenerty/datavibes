@@ -149,3 +149,26 @@ test("reject invalid sources, fields, filters, operations, sorts, and display li
     [{column:"label", value:"bad\0text"}], [{column:"label", value:"x".repeat(16000)}]])
     assert.throws(() => dashboardSQL(sales, chart, filters));
 });
+
+test("a second native group outside the display limit cannot widen a saved export",async()=>{
+  const {buildSnapshot}=require("../src/export-queries.js");
+  const data=view("mixed_keys",
+    "SELECT CAST(42 AS UNION(num INTEGER, str VARCHAR)) AS label, 10 AS value "+
+    "UNION ALL SELECT CAST('42' AS UNION(num INTEGER, str VARCHAR)), 7");
+  const source="gold.mixed_keys";
+  const layout={source,width:"half",color:"blue",title:"Summary"};
+  const board={widgets:[{...chart,...layout,limit:1},{...counter,...layout}]};
+  const context={board,table:()=>data};
+  const execute=sql=>({sql,rows:rows(sql),more:false});
+  const run=async queries=>new Map(queries.map(sql=>[sql,execute(sql)]));
+  const compute=settings=>{
+    const answers=board.widgets.map(w=>execute(dashboardSQL(data,w,settings.filters)));
+    return buildSnapshot(context,settings,answers,run);
+  };
+  const settings={title:"Totals",widgets:[{index:0,title:"Groups"},{index:1,title:"Count"}],
+    driver:0,groups:["42"],filters:[]};
+  assert.deepEqual(rows(dashboardSQL(data,board.widgets[0])),[["42","10"],["42","7"]]);
+  await assert.rejects(compute(settings),/exact match/);
+  await assert.rejects(compute({...settings,driver:null,groups:[],
+    filters:[{source,column:"label",value:"42"}]}),/exact match/);
+});

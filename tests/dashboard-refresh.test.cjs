@@ -12,6 +12,7 @@ const overlap = "002,194,PRIVATE_TRAIL";
 const jan = {"rides-01.csv":csv("001,171,PRIVATE_ROAD", overlap)};
 const feb = {...jan, "rides-02.csv":csv(overlap, "003,222,PRIVATE_TRAIL", "004,134,PRIVATE_ROAD")};
 const mar = {...feb, "rides-03.csv":csv("005,147,PRIVATE_ROAD")};
+const apr = {...mar, "rides-04.csv":csv("006,72,PRIVATE_TRAIL", "007,19,PRIVATE_ROAD")};
 
 async function openWorkspace(browser, inputs, unexpected) {
   const context = await browser.newContext({offline:true, serviceWorkers:"block", acceptDownloads:true});
@@ -68,7 +69,33 @@ async function checkPrivacy(page) {
   ]), [0, 0, 0, 0]);
 }
 
-test("a dashboard tracks grouped Gold totals across folder refreshes and a fresh project session",
+async function checkExport(page, total, road, rank) {
+  const dialog = page.locator("#dialog");
+  await dialog.getByRole("button", {name:"Download HTML", exact:true}).waitFor();
+  const review = dialog.locator(".shareList");
+  assert.equal(await review.count(), 2);
+  for (const [i,amount] of [total,road].entries()) {
+    assert.equal(Number(await review.nth(i).locator(".shareTotal strong").innerText()), amount);
+  }
+  const [file] = await Promise.all([page.waitForEvent("download"), command(page, "Download HTML")]);
+  const html = fs.readFileSync(await file.path(), "utf8");
+  assert.doesNotMatch(html, /Mileage by route|route_totals|clean_rides|rides-\*|PRIVATE_EXPORTS|exportSettings/i);
+  const snapshot = JSON.parse(html.match(/<script id="snapshot" type="application\/json">([^<]+)<\/script>/)[1]);
+  assert.equal(snapshot.title, "Monthly mileage");
+  assert.equal(snapshot.driver, 1);
+  assert.deepEqual(snapshot.choices, [rank]);
+  assert.equal(snapshot.views.length, 2);
+  for (const [i,view] of snapshot.views.entries()) {
+    assert.deepEqual(view.map(w => w.title), ["Distance", "Routes"]);
+    assert.equal(Number(view[0].rows[0][0]), i ? road : total);
+    const [label,miles] = view[1].rows[rank];
+    assert.equal(label, "PRIVATE_ROAD");
+    assert.equal(Number(miles), road);
+  }
+  await ready(page);
+}
+
+test("a dashboard and saved HTML settings track grouped Gold totals across folder refreshes and reopen",
   {timeout:120000}, async t => {
   const browser = await chromium.launch({
     headless:true, chromiumSandbox:true, executablePath:process.env.DV_BROWSER || undefined
@@ -133,6 +160,34 @@ test("a dashboard tracks grouped Gold totals across folder refreshes and a fresh
   assert.equal(project.inputs[0].pattern, "rides-*.csv");
   assert.deepEqual(project.views.map(view => view.name), ["clean_rides", "route_totals"]);
   assert.doesNotMatch(buffer.toString(), /PRIVATE_|rides-0[123]\.csv|\b(?:365|721)\b|[0-9a-f]{64}/i);
+
+  // Select one linked group and omit two counters. Only that explicitly
+  // selected label may persist, never the list of choices or prior totals.
+  await click(page, "#dashExport");
+  await dialog.getByLabel("Dashboard title").fill("Monthly mileage");
+  const choices = dialog.locator(".shareChoice");
+  assert.equal(await choices.count(), 4);
+  await choices.first().getByRole("textbox").fill("Distance");
+  for (const i of [1,2]) await choices.nth(i).getByRole("checkbox").uncheck();
+  await choices.last().getByRole("textbox").fill("Routes");
+  await dialog.locator("#shareDriver").selectOption({label:"Routes"});
+  await dialog.getByRole("checkbox", {name:"PRIVATE_ROAD", exact:true}).check();
+  await command(page, "Review export");
+  await command(page, "Save settings");
+  await checkExport(page, 721, 305, 1);
+
+  await page.keyboard.press("Control+s");
+  const [saved] = await Promise.all([page.waitForEvent("download"), command(page, "Download project")]);
+  const monthly = fs.readFileSync(await saved.path());
+  const spec = JSON.parse(monthly);
+  assert.equal(spec.version, 5);
+  const board = spec.workspace.boards.items[0];
+  assert.equal(board.name, boardName);
+  assert.deepEqual(board.exportSettings, {
+    title:"Monthly mileage", widgets:[{index:0,title:"Distance"},{index:3,title:"Routes"}],
+    driver:3, groups:["PRIVATE_ROAD"], filters:[]
+  });
+  assert.doesNotMatch(monthly.toString(), /PRIVATE_TRAIL|PRIVATE_EXPORTS|rides-0[123]\.csv|\b(?:305|365|416|721)\b|[0-9a-f]{64}/i);
   await checkPrivacy(page);
   await page.context().close();
 
@@ -142,7 +197,7 @@ test("a dashboard tracks grouped Gold totals across folder refreshes and a fresh
   await click(reopened, "#project");
   await command(reopened, "Open project");
   await reopened.locator('#dialog input[type="file"]').setInputFiles({
-    name:"mileage.datavibes.json", mimeType:"application/json", buffer
+    name:"mileage.datavibes.json", mimeType:"application/json", buffer:monthly
   });
   await command(reopened, "Review project");
   await command(reopened, "Choose folder");
@@ -150,6 +205,17 @@ test("a dashboard tracks grouped Gold totals across folder refreshes and a fresh
   await command(reopened, "Open and run");
   await command(reopened, "Open project");
   await checkDashboard(reopened, 868);
+  // In March road overtakes trail. In April it falls back to second place.
+  // The saved choice follows its exact label, even when its rank changes.
+  await click(reopened, "#dashExport");
+  await reopened.locator("#dialog").getByRole("button", {name:"Edit settings", exact:true}).waitFor();
+  await checkExport(reopened, 868, 452, 0);
+  await changeFiles(reopened, apr);
+  await click(reopened, "#refresh");
+  await command(reopened, "Apply refresh");
+  await checkDashboard(reopened, 959);
+  await click(reopened, "#dashExport");
+  await checkExport(reopened, 959, 471, 1);
   await checkPrivacy(reopened);
   assert.deepEqual(unexpected, []);
 });
