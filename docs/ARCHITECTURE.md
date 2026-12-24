@@ -52,21 +52,21 @@ Version 4 adds dashboard definitions and active dashboard selection to full work
 
 Validate dashboard bindings before replacing a catalog. Keep existing designs on additive changes, require repair before removing required fields, and clear data on reset. On a successful refresh, recompute the visible board from the new worker. Inactive boards query that worker when selected. Never represent prior rows as current after a failed widget query. A cancelled candidate cannot change the displayed board.
 
-## Dashboard design handoff
+## Command line and the browser
 
-An explicit copy or download exports a versioned request for one Gold view. The person chooses up to 32 scalar fields and writes the goal, row meaning, descriptions, and optional units. Include only those inputs, broad types, opaque IDs, a fresh request ID, and fixed design instructions. Never send the project, identifiers from the catalog, raw records, sample values, statistics, generated SQL, or filter choices. The browser makes no agent request. The person decides whether to give the text to another service.
+A person or an agent with terminal access can build the same views and dashboards without an open workspace. Keep AI providers, prompt handoffs, and credentials out of the product. The browser stays self-contained. Existing saved designs are normal views, controls, and dashboards and remain readable. Retire the transient request and response formats.
 
-Keep the selected column mapping in memory for this dialog only. Bind it to the exact catalog entry. Treat returned JSON as untrusted. Bound it to 32 KiB and require the current request ID, selected field IDs, valid operations and layouts, and a single new dashboard with no detail tables. Reject unknown properties and unsupported field types. Regenerate queries locally through the existing dashboard compiler and worker policy. Show a non-mutating preview with SQL and result limits. Only explicit acceptance adds the board. Closing, changing the request, replacing the catalog, or applying ends the handoff. Ordinary project saves carry the accepted layout, never the request or proposal.
+The optional CLI runs from a trusted checkout and build. It reads a versioned manifest in an explicitly chosen directory. Use one named file per Bronze alias, ordered Silver and Gold SELECT files, optional assertions and dashboard definitions. Keep bindings local to the directory. Reject unknown fields, file escapes, ambiguous names, and unsupported settings. No manifest commands, hooks, URLs, imported JavaScript, database extensions, or implicit file discovery. Use synthetic data for examples.
+
+Run a fresh offline headless browser with the built worker and the same query policy, types, limits, and dashboard compiler. Validate the entire set of views and evaluate checks and chart queries before writing a project. Expose structured failures and a bounded SQL preview. Treat all output as visible to the caller. Explicit output operations write only to a chosen new local file, with deliberate replacement required for a rebuild. A failed check must leave the last good project intact.
+
+Use the regular project serializer and reader. Open directly to a dashboard or SQL editor with catalog, lineage, and editable definitions. Keep arbitrary SQL in the editor. Do not reconstruct visual steps by guessing SQL intent. The project excludes source paths, records, previews, and credentials. Users reconnect original or replacement files on open. Browser saves are snapshots and never write back into the source directory. The CLI does not automatically publish dashboards.
+
+The CLI is a local tool with the caller's file privileges. Its inputs, diagnostics, and results can reach an external agent. An isolated exercise needs a separate trusted runner and withheld inputs outside the agent's access. User-authored checks help debug work and cannot independently grade a submission. See [security boundaries](../SECURITY.md).
+
+## Visual guide
 
 The visual guide lives beside the landing page. Capture only synthetic workflows in an isolated browser. Stage only reviewed guide files. Use the contribution checklist and local capture scripts to keep it current without a separate CI workflow.
-
-## Pipeline design handoff
-
-Use the generated Source step to establish the Bronze inputs and any append or join rules locally. Bind an opaque B1 request to that exact source and its approved scalar fields. Only the goal, row meaning, selected descriptions, broad types, optional units, temporary IDs, instructions, and an example may leave via explicit copy or download. Exclude provenance, identifiers, paths, values, counts, SQL, and project metadata. Keep the mapping in memory while the dialog is open.
-
-Validate a single bounded JSON reply before running its plan. Allow supported column conversions on selected fields, an optional blank or present filter, an optional repeat check, one native Gold calculation with an optional grouping or period, and an aggregate dashboard bound to the generated outputs. Accept no SQL, code, literal filter values, file references, or writes from the agent. Use the regular generators for all three steps. Repeat checks compare original input rows, including unselected fields, before projection. Only accepted records from a checked Silver view feed Gold.
-
-Build additive views with fresh names. Validate against the current catalog, run checks and dashboard queries in a disposable worker, and show the local review before applying. On acceptance keep the verified candidate together with the native editable steps and dashboard. Preserve the user's existing views, drafts, pipelines, and boards. A failed or abandoned preview cannot install a partial design. Full projects carry the ordinary workflow settings and generated SQL with no packet, response, or preview rows. No new project version, service, or dependency is needed.
 
 ## Standalone dashboard snapshots
 

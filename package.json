@@ -4,12 +4,13 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "description": "A self-contained browser SQL workspace for local data",
+  "description": "A local data engineering workspace for people and coding agents",
   "packageManager": "pnpm@11.25.0",
   "engines": {
     "node": ">=24"
   },
   "scripts": {
+    "dv": "node cli/datavibes.cjs",
     "build": "node scripts/build.cjs",
     "guide:capture": "node scripts/capture-guide.cjs",
     "test": "node --test tests/*.test.cjs"

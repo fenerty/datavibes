@@ -2,7 +2,7 @@
 
 [![MIT License](docs/license.svg)](LICENSE)
 
-A personal lakehouse for local files by [Austin P. Fenerty](https://apf.fyi/). Build with controls and edit the SQL whenever you want.
+A local data engineering workspace for people and coding agents, by [Austin P. Fenerty](https://apf.fyi/). Build a personal lakehouse, teach a transformation, or test the same pipeline against new inputs. Inspect and edit the SQL behind every saved view.
 
 **How much did you ride last week?** Two overlapping exports can put you over a hundred miles even when the rides add up to 91. datavibes lets you inspect both files, decide what counts, and save the result. The same workflow can turn grocery receipts, energy readings, or activity logs into tables you can use again.
 
@@ -46,27 +46,24 @@ Check what one Gold row represents. If a row summarizes each month, **Count rows
 
 Calculations use the complete filtered Gold view. A widget can show up to 100 groups or records. Data inspection and filter suggestions show up to 200 rows. Type an exact value to filter beyond the suggestion list. Table previews include up to 150 columns. Projects support 12 dashboards, each with 16 visualizations and four filter controls.
 
-## Design with your agent
+## Build from the terminal
 
-### Start from Bronze
+A coding agent can use the [local CLI](docs/CLI.md) to build the same kind of project. Try the [visual walkthrough](https://apf.fyi/datavibes/guide/#cli) with synthetic records. After [setup](docs/CLI.md#setup), run these commands from the repository root.
 
-Try the [pipeline walkthrough](https://apf.fyi/datavibes/guide/#pipeline-agent) in a fresh workspace. Choose **Pipeline → Design with agent → Use cycling example → Review request → Use sample reply → Preview pipeline**. The built-in reply came from an agent that received only the cycling descriptions. Check for six incoming rows, five accepted rides, and 91 miles.
+```sh
+node cli/datavibes.cjs init .work/ride-lab --example rides
+node cli/datavibes.cjs build .work/ride-lab --json
+```
 
-1. For your own files, start in **Source**. Choose a table, append matching tables, or set up a join. Choose **Design with agent**. Describe the goal, what a combined row represents, and the fields to keep in Silver. Identify a reliable record key if you want a repeat check. **Local view names** lets you choose where to save the results.
-2. Choose **Review request**. Give only the reviewed request to an agent without access to your files or browser. Leave the dialog open. Paste its JSON reply or choose its file. Choose **Preview pipeline**.
-3. Expand Bronze, Silver, and Gold to check the generated SQL. Inspect the local rows, excluded records, grouping, and dashboard. **Add pipeline and dashboard** saves both views and opens the new dashboard. Closing the preview discards the proposal.
-4. Use **Edit** for charts and **Pipeline** for the visual steps and SQL. **Save → Entire workspace** keeps the design for refresh and reopen. Editing an earlier step may produce a separate pipeline. The original dashboard continues to use its saved Gold view.
+Open **Project → Open project**, select `.work/ride-lab/ride-lab.datavibes.json`, and reconnect **bronze.rides** to **data/rides.csv**. Look for five rides and 91 miles. Use **Lineage → Edit definition** to edit SQL, or **Edit** on the dashboard to change the charts.
 
-Each reply builds one preparation, one Gold calculation with an optional group or calendar period, and one dashboard. See the [request and reply formats](docs/AGENT-WORKFLOWS.md) for the supported choices.
+For your own project, start with `init` in a new directory. Edit the generated manifest, map CSV or Parquet files, and write queries, checks, and dashboard definitions. A build scans saved views, runs checks, and verifies the dashboard before writing a project. A browser save creates a separate snapshot. Keep source inputs alongside the project for reproducibility.
 
-### Start from Gold
+**Agent access matters.** Files, results, and errors visible to a coding agent can reach its provider. For private work, use synthetic inputs and run the reviewed solution in a separate environment. See [privacy and limits](SECURITY.md#command-line-and-coding-agents).
 
-Try the [illustrated walkthrough](https://apf.fyi/datavibes/guide/#agent) with the built-in rides or start from one saved Gold view.
+## Working with older projects
 
-1. Choose **Dashboards → New dashboard**, select `gold.ride_log`, then **Design with agent → Use cycling example**. For your own table, describe what you want to learn, what each row represents, and the fields the agent can use.
-2. Choose **Review request**. Check every word. The app substitutes temporary IDs for names and includes broad field types. Give only this request to an agent without access to your files or browser. Never attach your project, data, or screenshots. An external agent may keep what you send.
-3. Keep the dialog open. Paste the JSON reply or choose its file. Choose **Preview dashboard** to calculate the results locally. Check the field mapping, units, and **Data and SQL**. In the example, expect five rides and 91 miles.
-4. Choose **Add dashboard** and **Edit** to make changes. **Save → Entire workspace** keeps the layout for future refreshes. The design becomes a regular dashboard. The request and response documents stay out of the project.
+Open saved projects as usual. The separate agent request and reply dialogs have been retired. Accepted workflows remain editable as regular views, pipeline steps, and dashboards. Unapplied request or response files are not projects.
 
 ## Share a dashboard offline
 
@@ -140,9 +137,10 @@ pnpm test
 
 Alternatively, point the `DV_BROWSER` environment variable at a local Chrome or Edge executable. Rebuild before testing changes. See [the test procedure](CONTRIBUTING.md#verification) for public inputs and manual checks.
 
+- [Command line](docs/CLI.md) includes examples, project layout, and an agent task.
+- [What a lab can teach](docs/PLATFORM.md) compares local exercises with Unity Catalog, Delta Lake, and Spark.
 - [Product scope](docs/PRODUCT.md) explains the first workflow and what belongs in the workspace.
 - [Architecture](docs/ARCHITECTURE.md) defines how a local session runs.
-- [Working with your own agent](docs/AGENT-WORKFLOWS.md) includes a sample prompt, a response you can try, and the supported dashboard format.
 - [Security and privacy](SECURITY.md) describes the trust boundaries and how to report a problem.
 - [Contributing](CONTRIBUTING.md) describes the review and release process.
 

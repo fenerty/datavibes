@@ -102,5 +102,13 @@ test("legacy recipes, safe recovery, and stored pipeline settings in a fresh ses
   await open(old);
   assert.equal(await page.locator("#results tbody tr").count(),5);
   assert.equal(await page.locator("#tree button").count(),6);
+  // A saved Gold view leads straight to the ordinary dashboard editor.
+  await click("#tree .gold button:last-child");
+  await page.locator("#inspect").getByRole("button",{name:"Create dashboard",exact:true}).click();
+  assert.deepEqual(await page.locator("#actions button").allTextContents(),["Create dashboard"]);
+  assert.equal(await page.locator("#dialog").getByLabel("Gold table").inputValue(),"gold."+old.views.at(-1).name);
+  await command("Create dashboard");
+  await done();
+  assert.deepEqual(await page.locator(".dashNumber").allTextContents(),["91","5","18.2"]);
   assert.deepEqual(errors,[]);
 });

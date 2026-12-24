@@ -1,0 +1,69 @@
+const fs = require("node:fs");
+const path = require("node:path");
+const {pathToFileURL} = require("node:url");
+const {chromium} = require("playwright");
+
+const runner = path.resolve(__dirname, "../dist/runner.html");
+
+async function launch() {
+  const executablePath = process.env.DV_BROWSER;
+  const candidates = executablePath ? [{executablePath}] : [{}, {channel:"chrome"}, {channel:"msedge"}];
+  for (const candidate of candidates) {
+    try {
+      return await chromium.launch({headless:true, chromiumSandbox:true, ...candidate});
+    } catch {
+      // Never turn off Chromium's sandbox. Try another installed browser.
+    }
+  }
+  throw Error("Could not launch sandboxed Chromium. Set DV_BROWSER to a Chrome or Edge executable.");
+}
+
+// Runs in the isolated page. Files are provided by the browser's file picker.
+// Only typed worker messages cross this boundary, never scripts from a project.
+async function dispatch(session, message) {
+  try {
+    if (message.op !== "start") return await session.request(message);
+    const {sources, views, expected, checkViews} = message;
+    const {files} = document.querySelector("input");
+    if (files.length !== sources.length) throw Error("Could not bind all Bronze inputs.");
+    const inputs = sources.map((source,i) => ({...source, file:files[i]}));
+    return await session.start({sources:inputs, views}, expected, checkViews);
+  } catch (error) {
+    return {error:error.message};
+  }
+}
+
+// The CLI resolves and approves local file paths before calling this adapter.
+// Each invocation gets a fresh browser and one disposable Session.
+async function withSession({sources, views, expected, checkViews = true}, use) {
+  if (!fs.existsSync(runner)) throw Error("Run pnpm build to prepare the local CLI engine.");
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({offline:true, serviceWorkers:"block", acceptDownloads:false});
+    await page.goto(pathToFileURL(runner).href);
+    if (sources.length) {
+      await page.locator("input").setInputFiles(sources.map(source => source.path));
+    }
+    const session = await page.evaluateHandle(() => new datavibes.Session());
+    const request = async message => {
+      const reply = await session.evaluate(dispatch, message);
+      if (reply.error) {
+        const match = /\binput_(\d+)\.csv\b/.exec(reply.error);
+        const source = match && sources[Number(match[1])];
+        if (source?.format === "csv" && /sniffing|dialect|CSV Error/i.test(reply.error))
+          throw Error("Cannot parse bronze." + source.name +
+            ". Check the CSV header, separators, quoting, column count, and consistent line endings.");
+        throw Error(reply.error);
+      }
+      if (reply.bytes) reply.bytes = Buffer.from(reply.bytes);
+      return reply;
+    };
+    const inputs = sources.map(({name,format}) => ({name,format}));
+    const info = await request({op:"start", sources:inputs, views, expected, checkViews});
+    return await use({...info, request});
+  } finally {
+    await browser.close();
+  }
+}
+
+module.exports = {withSession};

@@ -15,7 +15,7 @@ const explanations = [
 const labels = {accepted:"accepted",repeat:"repeat",conflict:"conflict",missing_key:"missing key",
   invalid_measure:"invalid number",other:"other"};
 
-export function pipeline(state,{execute,install,dropResult,enterEditor,openProject,showLineage,importFiles,createDashboard,design}) {
+export function pipeline(state,{execute,install,dropResult,enterEditor,openProject,showLineage,importFiles,createDashboard}) {
   const bench = document.querySelector(".workbench");
   const editor = $("sql");
   const tabs = [...$("steps").querySelectorAll("button")].slice(0,3);
@@ -193,8 +193,6 @@ export function pipeline(state,{execute,install,dropResult,enterEditor,openProje
     const s = step(), done = index===2 && saved();
     $("toggleSettings").replaceChildren(titles[index]+" settings",node("span",describeStep(index,s)));
     $("settings").disabled = s.custom || busy;
-    $("designPipeline").hidden = index!==0 || !!s.custom;
-    $("designPipeline").disabled = busy || !editor.value.trim();
     $("outputName").querySelector("input")?.toggleAttribute("disabled",busy);
     $("useControls").hidden = !s.custom;
     $("useControls").disabled = busy;
@@ -276,7 +274,7 @@ export function pipeline(state,{execute,install,dropResult,enterEditor,openProje
     const s = step();
     invalidate();
     $("setupTitle").textContent=headings[i];
-    expand(i===0);
+    expand(i===0 && !s.demo);
     $("instruction").textContent = i===0 && s.demo?
       "The two cycling exports overlap. Stack the rows, then check which rides appear twice.":explanations[i];
     $("outputName").replaceChildren();
@@ -379,15 +377,6 @@ export function pipeline(state,{execute,install,dropResult,enterEditor,openProje
   }
   $("toggleSettings").onclick=()=>expand($("toggleSettings").getAttribute("aria-expanded")!=="true");
   $("pipeline").onclick=start;
-  $("designPipeline").onclick=async()=>{
-    const source=step();
-    if (!active || busy || index!==0 || source.custom) return;
-    if (!preview) await execute();
-    if (!active || busy || !preview || step()!==source) return;
-    const {canonicalSql,allColumns}=preview;
-    design(source,{canonicalSql,allColumns},()=>active && step()===source && !source.custom &&
-      preview?.canonicalSql===canonicalSql && editor.value===source.sql);
-  };
   $("buildExample").onclick=()=>{
     if (steps.length) park();
     start();

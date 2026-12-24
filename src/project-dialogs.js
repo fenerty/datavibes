@@ -10,7 +10,11 @@ function inventory(spec) {
   const w=spec.workspace;
   const info=node("div",null,"projectInfo");
   const counts=[count(spec.inputs.length,"source"),count(spec.views.length,"view")];
-  if (w) counts.push(count(w.others.length+Number(!!w.pipeline),"pipeline"),count(w.drafts.length,"SQL draft"));
+  if (w) {
+    const guided=w.others.length+Number(!!w.pipeline);
+    if (guided) counts.push(count(guided,"guided pipeline"));
+    counts.push(count(w.drafts.length,"SQL draft"));
+  }
   if (w?.boards) counts.push(count(w.boards.items.length,"dashboard"));
   const exports=w?.boards?.items.filter(b=>b.exportSettings).length;
   if (exports) counts.push(count(exports,"saved export"));

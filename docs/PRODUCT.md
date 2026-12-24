@@ -1,8 +1,8 @@
-# Product brief
+# A local data engineering workspace for people and agents
 
-**Can I turn my own exports into an answer I trust, then rerun the work next month?**
+One person can explore a file, a student can practice a transformation, and a coding agent can build the same lakehouse from a terminal. A reviewer should be able to open the result, inspect a surprising number, fix the rule that produced it, and rerun the work on another dataset. Keep that loop short and reproducible.
 
-Build for someone who already keeps a spreadsheet and someone learning data engineering. Either should be able to finish a real task in one sitting. An engineer should be able to check the SQL, reproduce the result, and explain the decision that changed it.
+Two entry points share one project format and execution policy. The self-contained browser workspace supports visual editing and SQL without an installation. The optional CLI supports unattended authoring and validation from a trusted checkout. Neither requires an AI account. Keep the compact workspace focused on the data. Leave agent conversations in the user's own tools.
 
 ## The first workflow
 
@@ -32,17 +32,17 @@ After saving Gold, let a person pick a table and start with a dashboard they can
 
 Refresh the visible dashboard with the rest of the lakehouse. Reopening a project should restore the dashboard designs and active selection without storing chart data. A failed refresh, cancelled change, or incompatible view replacement must leave the last working dashboard available.
 
-## Design a dashboard with an agent
+## Build from the terminal
 
-Let someone ask their own agent for an editable dashboard without giving it the project, column names, or raw data. Start from one Gold view. The person writes a goal, what one row means, and descriptions for selected fields. Show the complete outgoing request for review. Accept only a bounded design in return. Run the calculations locally and show real values, assumptions, and generated SQL before adding a new dashboard. Keep the existing dashboard intact on failure or cancellation.
+Start with a named project and a dedicated input directory. Declare read-only Bronze inputs, ordered Silver and Gold queries, dashboard bindings, and checks. Make it easy to discover a schema, test an assumption, and correct a failing query. An agent should be able to do all of this without operating a browser UI. Preserve meaningful exit codes and machine-readable results.
 
-Publish a separate visual guide using real browser captures of the synthetic example. Keep it usable on a narrow screen and keep guide assets out of the workspace download. Maintain the guide as part of each visible change.
+Build a normal project that opens in the workspace. A person can follow lineage, change SQL, edit charts, refresh the data, and save their own copy. Previous projects must keep their visual steps, drafts, dashboards, and export settings. Retire both request and reply dialogs. Document CLI and UI changes together and keep a separate visual guide with real synthetic examples.
 
-## Design a pipeline with an agent
+## Training and evaluation
 
-Start with a question and the Bronze inputs chosen in Source. Let people describe the combined rows once, whether they are using a file, a folder table, matching exports, or an explicit join. Give the agent only a reviewed description and temporary field IDs. A single reply should build an editable Silver preparation, a Gold summary, and an attached dashboard without writing SQL or exposing records.
+Start with a repeatable exercise, an inspectable solution, and a second input that can expose a mistaken rule. A training author should be able to vary the data without changing the assignment. Compare accepted and rejected rows and Gold figures, including records beyond the preview. Preserve leading zeros and exact monetary amounts.
 
-Show the actual calculations, counts, exceptions, and charts locally before accepting the whole design. Make it easy to spot a mistaken repeat key, invalid amounts, or a count of groups mistaken for records. A failed or cancelled design must leave the workspace intact. Keep the regular controls, SQL editor, project save, and refresh workflow after acceptance.
+Independent scoring is future work. A credible evaluation freezes the submitted solution and tests it against separate withheld fixtures and expected outputs. Record input, runner, and task versions and repeat agent trials. Keep private data and the grading environment outside the solver's access. A sample from production can still identify a person.
 
 ## Share a dashboard
 
@@ -58,7 +58,7 @@ Retain drafts when inspecting a table. Make keyboard navigation, visible focus, 
 
 ## Boundaries
 
-Start with one browser tab, one person, and local files. Keep the source, SQL, and results under the user's control. No jobs, clusters, account system, shared catalog, remote query endpoint, AI service, or compatibility claims about Spark or Delta Lake. The three layers describe the work on the data. This is a single-device analytical workspace.
+Start with one local workspace or CLI run and explicitly chosen files. Keep the source, SQL, and results under the user's control. No jobs, clusters, account system, shared catalog, remote query endpoint, AI service, or compatibility claims about Spark or Delta Lake. The three layers describe the work on the data. This is a single-device analytical workspace.
 
 ## What would make this worth keeping?
 

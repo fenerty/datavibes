@@ -19,7 +19,7 @@
   }
 }
 * {box-sizing:border-box}
-body,h1,h2,h3,p,figure,blockquote,ol,dl,dd {margin:0}
+body,h1,h2,h3,p,figure,ol,dl,dd {margin:0}
 h1,h2,h3,strong {color:var(--ink); font-weight:650}
 h1,h2,h3 {line-height:1.12; letter-spacing:-.028em; text-wrap:balance}
 p,li {text-wrap:pretty}
@@ -59,7 +59,7 @@ nav p.kicker {margin:0 0 14px 12px; color:var(--quiet)}
 nav a {gap:13px; color:var(--body); padding:10px 12px; border-radius:5px; font-size:15px}
 nav span {color:var(--teal)}
 nav a:hover,body:has(#build:target) a[href="#build"],body:has(#explore:target) a[href="#explore"],
-body:has(#agent:target) a[href="#agent"],body:has(#pipeline-agent:target) a[href="#pipeline-agent"],
+body:has(#cli:target) a[href="#cli"],
 body:has(#share:target) a[href="#share"],body:has(#refresh:target) a[href="#refresh"] {
   background:var(--fog); color:var(--action)
 }
@@ -69,9 +69,12 @@ section+section {border-top:1px solid var(--line); margin-top:60px; padding-top:
 h2 {gap:15px; font-size:clamp(27px,2.6vw,38px); margin-bottom:14px}
 h2 span {padding:6px 9px; border-radius:6px; background:var(--tint); color:var(--teal); letter-spacing:0; font-size:16px}
 h3 {font-size:23px; margin-bottom:12px}
-p+h3,ol+h3,blockquote+h3 {margin-top:30px}
+p+h3,ol+h3 {margin-top:30px}
 .lead {max-width:74ch}
 code {font-size:.87em; background:var(--fog); color:var(--ink); padding:.1em .28em; border-radius:4px; overflow-wrap:anywhere}
+pre {background:var(--fog); border:1px solid var(--line); border-radius:6px; padding:12px 15px; margin:16px 0 24px; white-space:pre-wrap; line-height:1.4}
+pre code {font-size:.83em; padding:0}
+pre span {white-space:nowrap}
 .step+.step {margin-top:54px}
 .step p+p,li+li {margin-top:12px}
 .step p+ol {margin-top:14px}
@@ -88,10 +91,9 @@ figure img {display:block; max-width:100%; height:auto; border-radius:8px; outli
   box-shadow:0 5px 20px #173e5610,0 1px 3px #173e5612}
 figure a:hover img {outline-color:var(--action)}
 figcaption {font-size:14px; color:var(--quiet); text-align:center; max-width:78ch; line-height:1.5; margin:13px auto 0}
-aside,details,blockquote {margin-top:24px; padding:16px 20px; background:var(--fog); border-radius:6px; font-size:16px}
-blockquote {color:var(--teal); font-size:22px; font-weight:550; line-height:1.4; border-left:3px solid; background:var(--tint)}
-summary {cursor:pointer; color:var(--action); font-weight:600}
-details p,aside p {margin-top:8px}
+figure+p {margin-top:24px}
+aside {margin-top:24px; padding:16px 20px; background:var(--fog); border-radius:6px; font-size:16px}
+aside p {margin-top:8px}
 .samples {margin-bottom:36px; background:var(--tint)}
 .samples a {margin-top:10px}
 footer {padding:24px 0 42px; border-top:1px solid var(--line)}
@@ -128,7 +130,10 @@ footer span {margin-right:auto}
   nav {display:grid}
   nav a {padding:8px; gap:12px}
   nav p.kicker {display:block; margin:0 8px 6px}
-  aside,details,blockquote {padding:14px}
+  aside {padding:14px}
+  pre {white-space:normal}
+  pre code {display:block}
+  pre code+code {margin-top:10px}
   h2 {gap:10px}
   figure img {border-radius:4px}
   footer {display:grid; gap:9px}
@@ -143,19 +148,18 @@ footer span {margin-right:auto}
   body {print-color-adjust:exact}
   .wrap {width:100%}
   .layout,.intro,.split {display:block; margin:0}
-  nav,footer,.launch,.intro a,.score,.skip,details {display:none}
+  nav,footer,.launch,.intro a,.score,.skip {display:none}
   header {min-height:46px}
   .intro {padding:18px 0; margin-bottom:20px}
   h1 {font-size:27pt}
   h1 br {display:none}
   h2 {font-size:22pt}
   h3 {font-size:15pt}
-  p+h3,ol+h3,blockquote+h3 {margin-top:16px}
-  .lead,.intro p:not(.kicker),aside,blockquote {font-size:11pt; max-width:none}
+  p+h3,ol+h3 {margin-top:16px}
+  .lead,.intro p:not(.kicker),aside {font-size:11pt; max-width:none}
   .step+.step,section+section {break-before:page; margin:0; padding:0; border:0}
   figure,.split figure {margin:18px auto 0; break-inside:avoid}
   figure img {max-height:145mm; width:auto; box-shadow:none}
-  #agent .step:first-child img {max-height:125mm}
   .samples a {display:none}
   .samples::after {content:"Download the files from apf.fyi/datavibes/guide/#refresh"; display:block; margin-top:6px}
   figcaption {font-size:10pt}

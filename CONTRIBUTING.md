@@ -21,7 +21,7 @@ Keep the app small. Avoid speculative abstractions, unused controls, bundled per
 Check [the guide](site/guide/index.html) whenever controls, steps, layouts, defaults, or visible results change. Update the affected instructions and image descriptions. Capture any changed screen from the current build. If a change has no visible guide impact, state why in the PR or commit. No need to regenerate unrelated images.
 
 1. Set `DV_BROWSER` to the executable for Chrome or Edge as for the tests. Run `pnpm build`.
-2. Run `pnpm guide:capture workspace` for manual pipelines, dashboard editing, and sharing, `pnpm guide:capture agent` for the Gold dashboard designer, `pnpm guide:capture pipeline` for the Bronze pipeline designer, or `pnpm guide:capture folder` for import, refresh, and reopen. Combine group names or omit them to capture everything. The runner uses fresh offline browser contexts, synthetic rides, a simulated folder picker, and fixed agent designs. It needs no agent account.
+2. Run `pnpm guide:capture workspace` for manual pipelines, dashboard editing, and sharing, `pnpm guide:capture folder` for import, refresh, and reopen, or `pnpm guide:capture cli` for generated projects, lineage, and SQL edits. Combine groups or omit them to capture everything. The runner uses offline browser contexts, synthetic rides, and a simulated folder picker.
 3. For a new screen, add a capture to the matching script and [image list](scripts/guide-images.cjs), then use it in the guide. Review each changed PNG for legibility, private details, and correct results. Use only the synthetic examples.
 4. Run `pnpm build` again to stage the guide. Check `dist/pages/guide/index.html` on desktop and at a narrow width. Follow the changed steps, check full-size image links, and run `pnpm test`. Commit guide changes alongside the feature.
 
@@ -34,6 +34,10 @@ Run the [build and browser tests](README.md#development) with Node 24. CI uses a
 To reproduce the optional public checks, use the [dataset guide](docs/DATASETS.md). Place the January 2024 green taxi Parquet, household appliance CSV, and extracted Jersey City ride CSV in the ignored `.work/examples/` directory. Name them `taxi.parquet`, `energy.csv`, and `rides.csv`. Optionally add January 2024 yellow taxis as `yellow.parquet`. Run `node tests/public-data.cjs` with `DV_BROWSER` set. This uses the real importer and the guide’s SQL in a browser context with networking disabled.
 
 Before releasing, inspect the network panel during import, queries, errors, exports, and reset with synthetic markers. Verify reload and history restoration. Check Chrome and Edge, another browser engine, keyboard use, and a physical narrow device. Record browser versions, artifact hash, known gaps, and dependency review. A pull request passing CI is only one part of this process.
+
+### Command line
+
+Read [the CLI reference](docs/CLI.md) and keep its examples runnable. Preserve the browser's worker, query restrictions, catalog semantics, dashboard bindings, and project serializer. Keep the runner out of Pages and browser downloads. Never open project-provided executable code or traverse a data directory looking for files. The tests use temporary synthetic files. Include invalid input and failure recovery alongside the happy path. Test generated projects by opening, editing, saving, and reopening in the actual browser app. CLI-only changes that affect the walkthrough need the same guide review.
 
 ## Publishing
 
