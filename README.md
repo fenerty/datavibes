@@ -33,6 +33,22 @@ Start with **Build this pipeline → Prepare data → Save Silver & continue →
 
 Editing a step's SQL pauses its controls. Run with Ctrl+Enter or ⌘+Enter. Continue with the edited query or choose **Use controls** to return to generated SQL. The edited query remains a draft in **SQL editor**. Use **Lineage** on a saved view to inspect its inputs and edit its definition.
 
+## Build a dashboard
+
+Choose **Dashboards** in the cycling example. This adds a `gold.ride_log` view with one row per accepted ride and opens the cycling dashboard. Select the **Under 15 mi** bar to see the three rides that cover 36 miles. **Reset filters** returns to five rides and 91 miles.
+
+![Cycling overview with three counters, a line chart, a bar chart, and a detail table](docs/dashboard.png)
+
+1. After **Save Gold**, choose **Create dashboard**. You can also start from **Dashboards** or the Gold view in the catalog. Pick a main metric and a grouping field for a suggested layout, or start with a blank canvas.
+2. Choose **Edit → Add visualization**. Use the settings panel to change the Gold table, chart type, calculation, and fields. Choose a width and color. Drag a handle or use **Earlier** and **Later** to rearrange widgets. **Done** returns to the viewer.
+3. Choose **Add filter** in Edit mode. In the viewer, use the dropdowns or select a bar or line point with a click or Enter. Use arrow keys to inspect nearby points. Each filter applies to every widget using the same Gold table. Multiple filters narrow the selection together.
+4. Use the **&lt;/&gt;** button on any widget to inspect the data and generated SQL. **Edit SQL** opens a separate query draft with the current filters. Save a new Gold view to use that query as a widget source.
+5. Choose **Save → Entire workspace** to keep the dashboards. Use the dashboard name to switch between layouts. The menu beside it lets you rename a dashboard, change its default table, or delete it.
+
+Check what one Gold row represents. If a row summarizes each month, **Count rows** counts months. To count rides, sum the monthly ride counts. Averaging monthly averages can misrepresent individual rides. A Gold view needs the field you want to chart or filter, so keep the relevant grouping when saving it.
+
+Calculations use the complete filtered Gold view. A widget can show up to 100 groups or records. Data inspection and filter suggestions show up to 200 rows. Type an exact value to filter beyond the suggestion list. Table previews include up to 150 columns. Projects support 12 dashboards, each with 16 visualizations and four filter controls.
+
 ## Refresh monthly exports
 
 1. Put your CSV or Parquet exports in one dedicated folder. Choose **Project → Connect folder → Choose folder**. Keep older files there if their records should still count.
@@ -40,6 +56,8 @@ Editing a step's SQL pauses its controls. Run with Ctrl+Enter or ⌘+Enter. Cont
 3. Choose **Review files**. Check row counts and skipped copies. If every ride has a unique identifier, select it under **Match records by** and choose **Recheck rows**. Then **Connect folder**, build your pipeline, and save the project.
 4. Add next month's exports, then choose **Refresh**. Review additions, corrections, removals, and counts before **Apply refresh**. The entire folder is read again on request. Repeating a refresh does not append another batch. A failed or cancelled refresh leaves your last working tables in place. **Project → Manage folder** changes the rules.
 5. After closing the tab, open the saved project and select the folder once for all its tables. Browsers without reusable folder access need a folder selection on each refresh. Standalone inputs still need separate files on reopen. The app never watches the folder or writes into it.
+
+Applying a refresh updates the visible dashboard and keeps its current filters. Other dashboards read the refreshed data when opened. A failed or cancelled refresh leaves the working dashboard intact. If you choose **Open without preview**, select **Load dashboard** when ready.
 
 **What counts as a repeat?** Each folder table handles its own files. Identical file contents count once. With **All columns**, if January contains two identical rows and February contains three, the result contains three. Different values in any column count separately. Without an ID, identical records from different months can be indistinguishable. Include an event date or ID when the distinction matters.
 
@@ -58,7 +76,7 @@ Folder CSV expects consistent line endings within each file. Quoted empty text a
 
 The full workspace includes saved view definitions, visual settings, active step or editor selection, and original and edited SQL, including inactive drafts. Editing an earlier step keeps the prior downstream workflow under **Other pipelines**. Downloads are separate snapshots. Save again to keep subsequent changes. There is no automatic browser storage.
 
-Project files are plain text, limited to 2 MB. They omit source files, rows, and cached results. Names, patterns, filters, and SQL can still contain private values. **Saved views and schemas only** leaves out visual settings and drafts. Folder projects use version 3 and include filename patterns and record matching rules. Version 1 and 2 projects still open.
+Project files are plain text, limited to 2 MB. They omit source files, rows, and cached results. Names, patterns, filters, and SQL can still contain private values. **Saved views and schemas only** leaves out dashboards, visual settings, and drafts. Version 4 saves dashboard designs and the active dashboard, including any version 3 folder rules. Files without dashboards still use the earlier formats. Versions 1 through 3 still open.
 
 ## Know what counted
 
