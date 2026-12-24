@@ -10,7 +10,8 @@ The local edition should run entirely from its downloaded document. It should ne
 
 - A download host can see normal web request metadata. A tampered build can change behavior. Obtain the build from a trusted source and verify it before opening files.
 - Browser extensions, operating system caches, crash recovery, clipboard managers, backups, and sync software may retain copies. Closing a tab or clearing the workspace cannot guarantee forensic erasure.
-- A synced folder or network drive can transfer bytes outside the device. Check where downloads go. Recipes can contain sensitive SQL literals, aliases, and column names.
+- A synced folder or network drive can transfer bytes outside the device. Check where downloads go. A full workspace is a plaintext file. It includes table aliases, column names, filters (including disabled ones), original and edited SQL, earlier pipelines, and inactive drafts. Text removed from the active query can still be present in the original. Review the download before sharing it. A definitions-only export can also contain private SQL literals and aliases.
+- Reconnecting validates names and types, then restores the saved column order. It cannot verify that a same-schema file is the intended source. Review the mapping before running queries. Keep the original inputs if you need to reproduce earlier results.
 - Treat files and SQL as untrusted. Use only sources you can evaluate. Malformed or expensive inputs may exhaust the tab. Do not assume SQL is safe solely because it begins with SELECT. See [DuckDB's security guidance](https://duckdb.org/docs/stable/operations_manual/securing_duckdb/overview).
 
 ## Reporting
