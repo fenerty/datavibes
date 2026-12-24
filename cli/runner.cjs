@@ -4,6 +4,8 @@ const {pathToFileURL} = require("node:url");
 const {chromium} = require("playwright");
 
 const runner = path.resolve(__dirname, "../dist/runner.html");
+// Distinguish rejected SQL from failures to launch or control the browser.
+class QueryError extends Error {}
 
 async function launch() {
   const executablePath = process.env.DV_BROWSER;
@@ -22,7 +24,12 @@ async function launch() {
 // Only typed worker messages cross this boundary, never scripts from a project.
 async function dispatch(session, message) {
   try {
-    if (message.op !== "start") return await session.request(message);
+    if (message.op !== "start") {
+      const response = await session.request(message);
+      if (message.maxBytes !== undefined && response.bytes?.length > message.maxBytes)
+        return {error:"The output exceeds the comparison size limit."};
+      return response;
+    }
     const {sources, views, expected, checkViews} = message;
     const {files} = document.querySelector("input");
     if (files.length !== sources.length) throw Error("Could not bind all Bronze inputs.");
@@ -42,7 +49,12 @@ async function withSession({sources, views, expected, checkViews = true, redactE
     const page = await browser.newPage({offline:true, serviceWorkers:"block", acceptDownloads:false});
     await page.goto(pathToFileURL(runner).href);
     if (sources.length) {
-      await page.locator("input").setInputFiles(sources.map(source => source.path));
+      // The grader supplies only in-memory payloads for its comparison
+      // session. No candidate data determines filenames or paths here.
+      await page.locator("input").setInputFiles(sources.map((source,i) =>
+        Buffer.isBuffer(source.buffer)
+          ? {name:"result_" + i + ".parquet", mimeType:"application/octet-stream", buffer:source.buffer}
+          : source.path));
     }
     const session = await page.evaluateHandle(() => new datavibes.Session());
     const request = async message => {
@@ -51,7 +63,7 @@ async function withSession({sources, views, expected, checkViews = true, redactE
         // Raw engine diagnostics (including failed casts) can quote records.
         // The trial operation already returns its own safe diagnostics.
         if (redactErrors && message.op !== "trial")
-          throw Error("Could not run the baseline. Check the original files and queries with validate in a private terminal.");
+          throw new QueryError("Could not run the baseline. Check the original files and queries with validate in a private terminal.");
         const match = /\binput_(\d+)\.csv\b/.exec(reply.error);
         const source = match && sources[Number(match[1])];
         if (source?.format === "csv" && /sniffing|dialect|CSV Error/i.test(reply.error))
@@ -70,4 +82,4 @@ async function withSession({sources, views, expected, checkViews = true, redactE
   }
 }
 
-module.exports = {withSession};
+module.exports = {withSession, QueryError};
