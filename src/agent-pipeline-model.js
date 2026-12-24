@@ -13,7 +13,7 @@ const instructions = [
   "Optional silver.filter is {field,op} with op blank or present on the original field. Optional silver.dedup is {key,measure} with different F IDs. Use it only for a user-identified record key and numeric measure. For the key use keep, text or trim. For the checked measure use keep or number. It checks original rows for identical repeats and conflicts. Gold then uses only accepted rows with valid measures.",
   "gold needs operation (sum, avg, min, max or count). For count omit measure. Otherwise use a numeric F ID as measure, matching dedup.measure if used. Optional group is one F ID. Optional period is none (default), day, month or year. For calendar periods use a date or timestamp group, converting text in silver.",
   "dashboard needs title (up to 80 characters) and widgets (1 to 16). Use only Gold aliases below, never F IDs. Each widget needs title (up to 120 characters), kind (counter, bar or line), op and measure.",
-  "For measure metric use op sum for Gold sum or count. Use min for min, max for max, avg for avg. A grouped average may only be shown in a chart. For Gold operations other than count, measures valid and invalid are row counts and must use op sum. Never count Gold rows to count input records.",
+  "For measure metric use op sum for Gold sum or count. Use min for min, max for max, avg for avg. A grouped average may only be shown in a chart. For Gold operations other than count, measure valid counts usable amounts with op sum. Only without silver.dedup and for non-count operations can you use invalid with op sum to count unusable amounts. Never count Gold rows to count input records.",
   "With a Gold grouping, bars and lines require group set to the string group. You may add dashboard.filters as [\"group\"]. Counters omit group. Without a Gold grouping use only counters and no filters.",
   widgetLayout
 ].join("\n");
@@ -111,7 +111,7 @@ function steps(silver, gold, selected) {
 
 // Validate the design before a worker is started. These aliases describe
 // the fixed shape of summarySQL. No local column name can act as an ID.
-function dashboard(design, gold) {
+function dashboard(design, {gold,dedup}) {
   shape(design, ["title","widgets","filters"], "dashboard");
   const columns = [["metric","DOUBLE"]];
   if (gold.group) columns.push(["group","VARCHAR"]);
@@ -120,6 +120,8 @@ function dashboard(design, gold) {
   const board = proposalDashboard(design, {layer:"gold",name:"summary",columns}, aliases);
   check(board.filters.every(f => f.column === "group"), "Only the Gold grouping can be a dashboard filter.");
   for (const w of board.widgets) {
+    check(!dedup || w.measure !== "invalid",
+      "The Silver repeat check excludes invalid amounts from Gold. Remove the invalid widget and review exceptions in Silver.");
     check(w.kind === "counter" || w.group === "group", "Use the Gold grouping for charts.");
     check(w.measure && w.measure !== "group", "Choose a Gold metric instead of counting summary rows.");
     const op = w.measure === "metric" && gold.operation !== "count" ? gold.operation : "sum";
@@ -141,7 +143,7 @@ export function compilePipelineProposal(input, packet, source) {
   shape(proposal, ["source","silver","gold","dashboard"], "createPipeline");
   check(proposal.source === "B1", "Use the source ID B1.");
   const plan = steps(proposal.silver, proposal.gold, local.selected);
-  return {...plan, dashboard:dashboard(proposal.dashboard, plan.gold)};
+  return {...plan, dashboard:dashboard(proposal.dashboard, plan)};
 }
 
 // Bind to the worker's described output. A group named like a summary

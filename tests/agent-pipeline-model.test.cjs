@@ -34,6 +34,13 @@ const compile = (packet, changes, input = source) => compilePipelineProposal(JSO
 const table = (columns) => ({name:"ride_report", layer:"gold", columns});
 const results = [["valid_count","BIGINT"],["invalid_count","BIGINT"]];
 
+test("invalid amounts are visible in Gold only when the Silver check has not already excluded them", () => {
+  const packet=request();
+  const dashboard={title:"Amounts",widgets:[{...counter,measure:"invalid"}]};
+  assert.throws(()=>compile(packet,{dashboard}),/excludes invalid amounts/);
+  assert.equal(compile(packet,{dashboard,silver:{}}).dashboard.widgets[0].measure,"invalid");
+});
+
 test("Bronze requests contain only approved descriptions and temporary IDs across all source choices", () => {
   for (const mode of ["append","left","inner","single"]) {
     const input = {...source,mode,count:mode === "single" ? 1 : 2};
