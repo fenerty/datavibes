@@ -1,7 +1,6 @@
 import { silverSQL } from "./transforms.js";
 import { projectName, readWorkspace } from "./workspace.js";
 import { validatePattern } from "./folder-files.js";
-
 import { readAnnotations, validateAnnotations } from "./catalog-model.js";
 
 export const maxProjectBytes = 2_000_000;

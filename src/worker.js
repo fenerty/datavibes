@@ -1,3 +1,5 @@
+import { createColumnTracer } from "./column-lineage.js";
+
 // The build prepends DuckDB's blocking browser bindings. This worker owns one
 // immutable set of sources and views. A change or Stop creates a new worker.
 (() => {
@@ -5,6 +7,7 @@
   let db, connection, parser;
   let status = "new";
   const catalog = new Map();
+  const traceColumns = createColumnTracer(catalog);
   const output = "result.parquet";
   const previewSize = 200;
   const previewWidth = 150;
@@ -141,7 +144,7 @@
       for (const child of Object.values(node)) visit(child, scope);
     }
     visit(root, new Set());
-    return {sql, depends:[...depends]};
+    return {sql, depends:[...depends], root};
   }
 
   function describe(sql, limit, inputName) {
@@ -169,7 +172,9 @@
     connection.query((materialize ? "CREATE TABLE " : "CREATE VIEW ") + table + " AS\n" + sql + "\n");
     // A wide dataset can be catalogued without previewing all of its fields.
     const columns = describe("SELECT * FROM " + table, catalogWidth);
-    catalog.set(key, {layer, name, columns, depends});
+    const tableInfo = {layer, name, columns, depends};
+    catalog.set(key, tableInfo);
+    return tableInfo;
   }
 
   function changed(name, detail) {
@@ -323,8 +328,9 @@
     });
     for (const {layer, name, sql:input} of views) {
       if (!["silver", "gold"].includes(layer)) throw Error("Save a view in Silver or Gold.");
-      const {sql, depends} = validate(input, layer);
-      addRelation(layer, name, sql, depends);
+      const {sql, depends, root} = validate(input, layer);
+      const view = addRelation(layer, name, sql, depends);
+      view.lineage = traceColumns(root, view.columns);
     }
     if (checkViews === true) {
       for (const {layer, name} of views) {

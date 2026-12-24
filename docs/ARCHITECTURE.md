@@ -106,7 +106,7 @@ One message at a time per worker. Each request receives one reply, either the pa
 | `{op:"profile", sql}` | `{plan, ms}` for an explicit rerun of the validated statement, capped at 201 rows. Only the application supplies EXPLAIN ANALYZE. |
 | `{op:"export", sql}` | `{bytes}` containing the complete Parquet result for the same validated query. |
 
-Each catalog entry has `{layer, name, columns, depends}`. Columns are ordered pairs of name and DuckDB type. Dependencies are direct references, not a claim about row-level provenance. Restrict Silver to Bronze and earlier Silver views. Gold may also use earlier Gold views. Do not infer a dependency from a string match in SQL.
+Each catalog entry has `{layer, name, columns, depends}`. Columns are ordered pairs of name and DuckDB type. Views also have a `lineage` array in output order, with direct `inputs` and a `complete` flag per column. Dependencies describe direct references only. Restrict Silver to Bronze and earlier Silver views. Gold may also use earlier Gold views. Do not infer a dependency from a string match in SQL.
 
 ## Runtime and portability
 

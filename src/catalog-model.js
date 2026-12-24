@@ -86,9 +86,31 @@ export function validateAnnotations(raw, catalog) {
   return entries;
 }
 
+// A fractional literal can promote a 38-digit value to an overflowing
+// DECIMAL, and BIGNUM cannot compare to DECIMAL at all. Round the bound
+// inward at the column's scale, never the data. All arithmetic stays exact.
+function outside(column, type, value, lower) {
+  const op = lower ? " < " : " > ";
+  if (/^(FLOAT|DOUBLE|REAL)$/i.test(type)) return column + op + value;
+  const decimal = /^DECIMAL\((\d+),\s*(\d+)\)$/i.exec(type);
+  const scale = decimal ? Number(decimal[2]) : 0;
+  const digits = Math.min(9, scale);
+  const unit = 10n ** BigInt(9 - digits);
+  const raw = bound(value);
+  let limit = raw / unit;
+  if (lower && raw % unit > 0n) limit++;
+  if (!lower && raw % unit < 0n) limit--;
+  const abs = limit < 0n ? -limit : limit;
+  if (decimal && abs >= 10n ** BigInt(Number(decimal[1]) - scale + digits))
+    return (limit > 0n) === lower ? "TRUE" : "FALSE";
+  const s = abs.toString().padStart(digits + 1, "0");
+  return column + op + (limit < 0n ? "-" : "") +
+    (digits ? s.slice(0,-digits) + "." + s.slice(-digits) : s);
+}
+
 // Keep the failed-row query and the count query on exactly the same predicate.
 // All copies of a repeated non-null key are exceptions, including its first row.
-export function qualitySQL({table,column}, rule, exceptions = false) {
+export function qualitySQL({table,column}, rule, relation, exceptions = false) {
   const {type,min,max} = readRule(rule, column);
   const [target] = readAnnotations([{table,column,expectations:[rule]}]);
   const from = " FROM " + target.table.split(".").map(quote).join(".");
@@ -103,12 +125,17 @@ export function qualitySQL({table,column}, rule, exceptions = false) {
     "::VARCHAR, '[[:space:]\\p{Z}\\x{FEFF}]*')";
   if (type === "unique") predicate = c + " IS NOT NULL AND count(*) OVER (PARTITION BY " + c + ") > 1";
   if (type === "range") {
-    const invalid = ["NOT isfinite(" + c + ")"];
-    if (min !== undefined) invalid.push(c + " < " + min);
-    if (max !== undefined) invalid.push(c + " > " + max);
+    const fieldType = relation.columns.find(([name]) => name === column)?.[1];
+    if (!numeric(fieldType)) throw Error("Choose a numeric column for a range check.");
+    const invalid = /^(FLOAT|DOUBLE|REAL)$/i.test(fieldType) ? ["NOT isfinite(" + c + ")"] : [];
+    if (min !== undefined) invalid.push(outside(c, fieldType, min, true));
+    if (max !== undefined) invalid.push(outside(c, fieldType, max, false));
     predicate = c + " IS NOT NULL AND (" + invalid.join(" OR ") + ")";
   }
-  const sql = exceptions ? "SELECT *" + from + (type === "unique" ? "\nQUALIFY " : "\nWHERE ") + predicate :
+  // A wide SELECT * would exceed the editor's preview limit. The checked
+  // column can be anywhere in the schema, including beyond the first 150.
+  const projection = relation.columns.length > 150 ? c : "*";
+  const sql = exceptions ? "SELECT " + projection + from + (type === "unique" ? "\nQUALIFY " : "\nWHERE ") + predicate :
     "SELECT count(*) AS total, count(*) FILTER (WHERE bad) AS failed\nFROM (SELECT " +
     predicate + " AS bad" + from + ") AS checked";
   if (sql.length > 16000) throw Error("This column name is too long for a quality query.");
@@ -119,7 +146,7 @@ export async function runQuality(raw, catalog, request) {
   const results = [];
   for (const entry of validateAnnotations(raw, catalog)) {
     for (const rule of entry.expectations ?? []) {
-      const sql = qualitySQL(entry, rule);
+      const sql = qualitySQL(entry, rule, catalog.find(t=>keyOf(t) === entry.table));
       const {rows} = await request({op:"run",sql});
       const [total,failed] = rows[0];
       if (![total,failed].every(n => Number.isSafeInteger(n) && n >= 0))
