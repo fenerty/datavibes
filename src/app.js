@@ -1,7 +1,8 @@
 import { Session } from "./engine.js";
 import { createQueryPlan } from "./query-plan.js";
 import { keyOf, examples, demoQueries, queryOf } from "./project.js";
-import { $, button, node, grid, paint, measures, chart, modal, dismiss, download, clearDownloads, problem } from "./ui.js";
+import { $, button, node, grid, paint, measures, chart, modal, dismiss, download, clearDownloads, problem, dialogSignal } from "./ui.js";
+import { snapshotFolder, reviewFolder } from "./folder-review.js";
 import { dialogs } from "./dialogs.js";
 import { pipeline } from "./pipeline.js";
 import { refreshCounts, resumeProject } from "./resume.js";
@@ -60,7 +61,8 @@ function busy(active, message) {
     $("notice").hidden = true;
     $("notice").textContent = "";
   }
-  for (const element of document.querySelectorAll("nav button, #tree button, #examples, #reset, #queryTable, #saveView, #download, #import, #saveProject, #searchAll, #layerBadge, #inspect button, #about, #actions button, #content input, #close"))
+  $("content").inert=active;
+  for (const element of document.querySelectorAll("nav button, #tree button, #examples, #reset, #queryTable, #saveView, #download, #import, #refresh, #saveProject, #searchAll, #layerBadge, #inspect button, #about, #actions button, #close"))
     element.disabled = active;
   editor.readOnly = active;
   $("queryPlan").disabled = active;
@@ -109,23 +111,32 @@ function showResult(data,sql,status) {
 
 // Rebuild in isolation. A broken file or view must never replace a working
 // catalog. Only the winning worker is kept after all definitions bind.
-async function install(project,{replace=false,focus,validate,expected,imported=false,guidedSave=false,workspace,preview=true}={}) {
+async function install(project,{replace=false,focus,validate,expected,imported=false,guidedSave=false,workspace,preview=true,folderPlan}={}) {
   if (job) return;
   const candidate = new Session();
   job = candidate;
   busy(true,"Preparing tables…");
   let successful = false;
   let progress,restored;
+  const scan=new AbortController();
   if ($("dialog").open) {
-    progress = node("p","Checking tables and views…");
+    progress = node("p",folderPlan?"Comparing files and checking views…":"Checking tables and views…");
+    progress.setAttribute("role","status");
     $("actions").before(progress);
-    const stop = button("Stop",()=>candidate.close());
+    const stop = button("Stop",()=>{scan.abort(Error("Stopped."));candidate.close();});
     progress.append(" ",stop);
+    if (folderPlan) progress.scrollIntoView({block:"nearest"});
   }
   try {
-    const {catalog,version} = await candidate.start(project,expected);
+    if (folderPlan) project=await snapshotFolder(project,folderPlan,AbortSignal.any([scan.signal,dialogSignal()]));
+    const {catalog,version,folderStats=[]} = await candidate.start(project,expected,!!folderPlan);
     if (workspace) restored=await resumeProject(workspace,project,catalog,candidate,preview);
-    const sources=project.sources.map(s=>({...s,columns:catalog.find(t=>t.layer==="bronze" && t.name===s.name).columns}));
+    const sources=project.sources.map(s=>({...s,columns:catalog.find(t=>t.layer==="bronze" && t.name===s.name).columns,
+      ...(s.pattern?{stats:folderStats.find(t=>t.name===s.name)}:{})}));
+    if (folderPlan) {
+      progress.remove();
+      if (job!==candidate || !await reviewFolder({...project,sources},folderPlan)) return;
+    }
     if (validate) await candidate.request({op:"run",sql:queryOf(catalog.find(t=>keyOf(t)===focus))});
     const changed=!replace && !guidedSave && (state.project.sources.some(s=>!project.sources.includes(s)) ||
       state.project.views.some(v=>!project.views.includes(v)));
@@ -144,7 +155,7 @@ async function install(project,{replace=false,focus,validate,expected,imported=f
       clearDownloads();
       $("find").value = "";
     }
-    state.project = {...project,sources};
+    state.project = {...project,sources,folder:sources.some(s=>s.pattern)?project.folder:null};
     state.catalog = catalog;
     state.version = version;
     state.selected = focus || (catalog.length?keyOf(catalog.at(-1)):"");
@@ -241,7 +252,8 @@ function drawCatalog() {
     }
     tree.append(group);
   }
-  $("session").textContent = state.project.demo?"Cycling example · Synthetic":"Session only";
+  $("refresh").hidden=!state.project.folder;
+  $("session").textContent = state.project.demo?"Cycling example · Synthetic":state.project.folder?"Local folder · Read only":"Session only";
   $("path").replaceChildren(node("span","local"));
   const t = current();
   if (t) {
@@ -285,8 +297,15 @@ function showPanel(name,deferred=false) {
   const source = state.project.sources.find(s=>t.layer==="bronze" && s.name===t.name);
   const view = selectedView();
   inspect.append(node("h2",state.selected),
-    node("p",source?source.file.name+" · "+source.file.size.toLocaleString()+" bytes · Read only":
+    node("p",source?.pattern?source.pattern+" · "+source.files.length+(source.files.length===1?" file":" files")+" · "+source.stats.kept.toLocaleString()+" rows · Read only":
+      source?source.file.name+" · "+source.file.size.toLocaleString()+" bytes · Read only":
       "Saved "+titleCase(t.layer)+" view · Recomputed from its inputs"));
+  if (source?.pattern) {
+    const details=node("details",null,"projectReview");
+    details.append(node("summary","Folder inputs · "+(source.recordKey?"Unique ID "+source.recordKey:"Match all columns")),
+      node("pre",source.manifest.map(f=>f.name+(f.duplicateOf?" · copy skipped":"")).join("\n"),"readout"));
+    inspect.append(details);
+  }
   if (name==="columns") {
     inspect.append(grid(["Column","Type"],t.columns));
   } else if (name==="sample") {
@@ -298,7 +317,7 @@ function showPanel(name,deferred=false) {
     for (const [title,keys] of [["Inputs",t.depends],["This table",[state.selected]],["Used by",state.catalog.filter(x=>x.depends.includes(state.selected)).map(keyOf)]]) {
       const col = node("div");
       col.append(node("h3",title));
-      if (!keys.length) col.append(node("p",title==="Inputs"&&source?"Local file":"None"));
+      if (!keys.length) col.append(node("p",title==="Inputs"&&source?(source.pattern?"Local folder":"Local file"):"None"));
       for (const key of keys) col.append(button(key,()=>choose(key),"node"+(key===state.selected?" current":"")));
       flow.append(col);
     }
@@ -308,7 +327,7 @@ function showPanel(name,deferred=false) {
     inspect.append(node("h3","View definition"),node("pre",view.sql,"readout"),
       button("Edit definition",()=>openQuery({...view,title:"Edit "+state.selected,target:state.selected})));
   }
-  inspect.append(button(source?"Remove file":"Remove view",()=>{
+  inspect.append(button(source?.pattern?"Remove table":source?"Remove file":"Remove view",()=>{
     const downstream = state.catalog.filter(x=>x.depends.includes(state.selected));
     if (downstream.length) return problem(Error("Remove or edit dependent views first: "+downstream.map(keyOf).join(", ")));
     modal("Remove "+state.selected+"?",node("p","Original files stay on disk. Pipelines that need this table lose their visual settings. Save the project first to keep them."));
@@ -476,6 +495,7 @@ $("about").onclick = form.about;
 $("project").onclick = form.project;
 $("saveProject").onclick = () => {try {form.saveProject();} catch(e) {problem(e);}};
 $("import").onclick = () => form.importFiles();
+$("refresh").onclick = () => form.folder(true);
 $("saveView").onclick = form.saveView;
 $("trace").onclick = () => openQuery(demoQueries[1],true);
 for (const event of ["dragover","drop"]) window.addEventListener(event,e=>{

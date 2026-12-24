@@ -669,3 +669,60 @@ header button.theme-toggle svg {
  #searchAll,#saveProject,#about {padding-inline:2px}
  #import {padding:5px;margin-right:0}
 }
+
+/* Local folder connection and staged refresh */
+#refresh {display:flex;align-items:center;gap:6px;padding-inline:9px}
+#refresh svg {width:16px;height:16px}
+#dialog:has(.folderForm,.folderReview) {width:min(636px,94vw)}
+#dialog:has(.folderForm,.folderReview,.folderPicker) {scroll-padding-block:64px;overflow-wrap:anywhere}
+#dialog:has(.folderForm,.folderReview,.folderPicker) .bar {position:sticky;top:-20px;z-index:1;
+ background:var(--surface);padding-block:16px 8px;margin:-16px 0 6px;box-shadow:0 1px var(--rule)}
+.folderPrompt,.folderPicker small,.folderReview small {font-size:13px;color:var(--quiet)}
+.folderPrompt {display:inline-block;margin:5px 10px}
+.folderPicker {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;
+ gap:3px 12px;padding:12px;margin-block:12px;border:1px solid var(--rule);background:var(--fog);border-radius:5px}
+.folderPicker button:first-of-type {grid-row:span 2;font-size:14px}
+.folderPicker span {font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.folderPicker small {grid-column:2}
+.linkAction {font-size:13px;color:var(--blue);background:none;border:0;padding:5px 0;justify-self:start}
+.linkAction:hover {background:none;text-decoration:underline}
+.folderRule,.folderReview section {border-top:1px solid var(--rule);padding:10px 0}
+.ruleFields {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr) auto;align-items:end;gap:0 10px}
+.ruleFields .linkAction {margin-bottom:8px}
+.ruleFields input {font-family:var(--mono)}
+.ruleFields input[readonly] {background:var(--fog);color:var(--quiet)}
+#content :is(.folderForm,.folderReview) .field {margin:4px 0}
+#content .folderRule .field select,#content .folderReview .field select {max-width:275px}
+.folderForm>button {margin-bottom:12px;font-size:13px}
+.matchList {margin-bottom:10px}
+.matchList .projectReview+.projectReview {border-top:0!important}
+#content .folderTip {color:var(--quiet);font-size:13px;margin-top:6px}
+#content .folderReview :is(h3,code) {display:inline-block;margin:2px 12px 4px 0;font:600 14px var(--mono)}
+#content .folderReview code,.savedRule {font:13px var(--mono);color:var(--quiet)}
+.savedRule {padding:4px 0}
+.folderReview,.folderForm,.savedRule,.matchList {overflow-wrap:anywhere}
+.folderReview ul {padding-left:22px;max-height:160px;overflow-y:auto;font:13px/1.7 var(--mono)}
+.folderReview .projectReview {margin-bottom:10px}
+.folderTotals {display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;margin:6px 0 10px;
+ font-size:14px;font-variant-numeric:tabular-nums;color:var(--quiet)}
+.folderTotals strong {color:var(--teal);margin-left:auto}
+.folderReview .loss {color:var(--rust)}
+#dialog:has(.folderForm,.folderReview) #actions {background:var(--surface);position:sticky;bottom:-20px;
+ padding:12px 0 15px;margin:10px 0 -15px;box-shadow:0 -1px var(--rule)}
+@media(max-width:1280px) {
+ #refresh span {display:none}
+ #refresh {border:none;background:transparent;padding-inline:6px}
+}
+@media(max-width:650px) {
+ #dialog:has(.folderForm,.folderReview,.folderPicker) .bar {top:-14px;margin-top:-12px;padding-top:12px}
+ #dialog:has(.folderForm,.folderReview) #actions {bottom:-14px;padding-bottom:12px;margin-bottom:-12px}
+ .folderPicker,.ruleFields {display:block}
+ .folderPicker span,.folderPicker small {display:block;margin-top:5px}
+ .folderPrompt {margin-left:0;display:block}
+ .folderTotals strong {margin-left:0}
+ #refresh {padding-inline:4px}
+}
+@media(max-width:390px) {
+ header:has(#refresh:not([hidden])) #import {font-size:0;gap:0}
+ header:has(#refresh:not([hidden])) #import svg {display:block}
+}
