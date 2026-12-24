@@ -12,3 +12,11 @@ Use a short-lived branch from main. Make focused commits. Open a pull request wi
 - Build from a clean checkout with locked dependencies. Review runtime versions and notices, and record what actually ran. Do not label a release verified when a required check is missing.
 
 Keep the app small. Avoid speculative abstractions, unused controls, bundled personal datasets, and new dependencies for functions already provided by the browser. Update examples and user-facing limitations alongside behavior.
+
+## Verification
+
+Run the [build and browser tests](README.md#development) with Node 24. CI uses a frozen lockfile, disabled install scripts, read-only repository permissions, and two builds with a hash comparison. The tests cover synthetic inputs only. Do not upload real workspaces or raw user errors to CI.
+
+To reproduce the optional public checks, use the [dataset guide](docs/DATASETS.md). Place the January 2024 green taxi Parquet, household appliance CSV, and extracted Jersey City ride CSV in the ignored `.work/examples/` directory. Name them `taxi.parquet`, `energy.csv`, and `rides.csv`. Optionally add January 2024 yellow taxis as `yellow.parquet`. Run `node tests/public-data.cjs` with `DV_BROWSER` set. This uses the real importer and the guide’s SQL in a browser context with networking disabled.
+
+Before releasing, inspect the network panel during import, queries, errors, exports, and reset with synthetic markers. Verify reload and history restoration. Check Chrome and Edge, another browser engine, keyboard use, and a physical narrow device. Record browser versions, artifact hash, known gaps, and dependency review. A pull request passing CI is only one part of this process.

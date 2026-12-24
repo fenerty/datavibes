@@ -16,9 +16,16 @@ One message at a time per worker. Each request receives one reply, either the pa
 | --- | --- |
 | `{op:"start", core, parquet, json, sources, views}` | `{version, catalog}`. Core is gzip bytes. Extensions are plain bytes. Sources are `{name, file, format}` with a File and format csv or parquet. Views are ordered `{layer, name, sql}` definitions in silver or gold. |
 | `{op:"run", sql}` | `{fields, types, rows, more, ms, depends}` with at most 200 rows. Each row is an array. Render large integers and decimals without losing significant digits. |
+| `{op:"profile", sql}` | `{plan, ms}` for an explicit rerun of the validated statement, capped at 201 rows. Only the application supplies EXPLAIN ANALYZE. |
 | `{op:"export", sql}` | `{bytes}` containing the complete Parquet result for the same validated query. |
 
 Each catalog entry has `{layer, name, columns, depends}`. Columns are ordered pairs of name and DuckDB type. Dependencies are direct references, not a claim about row-level provenance. Restrict Silver to Bronze and earlier Silver views. Gold may also use earlier Gold views. Do not infer a dependency from a string match in SQL.
+
+## Runtime and portability
+
+The build bundles DuckDB 2.0.1 using the pinned `@duckdb/duckdb-wasm` prerelease wrapper, the single-threaded base module, and matching signed JSON and Parquet modules. The core and extensions are checked against SHA-256 pins. The lockfile pins JS dependencies. The CSP allows the hashed UI script, local blob workers, local module blobs, inline styles, and embedded fonts and images. Review build source and dependencies before trusting a release. An inline script hash cannot establish the provenance of the file containing it.
+
+The worker disables automatic extension loading, external access outside the virtual file allowlist, persistent spill, and the external file cache. Only user-selected files and a temporary export path enter that list. Stop and subsequent Run rebuild the worker without another download. The 256 MB DuckDB setting limits managed memory. Additional browser memory is necessary for the engine, result buffers, and copies during export and project replacement.
 
 ## Change policy
 
