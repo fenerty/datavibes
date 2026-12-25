@@ -36,6 +36,16 @@ Folders organize a project's named queries, notebooks and dashboards independent
 
 An editor draft becomes a named query by explicitly saving it to a folder. Its `title` is the name, `folder` is always present, even at the root, `original` is the most recently saved SQL and `sql` is the editable working text. A duplicate has independent source. Restore changes only the working text. Opening a named query never executes it. Saving a query never creates a catalog view or writes to disk by itself. Full project downloads and opted-in checkpoints include both texts. Definitions-only exports and grading exclude workspace objects. Only remembered workspaces can retain open tabs, cursors and selections. Previews remain in memory. No data snapshots or revision service.
 
+## SQL editing, parameters and history
+
+Keep the existing plain text editor and the worker's single read-only statement policy. Offer keyboard completion from the current catalog and SQL vocabulary. An explicit selection in the SQL editor runs only the selected text. Keep the complete document intact. Pipeline steps, view definitions and automatic previews have separate execution paths.
+
+Use named `:markers` for scalar values in editor queries and notebook SQL cells. A bounded lexical scan identifies names outside comments and quoted text. The worker must independently validate types, marker positions and the parsed statement, translate only the markers and bind values with DuckDB prepared statements. Never splice values into SQL or use markers as identifiers. Keep supported types small (Text, Number and Date). Preserve prepared execution for profiling and explicit Parquet export or reject unsupported operations. Views require self-contained SQL.
+
+Use version 11 only for workspaces containing parameter definitions. Keep names and types with the full workspace, including the saved version of a named query and notebook definitions. Read older projects unchanged. Parameter values live only in the open session, separately from the model. Invalidate results when bindings change. Open parameterized drafts idle and require fresh values. Keep values, outputs, history and profiles out of downloads, recovery, recent workspaces and the CLI project.
+
+Maintain a bounded in-memory query history for this workspace. Record the exact SQL submitted by the user, source, timing, status and bounded preview counts. Reopen in a new draft without running or replacing an edit. Keep errors and measured execution plans local. Distinguish an explicit measured rerun on the current sources from the original run. Clear on demand, on workspace replacement and on close. Do not record automatic previews, Jobs, export work or internal helper queries as user runs.
+
 ## SQL notebook
 
 Each notebook is separate from editor drafts and saved views. Switching notebooks releases the outgoing cell DOM and previews. Keep the source, active cell and session selection. Version 9 adds an ordered list of 1–100 SQL or plain text cells, their source (up to 16,000 characters each), a name and an active index to the full workspace. Apply the existing project byte limit and the same validation to downloads and optional checkpoints. Omit all notebooks from definitions-only exports. Treat every field as untrusted text. Never run cells during open, recovery, refresh or Jobs. Projects before version 9 open without a notebook.
@@ -133,11 +143,13 @@ One message at a time per worker. Each request receives one reply, either the pa
 | `{op:"start", core, parquet, json, sources, views, expected?}` | `{version, catalog}`. Core is gzip bytes. Extensions are plain bytes. Sources are `{name, file, format}` with a File and format csv or parquet. Views are ordered `{layer, name, sql}` definitions in silver or gold. Optional expected input schemas come from the reviewed project. |
 | `{op:"describe", sql}` | `{canonicalSql, allColumns}` after the same statement checks as Run. Used to reconstruct Prepare from a previously completed Source without running a draft preview. |
 | Folder inputs on start | Use `files: File[]` and `recordKey: string or null` instead of one file. Report `folderStats` per table. The optional `checkViews` flag requests full saved-view scans during refresh. |
-| `{op:"run", sql}` | `{fields, types, rows, more, ms, depends}` with at most 200 rows. Each row is an array. Render large integers and decimals without losing significant digits. |
+| `{op:"run", sql, parameters?}` | `{fields, types, rows, more, ms, depends}` with at most 200 rows. Each row is an array. Render large integers and decimals without losing significant digits. |
 | `{op:"run", sql, guided:true, inspectChecks?, status?}` | Also return validated `canonicalSql`, ordered `allColumns`, and `stats` with total rows. Request status counts only for a generated repeat check. Show up to 150 columns. |
-| `{op:"profile", sql}` | `{plan, ms}` for an explicit rerun of the validated statement, capped at 201 rows. Only the application supplies EXPLAIN ANALYZE. |
+| `{op:"profile", sql, parameters?}` | `{plan, ms}` for an explicit rerun of the validated statement, capped at 201 rows. Only the application supplies EXPLAIN ANALYZE. |
 | `{op:"trial", trial, assertions, quality}` | CLI variations return scalar comparisons and failed check counts. Resolve explicit files in the CLI and run checks through the regular query policy. |
-| `{op:"export", sql}` | `{bytes}` containing the complete Parquet result for the same validated query. |
+| `{op:"export", sql, parameters?}` | `{bytes}` containing the complete Parquet result for the same validated query. |
+
+Interactive requests may include an array of up to 32 distinct `{name,type,value}` bindings. The worker independently validates every string value and translates markers into numbered placeholders with controlled casts. Check the parsed parameter nodes against the expected byte offsets. Only the prepared statement receives the values. Reject unknown, duplicate, positional and missing bindings. Keep the ordered catalog and automatic tasks free of parameter state.
 
 Each catalog entry has `{layer, name, columns, depends}`. Columns are ordered pairs of name and DuckDB type. Views also have a `lineage` array in output order, with direct `inputs` and a `complete` flag per column. Dependencies describe direct references only. Restrict Silver to Bronze and earlier Silver views. Gold may also use earlier Gold views. Do not infer a dependency from a string match in SQL.
 

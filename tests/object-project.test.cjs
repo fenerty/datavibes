@@ -11,6 +11,28 @@ const blank={panel:"workspace",selected:"",organizer:root,chart:null,pipeline:nu
 const query={folder:0,title:"Mileage",original:"SELECT 91",sql:"SELECT 91 +"};
 const notebook={name:"Mileage",active:0,cells:[{type:"text",source:"Check ride IDs"}]};
 const board={name:"Mileage",source:"gold.totals",widgets:[],filters:[]};
+
+test("only version 11 stores parameter types for working SQL, saved SQL and inactive notebooks",()=>{
+  const def={name:"price",type:"number",value:"PRIVATE_VALUE"};
+  const w={...blank,drafts:[{...query,sql:"SELECT :price",parameters:[def],
+    original:"SELECT :price",originalParameters:[{...def,type:"text"}]}],
+    notebook:{...notebook,parameters:[def]},
+    organizer:{...root,notebooks:[{...notebook,name:"Inactive",parameters:[def]}]}};
+  const {json}=projectDocument(empty,[],w);
+  const saved=JSON.parse(json);
+  assert.equal(saved.version,11);
+  assert.doesNotMatch(json,/PRIVATE_VALUE/);
+  const spec=parseRecipe(json);
+  assert.equal(spec.workspace.drafts[0].originalParameters[0].type,"text");
+  for (const item of [spec.workspace.drafts[0],spec.workspace.notebook,spec.workspace.organizer.notebooks[0]])
+    assert.deepEqual(item.parameters,[{name:"price",type:"number"}]);
+  assert.throws(()=>parseRecipe(JSON.stringify({...saved,version:10})),/version 11/);
+  for (const parameters of [[def,def],[{...def,name:"not valid"}],[{...def,type:"sql"}],null,[]]) {
+    saved.workspace.drafts[0].parameters=parameters;
+    assert.throws(()=>parseRecipe(JSON.stringify(saved)),/Invalid workspace/);
+  }
+  assert.equal(projectDocument(empty,[],blank).spec.version,10);
+});
 const project={...empty,views:[{layer:"gold",name:"totals",sql:"SELECT 91 AS miles"}]};
 const layout={...blank,selected:board.source,
   drafts:[query,{...query,folder:42}],notebook,
