@@ -45,7 +45,7 @@ Use `node cli/datavibes.cjs COMMAND DIRECTORY` or `pnpm dv COMMAND DIRECTORY`. F
 | Command | Behavior |
 | --- | --- |
 | `init DIR` | Create a new directory with an empty manifest, data and SQL directories, and ignore rules. Add `--example rides` or `--example high-street` for a working example. |
-| `exercise DIR --example high-street` | Create a private month-end close exercise. This differs from the solved `init` example. |
+| `exercise DIR --example NAME` | Create a private instructor project. Choose `high-street` for a financial close, `parcel-run` for a dispatch snapshot, or `daylight` for meter coverage. See [the three rubrics](TRAINING.md#choose-a-skill). |
 | `exercise DIR --init` | Add a draft brief and rubric to a solved project. Optionally choose one saved view with `--table gold.summary`. |
 | `pack DIR --out PATH` | Verify the instructor project on every dataset and create a fresh learner folder. Review it before sharing. |
 | `grade DIR --submission PATH` | Compare a returned JSON file or CLI directory against instructor results. Add `--json` for scores. See [assign and grade](TRAINING.md). |
