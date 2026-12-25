@@ -52,7 +52,7 @@ const historyPanel=queryHistory({
 });
 const notebook=createNotebook({runBatch,stop:()=>job?.close(),saveView:form.saveView,historyPanel,getCatalog:()=>state.catalog,
   rename:(book,name)=>objects.renameBook(book,name),changed:saving.changed});
-const boards=dashboards(state,{table,install,updateTabs:()=>objects.updateTabs(),queryBatch,openQuery,show:()=>showPanel("dashboard"),
+const boards=dashboards(state,{table,install,updateTabs:()=>objects.updateTabs(),queryBatch,openQuery,show:()=>showPanel("dashboard"),changed:saving.changed,
   stop:()=>job?.close(),startPipeline:()=>$("pipeline").click(),saveProject:form.saveProject,snapshot});
 const explorer=catalogNavigation({state,drawCatalog,showPanel,openQuery,boards,busy:()=>!!job});
 const builder = pipeline(state,{execute,install,dropResult,enterEditor:()=>showPanel("editor"),

@@ -138,6 +138,11 @@ export function plotArea() {
       observer.observe(box);
       return box;
     },
+    remove(box) {
+      if (!box) return;
+      observer.unobserve(box);
+      charts.delete(box);
+    },
     clear() {observer.disconnect();charts.clear();}
   };
 }

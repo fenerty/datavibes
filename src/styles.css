@@ -736,7 +736,7 @@ header button.theme-toggle svg {
  .span-half {grid-column:1/-1}
  .dashCard {padding:10px}
  .dashHeading h3 {font-size:14px}
- .dashEditing .span-third {grid-column:1/-1}
+ .dashEditing .span-third:not(:has(.dashNumber)) {grid-column:1/-1}
 }
 @container (max-width:515px) {
  .span-third {grid-column:1/-1}
@@ -775,6 +775,7 @@ header button.theme-toggle svg {
  .dashTitle {flex-basis:auto;width:100%}
  .dashSource {width:100%}
 }
+@@DASHBOARD@@
 @media(max-width:545px) {
  .workbench nav .workspaceViews button svg {display:none}
  .workbench nav .workspaceViews {gap:0}

@@ -4,6 +4,7 @@ import { caption, colors, dateType, kinds, labelOf, operations, suggested, widge
 import { numeric } from "./dashboard-sql.js";
 import { exportChangeNote, remapExport } from "./export-bindings.js";
 import { keyOf } from "./project.js";
+import { onPage,pageNames,pageOf } from "./dashboard-layout.js";
 
 const options=columns=>columns.map(([name])=>[name,name]);
 const sources=catalog=>catalog.filter(t=>t.layer==="gold").map(t=>[keyOf(t),keyOf(t)]);
@@ -92,31 +93,83 @@ export function addWidget(catalog,board,add) {
   },"accent");
 }
 
-export function addFilter(catalog,board,apply) {
+// An omitted target list follows the entire dataset, including future
+// visualizations. A custom selection always binds to specific widgets.
+export function editFilter(catalog,board,apply,current) {
   const used=sources(catalog).filter(([key])=>board.widgets.some(w=>w.source===key));
-  const source=select(used,used.some(([key])=>key===board.source)?board.source:used[0][0]);
-  const area=node("div");
-  let column;
+  const source=select(used,current?.source || (used.some(([key])=>key===board.source)?board.source:used[0][0]));
+  const area=node("div",null,"dashScope");
+  let column,checks,mode;
   function setup() {
     const table=catalog.find(t=>keyOf(t)===source.value);
-    column=select(options(table.columns.filter(([name])=>!board.filters.some(f=>f.source===source.value && f.column===name))));
-    area.replaceChildren(field("Filter field",column),node("p",column.length?
-      "Filters all visualizations using "+source.value+".":"All fields on this table already have filters."));
+    column=select(options(table.columns.filter(([name])=>!board.filters.some(f=>f!==current &&
+      f.source===source.value && f.column===name))),current?.source===source.value?current.column:undefined);
+    if (!column.length) {
+      area.replaceChildren(node("p","All fields on this table already have filters."));
+      return;
+    }
+    mode=select([["all","All visualizations on this table"],["custom","Selected visualizations"]],
+      current?.source===source.value && current.targets?"custom":"all");
+    const list=node("div",null,"scopeList");
+    const help=node("p",null,"dashScopeNote");
+    checks=[];
+    for (const [page,name] of pageNames(board).entries()) {
+      const indices=onPage(board,page).filter(i=>board.widgets[i].source===source.value);
+      if (!indices.length) continue;
+      const group=node("div",null,"scopeGroup");
+      group.setAttribute("role","group");
+      group.setAttribute("aria-label",name);
+      const title=node("strong",name);
+      if (board.pages) title.append(button("Only this page",()=>{
+        mode.value="custom";
+        for (const {index,input} of checks) input.checked=indices.includes(index);
+        explain();
+      },"linkAction"));
+      group.append(title);
+      for (const index of indices) {
+        const w=board.widgets[index],input=node("input");
+        input.type="checkbox";
+        input.checked=current?.source===source.value && current.targets?current.targets.includes(index):true;
+        input.onchange=()=>{mode.value="custom";explain();};
+        checks.push({index,input});
+        const line=node("label");
+        line.append(input,node("span",w.title),node("small",kinds.find(([kind])=>kind===w.kind)[1]));
+        group.append(line);
+      }
+      list.append(group);
+    }
+    function explain() {
+      help.textContent=mode.value==="all"?"Also applies to future visualizations on this table.":
+        checks.filter(c=>c.input.checked).length+" of "+checks.length+" selected. New visualizations start excluded.";
+    }
+    mode.onchange=()=>{
+      if (mode.value==="all") for (const c of checks) c.input.checked=true;
+      explain();
+    };
+    explain();
+    area.replaceChildren(field("Filter field",column),field("Apply to",mode),help,list);
   }
   source.onchange=setup;
   setup();
-  modal("Add filter",field("Gold table",source),area);
-  action("Add filter",()=>{
+  modal(current?"Edit filter":"Add filter",field("Gold table",source),area);
+  action("Cancel",dismiss);
+  action(current?"Apply":"Add filter",()=>{
     if (!column.value) throw Error("Choose an unused column.");
-    board.filters.push({source:source.value,column:column.value});
+    const def={source:source.value,column:column.value};
+    if (mode.value==="custom") {
+      def.targets=checks.filter(c=>c.input.checked).map(c=>c.index).sort((a,b)=>a-b);
+      if (!def.targets.length) throw Error("Select at least one visualization for this filter.");
+    }
+    if (current) board.filters[board.filters.indexOf(current)]=def;
+    else board.filters.push(def);
     dismiss();
-    apply();
+    apply(def);
   },"accent");
 }
 
 // Property changes update a valid design in one operation. Never retain
 // obsolete column references when switching kind or dataset.
-export function inspector(board,index,catalog,{update,move,remove,inspect}) {
+export function inspector(board,index,catalog,{card,update,move,movePage,remove,inspect}) {
   const box=$("dashInspector"),item=board.widgets[index];
   const titleBar=node("div",null,"dashRow propertyTitle");
   const heading=node("h3","Visualization");
@@ -129,7 +182,7 @@ export function inspector(board,index,catalog,{update,move,remove,inspect}) {
   }
   const table=catalog.find(t=>keyOf(t)===item.source);
   titleBar.append(button("Back to chart",()=>{
-    const target=$("dashGrid").children[index];
+    const target=card(index);
     target.querySelector(".tileEdit").focus({preventScroll:true});
     target.scrollIntoView({block:"center"});
   },"linkAction"));
@@ -167,7 +220,7 @@ export function inspector(board,index,catalog,{update,move,remove,inspect}) {
   title.maxLength=120;
   title.oninput=()=>{
     item.title=title.value.trim().replace(/[\x00-\x1f\x7f]/g," ") || caption(item);
-    $("dashGrid").children[index].querySelector("h3").textContent=item.title;
+    update("title");
   };
   title.onblur=()=>title.value=item.title;
   box.append(field("Widget title",title));
@@ -205,10 +258,17 @@ export function inspector(board,index,catalog,{update,move,remove,inspect}) {
   }
   choose("Width",[["third","One third"],["half","Half"],["full","Full"]],item.width,"width");
   if (item.kind!=="table") choose("Color",colors,item.color,"color");
+  if (board.pages?.length>1) {
+    const page=select(board.pages.map((name,i)=>[i,name]),pageOf(item));
+    page.dataset.setting="page";
+    page.onchange=()=>movePage(index,Number(page.value));
+    box.append(field("Move to page",page));
+  }
   const buttons=node("div",null,"dashRow");
-  const before=button("← Earlier",()=>move(index-1)),after=button("Later →",()=>move(index+1));
-  before.disabled=index===0;
-  after.disabled=index===board.widgets.length-1;
+  const indices=onPage(board),i=indices.indexOf(index);
+  const before=button("← Earlier",()=>move(indices[i-1])),after=button("Later →",()=>move(indices[i+1]));
+  before.disabled=i===0;
+  after.disabled=i===indices.length-1;
   buttons.append(before,after);
   box.append(buttons,button("Data & SQL",inspect),button("Remove visualization",remove,"remove"));
 }

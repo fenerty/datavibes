@@ -95,13 +95,14 @@ export function catalogNavigation({state,drawCatalog,showPanel,openQuery,boards,
     async function inspectChart({board,index,kind}) {
       const from=origin();
       if (state.boards.active!==board) boards.restore({items:state.boards.items,active:board});
+      if (kind!=="filter" && kind!=="exportFilter") boards.reveal(index);
       const pending=showPanel("dashboard");
       const back=returnFrom($("dashHead"),from);
       back.focus();
       await pending;
       if (!back.isConnected) return;
       const target=kind==="filter"?$("dashFilters").querySelectorAll("select")[index]:
-        kind==="exportFilter"?null:$("dashGrid").children[index];
+        kind==="exportFilter"?null:boards.card(index);
       if (!target) return;
       if (target.tagName==="ARTICLE") target.tabIndex=-1;
       target.classList.add("catalogDestination");
