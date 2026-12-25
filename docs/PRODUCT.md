@@ -66,6 +66,8 @@ Build a normal project that opens in the workspace. A person can follow lineage,
 
 ## Jobs
 
+When a SQL run fails, follow its inputs and blocked dependents in a graph or keyboard-accessible list. Correct the current SQL, review the affected tasks, and compare the partial repair with the original. Offer a full SQL run whenever the open session cannot verify a previous success. Keep native work separately authorized.
+
 A person or their agent can prepare an input with trusted local Python, import supported dbt SQL and tests, then run and inspect the project. Bring the same task names, outcomes and dependencies into Jobs. Allow a dedicated [Jobs window](LAUNCHER.md) to start a reviewed local plan after confirmation. Distinguish a full run from checking the SQL in an open project. Preserve edits and the last successful output when a new run fails. Keep historical outcomes separate from the current SQL and make both inspectable.
 
 ## Catalog
