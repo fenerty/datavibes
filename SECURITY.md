@@ -52,6 +52,12 @@ The SQL editor submits one read-only statement at a time. When a selection is ac
 - **Query history** keeps the last 100 interactive statements, timing, status, source labels, preview counts and limited diagnostics in this workspace session. SQL literals, comments, filenames embedded in SQL and error messages can contain private data. Parameterized failures omit the underlying exception from history. Parameter values can still appear in the live error, results, query plan or Parquet export. Keep private data out of SQL text and parameter names.
 - **Clear history** removes these entries. It leaves drafts, results, named queries, notebook content, other saving destinations and separate job history alone. Reopening a statement creates an ordinary draft which can be saved. Measuring a plan executes the selected statement again against current data. History, profiles and results are excluded from project downloads and browser checkpoints.
 
+## Import and replacement
+
+The file preview reads one selected file in a temporary local worker. The sample displays at most ten rows. A sample cannot establish that later rows are valid. The app closes the preview worker when you switch files, dismiss the dialog or import. A standalone file stays under the control of its original storage provider. Keep a separate original when replacing files. A disk change outside the app can make a previously selected file unreadable.
+
+Only the selected standalone tables change on **Refresh files**. Replacements require fresh file selection. The browser does not inherit a remembered grant for a different file. A renamed field is mapped by the exact header and type. The names on both sides appear in saved project JSON, including definitions-only downloads. Review these names and the meaning of matching columns. The app cannot tell whether a file with a compatible schema contains the intended records.
+
 ## Local catalog
 
 Descriptions, tags, accepted values, and expectation thresholds are included in a saved project, including the definitions-only option. Keep private notes out of a file you intend to share. The browser renders metadata as text and restricts rules to a small set of generated queries. Reviewing failed rows can expose sensitive values in the SQL editor. Query results, pass counts, and computed lineage stay out of project files. The standalone dashboard exporter does not include catalog annotations or lineage.

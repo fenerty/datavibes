@@ -2,6 +2,7 @@ import { $, action, button, dismiss, download, field, modal, node, picker, probl
 import { examples, maxProjectBytes, parseRecipe, projectDocument } from "./project.js";
 import { projectName } from "./workspace.js";
 import { folderPicker, matchSummary } from "./folder-picker.js";
+import {refreshFiles} from "./refresh-files.js";
 
 const note = text=>node("p",text);
 const count = (n,label,plural=label+"s")=>n+" "+(n===1?label:plural);
@@ -60,6 +61,7 @@ export function filename(name) {
 }
 
 export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reopen,folder,saving,home,remember}) {
+  const replaceFiles=()=>refreshFiles(state.project,install,snapshot);
   function saveProject() {
     const name=textbox(state.project.name || (state.project.demo?"Cycling":"Workspace"));
     name.maxLength=80;
@@ -129,7 +131,10 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
         const title="bronze."+t.name;
         const label=field(title+" · "+t.format.toUpperCase(),input);
         const schema=node("details",null,"projectReview");
-        schema.append(node("summary","Expected columns"),node("pre",t.columns.map(([key,type])=>key+"  "+type).join("\n"),"readout"));
+        const mapped=new Map(t.renames);
+        schema.append(node("summary","Expected columns"),node("pre",t.columns.map(([key,type])=>
+          (mapped.has(key)?mapped.get(key)+" → ":"")+key+"  "+type).join("\n"),"readout"));
+        if (t.renames) label.append(node("small","File → Bronze · "+t.renames.map(([k,v])=>v+" → "+k).join(", ")));
         row.append(label,status,schema);
         mapping.append(row);
         input.onchange=()=>{
@@ -180,7 +185,7 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
           markInput(item);
           throw Error("Choose a "+t.format.toUpperCase()+" file for bronze."+t.name+".");
         }
-        return {name:t.name,file,format:t.format};
+        return {...t,file};
       });
       try {
         const folderPlan=selection && {files:selection.files,confirm:"Open project"};
@@ -219,6 +224,7 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
       button("Autosave and recovery",()=>saving.settings()),...(window.localJobs?[]:[button("Recovery copies",()=>saving.copies())]),
       button(state.project.folder?"Manage folder":"Connect folder",()=>folder()),
       ...(state.project.folder?[button("Refresh folder",()=>folder(true))]:[]),
+      ...(!state.project.demo && state.project.sources.some(s=>!s.pattern)?[button("Refresh files",replaceFiles)]:[]),
       button("Load cycling example",()=>{
         modal("Replace this session?",note("This clears the current workspace, including folders, saved queries, notebooks, dashboards and drafts."));
         action("Load example",()=>install(examples(),{replace:true}),"accent");
@@ -234,5 +240,5 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
       $("content").append(node("h3","Other pipelines"),list);
     }
   }
-  return {saveProject,openProject,project,confirmOpen};
+  return {saveProject,openProject,project,confirmOpen,replaceFiles};
 }

@@ -1,56 +1,18 @@
 import {markerNames} from "./parameters.js";
 import { projectDialogs } from "./project-dialogs.js";
-import { $, action, button, dismiss, download, field, modal, node, picker, select, textbox } from "./ui.js";
+import { $, action, dismiss, download, field, modal, node, select, textbox } from "./ui.js";
+import { importDialog } from "./import-files.js";
 import { folderDialog } from "./folders.js";
-import { keyOf, suggest, validateName } from "./project.js";
+import { keyOf, validateName } from "./project.js";
 import { binary } from "./engine.js";
 
 const note = text => node("p",text);
 const readout = text => node("pre",text,"readout");
-const formatOf = file => file?.name.split(".").pop().toLowerCase();
 
 export function dialogs(state, options) {
   const {install}=options;
   const folder=(refresh=false)=>folderDialog(state,options,refresh);
-  function importFiles(initial=[]) {
-    const fileInput = picker(".csv,.parquet",true);
-    const list = node("div");
-    const replacing = state.project.demo;
-    modal("Import local files",note(replacing
-      ? "Importing starts a new project and replaces the cycling example. Save any changes you want to keep first."+options.saving.importNotice()
-      : "Add original files as read-only Bronze tables. CSV files need a header row. CSV values start as text."),
-      field("Choose CSV or Parquet files",fileInput),list,
-      button(state.project.folder?"Manage folder":"Choose folder",()=>folder()),
-      node("span","Refresh monthly exports together.","folderPrompt"),
-      note("Use public or synthetic data while testing. Files are read on this device. Cloud folders may sync separately."));
-    let rows = [];
-    function load(files) {
-      const used = new Set(replacing?[]:state.project.sources.map(t=>t.name));
-      rows = [];
-      list.replaceChildren();
-      for (const file of files) {
-        const input = textbox(suggest(file.name,used));
-        rows.push({file,input});
-        list.append(field(file.name+" → bronze",input));
-      }
-      submit.disabled = !rows.length;
-    }
-    fileInput.onchange = () => load(fileInput.files);
-    const submit = action("Import to Bronze",async()=>{
-      const added = rows.map(({file,input})=>{
-        const name = input.value.trim();
-        validateName(name);
-        const format = formatOf(file);
-        if (!["csv","parquet"].includes(format)) throw Error("Use an uncompressed CSV or Parquet file.");
-        return {name,file,format};
-      });
-      const base = replacing?{sources:[],views:[],demo:false}:state.project;
-      await install({...base,sources:[...base.sources,...added]},{
-        replace:replacing,imported:true,focus:"bronze."+added[0].name
-      });
-    },"accent");
-    load(initial);
-  }
+  const importFiles=initial=>importDialog(state,options,folder,initial);
 
   function saveView(cellSql) {
     const fromCell=typeof cellSql==="string";

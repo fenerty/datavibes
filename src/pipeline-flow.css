@@ -1,0 +1,50 @@
+/* The same three step controls carry the table names through the pipeline. */
+#steps button:not(#next) {flex:0 1 165px;min-width:90px;padding:8px 14px 8px 7px;font-weight:600}
+#steps button small {display:block;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+  color:var(--quiet);font-size:12px;line-height:18px;font-weight:400}
+#steps #next {flex:none}
+#steps button[aria-current] small {color:var(--blue)}
+#steps button[aria-current] {background:color-mix(in srgb,var(--action) 5%,var(--surface))}
+#pipelineInputs {border-top:1px solid var(--rule);margin-top:14px}
+#pipelineInputs h3 {margin-bottom:8px}
+.input-details {max-height:32dvh;overflow:auto;scrollbar-width:thin}
+.input-details details {border-top:1px solid var(--rule)}
+.input-details summary {display:flex;align-items:center;gap:8px;cursor:pointer;padding:7px 2px 7px 19px;
+  position:relative;font-weight:500;color:var(--ink)}
+.input-details summary:hover {background:var(--hover)}
+.input-details summary::before {display:none}
+.input-details summary::after {position:absolute;left:4px;top:13px;width:6px;height:6px;content:"";
+  border:solid var(--quiet);border-width:0 1.5px 1.5px 0;transform:rotate(-45deg)}
+.input-details details[open] summary::after {transform:rotate(45deg)}
+.input-details summary div {overflow-wrap:anywhere}
+.input-details summary small {display:block;color:var(--quiet);font-size:12px;font-weight:400}
+.input-details summary span {margin-left:auto;font-size:12px;color:var(--quiet);flex:none}
+.input-details .included summary span {color:var(--teal)}
+.input-details dl {display:grid;grid-template-columns:1fr auto;margin:0 0 8px;padding:4px 6px 4px 19px;
+  column-gap:8px;font:12px/21px var(--mono);overflow-wrap:anywhere;background:var(--fog)}
+.input-details dd {margin:0;color:var(--quiet);max-width:105px}
+#appendAll {margin:9px 0 3px;color:var(--blue)}
+#joinImpact {margin:0 0 9px;padding:7px 10px;font-size:13px;line-height:20px;background:var(--fog);
+  border-left:3px solid var(--action);overflow-wrap:anywhere}
+#joinImpact.expanded-join {background:var(--highlight);border-color:var(--gold)}
+#joinImpact strong {margin-right:10px}
+.replacement-list section,.replacement-list>.field {border-block-start:1px solid var(--rule);margin:10px 0 0;padding:12px 0 0;overflow-wrap:anywhere}
+.replacement-list>.field small {float:right;max-width:55%;font-weight:400;color:var(--quiet)}
+.replacement-list section p {margin:4px 0}
+.replacement-list section h3 {margin-top:0}
+.replacement-list section strong {display:block;margin:6px 0}
+.replacement-list section .loss {color:var(--rust)}
+@media(max-width:1100px) {
+  #steps button:not(#next) {flex-basis:122px;padding-left:3px;padding-right:10px;min-width:77px}
+}
+@media(max-width:920px) {
+  #steps {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 8px}
+  #steps button:not(#next) {min-width:0;width:100%}
+  #steps #next {grid-column:1/-1;width:100%;margin:6px 0}
+}
+@media(max-width:590px) {
+  #builder {max-height:none;overflow:visible}
+  #steps button:not(#next) {padding-block:4px}
+  #steps button.gold {padding-right:0}
+  .input-details {max-height:none}
+}

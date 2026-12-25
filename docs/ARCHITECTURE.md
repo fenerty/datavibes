@@ -22,6 +22,18 @@ The pipeline builder shares the editor, worker, catalog, and project format. Sou
 
 Editing SQL takes ownership of that step until the user explicitly returns to the controls. Invalidate previews on every query change. Do not infer control settings by parsing arbitrary SQL.
 
+### File and pipeline review
+
+Preview one selected file at a time in a short-lived worker. Use the same reader, schema and preview limits as the workspace. Release it on selection changes, submission or dismissal. Keep the active project untouched until the normal candidate install succeeds. The first table starts the pipeline. Combining files is an explicit choice. Show which tables participate, their original filenames in this session, and the path from those inputs to the Silver and Gold views. Use the actual query dependencies after a custom edit runs.
+
+For generated joins, measure matching rows per left record using the same key comparison as the generated SQL. Aggregate the right side by key before counting extra matches. Run this check on the full sources with the existing worker and cancellation path. Show unmatched and multiplied rows alongside the result. Do not infer a business key, discard a match, or persist these measurements.
+
+The optional right-side sum groups by the exact comparison key before joining. Keep the left grain for a left join, or keep only matching left rows for an inner join. Include a match count and a count of invalid or missing amounts. A group with any invalid amount returns a null total. Store the selected right-side measure in version 12 workspaces. Ordinary joins keep their previous behavior and format.
+
+Refresh standalone files through explicit replacements. Review the replacement schemas and row counts. On Apply, stage the entire project and check saved views, expectations and pipeline bindings before replacing the session. Keep the previous session on a mismatch or cancellation. Replacing file contents is separate from connecting a folder and never writes the original files. Preserve the logical Bronze schema when reviewing renamed fields. Only use mappings explicitly chosen by the user, with unique matching names and exact types.
+
+Version 12 adds optional `renames` pairs of [saved column, physical field] to standalone inputs only. A mapping can replace a missing column with a new name of the same type. Validate against the entire saved schema and recheck against the file in the worker. Apply the projection in saved column order before binding views. Include these pairs in both definitions and full projects. Omit paths, file selections and measurements. Keep the earliest applicable version when neither renamed fields nor grouped joins are present.
+
 ## Returning to a workspace
 
 Remembering a workspace is a separate, per-browser opt-in. Store a bounded full project snapshot and a small index of open documents, caret positions and scroll offsets atomically in IndexedDB. Reuse project validation, coalesced writes and stale-writer protection. Keep this separate from crash recovery and disk autosave. Never serialize handles or session state into a portable project, definition, job or export. Never store input bytes, previews or native command authority. Forget removes the remembered entry and its connections without touching disk or other opt-ins. Startup discovery must not create a database on first visit.
@@ -140,7 +152,7 @@ One message at a time per worker. Each request receives one reply, either the pa
 
 | Request | Reply |
 | --- | --- |
-| `{op:"start", core, parquet, json, sources, views, expected?}` | `{version, catalog}`. Core is gzip bytes. Extensions are plain bytes. Sources are `{name, file, format}` with a File and format csv or parquet. Views are ordered `{layer, name, sql}` definitions in silver or gold. Optional expected input schemas come from the reviewed project. |
+| `{op:"start", core, parquet, json, sources, views, expected?}` | `{version, catalog}`. Core is gzip bytes. Extensions are plain bytes. Standalone sources are `{name, file, format, columns?, renames?}` with a File and format csv or parquet. Views are ordered `{layer, name, sql}` definitions in silver or gold. Optional expected input schemas come from the reviewed project. |
 | `{op:"describe", sql}` | `{canonicalSql, allColumns}` after the same statement checks as Run. Used to reconstruct Prepare from a previously completed Source without running a draft preview. |
 | Folder inputs on start | Use `files: File[]` and `recordKey: string or null` instead of one file. Report `folderStats` per table. The optional `checkViews` flag requests full saved-view scans during refresh. |
 | `{op:"run", sql, parameters?}` | `{fields, types, rows, more, ms, depends}` with at most 200 rows. Each row is an array. Render large integers and decimals without losing significant digits. |

@@ -1,0 +1,49 @@
+#dialog:has(.local-import) {scroll-padding-bottom:72px}
+#dialog:has(.import-details:not([hidden])) {width:min(780px,94vw)}
+#dialog:has(.local-import) #actions {position:sticky;bottom:-20px;z-index:2;background:var(--surface);
+ border-top:1px solid var(--rule);padding:13px 0 16px;margin-bottom:-16px;gap:8px;font-size:14px}
+#content .local-import p {font-size:13px;line-height:1.45;margin:10px 0}
+.local-import small {font-size:12px;color:var(--quiet)}
+.import-drop {padding:20px 8px;text-align:center;border:1px dashed var(--edge);border-radius:5px;
+ background:var(--fog);margin-top:12px;font-size:14px;color:var(--quiet)}
+.import-controls {display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:14px}
+.import-choose {position:relative;padding:6px 11px;border:1px solid var(--edge);border-radius:4px;color:var(--blue);
+ cursor:pointer;font-weight:600;overflow:hidden}
+.import-choose:hover {border-color:var(--blue);background:var(--fog)}
+.import-choose:focus-within {outline:2px solid var(--focus);outline-offset:1px}
+.import-choose input {position:absolute;inset:0;opacity:0;cursor:pointer}
+.import-files-list {max-height:min(170px,28vh);overflow:auto;border-bottom:1px solid var(--rule)}
+.import-files-head,.import-files-row {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;
+ align-items:center;border-top:1px solid var(--rule);font-size:13px}
+.import-files-head {margin-top:16px;padding:7px 0;background:var(--fog)}
+.import-files-head strong:first-child {padding-left:12px}
+.import-files-row {padding:4px 0}
+.import-files-row button {text-align:left;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+ font-weight:500;border:0;background:none;margin-left:3px}
+.import-files-row button:hover {text-decoration:underline;color:var(--blue)}
+.import-files-row:has([aria-pressed=true]) {box-shadow:inset 3px 0 var(--action);background:var(--wash)}
+.import-files-row [aria-pressed=true] {font-weight:600;color:var(--blue)}
+.import-files-row label {display:flex;gap:4px;align-items:center;font-family:var(--mono);color:var(--quiet);padding-right:10px}
+.import-files-row label span {flex:none}
+#content .import-files-row input:not([type=checkbox]) {padding:4px 7px;font-size:13px;color:var(--ink)}
+.import-files-row input[aria-invalid] {border-color:var(--rust)}
+.import-preview {font-size:13px;margin:12px 0}
+.import-tabs {display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--rule);margin-bottom:10px}
+.import-tabs button {flex:none;padding:6px 1px;background:none;border:none;border-radius:0;color:var(--quiet);
+ border-bottom:2px solid transparent;font-weight:500}
+.import-tabs [aria-pressed=true] {font-weight:600;color:var(--blue);border-color:var(--action)}
+.import-tabs button:hover {color:var(--blue)}
+.import-tabs span {margin-left:auto;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--quiet)}
+.import-preview .grid {max-height:clamp(135px,27vh,250px);margin-bottom:4px}
+.import-preview table {font-size:13px}
+.import-preview :is(th,td) {padding:5px 10px;max-width:320px;white-space:pre-wrap;overflow-wrap:anywhere}
+.import-preview th small {display:block;font-weight:400;font:12px var(--mono)}
+.import-preview [role=status]:not(span) {overflow-wrap:anywhere;padding:12px 0}
+@media(max-width:650px) {
+ #dialog:has(.local-import) #actions {bottom:-14px;padding-bottom:12px;margin-bottom:-12px}
+ .import-files-row {grid-template-columns:1fr;gap:2px;padding-bottom:8px}
+ .import-files-row label {padding-left:12px}
+ .import-files-head strong:last-child {display:none}
+ .import-tabs {flex-wrap:wrap;row-gap:0}
+ .import-tabs span {order:-1;flex-basis:100%}
+}

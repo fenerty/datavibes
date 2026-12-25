@@ -42,7 +42,7 @@ export function sourceStep(tables,selected,demo) {
     right:tables.find(t=>t!==first),leftKey:"",rightKey:"",demo};
 }
 
-function sourceInputs(s) {
+export function sourceInputs(s) {
   if (s.mode==="single") return [s.first];
   return [s.first,...(s.mode==="append"?[...s.others]:[s.right])];
 }
@@ -55,14 +55,18 @@ function sources(box,s,change) {
     s.first = find(key);
     s.others.delete(s.first);
     if (s.right===s.first) s.right = s.tables.find(t=>t!==s.first);
-    s.leftKey = s.rightKey = "";
+    s.leftKey = s.rightKey = s.rightSum = "";
     change(true);
   }));
   if (!others.length) {
     box.append(hint("Import another file to append rows or join tables."));
     return;
   }
-  box.append(choice("Combine tables",modes,s.mode,value=>{s.mode=value;change(true);}));
+  box.append(choice("Combine tables",modes,s.mode,value=>{
+    s.mode=value;
+    if (value==="single" || value==="append") s.rightSum="";
+    change(true);
+  }));
   if (s.mode==="append") {
     box.append(node("h3","Append from"));
     for (const t of others) box.append(check(keyOf(t),s.others.has(t),on=>{
@@ -74,11 +78,20 @@ function sources(box,s,change) {
   } else if (s.mode!=="single") {
     const pick = table => [["","Choose a column"],...names(table)];
     box.append(choice("Right table",others.map(t=>option(keyOf(t))),keyOf(s.right),key=>{
-      s.right=find(key);s.rightKey="";change(true);
+      s.right=find(key);s.rightKey=s.rightSum="";change(true);
     }), choice("Left column",pick(s.first),s.leftKey,v=>{s.leftKey=v;change();}),
-    choice("Right column",pick(s.right),s.rightKey,v=>{s.rightKey=v;change();}),
-    hint((s.mode==="left"?"Keep every left row. ":"Keep matching pairs only. ")+
-      "Multiple matches create extra rows. Different key types compare as text."));
+    choice("Right column",pick(s.right),s.rightKey,v=>{
+      s.rightKey=v;
+      if (!v || s.rightSum===v) s.rightSum="";
+      change(true);
+    }));
+    if (s.rightKey && s.right.columns.length>1) {
+      box.append(choice("Sum before join",[["","Keep all matches"],...names(s.right).filter(([k])=>k!==s.rightKey)],
+        s.rightSum || "",v=>{s.rightSum=v;change(true);}));
+    }
+    box.append(hint((s.mode==="left"?"Keep every left row. ":"Keep matching left rows. ")+
+      (s.rightSum?"Sum "+s.rightSum+" per "+s.rightKey+". Missing or invalid amounts make the group total NULL.":
+      "Multiple matches create extra rows. Different key types compare as text.")));
   }
 }
 
@@ -191,8 +204,8 @@ function summarize(box,s,change) {
 
 export function describeStep(index,s) {
   if (s.custom) return "Custom SQL";
-  if (index===0) return s.mode==="single"?keyOf(s.first):
-    s.mode==="append"?"Append "+(1+s.others.size)+" tables":modes.find(([k])=>k===s.mode)[1];
+  if (index===0) return s.mode==="single"?(s.tables.length>1?"1 of "+s.tables.length+" tables":keyOf(s.first)):
+    s.mode==="append"?"Append · "+(1+s.others.size)+" of "+s.tables.length:modes.find(([k])=>k===s.mode)[1];
   if (index===1) {
     if (s.checking) return "Check "+s.dedup.key+" · "+s.dedup.measure;
     return (s.filtering?"Filtered · ":"")+s.columns.filter(c=>c.keep).length+" columns";
