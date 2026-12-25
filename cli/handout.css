@@ -71,7 +71,7 @@ aside p {margin:8px 0 14px}
   font:13px/23px var(--mono); width:23px; background:var(--paper); color:var(--teal);
   text-align:center; border:1px solid var(--line); border-radius:50%}
 dl {font-size:13px; margin:9px 0}
-dl div {display:grid; grid-template-columns:1fr 1fr; gap:8px; padding:2px 0}
+dl div {display:flex; flex-wrap:wrap; justify-content:space-between; gap:0 8px; padding:2px 0}
 dd {text-align:right; color:var(--quiet)}
 details {border-top:1px solid var(--line)}
 details:last-of-type {border-bottom:1px solid var(--line); margin-bottom:14px}

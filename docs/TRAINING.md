@@ -4,7 +4,17 @@ Give a learner the business question, data they may use, and the shape of a corr
 
 [Walk through the handoff with screenshots](https://apf.fyi/datavibes/guide/#training) · [CLI setup](CLI.md#setup) · [Write your own](#write-your-own)
 
-## High Street · Close the month
+## Choose a skill
+
+| Assignment | Use with `exercise DIR --example` | What you can assess |
+| --- | --- | --- |
+| [High Street](#high-street--close-the-month) | `high-street` | Financial reconciliation, refund policy, exact amounts |
+| [Parcel Run](#parcel-run--rebuild-the-dispatch-board) | `parcel-run` | Change data capture, late arrivals, state at a cutoff |
+| [Daylight](#daylight--measure-electricity-use) | `daylight` | Time series, interval coverage, gaps in telemetry |
+
+Each assignment scores four saved views on a public sample and two private datasets. Use the same key for all submissions to one assignment. Compare solutions on the same task. The exercises have different difficulty and a score on one is not calibrated against the others.
+
+### High Street · Close the month
 
 A customer buys something in March and returns it in April. Finance wants a monthly statement for each store, including months when the only activity was a return. Exports overlap, requests can be invalid, and several individually valid refunds can exceed a sale together.
 
@@ -17,22 +27,50 @@ A customer buys something in March and returns it in April. Finance wants a mont
 
 The earlier `init --example high-street` is a [solved practice lab](EVALS.md) with editable tests. Use **exercise** for this new assignment.
 
+### Parcel Run · Rebuild the dispatch board
+
+A parcel was delivered on time, but its scan arrived after the shift ended. What could the dispatcher have reported then? The learner works with three CSVs. The manifest lists promised shipments, the scan feed records revisions and withdrawals, and the shift file sets the cutoff.
+
+| Deliverable | What one row means | Points |
+| --- | --- | ---: |
+| `silver.scan_versions` | Latest revision known for one scan at the cutoff | 25 |
+| `silver.active_scans` | One effective scan after withdrawals and time checks | 20 |
+| `gold.dispatch` | One manifest shipment, including those without scans | 35 |
+| `gold.depot_board` | One depot with counts by service outcome | 20 |
+
+**Review question.** How would your result change if the scanner sent a correction tomorrow for an event that happened yesterday? Ask the learner to explain each timestamp and show how to reconcile the board to the manifest.
+
+### Daylight · Measure electricity use
+
+A meter did not move for an hour. Another meter went silent. Can the report distinguish zero consumption from an unknown amount? A schedule defines the expected UTC intervals. The second file contains cumulative watt-hour readings.
+
+| Deliverable | What one row means | Points |
+| --- | --- | ---: |
+| `silver.readings` | One typed, distinct meter snapshot | 15 |
+| `silver.intervals` | One scheduled interval with its measurement status | 35 |
+| `gold.daily_usage` | One scheduled meter-day with observed usage and coverage | 25 |
+| `gold.outages` | One continuous period without a reliable measurement | 25 |
+
+**Review question.** If two households report the same measured energy, do they necessarily have the same usage? Ask the learner to check the duration actually measured, explain a reset, and follow a gap through midnight. An outage here means a gap in measurement. It does not establish a power failure.
+
+## Run an assignment
+
 ### 1. Make a private key and a public handout
 
-From a trusted, built checkout in the instructor environment, run
+From a trusted, built checkout in the instructor environment, choose one example. For Parcel Run or Daylight, substitute `parcel-run` or `daylight` in the first line. Give each assignment its own key and handout paths.
 
 ```sh
 node cli/datavibes.cjs exercise .work/key --example high-street
 node cli/datavibes.cjs pack .work/key --out .work/handout
 ```
 
-Use two fresh directories. The key holds the reference SQL, point values, public sample, and two additional synthetic datasets. Private IDs and amounts vary when you **create** a key. Keep that directory unchanged for every submission in a group. Repacking or grading reads the same inputs.
+Use two fresh directories. The key holds the reference SQL, point values, public sample, and two additional synthetic datasets. Private data varies when you **create** a key. Keep that directory unchanged for every submission in a group. Repacking or grading reads the same inputs.
 
-Open `handout/START-HERE.html`. Check the brief, public files, downloadable project, required fields, and points. The handout includes an offline workspace. Zip **only the contents of the handout folder**. Keep the instructor directory and repository outside the learner's environment. The repository contains the worked example. Use an independently authored, private exercise for a confidential assessment.
+Open `handout/START-HERE.html`. Check the brief, public files, downloadable project, required fields, and points. The handout includes an offline workspace. Zip **only the contents of the handout folder**. Keep the instructor directory and repository outside the learner's environment. The repository contains the worked solutions. Use an independently authored, private exercise for a confidential assessment.
 
 ### 2. Collect one file
 
-**For a person** — Extract the folder, open `START-HERE.html`, and choose **Open workspace**. Use **Project → Open project** to review `Starter.datavibes.json`. Select the two supplied CSVs, then **Open and run**. The starter has no saved views. Use **SQL editor → Run → Save as view** for each result and any helpers. Save dependencies first. Choose **Save → Saved views and schemas only → Download project**. A project with catalog annotations includes them in this option. Review the plain text for sensitive material before returning it.
+**For a person** — Extract the folder, open `START-HERE.html`, and choose **Open workspace**. Use **Project → Open project** to review `Starter.datavibes.json`. Map each Bronze table to its matching file in `data`, then **Open and run**. The starter has no saved views. Use **SQL editor → Run → Save as view** for each result and any helpers. Save dependencies first. Choose **Save → Saved views and schemas only → Download project**. A project with catalog annotations includes them in this option. Review the plain text for sensitive material before returning it.
 
 **For an agent** — Grant access only to the handout and a place to write its answer. The agent can work from text files without a checkout. Use this prompt.
 

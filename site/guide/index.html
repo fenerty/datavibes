@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>From ride logs to a dashboard · datavibes visual guide</title>
-  <meta name="description" content="Build and share a cycling dashboard, refresh a local folder, and edit a project built from the command line. Trace columns, check data quality, and grade a retail exercise.">
+  <meta name="description" content="Build and share a cycling dashboard, refresh a local folder, and edit a project built from the command line. Trace columns, check data quality, and grade retail, dispatch, and electricity exercises.">
   <link rel="canonical" href="https://apf.fyi/datavibes/guide/">
   <link rel="icon" href="../datavibes.svg" type="image/svg+xml">
   <link rel="stylesheet" href="guide.css">
@@ -324,7 +324,7 @@
         <div class="step">
           <h2><span>08</span> Assign and grade</h2>
           <p class="lead">High Street has a new question. If a customer returns a March purchase in April, what should each store report for each month?</p>
-          <p><strong>Instructor.</strong> From a <a href="https://github.com/fenerty/datavibes/blob/main/docs/CLI.md#setup">built checkout</a>, make a private answer key and a separate handout. Keep the same key for everyone in a group.</p>
+          <p><strong>Instructor.</strong> From a <a href="https://github.com/fenerty/datavibes/blob/main/docs/CLI.md#setup">built checkout</a>, make a private answer key and a separate handout. Keep the same key for everyone in a group. Try <a href="#parcel-run">Parcel Run</a> or <a href="#daylight">Daylight</a> to assess different skills.</p>
           <pre><code>node cli/datavibes.cjs exercise .work/key --example high-street</code>
 <code>node cli/datavibes.cjs pack .work/key --out .work/handout</code></pre>
           <figure>
@@ -353,6 +353,43 @@
           <p><strong>Instructor.</strong> Review the returned file. Save a copy as <code>.work/return.json</code> and grade it against your original key in a separate environment.</p>
           <pre><code>node cli/datavibes.cjs grade .work/key --submission .work/return.json</code></pre>
           <p>Look for <strong>sample passed · private 2/2</strong> on each view. A monthly close that passes the sample and one private dataset earns 23.33 of 35 points. Ask the learner which stores or months might be missing. Add <code>--json</code> to collect the score automatically.</p>
+        </div>
+
+        <div class="step" id="parcel-run">
+          <h3>Parcel Run · Rebuild the dispatch board</h3>
+          <p class="lead">A driver delivered a parcel before the deadline. The scanner synced after the shift ended. What did dispatch know at closing time?</p>
+          <p><strong>Instructor.</strong> Share only <code>dispatch</code>. Keep <code>dispatch-key</code> for grading.</p>
+          <pre><code>node cli/datavibes.cjs exercise .work/dispatch-key --example parcel-run</code>
+<code>node cli/datavibes.cjs pack .work/dispatch-key --out .work/dispatch</code></pre>
+          <p><strong>Learner.</strong> Open the starter and reconnect shipments, scans, and shift. Select <strong>Bronze → scans</strong>, then <strong>New query</strong>. Run this inspection before writing your views.</p>
+          <pre><code>SELECT scan_id, revision, scanned_at, received_at, action
+FROM bronze.scans
+WHERE scan_id IN ('A02', 'B02')
+ORDER BY scan_id, received_at</code></pre>
+          <figure>
+            <a href="images/training-parcel.png" target="_blank" rel="noopener"><img src="images/training-parcel.png" width="1360" height="1000" loading="lazy" alt="SQL editor comparing six public scan messages by revision, event time, arrival time, and action."></a>
+            <figcaption>Compare the event and arrival times with the cutoff in shift.csv.</figcaption>
+          </figure>
+          <aside><strong>Review together.</strong> Trace a correction through all four views. How can you verify that the board counts every shipment once, including those without scans?</aside>
+        </div>
+
+        <div class="step" id="daylight">
+          <h3>Daylight · Measure electricity use</h3>
+          <p class="lead">Did a home use no electricity, or did the meter stop reporting? A daily total needs a measure of how much of the day was observed.</p>
+          <p><strong>Instructor.</strong> Share only <code>meters</code> and keep <code>meters-key</code> for grading.</p>
+          <pre><code>node cli/datavibes.cjs exercise .work/meters-key --example daylight</code>
+<code>node cli/datavibes.cjs pack .work/meters-key --out .work/meters</code></pre>
+          <p><strong>Learner.</strong> Reconnect schedule and readings in the starter. Select <strong>Bronze → readings</strong> and <strong>New query</strong>. Run the following query to inspect one meter.</p>
+          <pre><code>SELECT meter_id, read_at, total_wh
+FROM bronze.readings
+WHERE meter_id = '001'
+ORDER BY read_at
+LIMIT 8</code></pre>
+          <figure>
+            <a href="images/training-daylight.png" target="_blank" rel="noopener"><img src="images/training-daylight.png" width="1360" height="1000" loading="lazy" alt="Eight raw cumulative readings for meter 001 showing irregular times, a repeated observation, and an unchanged counter."></a>
+            <figcaption>Which readings fall exactly on the boundaries in schedule.csv?</figcaption>
+          </figure>
+          <aside><strong>Review together.</strong> Check that the coverage figures account for all 1,440 minutes of each scheduled day. A gap in the readings alone cannot tell you that a home lost power.</aside>
         </div>
       </section>
       </div>

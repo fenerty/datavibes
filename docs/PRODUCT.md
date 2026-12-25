@@ -66,6 +66,8 @@ Give agents and instructors a separate local CLI exercise. Start with a working 
 
 An instructor can turn a trusted, working CLI project into a practice assignment. Let them choose the public sample and written brief, define required Silver or Gold outputs and point weights, and keep the reference transformations and extra datasets private. Provide a fresh High Street month-end close assignment with its own business question, public records, and privately generated test data.
 
+Offer three distinct problems. High Street tests financial reconciliation. Parcel Run asks learners to rebuild an operational snapshot from corrected and withdrawn events using only information available at a cutoff. Daylight tests time-series engineering by turning cumulative meter readings into consumption and reporting gaps in coverage. Give each problem a standalone brief, a public sample, and two fixed private rounds. Score intermediate results as well as the final report.
+
 A learner gets a self-contained local workspace, a starter with Bronze tables, clear requirements, and no answer key. They can return saved views from the browser or an agent. A grader should accept any implementation that produces the specified data, preserve repeated rows and exact amounts, and report which deliverables need work without returning private rows. Treat this as local training feedback. A published worked example, a shared directory, or repeated access to a grader cannot provide exam security.
 
 ## Design direction

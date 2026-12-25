@@ -31,6 +31,37 @@ const read = (dir,file)=>fs.readFileSync(path.join(dir,file),"utf8");
 const table = "gold.activity";
 const sample = "ride,minutes\na,7\nb,8\n";
 
+test("exercise accepts only registered assignments and keeps their keys separate", async t=>{
+  const root = workspace(t);
+  const bad = path.join(root,"bad");
+  for (const name of ["../daylight","toString","unknown","__proto__"]) {
+    await assert.rejects(run(["exercise",bad,"--example",name]),/high-street, parcel-run, daylight/);
+    assert.equal(fs.existsSync(bad),false);
+  }
+  for (const [example,final] of [
+    ["high-street","gold.monthly_close"],
+    ["parcel-run","gold.depot_board"],
+    ["daylight","gold.outages"]
+  ]) {
+    const dir = path.join(root,example);
+    const args = ["exercise",dir,"--example",example];
+    await run(args);
+    const {outputs,rounds} = readExercise(dir);
+    assert.equal(outputs.length,4);
+    assert.ok(outputs.some(o=>o.table===final));
+    assert.equal(rounds.length,3);
+    const paths = rounds.flat().map(s=>s.path);
+    assert.equal(new Set(paths).size,paths.length);
+    for (const [i,sources] of rounds.entries()) {
+      for (const s of sources)
+        assert.equal(path.dirname(s.path),path.join(dir,i===0 ? "data" : "private"));
+    }
+    const saved = paths.map(p=>fs.readFileSync(p));
+    await assert.rejects(run(args),/new directory/);
+    assert.deepEqual(paths.map(p=>fs.readFileSync(p)),saved);
+  }
+});
+
 function instructor(root) {
   const dir = path.join(root,"PRIVATE_instructor");
   fs.mkdirSync(dir);

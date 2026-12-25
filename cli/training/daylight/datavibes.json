@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "name": "Daylight · Measure electricity use",
+  "inputs": [
+    {"name": "schedule", "file": "data/schedule.csv"},
+    {"name": "readings", "file": "data/readings.csv"}
+  ],
+  "views": [
+    {"name": "silver.readings", "file": "silver/readings.sql"},
+    {"name": "silver.intervals", "file": "silver/intervals.sql"},
+    {"name": "gold.daily_usage", "file": "gold/daily_usage.sql"},
+    {"name": "gold.outages", "file": "gold/outages.sql"}
+  ],
+  "annotations": [
+    {"table": "bronze.schedule", "description": "One request per meter and UTC day. The expected cadence can change between days."},
+    {"table": "bronze.schedule", "column": "step_minutes", "description": "Minutes between scheduled readings for this day.", "expectations": [{"type": "accepted_values", "values": ["30", "60"]}]},
+    {"table": "bronze.readings", "description": "One raw cumulative counter snapshot. Repeated exports can include the same snapshot."},
+    {"table": "silver.readings", "description": "One distinct counter value per meter and UTC timestamp, including unscheduled readings."},
+    {"table": "silver.readings", "column": "meter_id", "description": "Exact identifier including leading zeros.", "expectations": [{"type": "not_blank"}]},
+    {"table": "silver.readings", "column": "total_wh", "description": "Lifetime watt-hours recorded on the current counter.", "expectations": [{"type": "not_null"}, {"type": "range", "min": "0"}]},
+    {"table": "silver.intervals", "description": "One expected interval per meter and start time. The closing snapshot may fall on the next day."},
+    {"table": "silver.intervals", "column": "status", "description": "Classifies endpoint availability and counter continuity.", "expectations": [{"type": "accepted_values", "values": ["measured", "gap", "reset"]}]},
+    {"table": "gold.daily_usage", "description": "One scheduled UTC day per meter, including days when no snapshots arrived."},
+    {"table": "gold.daily_usage", "column": "used_wh", "description": "Sum of measured watt-hours. Null means the entire day was unverified."},
+    {"table": "gold.daily_usage", "column": "measured_minutes", "description": "Duration covered by verified meter changes.", "expectations": [{"type": "range", "min": "0", "max": "1440"}]},
+    {"table": "gold.outages", "description": "One uninterrupted period of unverified consumption per meter. A period can span several days."},
+    {"table": "gold.outages", "column": "lost_minutes", "description": "Total scheduled minutes without a reliable counter change.", "expectations": [{"type": "range", "min": "30"}]}
+  ]
+}

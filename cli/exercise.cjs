@@ -15,11 +15,17 @@ function newDirectory(dir) {
   fs.mkdirSync(dir);
 }
 
+const examples = {
+  "high-street": dir=>require("./training/high-street.cjs").highStreet(dir),
+  "parcel-run": dir=>require("./training/parcel-run.cjs").parcelRun(dir),
+  daylight: dir=>require("./training/daylight.cjs").daylight(dir)
+};
+
 function exercise({dir,example,table}) {
   if (example) {
-    if (example !== "high-street") throw Error("Available training example: high-street.");
+    if (!Object.hasOwn(examples,example)) throw Error("Choose a training example from " + Object.keys(examples).join(", ") + ".");
     newDirectory(dir);
-    require("./training/high-street.cjs").highStreet(dir);
+    examples[example](dir);
   } else {
     const project = manifest.read(dir);
     const names = project.views.map(keyOf);

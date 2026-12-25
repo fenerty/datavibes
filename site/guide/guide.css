@@ -162,7 +162,8 @@ footer span {margin-right:auto}
   figure,.split figure {margin:18px auto 0; break-inside:avoid}
   figure img {max-height:145mm; width:auto; box-shadow:none}
   #cli .split figure img {max-height:114mm}
-  #cli pre {padding:10px}
+  #training .step[id] figure img {max-height:108mm}
+  #cli pre,#training .step[id] pre {padding:10px}
   .samples a {display:none}
   .samples::after {content:"Download the files from apf.fyi/datavibes/guide/#refresh"; display:block; margin-top:6px}
   figcaption {font-size:10pt}
