@@ -25,6 +25,10 @@ export const dialogSignal = () => lifetime.signal;
 // Clear the dialog's nodes on close so discarded selections are released.
 export function dismiss() {
   lifetime?.abort();
+  // Chromium can lose the returning editor's caret when a selection anchored
+  // in the dialog is removed after close(). Release only the dialog's range.
+  const selection=document.getSelection();
+  if (selection && $("dialog").contains(selection.anchorNode)) selection.removeAllRanges();
   $("dialog").close();
   $("title").textContent = "";
   $("title").removeAttribute("tabindex");

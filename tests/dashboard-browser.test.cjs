@@ -99,6 +99,8 @@ test("cycling dashboard filters, keyboard controls, editing and private project 
   await dialog.getByLabel("Gold table").selectOption("gold.ride_log");
   await dialog.getByLabel("Visualization").selectOption("bar");
   await command("Add visualization");
+  await page.locator("#dashboard:not([aria-busy])").waitFor();
+  assert.ok(await inspector.getByLabel("Widget title").evaluate(el=>el===document.activeElement));
   for (const [field, value] of [["Calculation","avg"], ["Field","miles"],
     ["Group by","distance_band"], ["Width","full"]]) {
     await page.locator("#dashboard:not([aria-busy])").waitFor();
@@ -116,6 +118,7 @@ test("cycling dashboard filters, keyboard controls, editing and private project 
   const unfiltered = await save();
   await filters.nth(1).selectOption({label:"Under 15 mi"});
   await counters(36, 3, 12);
+  assert.ok(await filters.nth(1).evaluate(el=>el===document.activeElement));
   const saved = await save();
   assert.equal(saved.version, 4);
   assert.equal(saved.workspace.panel, "dashboard");

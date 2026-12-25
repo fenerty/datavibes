@@ -84,6 +84,10 @@ export function review(context,snapshot,settings,{back,regenerate,startNew}) {
   if (regenerate) status.append(node("strong","Using saved settings"),button("New export",startNew,"linkAction"));
   else status.append(note("Save settings to reuse these titles, charts, filter values, and linked group labels. They will appear in your private project in plain text."));
   const scope=scopeNote(context,settings);
+  // Keep the source and its current check status in the private review only.
+  const widgets=settings.widgets.map(({index})=>context.board.widgets[index]);
+  for (const {table,label,failed} of context.qualityIssues(widgets))
+    scope.append(node("div",table+" · "+label,"dashQuality"+(failed?" failed":"")));
   if (context.board.pages?.length>1)
     scope.append(note("Selected visualizations appear in one report. Page names stay private."));
   if (settings.filters.length) scope.append(note("The HTML omits these filter settings. Check the resulting labels and values below."));

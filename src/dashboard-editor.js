@@ -16,7 +16,7 @@ const named=(title,names)=>{
   return name;
 };
 
-export function createBoard(catalog,preferred,names,save) {
+export function createBoard(catalog,preferred,names,destination,save) {
   const gold=sources(catalog);
   if (!gold.length) return;
   if (names.length>=12) {
@@ -27,7 +27,7 @@ export function createBoard(catalog,preferred,names,save) {
   const title=textbox("");
   title.maxLength=80;
   const layout=select([["suggested","Suggested visualizations"],["empty","Blank canvas"]]);
-  const form=node("div",null,"dashForm");
+  const form=node("div",null,"dashForm dashCreate");
   let measure,group,automatic="";
   function setup() {
     const table=catalog.find(t=>keyOf(t)===source.value);
@@ -50,12 +50,15 @@ export function createBoard(catalog,preferred,names,save) {
   source.onchange=setup;
   layout.onchange=()=>form.hidden=layout.value==="empty";
   setup();
-  modal("Create dashboard",field("Gold table",source),field("Dashboard name",title),field("Start with",layout),form);
+  modal("Create dashboard",field("Gold table",source),field("Dashboard name",title),
+    field("Destination",destination),field("Start with",layout),form);
   action("Create dashboard",()=>{
     const name=named(title.value,names);
     const table=catalog.find(t=>keyOf(t)===source.value);
     const board=form.hidden?{source:source.value,name,widgets:[],filters:[]}:
       suggested(table,name,measure.value || null,group.value || null);
+    const folder=Number(destination.value);
+    if (folder) board.folder=folder;
     dismiss();
     save(board);
   },"accent");

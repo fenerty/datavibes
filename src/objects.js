@@ -163,7 +163,7 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
         modal("Create dashboard",node("p","Save a Gold view in the SQL editor or Pipeline first. Then create a dashboard here."));
         return;
       }
-      return boards.create(state.selected,current);
+      return boards.create(state.selected);
     }
     nameDialog("Folder",current,"","Create",name=>{
       if (folders.length>=maxFolders) throw Error("This workspace already has 100 folders.");
@@ -190,10 +190,16 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
       browse(parent(item));
     },item);
   }
+  function destination(id=current,valid=folders) {
+    const paths=valid.map(f=>[f.id,path(f.id)]).sort((a,b)=>a[1].localeCompare(b[1]));
+    const dest=select([[0,"Workspace"],...paths],id);
+    dest.title=path(id);
+    dest.onchange=()=>dest.title=path(Number(dest.value));
+    return dest;
+  }
   function move(type,item) {
     const valid=folders.filter(f=>type!=="Folder" || !ancestors(f.id).includes(item));
-    const paths=valid.map(f=>[f.id,path(f.id)]).sort((a,b)=>a[1].localeCompare(b[1]));
-    const dest=select([[0,"Workspace"],...paths],parent(item));
+    const dest=destination(parent(item),valid);
     modal("Move "+type.toLowerCase(),node("p",label(item)),field("Destination",dest));
     action("Move",()=>{
       const id=Number(dest.value);
@@ -250,15 +256,25 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     return all().flatMap((items,i)=>items.filter(item=>label(item).toLowerCase().includes(query))
       .sort(sort).map(item=>({type:kinds[i],item})));
   }
-  function search(text) {
-    return matches(text).map(({type,item})=>{
+  function search(term) {
+    // Unnamed queries belong to the tab strip, never to a workspace folder.
+    const tabs=new Set(opened.map(tab=>tab.item));
+    const drafts=opened.filter(({type,item})=>type==="Query" && !named(item) &&
+      label(item).toLowerCase().includes(term));
+    return [...matches(term),...drafts].map(({type,item})=>{
+      const unsaved=type==="Query" && !named(item);
       const b=button(label(item),()=>{
         dismiss();
+        if (type==="Query" && panel==="editor" && item===draft() && !document.querySelector(".workbench.building"))
+          return $("sql").focus();
         if (type==="Folder") showPanel("workspace");
         open(type,item);
       });
-      b.append(node("small",type+" · "+path(parent(item))));
-      return b;
+      b.append(node("small",unsaved?"Query · Open tab":type+" · "+path(parent(item))));
+      const exact=label(item).toLowerCase()===term;
+      const rank=!term ? (tabs.has(item)?0:1) :
+        exact ? (!unsaved && parent(item)===current?0:1) : 3;
+      return {rank,button:b};
     });
   }
   function browse(id) {
@@ -488,5 +504,5 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     }
     updateTabs();
   }
-  return {snapshot,restore,show,search,edit,renameBook,newBook,updateTabs,session,resume};
+  return {snapshot,restore,show,search,edit,dirty,renameBook,newBook,updateTabs,session,resume,destination};
 }

@@ -56,10 +56,10 @@ export function catalogNavigation({state,drawCatalog,showPanel,openQuery,boards,
     target?.focus();
     target?.scrollIntoView({block:"nearest"});
   }
-  function start(key,panel,column) {
+  function start(key,panel,column,rule) {
     if (busy()) return;
     reset();
-    visit({key,panel,column});
+    visit({key,panel,column,rule});
   }
   function context(panel,column,rule) {
     const key=state.selected;

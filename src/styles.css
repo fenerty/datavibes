@@ -696,6 +696,11 @@ header button.theme-toggle svg {
 #dashCanvas {flex:1;padding:0 18px 12px;container-type:inline-size}
 #dashFilters {gap:9px 16px;padding:14px 0 16px}
 #dashFilters:empty {display:none}
+.dashQuality {font-size:13px;color:var(--quiet);font-weight:550;overflow-wrap:anywhere}
+.dashQuality.failed {background:var(--highlight);color:var(--gold)}
+button.dashQuality {padding:4px 8px;border-color:transparent}
+button.dashQuality:hover {text-decoration:underline}
+.shareScope .dashQuality {border-radius:4px;margin-top:6px;padding:3px 6px}
 .dashSource {margin-left:auto;font:12px var(--mono);color:var(--quiet);display:flex;align-items:center;gap:7px}
 .dashSource::before {content:"";width:11px;height:11px;border:1px solid var(--gold);border-radius:2px;flex:none;
  background:linear-gradient(to bottom,transparent 32%,var(--gold) 32%,var(--gold) 41%,transparent 41%),
@@ -726,6 +731,10 @@ header button.theme-toggle svg {
 #dashInspector .propertyTitle {padding-bottom:10px;border-bottom:1px solid var(--rule)}
 .propertyTitle button {display:none}
 #dialog:has(.dashForm,.dashDetails) {scroll-padding-block:60px}
+#dialog:has(.dashCreate) select {text-overflow:ellipsis}
+.dashCreate:not([hidden]) {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}
+#content .dashCreate .field {margin:0;min-width:0}
+.dashCreate p {grid-column:1/-1;margin:0}
 #dialog:has(.dashForm,.dashDetails) #actions {background:var(--surface);position:sticky;bottom:-20px;
  padding:12px 0 15px;margin:10px 0 -15px;box-shadow:0 -1px var(--rule);z-index:2}
 #dashInspector .dashRow button {flex:1}
@@ -787,7 +796,7 @@ header button.theme-toggle svg {
  .dashTools button {font-size:12px}
 }
 
-/* The export review intentionally contains only the public inventory. */
+/* Private scope notes sit above the public inventory in export review. */
 .shareForm {overflow-wrap:anywhere}
 #content .shareNote {color:var(--quiet);font-size:13px;margin:5px 0}
 .shareChoice,.shareGroup,.shareTotal,.shareProgress {display:flex;gap:10px;align-items:center;padding:4px 0}

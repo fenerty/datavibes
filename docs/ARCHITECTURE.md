@@ -120,6 +120,8 @@ Use the same blank-key test in new Prepare steps, folder checks and Catalog expe
 
 ## Gold dashboards
 
+Show check status from the same in-memory results as Catalog. Use only the Gold sources of widgets on the current page, or the chosen widgets across pages in the private export review. A failed rule links to Quality on the dashboard. Missing results mean the checks are unverified. A previous job is historical evidence and cannot certify the current view. Displaying a warning neither runs checks nor changes which data the user can export. Keep these notices outside the snapshot serializer.
+
 Dashboards are a workspace tool. Bind each widget to a saved Gold view and allowlisted columns, operations, and layout choices. Generate read-only SQL and use the existing worker policy and session lock. Perform filtering and aggregation over the full Gold relation before limiting marks and table rows. Counter values use the requested aggregate at Gold grain. Counts refer to Gold rows. A filter affects only that source. Cap filter suggestions and make truncated views explicit. Provide exact underlying values as well as chart geometry.
 
 Version 4 adds dashboard definitions and active dashboard selection to full workspaces with dashboards, including those with folder rules. Keep existing downloads compatible. Extract explicit fields only. Never serialize query results, interactive filter values, or menu options from the data. An explicit copy of a query into a saved SQL draft follows the usual project rules. Definitions-only downloads omit dashboards.
