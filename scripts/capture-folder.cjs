@@ -108,4 +108,4 @@ async function captureFolder({page,shot,open}) {
   await page.locator(".dashNumber").filter({hasText:/^122$/}).waitFor();
 }
 
-module.exports={captureFolder,practiceFiles:spring};
+module.exports={captureFolder,practiceFiles:spring,folderPicker};

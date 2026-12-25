@@ -97,7 +97,7 @@
           <h3>Which rides were shorter than 15 miles?</h3>
           <p>Select the <strong>Under 15 mi</strong> bar. The other charts and counters now describe just those rides. You can also focus a bar with the keyboard and press Enter.</p>
           <figure>
-          <a href="images/dashboard.png" target="_blank" rel="noopener"><img src="images/dashboard.png" width="1151" height="882" loading="lazy" alt="Cycling overview filtered to Under 15 mi with counters, a line chart, a bar chart, and a table."></a>
+          <a href="images/dashboard.png" target="_blank" rel="noopener"><img src="images/dashboard.png" width="1151" height="885" loading="lazy" alt="Cycling overview filtered to Under 15 mi with counters, a line chart, a bar chart, and a table."></a>
           <figcaption>Three short rides covered 36 miles, averaging 12 miles each. Choose <strong>Reset filters</strong> to get back to 91.</figcaption>
         </figure>
         </div>
@@ -105,9 +105,51 @@
           <h3>Change the question a chart answers</h3>
           <p>Choose <strong>Edit</strong>, then the edit control on <strong>Rides by distance</strong>. The panel shows a bar for each distance band and counts the rides in it. Try changing its color. Use <strong>Done</strong> to return to the dashboard.</p>
           <figure>
-          <a href="images/edit.png" target="_blank" rel="noopener"><img src="images/edit.png" width="1151" height="954" loading="lazy" alt="Dashboard editor with Rides by distance selected and its fields, calculation, and appearance controls."></a>
+          <a href="images/edit.png" target="_blank" rel="noopener"><img src="images/edit.png" width="1151" height="997" loading="lazy" alt="Dashboard editor with Rides by distance selected and its fields, calculation, and appearance controls."></a>
           <figcaption>Each row of <code>gold.ride_log</code> represents one ride. If you build a chart from a monthly summary instead, counting rows counts months.</figcaption>
         </figure>
+        </div>
+        <div class="step" id="dashboard-pages">
+          <h3>Build a two-page report</h3>
+          <p>Start a fresh exercise with one Gold row per ride. Put the totals and distance chart on <strong>Overview</strong> and the individual rides on <strong>Ride details</strong>. You can do every step with the dashboard controls.</p>
+          <aside class="samples">
+            <strong>Monthly rides · Starter project</strong>
+            <p>Save your work first. Download the starter and put <a href="#ride-files">rides-01.csv and rides-02.csv</a> in a new folder. Leave the third file out for now. The starter contains the folder rule and two SQL views. It contains no records or dashboard.</p>
+            <a download="monthly-rides.datavibes.json" href="data:application/json;charset=utf-8,%7B%22version%22%3A3%2C%22sample%22%3Afalse%2C%22inputs%22%3A%5B%7B%22name%22%3A%22rides%22%2C%22format%22%3A%22csv%22%2C%22pattern%22%3A%22rides-*.csv%22%2C%22recordKey%22%3A%22ride_id%22%2C%22columns%22%3A%5B%5B%22ride_id%22%2C%22VARCHAR%22%5D%2C%5B%22miles%22%2C%22VARCHAR%22%5D%2C%5B%22route%22%2C%22VARCHAR%22%5D%5D%7D%5D%2C%22views%22%3A%5B%7B%22layer%22%3A%22silver%22%2C%22name%22%3A%22clean_rides%22%2C%22sql%22%3A%22SELECT%20ride_id%2C%20miles%3A%3AINTEGER%20AS%20miles%2C%20route%20FROM%20bronze.rides%22%7D%2C%7B%22layer%22%3A%22gold%22%2C%22name%22%3A%22ride_log%22%2C%22sql%22%3A%22SELECT%20ride_id%2C%20route%2C%20miles%2C%20CASE%20WHEN%20miles%20%3C%2015%20THEN%20%27Under%2015%20mi%27%20ELSE%20%2715%2B%20mi%27%20END%20AS%20distance_band%20FROM%20silver.clean_rides%22%7D%5D%7D">monthly-rides.datavibes.json ↓</a>
+          </aside>
+          <ol>
+            <li>Choose <strong>Project → Open project</strong>. Select the starter, review it and choose the folder. Choose <strong>Open and run → Open project</strong>.</li>
+            <li>Choose <strong>Dashboards → Create dashboard</strong>. Name it <strong>Monthly rides</strong>, use <strong>Sum of miles</strong>, group by <code>distance_band</code> and create the dashboard.</li>
+            <li>Choose <strong>Edit</strong>. Edit <strong>Distinct distance band</strong>, change Calculation to <strong>Count rows</strong> and name this counter <strong>Rides</strong>. There are two distance groups and five rides.</li>
+            <li>Select <strong>+</strong> beside the page tabs. Type <strong>Ride details</strong> and press Enter. Return to <strong>Overview</strong>. Edit <strong>Average of miles</strong> and choose <strong>Move to page → Ride details</strong>. Repeat for <strong>Ride log records</strong>. Return to <strong>Overview</strong> after each move.</li>
+            <li>On Overview, edit <strong>Rides</strong> and choose <strong>Earlier</strong>. Set the width of both remaining counters to <strong>Half</strong>.</li>
+          </ol>
+          <figure>
+            <a href="images/report-pages.png" target="_blank" rel="noopener"><img src="images/report-pages.png" width="1360" height="920" loading="lazy" alt="The Monthly rides editor shows Overview and Ride details tabs, Rides and Sum of miles counters, a bar chart and the visualization inspector."></a>
+            <figcaption>Double-click a page name or press F2 to rename it. Open <strong>Page options</strong> to clone, reorder or delete a page.</figcaption>
+          </figure>
+        </div>
+        <div class="step">
+          <h3>Keep the comparison in view</h3>
+          <p>Choose the sliders beside <strong>Distance band</strong>. In the Overview group, select <strong>Only this page</strong>, then uncheck <strong>Sum of miles by distance band</strong>. Leave just the two counters checked. Choose <strong>Apply → Done</strong>.</p>
+          <figure>
+            <a href="images/report-scope.png" target="_blank" rel="noopener"><img src="images/report-scope.png" width="1360" height="920" loading="lazy" alt="The filter applies to Rides and Sum of miles, leaving the distance chart and the two widgets on Ride details unchecked."></a>
+            <figcaption>A custom selection stays with those widgets even if you move them. New widgets start outside the selection.</figcaption>
+          </figure>
+          <p>Click <strong>Under 15 mi</strong>. The counters change and both bars remain available. Select a funnel icon to see what filtered a counter. Use <strong>&lt;/&gt;</strong> on the counter and the chart to compare the queries. Only the counter has a <code>WHERE</code> clause.</p>
+          <figure>
+            <a href="images/report-filtered.png" target="_blank" rel="noopener"><img src="images/report-filtered.png" width="1360" height="920" loading="lazy" alt="The Under 15 mi bar is highlighted. The counters show 3 rides and 36 miles while the fixed chart still shows 55 miles in the other group."></a>
+            <figcaption>Ride details still shows five records. Use the arrow keys to switch page tabs. Return to Overview and choose <strong>Reset filters</strong>.</figcaption>
+          </figure>
+        </div>
+        <div class="step">
+          <h3>Check next month’s numbers</h3>
+          <p>Try <strong>Export HTML</strong> before refreshing. Only Overview starts selected. Choose the distance chart as the interactive filter and include <strong>Under 15 mi</strong>. Review both views, save the settings and download the HTML as in <a href="#share">chapter 3</a>.</p>
+          <p>Save the entire workspace. Reopen your saved project, reconnect the same folder and add <a href="#ride-files">rides-03.csv</a>. Choose <strong>Refresh → Apply refresh</strong>. Two repeated entries are excluded.</p>
+          <figure>
+            <a href="images/report-refresh.png" target="_blank" rel="noopener"><img src="images/report-refresh.png" width="1360" height="920" loading="lazy" alt="The refreshed Overview shows seven rides, 122 miles, and distance bars of 75 and 47 miles."></a>
+            <figcaption>Ride details now has seven records. Review the saved export again to see four short rides covering 47 miles. The first HTML file still shows three short rides covering 36 miles.</figcaption>
+          </figure>
         </div>
       </section>
 
@@ -115,7 +157,7 @@
         <div class="step split">
           <div>
             <h2><span>03</span> Share and save</h2>
-            <p class="lead">Keep the project for yourself. Share a separate HTML file containing only the views you reviewed.</p>
+            <p class="lead">Keep the project for yourself. Share a separate HTML file containing only the views you reviewed. For a new export, select widgets from other pages to add them to the same report. The file omits page names.</p>
             <h3>Make a copy for a friend</h3>
             <ol>
               <li>Open <strong>Cycling overview</strong> from <a href="#explore">chapter 2</a> and clear any filters. If needed, open the <a href="#build">cycling example</a> and choose <strong>Dashboards</strong>. Choose <strong>Export HTML</strong>.</li>
@@ -172,7 +214,7 @@
         <div class="step">
           <h2><span>04</span> Refresh a folder</h2>
           <p class="lead">Try a second project with monthly CSV files. January and February overlap by one ride. March adds two more rides and another overlap.</p>
-          <aside class="samples">
+          <aside class="samples" id="ride-files">
             <strong>Practice files · Synthetic rides</strong>
             <p>Save the first two files in a new folder called <strong>Cycling exports</strong>. Leave the third out until the refresh step. Keep the filenames as shown.</p>
             <a download="rides-01.csv" href="data:text/csv;charset=utf-8,ride_id%2Cmiles%2Croute%0A001%2C30%2CRoad%0A002%2C25%2CTrail%0A003%2C13%2CRoad%0A">rides-01.csv ↓</a> <a download="rides-02.csv" href="data:text/csv;charset=utf-8,ride_id%2Cmiles%2Croute%0A003%2C13%2CRoad%0A004%2C10%2CTrail%0A005%2C13%2CRoad%0A">rides-02.csv ↓</a> <a download="rides-03.csv" href="data:text/csv;charset=utf-8,ride_id%2Cmiles%2Croute%0A005%2C13%2CRoad%0A006%2C20%2CTrail%0A007%2C11%2CRoad%0A">rides-03.csv ↓</a>
