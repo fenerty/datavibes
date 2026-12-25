@@ -2,19 +2,26 @@
 // Coalesce edits to the latest snapshot while a commit is in progress.
 export function checkpoint({capture,write,notify,delay,limit,stop=()=>{},initial,equal=(a,b)=>a===b}) {
   let timer,deadline,previous=initial,pending,running,stopped=false;
-  const status={time:0,error:"",invalid:false,busy:false};
+  const status={time:0,error:"",invalid:false,busy:false,queued:false};
 
   function cancel() {
     clearTimeout(timer);
     clearTimeout(deadline);
     timer=deadline=undefined;
+    status.queued=false;
   }
 
-  function schedule() {
+  function schedule(editing=false) {
     if (stopped || status.error) return;
     clearTimeout(timer);
     timer=setTimeout(flush,delay);
     deadline??=setTimeout(flush,limit);
+    // Keep the last committed timestamp distinct from an edit still waiting
+    // for the debounce timer, even if the previous write just finished.
+    if (editing && !status.queued) {
+      status.queued=true;
+      notify();
+    }
   }
 
   async function drain() {

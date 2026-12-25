@@ -35,7 +35,7 @@ export function createSaving(state,snapshot,review) {
 
   function update() {
     const error=issue(local) || issue(disk) || issue(remembered);
-    const busy=disk?.status.busy || local?.status.busy || remembered?.status.busy;
+    const busy=disk?.status.busy || local?.status.busy || remembered?.status.busy || remembered?.status.queued;
     const status=$("saveStatus");
     status.hidden=!active();
     const text=error?"Save paused":busy?"Saving…":disk?"Autosave on":local?"Recovery on":"Remembered";
@@ -47,8 +47,8 @@ export function createSaving(state,snapshot,review) {
     const lines=[];
     for (const [target,title] of [[disk,"File"],[local,"Recovery"],[remembered,"Workspace"]]) {
       if (!target) continue;
-      const {time:saved,busy}=target.status;
-      lines.push(title+(issue(target)?" paused":busy?" saving…":saved?" saved "+time(saved):" on"));
+      const {time:saved,busy,queued}=target.status;
+      lines.push(title+(issue(target)?" paused":busy || queued?" saving…":saved?" saved "+time(saved):" on"));
     }
     const message=lines.join(" · ") || "Local session · Save your work before closing";
     if (footer.textContent!==message) footer.textContent=message;
@@ -57,8 +57,8 @@ export function createSaving(state,snapshot,review) {
     if (details?.isConnected) renderStatus();
   }
 
-  function changed() {
-    remembered?.schedule();
+  function changed(editing=false) {
+    remembered?.schedule(editing===true);
     disk?.schedule();
     local?.schedule();
   }
@@ -276,7 +276,7 @@ export function createSaving(state,snapshot,review) {
     document.addEventListener(event,e=>{
       if (!active() || e.target.closest?.("dialog")) return;
       if (event==="keydown" && !["Enter"," "].includes(e.key)) return;
-      changed();
+      changed(event==="input" && e.target.matches("textarea,#notebookName"));
     },true);
   }
   $("dialog").addEventListener("close",changed);

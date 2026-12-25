@@ -164,11 +164,17 @@ test("remembering a workspace restores open documents, working SQL and carets wi
   const before=await tabs();
   await link(page);
   const draft="SELECT id FROM bronze.ledger WHERE";
+  // Observe the status in the input event itself, before the debounce delay.
+  await editor.evaluate(el=>el.addEventListener("input",()=>{
+    window.editStatus=document.querySelector("#localStatus").textContent;
+  },{once:true}));
   await editor.fill(draft);
+  assert.match(await page.evaluate(()=>window.editStatus),/Workspace saving…/);
   await editor.evaluate(el=>el.setSelectionRange(7,9));
   const stored=await committed(page,entry=>entry.json.includes(draft) &&
     JSON.parse(entry.session).queries.some(q=>q[1]===7 && q[2]===9));
   assert.deepEqual(stored.files,["ledger.csv"]);
+  await page.locator("#localStatus",{hasText:"Workspace saved"}).waitFor();
   assert.doesNotMatch(stored.json+stored.session,/PRIVATE_JAN|ledger\.csv|"(?:rows|results|handle)"/);
   await page.reload();
   await remembered(page);
