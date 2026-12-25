@@ -102,7 +102,7 @@ export async function resumeProject(workspace,project,catalog,session,preview) {
     const generated=!current.custom && !(index===1 && steps[0].custom);
     if (committed || generated) sql=current.sql;
     inspectChecks=index===1 && current.checking && !current.custom;
-  } else if (workspace.panel==="editor") {
+  } else if (workspace.panel==="editor" && workspace.drafts[workspace.active].folder===undefined) {
     const draft=workspace.drafts[workspace.active];
     const table=catalog.find(t=>keyOf(t)===draft.target);
     if ((table && draft.sql===queryOf(table)) || (tutorial && demoQueries.some(d=>d.sql===draft.sql)))

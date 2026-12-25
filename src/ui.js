@@ -154,3 +154,43 @@ $("sql").onscroll = () => {
   $("paint").scrollTop = $("lines").scrollTop = $("sql").scrollTop;
   $("paint").scrollLeft = $("sql").scrollLeft;
 };
+
+// A disclosure keeps native button/tab behavior, with arrow keys for quick selection.
+export function disclosure(trigger,list) {
+  const host=trigger.parentElement;
+  function close() {
+    list.hidden=true;
+    trigger.setAttribute("aria-expanded","false");
+  }
+  function show() {
+    list.hidden=false;
+    trigger.setAttribute("aria-expanded","true");
+    const body=host.closest("#nbBody, #objectBrowser");
+    if (body) {
+      const bounds=body.getBoundingClientRect(), at=trigger.getBoundingClientRect();
+      const above=at.top-Math.max(0,bounds.top)-8;
+      const below=Math.min(innerHeight,bounds.bottom)-at.bottom-8;
+      list.classList.toggle("above",below<list.scrollHeight && above>below);
+      list.style.maxHeight=Math.max(100,above,below)+"px";
+    }
+    list.querySelector("button:enabled:not([hidden])")?.focus({preventScroll:true});
+  }
+  trigger.onclick=()=>list.hidden?show():close();
+  // Let a dialog return focus to its visible trigger, not a hidden menu item.
+  list.addEventListener("click",()=>trigger.focus({preventScroll:true}),true);
+  list.onclick=close;
+  host.addEventListener("focusout",e=>{if (!host.contains(e.relatedTarget)) close();});
+  host.onkeydown=e=>{
+    if (e.key==="Escape" && !list.hidden) {
+      e.preventDefault();
+      close();
+      trigger.focus();
+    } else if (e.key==="ArrowDown" || e.key==="ArrowUp") {
+      e.preventDefault();
+      if (list.hidden) return show();
+      const options=[...list.querySelectorAll("button:enabled:not([hidden])")];
+      const i=options.indexOf(document.activeElement);
+      options[(i+(e.key==="ArrowDown"?1:-1)+options.length)%options.length]?.focus();
+    }
+  };
+}

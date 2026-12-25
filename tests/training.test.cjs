@@ -7,7 +7,7 @@ const {spawnSync} = require("node:child_process");
 const {run} = require("../cli/datavibes.cjs");
 const {readExercise} = require("../cli/exercise.cjs");
 const {readSubmission,score} = require("../cli/grade.cjs");
-const {parseRecipe,maxProjectBytes} = require("../src/project.js");
+const {parseRecipe,maxProjectBytes,maxProjectVersion} = require("../src/project.js");
 
 function call(...args) {
   const result = spawnSync(process.execPath,[path.resolve(__dirname,"../cli/datavibes.cjs"),...args,"--json"],
@@ -171,9 +171,13 @@ test("only ordered view SQL can enter grading from a browser save, single file, 
   const notebook = {name:"Rough work",active:0,cells:[{type:"sql",source:"SELECT unfinished +"}]};
   write(root,"solution.json",{version:9,views,workspace:{notebook}});
   assert.deepEqual(readSubmission(file),views);
+  const drafts = [{title:"Not a view",folder:0,original:"SELECT 1",sql:"SELECT unfinished +"}];
+  const organizer = {current:0,folders:[],notebooks:[{...notebook,name:"Second draft"}]};
+  write(root,"solution.json",{version:10,views,workspace:{notebook,organizer,drafts}});
+  assert.deepEqual(readSubmission(file),views);
   const entry = {name:table,sql:"SELECT 1"};
   for (const invalid of [
-    "{", Buffer.from([0xff]), " ".repeat(maxProjectBytes+1), {version:10,views}, {version:1},
+    "{", Buffer.from([0xff]), " ".repeat(maxProjectBytes+1), {version:maxProjectVersion+1,views}, {version:1},
     {version:1,views:Array(1025).fill(entry)}, {version:1,views:[entry,views[1]]},
     ...[{file:"helper.sql"},{name:"bronze.x"},{name:"gold.bad/name"},{sql:" "},{sql:"a".repeat(16001)},
       {sql:"SELECT\0 1"}].map(change=>({version:1,views:[{...entry,...change}]}))

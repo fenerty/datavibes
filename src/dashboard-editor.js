@@ -1,3 +1,4 @@
+import { equalName } from "./workspace.js";
 import { $, action, button, dismiss, field, modal, node, select, textbox } from "./ui.js";
 import { caption, colors, dateType, kinds, labelOf, operations, suggested, widget } from "./dashboard-presets.js";
 import { numeric } from "./dashboard-sql.js";
@@ -10,7 +11,7 @@ const rows=[["","Count rows"]];
 const named=(title,names)=>{
   const name=title.trim();
   if (!name || name.length>80 || /[\x00-\x1f\x7f]/.test(name)) throw Error("Enter a dashboard name up to 80 characters.");
-  if (names.includes(name)) throw Error("Choose a different dashboard name.");
+  if (names.some(n=>equalName(n,name))) throw Error("Choose a different dashboard name.");
   return name;
 };
 
@@ -32,7 +33,7 @@ export function createBoard(catalog,preferred,names,save) {
     if (title.value===automatic) {
       const base=labelOf(table.name);
       automatic=base;
-      for (let i=2;names.includes(automatic);i++) automatic=base+" "+i;
+      for (let i=2;names.some(n=>equalName(n,automatic));i++) automatic=base+" "+i;
       title.value=automatic;
     }
     const numbers=table.columns.filter(([,type])=>numeric(type));

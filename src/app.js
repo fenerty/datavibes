@@ -4,6 +4,8 @@ import {openHistory} from "./job-history.js";
 import {executeTasks} from "./job-runner.js";
 import {startRun,addRun} from "./job-model.js";
 import { createSaving } from "./saving.js";
+import { workspaceObjects } from "./objects.js";
+import { maxDrafts } from "./workspace.js";
 import { createNotebook } from "./notebook.js";
 import { Session } from "./engine.js";
 import { createQueryPlan } from "./query-plan.js";
@@ -29,12 +31,21 @@ const saving=createSaving(state,snapshot,(spec,meta)=>form.confirmOpen(spec,meta
 const form = dialogs(state,{install,reset,snapshot,saving,otherPipelines:()=>builder.list(),reopen:i=>builder.reopen(i)});
 let engine, job, result, panel = "editor";
 const notebook=createNotebook({runBatch,stop:()=>job?.close(),saveView:form.saveView,
-  open:()=>showPanel("notebook"),changed:saving.changed});
-const boards=dashboards(state,{table,install,queryBatch,openQuery,show:()=>showPanel("dashboard"),
+  rename:(book,name)=>objects.renameBook(book,name),changed:saving.changed});
+const boards=dashboards(state,{table,install,updateTabs:()=>objects.updateTabs(),queryBatch,openQuery,show:()=>showPanel("dashboard"),
   stop:()=>job?.close(),startPipeline:()=>$("pipeline").click(),saveProject:form.saveProject,snapshot});
 const builder = pipeline(state,{execute,install,dropResult,enterEditor:()=>showPanel("editor"),
   openProject:form.saveProject,showLineage:key=>{state.selected=key;drawCatalog();showPanel("lineage");},
   importFiles:form.importFiles,createDashboard:boards.create});
+const objects=workspaceObjects(state,{boards,notebook,showPanel,selectDraft,changed:saving.changed});
+const positions=new WeakMap();
+function rememberPosition() {
+  const draft=state.drafts[state.active];
+  if (panel==="editor" && !builder.active && draft && draft.sql===editor.value)
+    positions.set(draft,{selection:[editor.selectionStart,editor.selectionEnd,editor.selectionDirection],
+      left:editor.scrollLeft,top:editor.scrollTop});
+}
+editor.addEventListener("blur",rememberPosition);
 const local=window.localJobs && localRun(window.localJobs,{install,
   lock(close){job={close};busy(true,"Running local job…");},
   unlock(){job=null;busy(false);jobs.show();}
@@ -47,7 +58,7 @@ function snapshot() {
   const series=result && $("results").querySelector(".measure select");
   return {...builder.snapshot(),boards:state.boards,panel:builder.active?"pipeline":
     panel==="dashboard" && !state.boards?"editor":panel,
-    selected:state.selected,drafts:state.drafts,active:state.active,notebook:notebook.snapshot(),
+    selected:state.selected,drafts:state.drafts,active:state.active,notebook:notebook.snapshot(),organizer:objects.snapshot(),
     chart:series?result.fields[Number(series.value)]:null,status:result?.status??null};
 }
 
@@ -85,7 +96,8 @@ function busy(active, message) {
     $("notice").textContent = "";
   }
   $("content").inert=active;
-  for (const element of document.querySelectorAll("nav button, #tree button, #examples, #reset, #queryTable, #saveView, #download, #import, #refresh, #saveProject, #saveStatus, #reviewCopies, #searchAll, #layerBadge, #inspect button:not([role=tab][aria-selected=true]), #about, #actions button, #close"))
+  $("openTabs").inert=$("objectBrowser").inert=active;
+  for (const element of document.querySelectorAll("nav button, #saveQuery, #compareQuery, #tree button, #examples, #reset, #queryTable, #saveView, #download, #import, #refresh, #saveProject, #saveStatus, #reviewCopies, #searchAll, #layerBadge, #inspect button:not([role=tab][aria-selected=true]), #about, #actions button, #close"))
     element.disabled = active;
   editor.readOnly = active;
   $("queryPlan").disabled = active;
@@ -99,6 +111,7 @@ function busy(active, message) {
   jobs.busy(active);
   if (!active) {
     saving.changed();
+    if (panel==="editor" && !builder.active) objects.edit();
     $("queryTable").disabled = !current();
     $("saveView").disabled = !editor.value.trim();
   }
@@ -186,6 +199,7 @@ async function install(project,{replace=false,focus,validate,expected,imported=f
     else if (commitChanges) commitChanges();
     else if (!guidedSave) builder.extend(catalog,imported);
     if (replace) {
+      objects.restore(workspace?.organizer);
       notebook.restore(workspace?.notebook);
       boards.restore(workspace?.boards,!!folderPlan && !expected);
       state.tutorial = project.demo && !expected ? project.views : null;
@@ -400,30 +414,33 @@ function choose(key,column) {
   state.selected = key;
   $("browse").setAttribute("aria-expanded","false");
   drawCatalog();
-  const target = ["editor","dashboard","jobs","notebook"].includes(panel) ? "columns" : panel;
+  const target = ["editor","dashboard","jobs","notebook","workspace"].includes(panel) ? "columns" : panel;
   showPanel(column!==undefined?"lineage":target,false,column);
 }
 function showPanel(name,deferred=false,column) {
   if (job) return;
   const t = current();
-  if (!["editor","dashboard","jobs","notebook"].includes(name) && !t) return form.importFiles();
+  if (!["editor","dashboard","jobs","notebook","workspace"].includes(name) && !t) return form.importFiles();
   if (builder.active) {
     builder.leave();
     if (name==="editor") return selectDraft(state.active);
     editor.value=state.drafts[state.active].sql;
     dropResult();
   }
+  if (name==="notebook" && !notebook.snapshot()) return objects.newBook();
   panel = name;
+  objects.show(name);
   $("notebookPanel").hidden=name!=="notebook";
   document.querySelector(".workspace > .bar").hidden=name==="notebook";
   const dashboard=name==="dashboard";
   $("dashboards").setAttribute("aria-pressed",String(dashboard));
   $("dashboard").hidden=!dashboard;
   $("jobs").hidden=name!=="jobs";
-  document.querySelector(".workbench").classList.toggle("dashboarding",dashboard || name==="jobs");
+  document.querySelector(".workbench").classList.toggle("dashboarding",dashboard || name==="jobs" || name==="workspace");
   if (dashboard) $("dashStatus").after($("notice"));
   else {
-    $(name==="jobs"?"jobsBody":name==="notebook"?"notebookPanel":"editor").before($("notice"));
+    if (name==="workspace") $("objectBody").prepend($("notice"));
+    else $(name==="jobs"?"jobsBody":name==="notebook"?"notebookPanel":"editor").before($("notice"));
     boards.leave();
   }
   $("notice").hidden = true;
@@ -433,6 +450,7 @@ function showPanel(name,deferred=false,column) {
   inspect.hidden = name==="editor" || name==="notebook";
   $("editor").hidden = name!=="editor";
   inspect.replaceChildren();
+  if (name==="workspace") return;
   if (name==="notebook") return notebook.show();
   if (dashboard) return boards.show(deferred);
   if (name==="jobs") return jobs.show();
@@ -507,12 +525,11 @@ function removeRelation(source,view) {
 
 function selectDraft(index,run=false) {
   if (job) return;
+  rememberPosition();
   if (builder.active) builder.leave();
   state.active = index;
   const draft = state.drafts[index];
   if (table(draft.target)) state.selected = draft.target;
-  $("examples").replaceChildren(...state.drafts.map((d,i)=>new Option(d.title,i)));
-  $("examples").value = index;
   editor.value = draft.sql;
   editor.scrollTop = editor.scrollLeft = 0;
   $("context").textContent = draft.note || "Edit the query, run it, then save a view in Silver or Gold.";
@@ -521,11 +538,27 @@ function selectDraft(index,run=false) {
   showPanel("editor");
   dropResult();
   if (run) execute();
-  else editor.focus();
+  else {
+    editor.focus();
+    const position=positions.get(draft);
+    if (position) {
+      editor.setSelectionRange(...position.selection);
+      editor.scrollLeft=position.left;
+      editor.scrollTop=position.top;
+    }
+  }
 }
 function openQuery(draft,run=false) {
-  const existing = state.drafts.findIndex(d=>d.original===draft.sql && d.sql===draft.sql && d.title===draft.title);
+  const existing = state.drafts.findIndex(d=>d.folder===undefined && d.original===draft.sql && d.sql===draft.sql && d.title===draft.title);
   if (existing>=0 && draft.sql) return selectDraft(existing,run);
+  if (state.drafts.length>=maxDrafts) {
+    // A catalog change may already have committed. Show it even when there
+    // is no room for the usual generated preview query.
+    drawCatalog();
+    dropResult();
+    showPanel("editor");
+    return problem(Error("Query limit reached. Delete a saved query in Workspace before opening a new one."));
+  }
   state.drafts.push({...draft,original:draft.sql});
   selectDraft(state.drafts.length-1,run);
 }
@@ -540,6 +573,7 @@ function queryTable() {
 
 function reset(restart=true) {
   saving.disconnect({clear:restart});
+  objects.restore();
   notebook.restore();
   jobs.reset();
   const retiring = job;
@@ -575,6 +609,7 @@ $("sql").oninput = () => {
   const draft = state.drafts[state.active];
   if (draft) draft.sql = editor.value;
   $("context").textContent = "Custom query · Run to refresh results.";
+  objects.edit();
   $("notice").hidden = true;
   $("saveView").disabled = !editor.value.trim();
   dropResult();
@@ -611,12 +646,12 @@ $("reset").onclick = () => {
   const draft = state.drafts[state.active];
   draft.sql = draft.original;
   const t=table(draft.target);
-  selectDraft(state.active,!!t && draft.sql===queryOf(t));
+  selectDraft(state.active,draft.folder===undefined && !!t && draft.sql===queryOf(t));
 };
 $("examples").onchange = () => {
   const i = Number($("examples").value);
   const draft = state.drafts[i];
-  selectDraft(i,state.project.demo && demoQueries.some(q=>q.sql===draft.sql));
+  selectDraft(i,draft.folder===undefined && state.project.demo && demoQueries.some(q=>q.sql===draft.sql));
 };
 $("copy").onclick = async () => {
   try { await navigator.clipboard.writeText(editor.value); $("copy").textContent = "Copied"; }
@@ -630,12 +665,12 @@ $("queryTable").onclick = queryTable;
 for (const b of document.querySelectorAll("[data-panel]")) b.onclick = () => showPanel(b.dataset.panel);
 $("searchAll").onclick = () => {
   const input = node("input"), matches = node("div");
-  input.type = "search"; input.autocomplete = "off"; input.spellcheck = false; input.placeholder = "Find a table or column";
+  input.type = "search"; input.autocomplete = "off"; input.spellcheck = false; input.placeholder = "Find a workspace item, table or column";
   input.setAttribute("aria-label",input.placeholder);
   matches.id = "matches";
   input.oninput = () => {
     const find = input.value.toLowerCase();
-    matches.replaceChildren(...filterTables(find).map(t=>{
+    matches.replaceChildren(...objects.search(find),...filterTables(find).map(t=>{
       const b = button(keyOf(t),()=>{dismiss();$("find").value="";choose(keyOf(t));});
       b.append(node("small",t.columns.map(c=>c[0]).filter(c=>c.toLowerCase().includes(find)).slice(0,5).join(", ")));
       return b;
@@ -643,9 +678,18 @@ $("searchAll").onclick = () => {
   };
   input.onkeydown = e => {
     if (e.key==="Enter") matches.querySelector("button")?.click();
-    if (e.key==="ArrowDown") matches.querySelector("button")?.focus();
+    if (e.key==="ArrowDown" || e.key==="ArrowUp") {
+      e.preventDefault();
+      (e.key==="ArrowDown"?matches.firstElementChild:matches.lastElementChild)?.focus();
+    }
   };
-  modal("Search tables and columns",input,matches);
+  matches.onkeydown=e=>{
+    if (!["ArrowUp","ArrowDown"].includes(e.key)) return;
+    e.preventDefault();
+    const next=e.key==="ArrowDown"?e.target.nextElementSibling:e.target.previousElementSibling;
+    (next || input).focus();
+  };
+  modal("Search workspace and catalog",input,matches);
   input.oninput(); input.focus();
 };
 document.addEventListener("keydown",e=>{

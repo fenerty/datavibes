@@ -22,9 +22,15 @@ The pipeline builder shares the editor, worker, catalog, and project format. Sou
 
 Editing SQL takes ownership of that step until the user explicitly returns to the controls. Invalidate previews on every query change. Do not infer control settings by parsing arbitrary SQL.
 
+## Workspace objects
+
+Folders organize a project's named queries, notebooks and dashboards independently of the catalog. Version 10 adds an optional `workspace.organizer` containing `folders` (positive integer id, parent id, name), the current folder id and inactive `notebooks`. Folder 0 is the implicit project root. Reject missing parents, cycles, dangling placements and conflicting sibling names. Keep the active notebook in the version 9 field. Place notebooks and dashboards via an optional `folder` id. Keep dashboard names unique across the project for the existing dashboard picker. Store only whitelisted fields within the existing 2 MB limit. Older workspaces open at the root. Preserve the oldest applicable format on save.
+
+An editor draft becomes a named query by explicitly saving it to a folder. Its `title` is the name, `folder` is always present, even at the root, `original` is the most recently saved SQL and `sql` is the editable working text. A duplicate has independent source. Restore changes only the working text. Opening a named query never executes it. Saving a query never creates a catalog view or writes to disk by itself. Full project downloads and opted-in checkpoints include both texts. Definitions-only exports and grading exclude workspace objects. Open tabs, cursors, selections and previews are session state. No data snapshots or revision service.
+
 ## SQL notebook
 
-A project can contain one named notebook, separate from the editor drafts and saved views. Version 9 adds an ordered list of 1–100 SQL or plain text cells, their source (up to 16,000 characters each), a name and an active index to the full workspace. Apply the existing project byte limit and the same validation to downloads and optional checkpoints. Omit the notebook from definitions-only exports. Treat every field as untrusted text. Never run cells during open, recovery, refresh or Jobs. Older projects open without a notebook.
+Each notebook is separate from editor drafts and saved views. Switching notebooks releases the outgoing cell DOM and previews. Keep the source, active cell and session selection. Version 9 adds an ordered list of 1–100 SQL or plain text cells, their source (up to 16,000 characters each), a name and an active index to the full workspace. Apply the existing project byte limit and the same validation to downloads and optional checkpoints. Omit all notebooks from definitions-only exports. Treat every field as untrusted text. Never run cells during open, recovery, refresh or Jobs. Projects before version 9 open without a notebook.
 
 Run one cell at a time through the existing read-only worker and bounded preview. Stop the sequence at the first failure or cancellation. Keep outputs, errors and execution state in memory only. Invalidate old results when their source or catalog changes and label skipped cells explicitly. Stop terminates the active worker and the next run reconnects through the normal session path. Only an explicit Save as view can promote SQL into a catalog definition. A note is plain text and has no execution path.
 

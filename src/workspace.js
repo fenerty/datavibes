@@ -37,6 +37,23 @@ export function projectName(name) {
 }
 
 export const maxNotebookCells=100;
+export const maxNotebooks=12;
+export const maxFolders=100;
+export const maxDrafts=1024;
+
+export function objectName(value) {
+  if (typeof value!=="string" || !value.trim() || value.length>80 || /[\x00-\x1f\x7f-\x9f/\\]/.test(value))
+    throw Error("Enter a name of up to 80 characters without slashes or control characters.");
+  return value.trim();
+}
+
+const nameKey=value=>value.trim().normalize("NFC").toLowerCase();
+export const equalName=(a,b)=>nameKey(a)===nameKey(b);
+
+function folderId(value) {
+  requireValue(Number.isSafeInteger(value) && value>=0);
+  return value;
+}
 
 export function notebookName(name) {
   if (typeof name!=="string" || !name.trim() || name.length>80 || /[\x00-\x1f\x7f-\x9f]/.test(name))
@@ -50,16 +67,73 @@ function readNotebook(value) {
     record(cell);
     return {type:choice(cell.type,["sql","text"]),source:text(cell.source)};
   });
-  return {name:notebookName(book.name),cells,active:position(book.active,cells.length)};
+  const notebook={name:notebookName(book.name),cells,active:position(book.active,cells.length)};
+  if (book.folder!==undefined && folderId(book.folder)!==0) notebook.folder=book.folder;
+  return notebook;
 }
 
 function readDraft(value) {
   const d = record(value);
   const draft = {title:text(d.title,256),sql:text(d.sql),original:text(d.original)};
+  // Unlike a notebook, a query at the root needs an explicit folder marker.
+  if (d.folder!==undefined) {
+    draft.title=objectName(d.title);
+    draft.folder=folderId(d.folder);
+    return draft;
+  }
   if (d.layer!==undefined) draft.layer=choice(d.layer,["silver","gold"]);
   if (d.name!==undefined) draft.name=text(d.name,63);
   if (d.target!==undefined) draft.target=text(d.target,72);
   return draft;
+}
+
+function readOrganizer(value,{panel,drafts,notebook,boards}) {
+  const queries=drafts.filter(d=>d.folder!==undefined);
+  if (value===undefined) {
+    requireValue(panel!=="workspace" && !queries.length && !notebook?.folder && !boards?.items.some(b=>b.folder));
+    return;
+  }
+  const data=record(value);
+  const parents=new Map();
+  const folders=list(data.folders,maxFolders).map(item=>{
+    const {id,parent,name}=record(item);
+    requireValue(folderId(id)>0 && !parents.has(id));
+    parents.set(id,folderId(parent));
+    return {id,parent,name:objectName(name)};
+  });
+  // Parents can follow children in a file. Every chain must reach the root.
+  for (const {id} of folders) {
+    let cursor=id;
+    for (let depth=0;cursor!==0;depth++) {
+      requireValue(depth<folders.length && parents.has(cursor));
+      cursor=parents.get(cursor);
+    }
+  }
+  const current=folderId(data.current);
+  requireValue(current===0 || parents.has(current));
+  const notebooks=list(data.notebooks,maxNotebooks-1).map(readNotebook);
+  requireValue(!notebooks.length || notebook);
+  if (!folders.length && !queries.length && !notebooks.length && panel!=="workspace") {
+    requireValue(!notebook?.folder && !boards?.items.some(b=>b.folder));
+    return;
+  }
+  const siblings=new Set();
+  function place(type,folder,name) {
+    requireValue(folder===0 || parents.has(folder));
+    const key=type+":"+folder+":"+nameKey(name);
+    if (siblings.has(key)) throw Error("Choose a different "+type+" name.");
+    siblings.add(key);
+  }
+  for (const folder of folders) place("folder",folder.parent,folder.name);
+  for (const query of queries) place("query",query.folder,query.title);
+  if (notebook) place("notebook",notebook.folder??0,notebook.name);
+  for (const book of notebooks) place("notebook",book.folder??0,book.name);
+  for (const board of boards?.items || []) {
+    requireValue(!board.folder || parents.has(board.folder));
+    // The dashboard picker lists all dashboards together across folders.
+    place("dashboard",0,board.name);
+  }
+  return {folders,current,notebooks};
 }
 
 function readStep(value,i) {
@@ -97,18 +171,20 @@ function readPipeline(value) {
 
 export function readWorkspace(input) {
   const w=record(input);
-  const drafts=list(w.drafts,1024,1).map(readDraft);
+  const drafts=list(w.drafts,maxDrafts,1).map(readDraft);
   const pipeline=w.pipeline===null?null:readPipeline(w.pipeline);
   const others=list(w.others,100).map(readPipeline);
   const boards=w.boards===undefined?undefined:readBoards(w.boards);
   const notebook=w.notebook===undefined?undefined:readNotebook(w.notebook);
-  const panel=choice(w.panel,["pipeline","editor","columns","lineage","sample","quality","dashboard","jobs","notebook"]);
+  const panel=choice(w.panel,["pipeline","editor","columns","lineage","sample","quality","dashboard","jobs","notebook","workspace"]);
   requireValue(panel!=="pipeline" || pipeline);
   requireValue(panel!=="dashboard" || boards);
   requireValue(panel!=="notebook" || notebook);
+  const organizer=readOrganizer(w.organizer,{panel,drafts,notebook,boards});
   return {drafts,active:position(w.active,drafts.length),selected:text(w.selected,72),panel,pipeline,others,
     ...(boards?{boards}:{}),
     ...(notebook?{notebook}:{}),
+    ...(organizer?{organizer}:{}),
     chart:w.chart===null?null:text(w.chart),
     status:choice(w.status??null,[null,"repeat","conflict","missing_key","invalid_measure","accepted"])};
 }

@@ -11,9 +11,9 @@
 <body>
   <header>
     <div class="brand vibeType"><img src="data:image/svg+xml;base64,@@MARK@@" width="32" height="32" alt="">datavibes</div>
-    <button id="searchAll" aria-label="Search tables and columns" aria-haspopup="dialog">
+    <button id="searchAll" aria-label="Search workspace and catalog" aria-haspopup="dialog">
       <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="m12 12 5 5"/></svg>
-      <span>Search tables and columns</span><kbd>Ctrl K</kbd>
+      <span>Search workspace and catalog</span><kbd>Ctrl K</kbd>
     </button>
     <div class="utilities">
       <button id="saveStatus" aria-haspopup="dialog" hidden><span></span></button>
@@ -50,6 +50,7 @@
           </div>
         </div>
         <div class="workspaceViews">
+          <button id="workspaceNav" data-panel="workspace" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 7V4a1 1 0 0 1 1-1h5l2 2h7a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7h16"/></svg>Workspace</button>
           <button id="notebook" data-panel="notebook" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="2" width="13" height="16" rx="1.5"/><path d="M2 6h4m-4 4h4m-4 4h4M9 6h5"/></svg>Notebook</button>
           <button data-panel="editor" aria-pressed="true"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="1"/><path d="m5 7 3 3-3 3m5 0h5"/></svg>SQL editor</button>
           <button data-panel="columns" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><ellipse cx="10" cy="4.5" rx="7" ry="2.5"/><path d="M3 4.5v11c0 3.3 14 3.3 14 0v-11M3 10c0 3.3 14 3.3 14 0"/></svg>Catalog</button>
@@ -60,6 +61,25 @@
         </div>
       </nav>
       <button id="browse" class="mobile" aria-expanded="false" aria-controls="sidebar">Browse tables</button>
+      <section id="objectBrowser" aria-label="Workspace" hidden>
+        <div id="folderTree" aria-label="Project folders" role="group"></div>
+        <div id="objectBody">
+          <div class="object-head">
+            <div id="objectPath"></div>
+            <div class="object-menu">
+              <button id="createObject" class="accent" aria-expanded="false" aria-controls="objectKinds">Create</button>
+              <div id="objectKinds" class="popList" hidden></div>
+            </div>
+          </div>
+          <div class="object-filters">
+            <div class="search"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="m12 12 5 5"/></svg>
+              <input id="objectFind" type="search" placeholder="Search workspace" aria-label="Search workspace" autocomplete="off" spellcheck="false">
+            </div>
+            <select id="objectType" aria-label="Filter by type"><option value="">All types</option></select>
+          </div>
+          <div id="objectRows"></div>
+        </div>
+      </section>
       <section id="jobs" aria-label="Jobs workspace" hidden><div id="jobsBody"></div></section>
       <section id="dashboard" aria-label="Dashboard workspace" hidden>
         <div id="dashHead" class="dashRow"></div>
@@ -98,6 +118,7 @@
         </div>
       </aside>
       <section class="workspace" aria-label="Query workspace">
+        <div id="openTabs" role="group" aria-label="Open items" hidden></div>
         <div class="bar">
           <div id="path"></div>
           <button id="layerBadge" title="Inspect table lineage" hidden></button>
@@ -124,6 +145,8 @@
             <div id="mode" hidden></div>
             <div class="buttons">
               <button id="useControls" hidden>Use controls</button>
+              <button id="saveQuery" title="Save SQL in this workspace">Save query</button>
+              <button id="compareQuery" aria-haspopup="dialog" hidden>Compare</button>
               <button id="reset">Reset</button>
               <button id="copy">Copy SQL</button>
             </div>

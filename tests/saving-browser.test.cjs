@@ -274,3 +274,48 @@ test("recovery follows the first import and Clear workspace cancels a staged fil
   assert.equal(await page.evaluate(()=>disk.writes),0);
   assert.deepEqual(await records(page),stored);
 });
+
+test("recovery and local autosave preserve an organized workspace and both query versions",
+  {timeout:90000},async t=>{
+  const fresh=await session(t);
+  let page=await fresh();
+  await start(page);
+  await command(page,"Turn on recovery");
+  await command(page,"Choose new file");
+  await command(page,"Done");
+  await page.click("#workspaceNav");
+  for (const [type,name] of [["Folder","December"],["Query","Balance"]]) {
+    await page.click("#createObject");
+    await page.locator("#objectKinds").getByRole("button",{name:type,exact:true}).click();
+    await page.locator("#dialog").getByLabel("Name",{exact:true}).fill(name);
+    await command(page,"Create");
+  }
+  const original="SELECT note FROM bronze.ledger", draft=original+" WHERE amount >";
+  await page.fill("#sql",original);
+  await page.click("#saveQuery");
+  await page.fill("#sql",draft);
+  await page.waitForFunction(text=>disk.text.includes(text),draft);
+  for (const json of [await page.evaluate(()=>disk.text),await committedCopy(page,draft)]) {
+    assert.doesNotMatch(json,noSource);
+    const {version,workspace}=JSON.parse(json);
+    assert.equal(version,10);
+    assert.equal(workspace.organizer.folders[0].name,"December");
+    assert.deepEqual(workspace.drafts[workspace.active],{
+      title:"Balance",sql:draft,original,folder:workspace.organizer.current
+    });
+  }
+  await page.close({runBeforeUnload:false});
+  page=await fresh();
+  await page.locator("#recoveryOffer").getByRole("button",{name:"Review copies"}).click();
+  await command(page,"Review");
+  await page.locator("#dialog input[type=file]").setInputFiles(ledger("replacement.csv","PRIVATE_FEB"));
+  await command(page,"Open without preview");
+  await page.locator("#dialog").waitFor({state:"hidden"});
+  assert.equal(await page.inputValue("#sql"),draft);
+  await page.click("#compareQuery");
+  await command(page,"Restore saved SQL");
+  assert.equal(await page.inputValue("#sql"),original);
+  assert.equal(await page.locator("#results td").count(),0);
+  await page.click("#run");
+  await page.locator("#results").getByText("PRIVATE_FEB",{exact:true}).waitFor();
+});

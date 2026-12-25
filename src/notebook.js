@@ -1,43 +1,5 @@
-import { $, node, button, select, grid, paint, modal } from "./ui.js";
+import { $, node, button, select, grid, paint, modal, disclosure } from "./ui.js";
 import { notebookName, maxNotebookCells } from "./workspace.js";
-
-// A disclosure keeps native button/tab behavior, with arrow keys for quick selection.
-function disclosure(trigger,list) {
-  const host=trigger.parentElement;
-  function close() {
-    list.hidden=true;
-    trigger.setAttribute("aria-expanded","false");
-  }
-  function show() {
-    list.hidden=false;
-    trigger.setAttribute("aria-expanded","true");
-    const body=host.closest("#nbBody");
-    if (body) {
-      const bounds=body.getBoundingClientRect(), at=trigger.getBoundingClientRect();
-      const above=at.top-Math.max(0,bounds.top)-8;
-      const below=Math.min(innerHeight,bounds.bottom)-at.bottom-8;
-      list.classList.toggle("above",below<list.scrollHeight && above>below);
-      list.style.maxHeight=Math.max(100,above,below)+"px";
-    }
-    list.querySelector("button:enabled:not([hidden])")?.focus({preventScroll:true});
-  }
-  trigger.onclick=()=>list.hidden?show():close();
-  list.onclick=close;
-  host.addEventListener("focusout",e=>{if (!host.contains(e.relatedTarget)) close();});
-  host.onkeydown=e=>{
-    if (e.key==="Escape" && !list.hidden) {
-      e.preventDefault();
-      close();
-      trigger.focus();
-    } else if (e.key==="ArrowDown" || e.key==="ArrowUp") {
-      e.preventDefault();
-      if (list.hidden) return show();
-      const options=[...list.querySelectorAll("button:enabled:not([hidden])")];
-      const i=options.indexOf(document.activeElement);
-      options[(i+(e.key==="ArrowDown"?1:-1)+options.length)%options.length]?.focus();
-    }
-  };
-}
 
 function blank(type="sql") {
   return {type,source:""};
@@ -75,7 +37,7 @@ function previews() {
   return {clear,render,reset:()=>sizes.clear()};
 }
 
-export function createNotebook({runBatch,stop,saveView,open,changed}) {
+export function createNotebook({runBatch,stop,saveView,rename,changed}) {
   const name=$("notebookName"), all=$("runAll"), cells=$("nbCells"), feedback=$("nbFeedback");
   const views=new WeakMap(), results=previews();
   let book,running=false;
@@ -365,28 +327,32 @@ export function createNotebook({runBatch,stop,saveView,open,changed}) {
     return root;
   }
 
+  const selections=new WeakMap();
   function restore(savedBook) {
+    for (const cell of book?.cells || []) {
+      const el=view(cell).input;
+      selections.set(cell,[el.selectionStart,el.selectionEnd,el.selectionDirection]);
+      views.delete(cell);
+    }
     book=savedBook;
     running=false;
     all.textContent="Run all";
     all.classList.remove("stop");
     name.value=book?.name || "";
+    name.removeAttribute("aria-invalid");
     feedback.replaceChildren();
     cells.replaceChildren();
     results.reset();
-    $("newNotebook").lastChild.textContent=book?"Open notebook":"Notebook";
     if (!book) return;
-    for (const cell of book.cells) cells.append(createCell(cell));
+    for (const cell of book.cells) {
+      cells.append(createCell(cell));
+      if (selections.has(cell)) view(cell).input.setSelectionRange(...selections.get(cell));
+    }
     refresh();
   }
   function show() {
-    const create=!book;
-    if (create) restore({name:"Untitled notebook",cells:[blank()],active:0});
     for (const cell of book.cells) view(cell).update();
-    if (create) {
-      name.focus();
-      name.select();
-    } else focus(current());
+    focus(current());
   }
 
   let previous;
@@ -398,12 +364,26 @@ export function createNotebook({runBatch,stop,saveView,open,changed}) {
   }).observe(cells);
   name.onfocus=()=>{previous=book.name;};
   name.oninput=()=>{
-    try {book.name=notebookName(name.value);}
-    catch { /* Keep the last valid title during an unfinished rename. */ }
+    try {
+      rename(book,notebookName(name.value));
+      name.removeAttribute("aria-invalid");
+      feedback.textContent="";
+    } catch (error) {
+      name.setAttribute("aria-invalid","true");
+      feedback.textContent=error.message;
+    }
   };
-  name.onblur=()=>{if (book) name.value=book.name;};
+  name.onblur=()=>{
+    if (!book) return;
+    if (name.hasAttribute("aria-invalid")) rename(book,previous);
+    name.value=book.name;
+    name.removeAttribute("aria-invalid");
+  };
   name.onkeydown=e=>{
-    if (e.key==="Escape") book.name=previous;
+    if (e.key==="Escape") {
+      rename(book,previous);
+      feedback.textContent="";
+    }
     if (e.key==="Enter" || e.key==="Escape") {
       e.preventDefault();
       focus(current());
@@ -424,7 +404,6 @@ export function createNotebook({runBatch,stop,saveView,open,changed}) {
       node("p","Save the entire workspace to keep your notebook. Results stay in this tab. Use the cell menu to save SQL as a view."));
   };
   disclosure($("newMenu"),$("newItems"));
-  $("newNotebook").onclick=open;
   return {show,restore,invalidate,snapshot:()=>book,
     saved(key){feedback.textContent="Saved "+key+". Run cells again to refresh results.";focus(current());}};
 }

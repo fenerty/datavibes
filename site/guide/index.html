@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>From ride logs to a dashboard · datavibes visual guide</title>
-  <meta name="description" content="Build and share a cycling dashboard, refresh a local folder, and edit a project built from the command line. Compare SQL in a notebook, trace columns, check data quality, and grade retail, dispatch, and electricity exercises.">
+  <meta name="description" content="Build and share a cycling dashboard, refresh local files and organize a workspace. Save and compare SQL, use notebooks, trace columns, check quality, run jobs and grade training exercises.">
   <link rel="canonical" href="https://apf.fyi/datavibes/guide/">
   <link rel="icon" href="../datavibes.svg" type="image/svg+xml">
   <link rel="stylesheet" href="guide.css">
@@ -52,6 +52,7 @@
         <a href="#training"><span>08</span> Assign and grade</a>
         <a href="#jobs"><span>09</span> Run local jobs</a>
         <a href="#notebook"><span>10</span> Use a SQL notebook</a>
+        <a href="#objects"><span>11</span> Organize your work</a>
         <p>Open the workspace in a second tab. Select any screenshot to see it full size.</p>
       </nav>
       <div class="chapters">
@@ -92,7 +93,7 @@
           <h3>Which rides were shorter than 15 miles?</h3>
           <p>Select the <strong>Under 15 mi</strong> bar. The other charts and counters now describe just those rides. You can also focus a bar with the keyboard and press Enter.</p>
           <figure>
-          <a href="images/dashboard.png" target="_blank" rel="noopener"><img src="images/dashboard.png" width="1151" height="844" loading="lazy" alt="Cycling overview filtered to Under 15 mi with counters, a line chart, a bar chart, and a table."></a>
+          <a href="images/dashboard.png" target="_blank" rel="noopener"><img src="images/dashboard.png" width="1151" height="882" loading="lazy" alt="Cycling overview filtered to Under 15 mi with counters, a line chart, a bar chart, and a table."></a>
           <figcaption>Three short rides covered 36 miles, averaging 12 miles each. Choose <strong>Reset filters</strong> to get back to 91.</figcaption>
         </figure>
         </div>
@@ -100,7 +101,7 @@
           <h3>Change the question a chart answers</h3>
           <p>Choose <strong>Edit</strong>, then the edit control on <strong>Rides by distance</strong>. The panel shows a bar for each distance band and counts the rides in it. Try changing its color. Use <strong>Done</strong> to return to the dashboard.</p>
           <figure>
-          <a href="images/edit.png" target="_blank" rel="noopener"><img src="images/edit.png" width="1151" height="916" loading="lazy" alt="Dashboard editor with Rides by distance selected and its fields, calculation, and appearance controls."></a>
+          <a href="images/edit.png" target="_blank" rel="noopener"><img src="images/edit.png" width="1151" height="954" loading="lazy" alt="Dashboard editor with Rides by distance selected and its fields, calculation, and appearance controls."></a>
           <figcaption>Each row of <code>gold.ride_log</code> represents one ride. If you build a chart from a monthly summary instead, counting rows counts months.</figcaption>
         </figure>
         </div>
@@ -128,7 +129,7 @@
           <div>
             <h3>Save the private project</h3>
             <p>Choose <strong>Save</strong> in the workspace header. Select <strong>Entire workspace</strong>, check the saved export count, and choose <strong>Download project</strong>.</p>
-            <p>Keep the <code>.datavibes.json</code> file and your original inputs. The project remembers the pipeline, SQL, dashboards, and saved export choices. Names, filters, and edits can reveal private information.</p>
+            <p>Keep the <code>.datavibes.json</code> file and your original inputs. The project remembers your <a href="#objects">workspace folders and saved queries</a>, notebooks, pipeline, dashboards and export choices. Names, filters and edits can reveal private information.</p>
             <p>After a refresh, <strong>Export HTML</strong> opens a fresh review. Recheck fixed filters such as a particular month. Download a new copy for your recipient.</p>
           </div>
           <figure>
@@ -374,7 +375,7 @@
           <h3>Return one file and check all four views</h3>
           <p><strong>Learner.</strong> Choose <strong>Save → Saved views and schemas only</strong>. Review the SQL and choose <strong>Download project</strong>. Send that JSON file to your instructor. Unsaved editor drafts do not count.</p>
           <figure>
-            <a href="images/training-save.png" target="_blank" rel="noopener"><img src="images/training-save.png" width="601" height="520" loading="lazy" alt="Save project includes saved views and schemas only. The project has two sources and five saved views."></a>
+            <a href="images/training-save.png" target="_blank" rel="noopener"><img src="images/training-save.png" width="601" height="540" loading="lazy" alt="Save project includes saved views and schemas only. The project has two sources and five saved views."></a>
             <figcaption>This submission has four required views and one helper. The original CSVs stay with the learner.</figcaption>
           </figure>
           <p><strong>Instructor.</strong> Review the returned file. Save a copy as <code>.work/return.json</code> and grade it against your original key in a separate environment.</p>
@@ -493,7 +494,40 @@ LIMIT 8</code></pre>
           </figure>
           <p>Restore <code>dv_value</code>. Press <strong>Ctrl+Enter</strong> or <strong>⌘+Enter</strong> to check just that cell. <strong>Shift+Enter</strong> runs it and advances. Choose <strong>Run all</strong> to refresh the entire notebook.</p>
           <p>Use a cell’s <strong>⋯</strong> menu to insert, move or delete it. <strong>Save as view</strong> saves a separate SQL definition to Silver or Gold. Further edits to the cell stay in the notebook until you save the view again.</p>
-          <aside><strong>Keep your work.</strong> Choose <strong>Save → Entire workspace → Download project</strong>. Each project holds one notebook. The file includes notes and SQL in plain text. Reopen from <strong>Project</strong> and select <strong>Notebook</strong> to return to your cells. Results stay out of the file and cells wait for you to run them.</aside>
+          <aside><strong>Keep your work.</strong> Choose <strong>Save → Entire workspace → Download project</strong>. A project can hold up to 12 notebooks. Reopen from <strong>Project</strong> and find your notebook by name in <a href="#objects">Workspace</a>. The file keeps notes and SQL in plain text. Results stay out of the file and cells wait for you to run them.</aside>
+        </div>
+      </section>
+      <section id="objects">
+        <div class="step">
+          <h2><span>11</span> Organize your work</h2>
+          <p class="lead">How many of your 91 miles came from short rides? Keep the weekly total and try the new question in a copy.</p>
+          <p>Open the cycling example in a fresh tab. Choose <strong>Workspace → Create → Folder</strong> and name it <strong>Cycling</strong>. The folder opens. Use <strong>Create → Folder</strong> again for <strong>Monthly reviews</strong>, then select <strong>Cycling</strong> in the path above the list.</p>
+          <h3>Keep a working query with the project</h3>
+          <p>Choose <strong>Create → Query</strong> and name it <strong>Weekly miles</strong>. Paste the SQL below, choose <strong>Run</strong> and check for <strong>91</strong>. Choose <strong>Save query</strong> to keep this version in the workspace.</p>
+          <pre><code>SELECT sum(dv_value)::INT AS miles
+FROM silver.rides
+WHERE dv_status = 'accepted'</code></pre>
+          <p>Return to <strong>Workspace</strong> to put two more items in Cycling.</p>
+          <ol>
+            <li>Choose <strong>Create → Notebook</strong>. Name it <strong>Ride notes</strong>, press Enter and change the first cell to <strong>Text</strong>. Write down why Thursday should count just once.</li>
+            <li>Back in <strong>Workspace</strong>, choose <strong>Create → Dashboard</strong>. Select <code>gold.weekly_miles</code>, name it <strong>Weekly overview</strong> and set <strong>Main metric</strong> to <strong>Sum of by_ride_id</strong>. Choose <strong>Create dashboard</strong>. Look for 91, then return to <strong>Workspace</strong>.</li>
+          </ol>
+          <figure>
+            <a href="images/workspace-objects.png" target="_blank" rel="noopener"><img src="images/workspace-objects.png" width="1360" height="850" loading="lazy" alt="The Cycling workspace folder contains Monthly reviews, the Weekly miles query, the Ride notes notebook and the Weekly overview dashboard."></a>
+            <figcaption>Search by name across folders or filter by type. Workspace folders group your work inside the project. Moving an item leaves the original CSVs and catalog tables in place.</figcaption>
+          </figure>
+        </div>
+        <div class="step">
+          <h3>Compare a change without losing the original</h3>
+          <p>Beside <strong>Weekly miles</strong>, choose <strong>⋯ → Duplicate</strong> and name the copy <strong>Short rides</strong>. At the end of the query, add this condition on a new line.</p>
+          <pre><code>  AND dv_value &lt; 15</code></pre>
+          <p>Switch to the <strong>Weekly miles</strong> tab to check the original. Then return to <strong>Short rides</strong> and choose <strong>Run</strong>. Three rides of 13, 10 and 13 miles add up to <strong>36 miles</strong>. Before saving the edit, choose <strong>Compare</strong>.</p>
+          <figure>
+            <a href="images/compare-query.png" target="_blank" rel="noopener"><img src="images/compare-query.png" width="1360" height="850" loading="lazy" alt="Compare shows the saved SQL beside the working SQL for Short rides. The working query adds a filter for distances below 15 miles."></a>
+            <figcaption>Compare uses the last saved text of this query. The Weekly miles query, dashboard and Silver view are unchanged.</figcaption>
+          </figure>
+          <p>Choose <strong>Restore saved SQL</strong> and run again to get 91. To keep the shorter distance rule instead, close Compare and choose <strong>Save query</strong>. In Workspace, use <strong>⋯ → Move</strong> to file the copy under <strong>Monthly reviews</strong>.</p>
+          <aside><strong>Save the project before closing.</strong> <strong>Save query</strong> updates the saved SQL in this session. <strong>Save → Entire workspace → Download project</strong> keeps both saved SQL and unfinished edits on disk. Reopen the project and choose <strong>Run</strong> when you’re ready to see fresh results.</aside>
         </div>
       </section>
       </div>
