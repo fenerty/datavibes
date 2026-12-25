@@ -2,7 +2,7 @@
 
 Start with a question about a change. If a payment appears twice, should revenue go up? If two different payments have the same amount, should they both count? The difference is the payment ID. One small test for each situation can catch a mistake a grand total misses.
 
-datavibes runs these tests locally. You can use the same files to check your own SQL, give feedback to a student, or compare work from different agents. No model or API key is required. See the [visual walkthrough](https://apf.fyi/datavibes/guide/#evals) and [CLI setup](CLI.md).
+datavibes runs these tests locally. You can use the same files to check your own SQL, give feedback to a student, or compare work from different agents. No model or API key is required. See the [visual walkthrough](https://datavibes.apf.fyi/guide/#evals) and [CLI setup](CLI.md).
 
 ## Run a complete example
 

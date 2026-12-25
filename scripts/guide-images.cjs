@@ -1,5 +1,6 @@
 // Explicit list of synthetic captures that may ship on Pages.
 module.exports = {
+  resume: ["remember-workspace","recent-workspaces"],
   objects: ["workspace-objects","compare-query"],
   notebook: ["notebook","notebook-error"],
   jobs: ["jobs-python","jobs-dbt","jobs-failure","jobs-confirm","jobs-result"],

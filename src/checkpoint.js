@@ -1,7 +1,7 @@
 // One queue per destination. A slow write never blocks the other destination.
 // Coalesce edits to the latest snapshot while a commit is in progress.
-export function checkpoint({capture,write,notify,delay,limit,stop=()=>{}}) {
-  let timer,deadline,previous,pending,running,stopped=false;
+export function checkpoint({capture,write,notify,delay,limit,stop=()=>{},initial,equal=(a,b)=>a===b}) {
+  let timer,deadline,previous=initial,pending,running,stopped=false;
   const status={time:0,error:"",invalid:false,busy:false};
 
   function cancel() {
@@ -24,7 +24,7 @@ export function checkpoint({capture,write,notify,delay,limit,stop=()=>{}}) {
       while (!stopped && pending!==undefined) {
         const json=pending;
         pending=undefined;
-        if (previous===json) continue;
+        if (equal(previous,json)) continue;
         await write(json);
         previous=json;
         status.time=Date.now();
@@ -53,7 +53,7 @@ export function checkpoint({capture,write,notify,delay,limit,stop=()=>{}}) {
       notify();
       return;
     }
-    if (!running && previous===json) {
+    if (!running && equal(previous,json)) {
       notify();
       return;
     }

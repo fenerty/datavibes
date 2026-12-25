@@ -25,12 +25,12 @@ node cli/datavibes.cjs build .work/ride-lab --json
 
 The starter combines two overlapping synthetic ride exports in a single CSV. Silver flags the repeated ride. Gold keeps five rides totaling 91 miles. The build checks the result and writes `.work/ride-lab/ride-lab.datavibes.json`. Repeating init requires a new directory.
 
-1. Open [datavibes](https://apf.fyi/datavibes/app/) or your local `dist/datavibes.html`. Choose **Project → Open project**.
+1. Open [datavibes](https://datavibes.apf.fyi/app/) or your local `dist/datavibes.html`. Choose **Project → Open project**.
 2. Choose **ride-lab.datavibes.json** and select **Review project**. Reconnect **bronze.rides** to **data/rides.csv**. Check the SQL, then choose **Open and run**.
 3. Click a chart to filter the dashboard. Use **Edit** to change it. Select **Catalog → ride_log → Lineage → Edit definition** to change the Gold query. Run it and use **Save as view → Replace view** to update the dashboard.
 4. **Save → Entire workspace** downloads your edited copy. It leaves the CLI directory untouched. To reproduce edits in future CLI runs, update the original SQL or dashboard configuration there too.
 
-See the [illustrated walkthrough](https://apf.fyi/datavibes/guide/#cli). SQL views can be edited directly. The CLI does not try to infer visual pipeline controls from SQL.
+See the [illustrated walkthrough](https://datavibes.apf.fyi/guide/#cli). SQL views can be edited directly. The CLI does not try to infer visual pipeline controls from SQL.
 
 ## Give your coding agent a task
 

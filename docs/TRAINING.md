@@ -2,7 +2,7 @@
 
 Give a learner the business question, data they may use, and the shape of a correct answer. Get one file back. Run their saved SQL on the public sample and on fresh inputs they have never seen. Two people can solve the problem in completely different ways and both receive full credit.
 
-[Walk through the handoff with screenshots](https://apf.fyi/datavibes/guide/#training) · [CLI setup](CLI.md#setup) · [Write your own](#write-your-own)
+[Walk through the handoff with screenshots](https://datavibes.apf.fyi/guide/#training) · [CLI setup](CLI.md#setup) · [Write your own](#write-your-own)
 
 ## Choose a skill
 

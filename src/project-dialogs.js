@@ -59,7 +59,7 @@ export function filename(name) {
   return (base || "Workspace")+".datavibes.json";
 }
 
-export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reopen,folder,saving}) {
+export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reopen,folder,saving,home,remember}) {
   function saveProject() {
     const name=textbox(state.project.name || (state.project.demo?"Cycling":"Workspace"));
     name.maxLength=80;
@@ -214,6 +214,7 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
     modal("Project",node("h3",state.project.name || (state.project.demo?"Cycling example":"Local workspace"),"projectName"),
       note(saving.description()));
     const menu=node("div",null,"menu");
+    if (!window.localJobs) menu.append(button("Home",home),button(saving.remembered?"Workspace preferences":"Remember workspace",remember));
     menu.append(button("Save project",saveProject),button("Open project",openProject),
       button("Autosave and recovery",()=>saving.settings()),...(window.localJobs?[]:[button("Recovery copies",()=>saving.copies())]),
       button(state.project.folder?"Manage folder":"Connect folder",()=>folder()),
@@ -222,7 +223,7 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
         modal("Replace this session?",note("This clears the current workspace, including folders, saved queries, notebooks, dashboards and drafts."));
         action("Load example",()=>install(examples(),{replace:true}),"accent");
       }),button("Clear workspace",()=>{
-        modal("Clear workspace?",note(window.localJobs?"Remove the current workspace and stop file autosave. The approved local job, history and saved files remain available.":"Remove the current workspace and all unsaved changes from this tab. Source files and project files stay on disk. Clear stops both saving options. Delete browser copies separately under Recovery copies."));
+        modal("Clear workspace?",note(window.localJobs?"Remove the current workspace and stop file autosave. The approved local job, history and saved files remain available.":"Remove the current workspace and all unsaved changes from this tab. Source files and project files stay on disk. Clear stops automatic saving. Forget remembered workspaces in Home and delete recovery copies separately."));
         action("Clear workspace",()=>{dismiss();reset();},"accent");
       }));
     $("content").append(menu);
@@ -233,5 +234,5 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
       $("content").append(node("h3","Other pipelines"),list);
     }
   }
-  return {saveProject,project,confirmOpen};
+  return {saveProject,openProject,project,confirmOpen};
 }

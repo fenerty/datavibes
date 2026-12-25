@@ -1,5 +1,6 @@
 import { $, node, field, button, select, textbox, modal, action, dismiss, problem, disclosure, download } from "./ui.js";
 import { objectName, equalName, notebookName, maxFolders, maxNotebooks, maxDrafts } from "./workspace.js";
+import { captureSession, readSession, applyPosition } from "./session-tabs.js";
 
 const kinds=["Folder","Query","Notebook","Dashboard"];
 const icon=type=>$(["workspaceNav","newQuery","notebook","dashboards"][kinds.indexOf(type)]).querySelector("svg").cloneNode(true);
@@ -11,12 +12,13 @@ const sort=(a,b)=>label(a).localeCompare(label(b),undefined,{numeric:true});
 
 // The workspace is an index over the real editor documents. Never synchronize
 // a second copy of the SQL or look up a document by its display name.
-export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,changed}) {
+export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,changed,positions,rememberPosition}) {
   const find=$("objectFind"), typeFilter=$("objectType"), tabs=$("openTabs");
-  let current=0, folders=[], inactive=[], opened=[], expanded=new Set(), panel;
+  let current=0, folders=[], inactive=[], opened=[], expanded=new Set(), panel, deferredQuery;
   const draft=()=>state.drafts[state.active];
   const books=()=>notebook.snapshot()?[notebook.snapshot(),...inactive]:[];
   const dashboards=()=>state.boards?.items || [];
+  const documents=()=>({Query:state.drafts,Notebook:books(),Dashboard:dashboards()});
   const all=()=>[folders,state.drafts.filter(named),books(),dashboards()];
   const folder=id=>folders.find(f=>f.id===id);
   const group=type=>all()[kinds.indexOf(type)];
@@ -41,11 +43,36 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     expanded=new Set(ancestors(current).map(f=>f.id));
     find.value=typeFilter.value="";
     opened=[];
+    deferredQuery=undefined;
     panel=undefined;
     tabs.replaceChildren();
     $("objectRows").replaceChildren();
     $("folderTree").replaceChildren();
     $("objectPath").replaceChildren();
+  }
+  function session() {
+    rememberPosition();
+    return captureSession(documents(),opened,positions,notebook.session());
+  }
+  function resumeQuery(item) {
+    const editor=$("sql");
+    if (panel==="editor" && draft()===item && editor.value===item.sql && !document.querySelector(".workbench.building"))
+      applyPosition(editor,positions.get(item));
+  }
+  function resume(data) {
+    const saved=readSession(data,documents());
+    if (!saved) return false;
+    opened=saved.opened;
+    updateTabs();
+    notebook.resume(saved.notebooks);
+    for (const {item,position} of saved.queries) {
+      positions.set(item,position);
+      if (item===draft()) {
+        if (panel==="editor") resumeQuery(item);
+        else deferredQuery=item;
+      }
+    }
+    return true;
   }
   function taken(type,id,name,except) {
     return group(type).some(item=>item!==except && (type==="Dashboard" || parent(item)===id) && equalName(label(item),name));
@@ -437,14 +464,21 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     },"accent");
   };
   function show(name) {
+    if (panel==="notebook" && name!=="notebook") notebook.remember();
     panel=name;
     $("objectBrowser").hidden=name!=="workspace";
     if (name==="workspace") render();
     if (name==="editor") {
       choices();
       edit();
+      // A hidden editor cannot scroll until showPanel has revealed it.
+      if (deferredQuery) {
+        const item=deferredQuery;
+        deferredQuery=undefined;
+        queueMicrotask(()=>resumeQuery(item));
+      }
     }
     updateTabs();
   }
-  return {snapshot,restore,show,search,edit,renameBook,newBook,updateTabs};
+  return {snapshot,restore,show,search,edit,renameBook,newBook,updateTabs,session,resume};
 }

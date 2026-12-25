@@ -4,6 +4,8 @@ import {openHistory} from "./job-history.js";
 import {executeTasks} from "./job-runner.js";
 import {startRun,addRun} from "./job-model.js";
 import { createSaving } from "./saving.js";
+import { recentWorkspaces } from "./recent.js";
+import { manifestKey } from "./connections.js";
 import { workspaceObjects } from "./objects.js";
 import { maxDrafts } from "./workspace.js";
 import { createNotebook } from "./notebook.js";
@@ -28,7 +30,7 @@ const table = key => state.catalog.find(t=>keyOf(t)===key);
 const current = () => table(state.selected);
 const selectedView = () => state.project.views.find(t=>keyOf(t)===state.selected);
 const saving=createSaving(state,snapshot,(spec,meta)=>form.confirmOpen(spec,meta));
-const form = dialogs(state,{install,reset,snapshot,saving,otherPipelines:()=>builder.list(),reopen:i=>builder.reopen(i)});
+const form = dialogs(state,{install,reset,snapshot,saving,home:()=>recent.home(),remember:()=>recent.settings(),otherPipelines:()=>builder.list(),reopen:i=>builder.reopen(i)});
 let engine, job, result, panel = "editor";
 const notebook=createNotebook({runBatch,stop:()=>job?.close(),saveView:form.saveView,
   rename:(book,name)=>objects.renameBook(book,name),changed:saving.changed});
@@ -37,8 +39,9 @@ const boards=dashboards(state,{table,install,updateTabs:()=>objects.updateTabs()
 const builder = pipeline(state,{execute,install,dropResult,enterEditor:()=>showPanel("editor"),
   openProject:form.saveProject,showLineage:key=>{state.selected=key;drawCatalog();showPanel("lineage");},
   importFiles:form.importFiles,createDashboard:boards.create});
-const objects=workspaceObjects(state,{boards,notebook,showPanel,selectDraft,changed:saving.changed});
 const positions=new WeakMap();
+const objects=workspaceObjects(state,{boards,notebook,showPanel,selectDraft,changed:saving.changed,positions,rememberPosition});
+const recent=recentWorkspaces(state,{objects,saving,form,snapshot,install});
 function rememberPosition() {
   const draft=state.drafts[state.active];
   if (panel==="editor" && !builder.active && draft && draft.sql===editor.value)
@@ -97,7 +100,7 @@ function busy(active, message) {
   }
   $("content").inert=active;
   $("openTabs").inert=$("objectBrowser").inert=active;
-  for (const element of document.querySelectorAll("nav button, #saveQuery, #compareQuery, #tree button, #examples, #reset, #queryTable, #saveView, #download, #import, #refresh, #saveProject, #saveStatus, #reviewCopies, #searchAll, #layerBadge, #inspect button:not([role=tab][aria-selected=true]), #about, #actions button, #close"))
+  for (const element of document.querySelectorAll("#home, nav button, #saveQuery, #compareQuery, #tree button, #examples, #reset, #queryTable, #saveView, #download, #import, #refresh, #saveProject, #saveStatus, #reviewCopies, #searchAll, #layerBadge, #inspect button:not([role=tab][aria-selected=true]), #about, #actions button, #close"))
     element.disabled = active;
   editor.readOnly = active;
   $("queryPlan").disabled = active;
@@ -149,7 +152,7 @@ function showResult(data,sql,status) {
 
 // Rebuild in isolation. A broken file or view must never replace a working
 // catalog. Only the winning worker is kept after all definitions bind.
-async function install(project,{replace=false,focus,validate,expected,imported=false,guidedSave=false,workspace,preview=true,folderPlan,recovery,fromCell=false}={}) {
+async function install(project,{replace=false,focus,validate,expected,imported=false,guidedSave=false,workspace,preview=true,folderPlan,recovery,fromCell=false,remembered}={}) {
   if (job) return;
   const candidate = new Session();
   job = candidate;
@@ -167,6 +170,7 @@ async function install(project,{replace=false,focus,validate,expected,imported=f
   }
   try {
     if (folderPlan) project=await snapshotFolder(project,folderPlan,AbortSignal.any([scan.signal,dialogSignal()]));
+    const fingerprint=folderPlan?await manifestKey(project.sources):null;
     const {catalog,version,folderStats=[]} = await candidate.start(project,expected,!!folderPlan);
     const annotations=validateAnnotations(project.annotations,catalog);
     const quality=preview && (expected || folderPlan) ?
@@ -175,7 +179,7 @@ async function install(project,{replace=false,focus,validate,expected,imported=f
     if (workspace) restored=await resumeProject(workspace,project,catalog,candidate,preview);
     const sources=project.sources.map(s=>({...s,columns:catalog.find(t=>t.layer==="bronze" && t.name===s.name).columns,
       ...(s.pattern?{stats:folderStats.find(t=>t.name===s.name)}:{})}));
-    if (folderPlan) {
+    if (folderPlan && fingerprint!==folderPlan.approved) {
       progress.remove();
       if (job!==candidate || !await reviewFolder({...project,sources},folderPlan,quality)) return;
     }
@@ -186,7 +190,9 @@ async function install(project,{replace=false,focus,validate,expected,imported=f
     if (job!==candidate) return;
     // A folder refresh rebinds this same project. Opening a different one
     // must never redirect its edits into the former project's file.
-    if (replace && !(folderPlan && workspace && !expected)) {
+    const sameProject=replace && folderPlan && workspace && !expected;
+    const previousTabs=sameProject?objects.session():null;
+    if (replace && !sameProject) {
       const firstImport=imported && state.project.demo && saving.recovering;
       saving.disconnect();
       jobs.reset();
@@ -195,6 +201,7 @@ async function install(project,{replace=false,focus,validate,expected,imported=f
     engine?.close();
     engine = candidate;
     dismiss();
+    if (restored && previousTabs) restored.session=previousTabs;
     if (replace) builder.clear();
     else if (commitChanges) commitChanges();
     else if (!guidedSave) builder.extend(catalog,imported);
@@ -211,6 +218,7 @@ async function install(project,{replace=false,focus,validate,expected,imported=f
     if (!replace) notebook.invalidate();
     state.quality = quality;
     state.project = {...project,annotations,sources,folder:sources.some(s=>s.pattern)?project.folder:null};
+    if (fingerprint) state.project.folder.fingerprint=fingerprint;
     state.catalog = catalog;
     state.version = version;
     state.selected = focus || (catalog.length?keyOf(catalog.at(-1)):"");
@@ -223,6 +231,8 @@ async function install(project,{replace=false,focus,validate,expected,imported=f
   }
   if (restored) {
     resume(restored);
+    if (restored.session) objects.resume(restored.session);
+    if (remembered) recent.attach(remembered);
   } else if (fromCell) {
     dropResult("Catalog changed. Run to refresh results.");
     drawCatalog();
@@ -242,6 +252,7 @@ async function install(project,{replace=false,focus,validate,expected,imported=f
   }
   if (recovery) saving.protect(recovery===true?null:recovery);
   saving.changed();
+  return true;
 }
 
 async function runJob() {
@@ -720,12 +731,16 @@ function theme(dark) {
 }
 theme(matchMedia("(prefers-color-scheme: dark)").matches);
 $("theme").onclick = () => theme(document.documentElement.dataset.theme!=="dark");
-window.addEventListener("pagehide",()=>reset(false));
-window.addEventListener("pageshow",event=>{if (event.persisted) {reset();saving.discover();}});
+window.addEventListener("pagehide",()=>{recent.cancel();reset(false);});
+window.addEventListener("pageshow",event=>{if (event.persisted) {
+  reset();
+  if (local) showPanel("jobs");
+  else recent.start().catch(problem).finally(saving.discover);
+}});
 if (/Mac|iPhone|iPad/.test(navigator.platform)) {
   $("searchAll").querySelector("kbd").textContent = "⌘ K";
   $("shortcut").textContent = "⌘ + Enter to run";
 }
 reset();
 if (local) showPanel("jobs");
-else install(examples(),{replace:true}).catch(problem).finally(saving.discover);
+else recent.start().catch(problem).finally(saving.discover);

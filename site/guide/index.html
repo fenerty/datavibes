@@ -6,8 +6,8 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>From ride logs to a dashboard · datavibes visual guide</title>
-  <meta name="description" content="Build and share a cycling dashboard, refresh local files and organize a workspace. Save and compare SQL, use notebooks, trace columns, check quality, run jobs and grade training exercises.">
-  <link rel="canonical" href="https://apf.fyi/datavibes/guide/">
+  <meta name="description" content="Build a cycling dashboard, refresh local files and resume a workspace. Save and compare SQL, use notebooks, trace columns, check quality, run jobs and grade training exercises.">
+  <link rel="canonical" href="https://datavibes.apf.fyi/guide/">
   <link rel="icon" href="../datavibes.svg" type="image/svg+xml">
   <link rel="stylesheet" href="guide.css">
 </head>
@@ -53,13 +53,15 @@
         <a href="#jobs"><span>09</span> Run local jobs</a>
         <a href="#notebook"><span>10</span> Use a SQL notebook</a>
         <a href="#objects"><span>11</span> Organize your work</a>
+        <a href="#resume"><span>12</span> Resume a workspace</a>
         <p>Open the workspace in a second tab. Select any screenshot to see it full size.</p>
       </nav>
       <div class="chapters">
       <section id="build">
         <div class="step">
           <h2><span>01</span> Build a pipeline</h2>
-          <p class="lead">Open a fresh workspace. The built-in example uses invented ride logs, so you can follow along without importing a file.</p>
+          <p class="lead">Open the workspace. On your first visit, the built-in cycling example uses invented ride logs so you can follow along without importing a file.</p>
+          <p>If you see <strong>Home</strong>, choose <strong>Cycling example</strong>. If a <a href="#resume">remembered workspace</a> opens, save any work you need before choosing <strong>Project → Load cycling example → Load example</strong>.</p>
           <h3>Compare the three totals</h3>
           <p>Read the results below the SQL editor. Adding every row gives 104 miles. Counting each distance once gives 78 because two different rides were both 13 miles. Counting each <strong>ride ID</strong> once gives 91. Choose <strong>Build this pipeline</strong> above the editor.</p>
           <figure>
@@ -114,7 +116,7 @@
             <p class="lead">Keep the project for yourself. Share a separate HTML file containing only the views you reviewed.</p>
             <h3>Make a copy for a friend</h3>
             <ol>
-              <li>Open <strong>Cycling overview</strong> from <a href="#explore">chapter 2</a> and clear any filters. If needed, open a fresh workspace and choose <strong>Dashboards</strong>. Choose <strong>Export HTML</strong>.</li>
+              <li>Open <strong>Cycling overview</strong> from <a href="#explore">chapter 2</a> and clear any filters. If needed, open the <a href="#build">cycling example</a> and choose <strong>Dashboards</strong>. Choose <strong>Export HTML</strong>.</li>
               <li>Leave only <strong>Total miles</strong> and <strong>Rides by distance</strong> checked. Set <strong>Interactive filter</strong> to <strong>Rides by distance</strong>. Select <strong>Under 15 mi</strong>.</li>
               <li>Choose <strong>Review export</strong>. Check every label, number, and group. Even a difference between two views can reveal something private.</li>
               <li>Choose <strong>Save settings</strong> to reuse this setup, then <strong>Download HTML</strong>. Open <code>dashboard.html</code> offline and try the filter before sharing.</li>
@@ -143,7 +145,7 @@
             <p>Open <strong>Project → Autosave and recovery</strong>. Choose either option or both.</p>
             <p><strong>Turn on recovery</strong> keeps an up-to-date copy in this browser. You can start before choosing a project file.</p>
             <p>For file autosave, use <strong>Choose new file</strong> with an unused name. For a project you intend to replace, choose <strong>Use existing project</strong> and review the prompt. If direct writing is unavailable, use <strong>Save → Download project</strong>.</p>
-            <p>Check the last saved time at the bottom of the workspace. A crash can lose more recent edits.</p>
+            <p>Check the last saved time at the bottom of the workspace. A crash can lose more recent edits. To reopen your tabs on startup, see <a href="#resume">Resume a workspace</a>.</p>
           </div>
           <figure>
             <a href="images/saving-settings.png" target="_blank" rel="noopener"><img src="images/saving-settings.png" width="581" height="526" loading="lazy" alt="Autosave and recovery in a supported browser with both settings off and separate controls for each."></a>
@@ -176,7 +178,7 @@
           <div class="split">
             <div>
               <h3>Start with one file</h3>
-              <p>Save your current work and open a fresh workspace. Choose <strong>Import files</strong> and select <code>rides-01.csv</code>. Name the Bronze table <code>rides</code> and choose <strong>Import to Bronze</strong>. This replaces the cycling demo.</p>
+              <p>Save your current work and start with the <a href="#build">cycling example</a>. Choose <strong>Import files</strong> and select <code>rides-01.csv</code>. Name the Bronze table <code>rides</code> and choose <strong>Import to Bronze</strong>. This replaces the cycling demo.</p>
               <p>If you already have a folder of exports, you can choose <strong>Choose folder</strong> here and create a new table directly.</p>
             </div>
             <figure>
@@ -216,13 +218,13 @@
         <div class="step split">
           <div>
             <h3>Come back next month</h3>
-            <p>Save the entire workspace as <strong>Monthly rides</strong>. In a fresh tab choose <strong>Project → Open project</strong>. Select the saved file, choose <strong>Review project</strong>, and reconnect the folder once for its tables.</p>
+            <p>Save the entire workspace as <strong>Monthly rides</strong>. Choose <strong>Open project</strong> from <strong>Home</strong> or the <strong>Project</strong> menu. Select the saved file, choose <strong>Review project</strong>, and reconnect the folder once for its tables.</p>
             <p>Check the matched files and review the SQL. For your own trusted project, choose <strong>Open and run</strong>. Check the counts in <strong>Review folder changes</strong>, then choose <strong>Open project</strong> to return to <strong>Miles by route</strong>.</p>
-            <p>Folder access depends on the browser. The app reads files on request. Keep your source files separate from your exports.</p>
+            <p>Keep source files separate from your exports. To reuse a folder across visits in a supported browser, <a href="#connections">link your inputs</a>.</p>
           </div>
           <figure>
           <a href="images/reopen.png" target="_blank" rel="noopener"><img src="images/reopen.png" width="601" height="690" loading="lazy" alt="Review project for Monthly rides with the three files and the Open and run button."></a>
-          <figcaption>The project remembers which files to match. You choose where to read them each session.</figcaption>
+          <figcaption>The downloaded project keeps the matching rules. You choose the folder when you open the file.</figcaption>
         </figure>
         </div>
       </section>
@@ -475,7 +477,7 @@ LIMIT 8</code></pre>
         <div class="step">
           <h2><span>10</span> Use a SQL notebook</h2>
           <p class="lead">Which rule gets you to 91 miles? Put each idea in its own cell so you can compare the results and keep your reasoning with the SQL.</p>
-          <p>Start in the built-in cycling example in a fresh tab. Choose <strong>New → Notebook</strong>. Name it <strong>How far did I ride?</strong> and press Enter. Change the first cell from <strong>SQL</strong> to <strong>Text</strong> and write a question about Thursday’s repeated ride.</p>
+          <p>Start in the <a href="#build">cycling example</a>. Choose <strong>New → Notebook</strong>. Name it <strong>How far did I ride?</strong> and press Enter. Change the first cell from <strong>SQL</strong> to <strong>Text</strong> and write a question about Thursday’s repeated ride.</p>
           <p>Choose <strong>+ Code</strong> for each of the three queries below. Copy one query into each cell, then choose <strong>Run all</strong>.</p>
           <pre><code>SELECT sum(dv_value)::INT AS all_rows FROM silver.rides</code></pre>
           <pre><code>SELECT sum(DISTINCT dv_value)::INT AS by_distance FROM silver.rides</code></pre>
@@ -501,7 +503,7 @@ LIMIT 8</code></pre>
         <div class="step">
           <h2><span>11</span> Organize your work</h2>
           <p class="lead">How many of your 91 miles came from short rides? Keep the weekly total and try the new question in a copy.</p>
-          <p>Open the cycling example in a fresh tab. Choose <strong>Workspace → Create → Folder</strong> and name it <strong>Cycling</strong>. The folder opens. Use <strong>Create → Folder</strong> again for <strong>Monthly reviews</strong>, then select <strong>Cycling</strong> in the path above the list.</p>
+          <p>Open the <a href="#build">cycling example</a>. Choose <strong>Workspace → Create → Folder</strong> and name it <strong>Cycling</strong>. The folder opens. Use <strong>Create → Folder</strong> again for <strong>Monthly reviews</strong>, then select <strong>Cycling</strong> in the path above the list.</p>
           <h3>Keep a working query with the project</h3>
           <p>Choose <strong>Create → Query</strong> and name it <strong>Weekly miles</strong>. Paste the SQL below, choose <strong>Run</strong> and check for <strong>91</strong>. Choose <strong>Save query</strong> to keep this version in the workspace.</p>
           <pre><code>SELECT sum(dv_value)::INT AS miles
@@ -526,8 +528,51 @@ WHERE dv_status = 'accepted'</code></pre>
             <a href="images/compare-query.png" target="_blank" rel="noopener"><img src="images/compare-query.png" width="1360" height="850" loading="lazy" alt="Compare shows the saved SQL beside the working SQL for Short rides. The working query adds a filter for distances below 15 miles."></a>
             <figcaption>Compare uses the last saved text of this query. The Weekly miles query, dashboard and Silver view are unchanged.</figcaption>
           </figure>
-          <p>Choose <strong>Restore saved SQL</strong> and run again to get 91. To keep the shorter distance rule instead, close Compare and choose <strong>Save query</strong>. In Workspace, use <strong>⋯ → Move</strong> to file the copy under <strong>Monthly reviews</strong>.</p>
+          <p>Choose <strong>Restore saved SQL</strong> and run again to get 91. Leave <strong>Short rides</strong> open for <a href="#resume">chapter 12</a>. To keep the shorter distance rule instead, close Compare and choose <strong>Save query</strong>. In Workspace, use <strong>⋯ → Move</strong> to file the copy under <strong>Monthly reviews</strong>.</p>
           <aside><strong>Save the project before closing.</strong> <strong>Save query</strong> updates the saved SQL in this session. <strong>Save → Entire workspace → Download project</strong> keeps both saved SQL and unfinished edits on disk. Reopen the project and choose <strong>Run</strong> when you’re ready to see fresh results.</aside>
+        </div>
+      </section>
+      <section id="resume">
+        <div class="step">
+          <h2><span>12</span> Resume a workspace</h2>
+          <p class="lead">Return to an unfinished query with the number you were editing still selected. Try it in the same browser profile you use for your cycling project.</p>
+          <div class="split">
+            <div>
+              <h3>Remember the cycling project</h3>
+              <p>Start in <strong>Short rides</strong> from <a href="#objects">chapter 11</a> with the 91-mile query. Choose <strong>Project → Remember workspace</strong> and name it <strong>Cycling review</strong>.</p>
+              <p>Leave <strong>Restore tabs and cursor positions</strong> checked. Check <strong>Open this workspace on startup</strong> and choose <strong>Remember</strong>.</p>
+            </div>
+            <figure>
+              <a href="images/remember-workspace.png" target="_blank" rel="noopener"><img src="images/remember-workspace.png" width="581" height="400" loading="lazy" alt="Remember workspace for Cycling review with Restore tabs and cursor positions and Open this workspace on startup checked."></a>
+              <figcaption>Leave startup off to choose from Home each time. Only one workspace can open automatically.</figcaption>
+            </figure>
+          </div>
+          <h3>Try an unfinished edit</h3>
+          <p>Add <code>AND dv_value &lt; 15</code> on a new line. Select the number <strong>15</strong>. Skip <strong>Save query</strong> so you can compare the two versions later. Wait for <strong>Workspace saved</strong> and the updated time at the bottom, then reload the page.</p>
+          <p>Look for the <strong>Short rides</strong> tab with <strong>15</strong> still selected. Results start empty. Choose <strong>Run</strong> to check for <strong>36 miles</strong>. Use <strong>Compare</strong> to see that the saved query still has the original rule.</p>
+          <aside><strong>Use a trusted browser profile.</strong> The browser keeps your project, including SQL, notes, filters and edits. Source files and results stay out of the copy. Other users of this profile and pages on the same origin can access it. Clearing site data can erase it. Keep your inputs and a separate <a href="#share">project download</a>.</aside>
+        </div>
+        <div class="step">
+          <div class="split">
+            <div>
+              <h3>Find it again in Home</h3>
+              <p>Close Compare. Select the datavibes logo at the top left or choose <strong>Project → Home</strong>. Look for <strong>Cycling review</strong> under <strong>Recent workspaces</strong>.</p>
+              <p>Use <strong>Workspace preferences</strong> to change startup or tab settings. Return to the same address in the same browser profile to find your work.</p>
+            </div>
+            <figure>
+              <a href="images/recent-workspaces.png" target="_blank" rel="noopener"><img src="images/recent-workspaces.png" width="661" height="276" loading="lazy" alt="Home lists Cycling review with its saved time, Startup and Open labels, and a Forget button."></a>
+              <figcaption>Home lists up to 10 remembered workspaces. Choose a name to open it.</figcaption>
+            </figure>
+          </div>
+          <p>To remove the practice copy, choose <strong>Forget</strong> beside Cycling review and confirm <strong>Forget</strong>. Your open tab stays intact. Forget removes the browser copy and its links. Disk files, browser permissions and separate <a href="#protect">recovery copies</a> stay in place.</p>
+          <h3 id="connections">Link your own inputs</h3>
+          <p>The cycling example includes its data. For your own <a href="#refresh">monthly exports</a>, use the dedicated datavibes site or the <a href="https://github.com/fenerty/datavibes/blob/main/docs/WORKSPACE-LAUNCHER.md">local launcher</a> in a browser that supports reusable file access.</p>
+          <ol>
+            <li>In <strong>Remember workspace</strong> or <strong>Workspace preferences</strong>, check <strong>Remember data connections</strong>. Check the folder name. For each separate file, choose <strong>Link file</strong> and select the same unmodified file.</li>
+            <li>Choose <strong>Remember</strong> or <strong>Save preferences</strong>. While read permission lasts, reopening can read these inputs without asking again, including on startup.</li>
+            <li>If <strong>Reconnect workspace</strong> appears, review any changes. Allow access or select the missing inputs, then choose <strong>Open workspace</strong>. Check new files in <strong>Review folder changes</strong> before continuing.</li>
+          </ol>
+          <aside>Opening <code>datavibes.html</code> directly or leaving connections off means choosing your inputs again. The hosted site, launcher and downloaded file use separate browser storage. A project download lets you move between them.</aside>
         </div>
       </section>
       </div>

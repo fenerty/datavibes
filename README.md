@@ -12,7 +12,7 @@ This project grew out of the [SQL workspace in Present on Admission: Standard Er
 
 ## Try it
 
-**[Launch datavibes](https://apf.fyi/datavibes/app/)** · [Visual guide](https://apf.fyi/datavibes/guide/) · [Download for offline use](https://github.com/fenerty/datavibes/releases/latest/download/datavibes.html) · [Interactive example](https://apf.fyi/datavibes/)
+**[Launch datavibes](https://datavibes.apf.fyi/app/)** · [Visual guide](https://datavibes.apf.fyi/guide/) · [Download for offline use](https://github.com/fenerty/datavibes/releases/latest/download/datavibes.html) · [Interactive example](https://datavibes.apf.fyi/)
 
 Open the web app or download **datavibes.html** and open it in a desktop browser. The file includes the engine, extensions, fonts, and notices. For a fixed version and SHA-256 checksum, see [GitHub Releases](https://github.com/fenerty/datavibes/releases). The web app follows main and may include newer changes.
 
@@ -30,20 +30,28 @@ Start with **Build this pipeline → Prepare data → Save Silver & continue →
 
 Editing a step's SQL pauses its controls. Run with Ctrl+Enter or ⌘+Enter. Continue with the edited query or choose **Use controls** to return to generated SQL. The edited query remains a draft in **SQL editor**. Use **Catalog → Lineage** on a saved view to inspect its inputs and edit its definition.
 
+## Return to your workspace
+
+Use **Project → Remember workspace** to keep a continuously updated copy in this browser profile. Name it, leave **Restore tabs and cursor positions** on, and choose **Open this workspace on startup** if you want to go straight back into it. Choose **Remember** and check the save status before leaving. Otherwise, pick a recent workspace from **Home** when you return. Click the datavibes logo to open Home at any time. [Try the walkthrough](https://datavibes.apf.fyi/guide/#resume).
+
+On the dedicated web app or [local launcher](docs/WORKSPACE-LAUNCHER.md), supported desktop browsers can also **Remember data connections**. Choose a folder with **Project → Connect folder**, or use **Link file** to select each original file once. If permission expires, allow read access again or select a replacement. Review changes to linked exports before opening. Unlinked inputs and direct HTML downloads require manual selection. Restoring checks the sources and saved views. Drafts and notebook cells wait for **Run**.
+
+Home lists up to ten workspaces. **Workspace preferences** changes your choices. **Forget** removes the remembered copy and links. It leaves open work, browser permissions, recovery copies and disk files alone. Keep a separate **Save → Entire workspace** download and the original data. Clearing browser storage can erase your work. Browser copies at the former portfolio address stay there. Reopen a project download to move to the new address.
+
 ## Organize your workspace
 
-Open **Workspace → Create → Folder**. Use **Create** inside the folder for a query, notebook or dashboard. Dashboard creation needs a saved Gold view. Use **Ctrl+K** or **⌘+K** to find items by name or search the catalog. Each item's **⋯** menu lets you rename, move or delete it. Empty a folder before deleting it. The [workspace walkthrough](https://apf.fyi/datavibes/guide/#objects) starts with the cycling example.
+Open **Workspace → Create → Folder**. Use **Create** inside the folder for a query, notebook or dashboard. Dashboard creation needs a saved Gold view. Use **Ctrl+K** or **⌘+K** to find items by name or search the catalog. Each item's **⋯** menu lets you rename, move or delete it. Empty a folder before deleting it. The [workspace walkthrough](https://datavibes.apf.fyi/guide/#objects) starts with the cycling example.
 
 - **Save query** names a draft in the current workspace folder. On later saves it replaces the saved SQL. **Compare** shows that text beside your working edits. **Restore saved SQL** discards the edits without running anything. **Duplicate** starts an independent query from the current working text.
 - **Save as view** creates or replaces a Silver or Gold catalog definition. Subsequent edits to your named query leave that view alone.
-- **Save** or **Ctrl+S** / **⌘+S** saves the project. Choose the entire workspace to keep folders, saved SQL and unfinished edits. Closing a tab leaves the item in the workspace. Open tabs, selections and previews last only in the session.
+- **Save** or **Ctrl+S** / **⌘+S** saves the project. Choose the entire workspace to keep folders, saved SQL and unfinished edits. Closing a tab leaves the item in the workspace. Only a remembered workspace can restore open tabs and selections. Previews expire with the session.
 - For Git review, use **⋯ → Download saved SQL**. Check the SQL for private values before committing it. This exports one plain-text query. The comparison covers a single saved version of the SQL and cannot restore past data.
 
 A project supports up to 100 folders and 1,024 SQL drafts including named queries. Use distinct names within a folder for each item type. Dashboard names must be unique across the project. Names differing only by case count as the same.
 
 ## Work in a SQL notebook
 
-Choose **New → Notebook**. Name it, press Enter and run `SELECT * FROM gold.weekly_miles` in the cycling example. Add SQL with **+ Code** or write a note with **+ Text**. [Compare the three ways of counting rides](https://apf.fyi/datavibes/guide/#notebook) in the visual guide.
+Choose **New → Notebook**. Name it, press Enter and run `SELECT * FROM gold.weekly_miles` in the cycling example. Add SQL with **+ Code** or write a note with **+ Text**. [Compare the three ways of counting rides](https://datavibes.apf.fyi/guide/#notebook) in the visual guide.
 
 - **Ctrl+Enter** or **⌘+Enter** runs the current cell. **Shift+Enter** runs and advances. **Run all** runs nonempty SQL cells in order until the first error or **Stop**. A skipped previous result is marked stale.
 - The cell menu moves, inserts and deletes cells. Use **Save as view** to create a Silver or Gold definition from a query. The ordinary **Save** action keeps the notebook in your project.
@@ -59,7 +67,7 @@ Select a table in the tree or open **Catalog**. In **Overview**, document what a
 
 ![A Silver mileage column traced to two Bronze exports and three Gold calculations](site/guide/images/catalog-lineage.png)
 
-Try the [illustrated catalog exercise](https://apf.fyi/datavibes/guide/#catalog). On the built-in `silver.rides` view, a **Unique** expectation on `ride_id` flags both entries with ID 003. The repeat rule in the pipeline still accepts one ride.
+Try the [illustrated catalog exercise](https://datavibes.apf.fyi/guide/#catalog). On the built-in `silver.rides` view, a **Unique** expectation on `ride_id` flags both entries with ID 003. The repeat rule in the pipeline still accepts one ride.
 
 **Open and run** and folder refreshes recalculate expectations. Review the affected tables before applying a refresh. The browser lets you inspect failed data. The [CLI](docs/CLI.md) can read and edit annotations, trace columns, and report failures as JSON. A failed expectation stops CLI validation, build, and Parquet export.
 
@@ -81,7 +89,7 @@ Calculations use the complete filtered Gold view. A widget can show up to 100 gr
 
 ## Build from the terminal
 
-A coding agent can use the [local CLI](docs/CLI.md) to build the same kind of project. Try the [visual walkthrough](https://apf.fyi/datavibes/guide/#cli) with synthetic records. After [setup](docs/CLI.md#setup), run these commands from the repository root.
+A coding agent can use the [local CLI](docs/CLI.md) to build the same kind of project. Try the [visual walkthrough](https://datavibes.apf.fyi/guide/#cli) with synthetic records. After [setup](docs/CLI.md#setup), run these commands from the repository root.
 
 ```sh
 node cli/datavibes.cjs init .work/ride-lab --example rides
@@ -96,7 +104,7 @@ For your own project, start with `init` in a new directory. Edit the generated m
 
 ## Run local jobs
 
-Open **Jobs → Run now** in the cycling example to scan every table, run saved checks and verify dashboards. Select a run to inspect its tasks, timings, dependencies and failures. Open the current SQL or follow a table link into the catalog. See the [visual guide](https://apf.fyi/datavibes/guide/#jobs).
+Open **Jobs → Run now** in the cycling example to scan every table, run saved checks and verify dashboards. Select a run to inspect its tasks, timings, dependencies and failures. Open the current SQL or follow a table link into the catalog. See the [visual guide](https://datavibes.apf.fyi/guide/#jobs).
 
 To include Python and a **real dbt build**, set up the optional [local Jobs window](docs/LAUNCHER.md) once. Double-click its shortcut and select **Run job**. Review the steps, confirm and open the latest result with its Bronze tables connected. Each success writes a separate project and data copies. Only trusted native code belongs in this workflow. The ordinary web and offline versions run SQL only.
 
@@ -114,7 +122,7 @@ node cli/datavibes.cjs eval .work/shops
 node cli/datavibes.cjs build .work/shops
 ```
 
-Expect six passing cases. Open `shops.datavibes.json` and reconnect the two CSVs in its `data` folder. In **Catalog → Gold → receipts → Quality**, inspect the refund reconciliation. The [visual guide](https://apf.fyi/datavibes/guide/#evals) shows how to catch a $50 mistake even when the grand total balances.
+Expect six passing cases. Open `shops.datavibes.json` and reconnect the two CSVs in its `data` folder. In **Catalog → Gold → receipts → Quality**, inspect the refund reconciliation. The [visual guide](https://datavibes.apf.fyi/guide/#evals) shows how to catch a $50 mistake even when the grand total balances.
 
 For your own CLI project, use `node cli/datavibes.cjs eval DIR --init` to create a starter. Edit `evals.json` and run `node cli/datavibes.cjs eval DIR --json`. Variations run in memory. Ordinary builds and exports only run the baseline checks. See the [evaluation cookbook](docs/EVALS.md) for examples, limits, and a prompt for your agent.
 
@@ -141,7 +149,7 @@ node cli/datavibes.cjs pack .work/key --out .work/handout
 node cli/datavibes.cjs grade .work/key --submission .work/return.json
 ```
 
-The score covers the public sample and two private datasets. Add `--json` for automation. Keep the instructor project outside the learner's reach. The examples' source is public. For confidential tasks, use a private reference project and separate environments. See the [illustrated handoff](https://apf.fyi/datavibes/guide/#training) or [turn your own project into an exercise](docs/TRAINING.md#write-your-own).
+The score covers the public sample and two private datasets. Add `--json` for automation. Keep the instructor project outside the learner's reach. The examples' source is public. For confidential tasks, use a private reference project and separate environments. See the [illustrated handoff](https://datavibes.apf.fyi/guide/#training) or [turn your own project into an exercise](docs/TRAINING.md#write-your-own).
 
 ## Working with older projects
 
@@ -175,7 +183,7 @@ New charts begin excluded. Moving a chart keeps its shared title. Changing a sha
 2. Map a filename pattern such as `rides-*.csv` to a Bronze table named `rides`. Expand its file count to see what matched. **Add table** can map `stations-*.csv` to a second table in the same folder. To upgrade an existing single-file table, select **Replace bronze.rides** under **Destination** so your pipeline and SQL keep working.
 3. Choose **Review files**. Check row counts and skipped copies. If every ride has a unique identifier, select it under **Match records by** and choose **Recheck rows**. Then **Connect folder**, build your pipeline, and save the project.
 4. Add next month's exports, then choose **Refresh**. Review additions, corrections, removals, and counts before **Apply refresh**. The entire folder is read again on request. Repeating a refresh does not append another batch. A failed or cancelled refresh leaves your last working tables in place. **Project → Manage folder** changes the rules.
-5. After closing the tab, open the saved project and select the folder once for all its tables. Browsers without reusable folder access need a folder selection on each refresh. Standalone inputs still need separate files on reopen. The app never watches the folder or writes into it.
+5. When opening a project download, select the folder once for all its tables and reconnect standalone files individually. To reuse supported connections across visits, [remember the workspace](#return-to-your-workspace). Browsers without reusable folder access need a selection on each refresh. The app never watches the folder or writes into it.
 
 Applying a refresh updates the visible dashboard and keeps its current filters. Other dashboards read the refreshed data when opened. A failed or cancelled refresh leaves the working dashboard intact. If you choose **Open without preview**, select **Load dashboard** when ready.
 
@@ -194,13 +202,13 @@ Folder CSV expects consistent line endings within each file. Quoted empty text a
 3. In a fresh tab, choose **Project → Open project → Review project**. Match each Bronze table to a CSV or Parquet file of the same format, column names, and types. Filenames and column order may change. Check the mapping yourself when several files have the same schema. A failed match leaves your current workspace intact.
 4. Choose **Open and run** for a fresh preview or **Open without preview** to resume editing first. Both validate inputs and saved views. Unfinished custom SQL waits for **Run**. The saved views remain separate from your edits until you explicitly save them. Use **Project → Other pipelines** to switch among workflows.
 
-The full workspace includes saved view definitions, visual settings, active step or editor selection, and original and edited SQL, including inactive drafts. Editing an earlier step keeps the prior downstream workflow under **Other pipelines**. Each download is a separate snapshot. Both automatic saving options start off.
+The full workspace includes saved view definitions, visual settings, active step or editor selection, and original and edited SQL, including inactive drafts. Editing an earlier step keeps the prior downstream workflow under **Other pipelines**. Each download is a separate snapshot. All automatic saving options start off.
 
 Project files are plain text, limited to 2 MB. They omit source files, rows, and cached results. Names, patterns, filters, SQL, and catalog annotations can still contain private values. Saving only definitions keeps views, schemas, and any annotations, and leaves out dashboards, export settings, visual steps, and drafts. This build reads versions 1–10. A full workspace with folders, named queries, multiple notebooks or the Workspace browser open uses version 10. Other saves keep the earliest applicable version, including version 9 for a single notebook. Definitions-only saves omit workspace items and jobs. Opening or recovering a project never runs named queries or notebook cells. Check the full workspace for private names, checks and run details before sharing.
 
 ## Protect work as you edit
 
-Choose **Project → Autosave and recovery** or use the link under **Save**. Each option saves the entire workspace, even if you last downloaded just the definitions. You can use either or both. See the [illustrated walkthrough](https://apf.fyi/datavibes/guide/#protect).
+Choose **Project → Autosave and recovery** or use the link under **Save**. Each option saves the entire workspace, even if you last downloaded just the definitions. You can use either or both. See the [illustrated walkthrough](https://datavibes.apf.fyi/guide/#protect).
 
 - **Turn on recovery** before your first save. No file is required. The browser keeps a local copy after you close the tab. At the next visit in the same profile and location, choose **Review copies → Review**. Check the SQL, reconnect your files and choose **Open without preview**. Check **Continue crash recovery** if you want to keep updating that copy. Manage up to ten copies under **Project → Recovery copies**. Turning recovery off or clearing the workspace leaves the last copy available until deleted or cleared by the browser.
 - **Choose new file** to save to an unused `.datavibes.json` filename in a browser that supports direct writes. For a file you intend to replace, choose **Use existing project**, inspect the name and approve replacement. Confirming an overwrite in the new-file picker can erase a file immediately. File access ends for the app when the project closes. Choose a destination again when reopening. **Download project** remains available without direct writes.
