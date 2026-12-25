@@ -132,6 +132,8 @@ For your own project, start with `init` in a new directory. Edit the generated m
 
 Open **Jobs → Run now** in the cycling example to scan every table, run saved checks and verify dashboards. Select a run to inspect its tasks, timings, dependencies and failures. Open the current SQL or follow a table link into the catalog. See the [visual guide](https://datavibes.apf.fyi/guide/#jobs).
 
+Switch between **Graph** and **List** to trace a failure. Use **Edit task** to fix a saved view or check, then **Repair run** to review what needs to run again. Compare the partial attempt with the original and select **Run now** to verify every task. [SQL repair](docs/LOCAL-JOBS.md#repair-a-failed-sql-run) requires verified inputs from the same open session.
+
 To include Python and a **real dbt build**, set up the optional [local Jobs window](docs/LAUNCHER.md) once. Double-click its shortcut and select **Run job**. Review the steps, confirm and open the latest result with its Bronze tables connected. Each success writes a separate project and data copies. Only trusted native code belongs in this workflow. The ordinary web and offline versions run SQL only.
 
 You can also run the steps from a terminal. Run a [trusted local Python script](docs/PYTHON.md) to produce CSV or Parquet, or [import compiled dbt models and tests](docs/DBT.md) as editable views, checks and catalog metadata. The Python command and local launcher require explicit trust. Review code before running it. It has your operating system permissions. The browser remains a standalone SQL workspace.

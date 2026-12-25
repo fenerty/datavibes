@@ -480,12 +480,26 @@ LIMIT 8</code></pre>
         </div>
         <div class="step">
           <h3>Investigate a failed check</h3>
-          <p>Choose the failed run. The task list highlights <strong>order_totals_match</strong>. The model still produced four rows. The check caught a change in what those rows mean.</p>
+          <p>Choose the failed run and switch to <strong>Graph</strong>. The graph and the keyboard-accessible <strong>List</strong> both highlight <strong>order_totals_match</strong>. The model still produced four rows. The check caught a change in what those rows mean.</p>
           <figure>
             <a href="images/jobs-failure.png" target="_blank" rel="noopener"><img src="images/jobs-failure.png" width="1360" height="850" loading="lazy" alt="A failed workspace run highlights the SQL check and links to the exceptions view after three successful scans."></a>
-            <figcaption>Open the dependency <code>gold.order_totals_match_exceptions</code> and inspect <strong>Sample data</strong>. Orders 001, 002 and 004 disagree with the register. Each line of order 003 had a quantity of one.</figcaption>
+            <figcaption>Choose <strong>View exceptions</strong> to query the current <code>gold.order_totals_match_exceptions</code> view. Orders 001, 002 and 004 disagree with the register. Each line of order 003 had a quantity of one.</figcaption>
           </figure>
-          <p>Restore the multiplication in <code>gold.order_totals</code>, replace the view and choose <strong>Run now</strong> again. The latest run should succeed. Older results stay in the list. Task links show current SQL.</p>
+          <p>Return to <strong>Jobs</strong>. Select the <code>gold.order_totals</code> node, then <strong>Edit task</strong>. Restore <code>sum(quantity * unit_price)</code>. Choose <strong>Check dependencies</strong> to confirm the input is <code>bronze.orders</code>. Select <strong>Save task</strong>. This changes the workspace view and leaves the dbt model on disk alone.</p>
+        </div>
+        <div class="step">
+          <h3>Repair and compare</h3>
+          <p>Choose <strong>Repair run</strong> and review the proposed tasks. The failed check needs to run again. So do the model you changed and the exceptions view that reads it.</p>
+          <figure>
+            <a href="images/jobs-repair.png" target="_blank" rel="noopener"><img src="images/jobs-repair.png" width="1360" height="850" loading="lazy" alt="Repair run proposes running the edited Gold view, exceptions view and check again while reusing the Bronze validation."></a>
+            <figcaption>The original scan of the order lines passed. Datavibes verifies the same files are still connected before it can reuse that result.</figcaption>
+          </figure>
+          <p>Confirm <strong>Repair run</strong>. Select the new partial run and choose <strong>Compare runs</strong>.</p>
+          <figure>
+            <a href="images/jobs-compare.png" target="_blank" rel="noopener"><img src="images/jobs-compare.png" width="1360" height="850" loading="lazy" alt="Original and repair outcomes shown together. The check changed from Failed to Succeeded. The Bronze task says Reused."></a>
+            <figcaption>One task skipped a fresh validation. Choose <strong>Done → Run now</strong> to verify all four tasks. The Gold view should have four orders, 11 units and $78.00.</figcaption>
+          </figure>
+          <p>If the files or dependencies change, or you reopen the project, choose <strong>Run full SQL</strong> when prompted. Use <strong>Stop run</strong> to interrupt a running job. A stopped attempt cannot supply reusable results.</p>
           <aside>Use <strong>Open history</strong> to review a newer <code>datavibes.runs.json</code> from the CLI, including a failure that prevented a new project download. A full project save keeps recent runs and SQL checks.</aside>
         </div>
         <div class="step" id="local-job">

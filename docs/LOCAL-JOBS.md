@@ -33,6 +33,16 @@ Open **Project → Open project**, review the workspace and connect the files. S
 
 A SQL job scans all values of each Bronze table and saved view. A failed scan skips dependent scans and validations. A failed assertion marks the run failed but leaves independent diagnostics available. Durations measure local wall time including setup. Tasks run sequentially. The bars compare task durations within one run. A dbt import shows the time to verify local data and SQL, separate from the upstream dbt build. A Python task includes the time to validate and publish its output.
 
+## Repair a failed SQL run
+
+Choose **Graph** or **List** for the same tasks. Select a name to see recorded inputs, downstream links and the current saved SQL. Follow input links into the catalog. **Edit task** changes the open workspace only. Use **Check dependencies** to inspect the actual tables referenced by the SQL. A saved view can use earlier tables or views in the project. A cycle or invalid view leaves the old catalog intact. A saved assertion must produce one Boolean when the job runs. To create another view, use **Save as view** in the SQL editor.
+
+Choose **Repair run** on the failed workspace run. Review which tasks would run again and confirm. A repair always uses the current SQL. It reruns failed, blocked and changed tasks, their dependents and potentially time-dependent queries. Reuse means skipping a previously successful validation. DuckDB can still read an upstream table while evaluating a downstream view. Skipped quality checks do not supply fresh catalog results.
+
+**Compare runs** shows a partial attempt alongside its original while both remain in history. Repeat repairs use that original as their baseline. **Run now** (or **Check workspace** in the launcher) verifies everything again. **Stop run** interrupts the worker. A stopped attempt counts as failed and cannot certify a new baseline. A repair never invokes Python or dbt.
+
+Only the latest failed full SQL run in this tab can supply reusable results. Its task definitions and file fingerprints stay in memory. Datavibes checks the same file objects and their contents again at repair time, up to 256 files and 128 MiB total. It uses the files already connected to the workspace. Refresh to include new files on disk. A refresh, reopen, different input, changed dependency graph, oversized or incomplete record, or unverifiable plan requires a full SQL run. A history file or saved project cannot restore this permission.
+
 ## Limits and recovery
 
 - Keep the most recent 25 runs within 500 KB. Very large runs retain up to 200 task records, including the first failure, and up to 32 dependencies per task. The UI reports omissions. Opening a log merges records by ID and recency. It can displace older runs. Use a clean workspace to review an unrelated project.
