@@ -42,8 +42,15 @@
     </div>
     <div class="workbench">
       <nav aria-label="Workspace">
-        <button id="newQuery" title="New query"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v14M3 10h14"/></svg>New query</button>
+        <div class="create">
+          <button id="newMenu" aria-label="New" aria-expanded="false" aria-controls="newItems" title="New"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v14M3 10h14"/></svg>New</button>
+          <div id="newItems" class="popList" hidden>
+            <button id="newQuery"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="1"/><path d="m5 7 3 3-3 3m5 0h5"/></svg>SQL query</button>
+            <button id="newNotebook"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="2" width="13" height="16" rx="1.5"/><path d="M2 6h4m-4 4h4m-4 4h4M9 6h5"/></svg>Notebook</button>
+          </div>
+        </div>
         <div class="workspaceViews">
+          <button id="notebook" data-panel="notebook" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="2" width="13" height="16" rx="1.5"/><path d="M2 6h4m-4 4h4m-4 4h4M9 6h5"/></svg>Notebook</button>
           <button data-panel="editor" aria-pressed="true"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="1"/><path d="m5 7 3 3-3 3m5 0h5"/></svg>SQL editor</button>
           <button data-panel="columns" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><ellipse cx="10" cy="4.5" rx="7" ry="2.5"/><path d="M3 4.5v11c0 3.3 14 3.3 14 0v-11M3 10c0 3.3 14 3.3 14 0"/></svg>Catalog</button>
           <button id="pipeline" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="2" width="6" height="5" rx="1"/><rect x="12" y="13" width="6" height="5" rx="1"/><path d="M8 4.5h7V10m-3-3 3 3 3-3M5 7v5m-3 0h6v5H2z"/></svg>Pipeline</button>
@@ -97,6 +104,20 @@
           <button id="queryTable">Query table</button>
         </div>
         <p id="notice" role="alert" hidden></p>
+        <section id="notebookPanel" aria-label="SQL notebook" hidden>
+          <div class="nb-head">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="2" width="13" height="16" rx="1.5"/><path d="M2 6h4m-4 4h4m-4 4h4M9 6h5"/></svg>
+            <input id="notebookName" maxlength="80" aria-label="Notebook name" title="Rename notebook" autocomplete="off" spellcheck="false">
+            <span id="nbEngine">DuckDB-Wasm</span>
+            <button id="nbHelp" aria-label="Notebook shortcuts" title="Notebook shortcuts"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="1.5" y="4" width="17" height="12" rx="2"/><path d="M4 8h1m2 0h1m2 0h1m2 0h2M4 10.5h1m2 0h1m2 0h1m2 0h2M6 13h8"/></svg></button>
+            <button id="runAll" class="primary">Run all</button>
+          </div>
+          <div id="nbFeedback" role="status"></div>
+          <div id="nbBody">
+            <div id="nbCells"></div>
+            <div class="nb-add"><button id="addSql">+ Code</button><button id="addText">+ Text</button></div>
+          </div>
+        </section>
         <section id="editor">
           <div class="tools">
             <select id="examples" aria-label="Choose a query"></select>

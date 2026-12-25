@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const files = require("./files.cjs");
-const {maxProjectBytes,validateName} = require("../src/project.js");
+const {maxProjectBytes,maxProjectVersion,validateName} = require("../src/project.js");
 const {readExercise,sameSchema} = require("./exercise.cjs");
 const {compare} = require("./compare.cjs");
 
@@ -20,7 +20,7 @@ function readSubmission(arg) {
   try { doc = JSON.parse(files.text(root,file,maxProjectBytes)); }
   catch { throw Error("Cannot read submission. Use an unlinked UTF-8 JSON file up to 2 MB."); }
   if (!Array.isArray(doc?.views) || doc.views.length > 1024 ||
-      !Number.isInteger(doc.version) || doc.version < 1 || doc.version > 8 ||
+      !Number.isInteger(doc.version) || doc.version < 1 || doc.version > maxProjectVersion ||
       (directory && doc.version!==1))
     throw Error("Expected a versioned submission with up to 1,024 saved views.");
   const seen = new Set();

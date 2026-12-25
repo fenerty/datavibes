@@ -22,6 +22,12 @@ The pipeline builder shares the editor, worker, catalog, and project format. Sou
 
 Editing SQL takes ownership of that step until the user explicitly returns to the controls. Invalidate previews on every query change. Do not infer control settings by parsing arbitrary SQL.
 
+## SQL notebook
+
+A project can contain one named notebook, separate from the editor drafts and saved views. Version 9 adds an ordered list of 1–100 SQL or plain text cells, their source (up to 16,000 characters each), a name and an active index to the full workspace. Apply the existing project byte limit and the same validation to downloads and optional checkpoints. Omit the notebook from definitions-only exports. Treat every field as untrusted text. Never run cells during open, recovery, refresh or Jobs. Older projects open without a notebook.
+
+Run one cell at a time through the existing read-only worker and bounded preview. Stop the sequence at the first failure or cancellation. Keep outputs, errors and execution state in memory only. Invalidate old results when their source or catalog changes and label skipped cells explicitly. Stop terminates the active worker and the next run reconnects through the normal session path. Only an explicit Save as view can promote SQL into a catalog definition. A note is plain text and has no execution path.
+
 ## Local saving and crash recovery
 
 Use two independent, explicit opt-ins. A user may protect their current work before choosing a file. Reuse the existing bounded, validated Entire workspace project for both destinations. Never cache source records, results, file handles, permissions, or a command to run on startup. Plaintext drafts and settings may contain private values. Explain that browser recovery is visible to the same origin and profile, may be cleared, and is separate from the user's project file.

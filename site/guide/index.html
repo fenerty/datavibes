@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>From ride logs to a dashboard · datavibes visual guide</title>
-  <meta name="description" content="Build and share a cycling dashboard, refresh a local folder, and edit a project built from the command line. Trace columns, check data quality, and grade retail, dispatch, and electricity exercises.">
+  <meta name="description" content="Build and share a cycling dashboard, refresh a local folder, and edit a project built from the command line. Compare SQL in a notebook, trace columns, check data quality, and grade retail, dispatch, and electricity exercises.">
   <link rel="canonical" href="https://apf.fyi/datavibes/guide/">
   <link rel="icon" href="../datavibes.svg" type="image/svg+xml">
   <link rel="stylesheet" href="guide.css">
@@ -51,6 +51,7 @@
         <a href="#evals"><span>07</span> Test a lakehouse</a>
         <a href="#training"><span>08</span> Assign and grade</a>
         <a href="#jobs"><span>09</span> Run local jobs</a>
+        <a href="#notebook"><span>10</span> Use a SQL notebook</a>
         <p>Open the workspace in a second tab. Select any screenshot to see it full size.</p>
       </nav>
       <div class="chapters">
@@ -151,7 +152,7 @@
         <div class="step split">
           <div>
             <h3>Recover an unfinished query</h3>
-            <p>Try this in a fresh cycling example. Turn on recovery, choose <strong>New query</strong> and type <code>SELECT * FROM gold.weekly_miles WHERE</code>. Leave it unfinished. Wait for the recovery time to update, then reload.</p>
+            <p>Try this in a fresh cycling example. Turn on recovery, choose <strong>New → SQL query</strong> and type <code>SELECT * FROM gold.weekly_miles WHERE</code>. Leave it unfinished. Wait for the recovery time to update, then reload.</p>
             <p>In the same browser profile, select <strong>Review copies → Review</strong>. Check the project and SQL. Reconnect your original inputs for personal projects. The cycling files reconnect automatically.</p>
             <p>Select <strong>Open without preview</strong>. Finish the query before choosing <strong>Run</strong>.</p>
           </div>
@@ -387,7 +388,7 @@
           <p><strong>Instructor.</strong> Share only <code>dispatch</code>. Keep <code>dispatch-key</code> for grading.</p>
           <pre><code>node cli/datavibes.cjs exercise .work/dispatch-key --example parcel-run</code>
 <code>node cli/datavibes.cjs pack .work/dispatch-key --out .work/dispatch</code></pre>
-          <p><strong>Learner.</strong> Open the starter and reconnect shipments, scans, and shift. Select <strong>Bronze → scans</strong>, then <strong>New query</strong>. Run this inspection before writing your views.</p>
+          <p><strong>Learner.</strong> Open the starter and reconnect shipments, scans, and shift. Select <strong>Bronze → scans</strong>, then <strong>New → SQL query</strong>. Run this inspection before writing your views.</p>
           <pre><code>SELECT scan_id, revision, scanned_at, received_at, action
 FROM bronze.scans
 WHERE scan_id IN ('A02', 'B02')
@@ -405,7 +406,7 @@ ORDER BY scan_id, received_at</code></pre>
           <p><strong>Instructor.</strong> Share only <code>meters</code> and keep <code>meters-key</code> for grading.</p>
           <pre><code>node cli/datavibes.cjs exercise .work/meters-key --example daylight</code>
 <code>node cli/datavibes.cjs pack .work/meters-key --out .work/meters</code></pre>
-          <p><strong>Learner.</strong> Reconnect schedule and readings in the starter. Select <strong>Bronze → readings</strong> and <strong>New query</strong>. Run the following query to inspect one meter.</p>
+          <p><strong>Learner.</strong> Reconnect schedule and readings in the starter. Select <strong>Bronze → readings</strong> and <strong>New → SQL query</strong>. Run the following query to inspect one meter.</p>
           <pre><code>SELECT meter_id, read_at, total_wh
 FROM bronze.readings
 WHERE meter_id = '001'
@@ -467,6 +468,32 @@ LIMIT 8</code></pre>
             <figcaption>Each success gets its own folder under <code>runs/</code>. A failure leaves earlier results in place. Select the failed task for details.</figcaption>
           </figure>
           <p>Use <strong>Check workspace</strong> to test your edits. <strong>Run job</strong> always uses the reviewed files on disk. Save edits to a file before closing this temporary window.</p>
+        </div>
+      </section>
+      <section id="notebook">
+        <div class="step">
+          <h2><span>10</span> Use a SQL notebook</h2>
+          <p class="lead">Which rule gets you to 91 miles? Put each idea in its own cell so you can compare the results and keep your reasoning with the SQL.</p>
+          <p>Start in the built-in cycling example in a fresh tab. Choose <strong>New → Notebook</strong>. Name it <strong>How far did I ride?</strong> and press Enter. Change the first cell from <strong>SQL</strong> to <strong>Text</strong> and write a question about Thursday’s repeated ride.</p>
+          <p>Choose <strong>+ Code</strong> for each of the three queries below. Copy one query into each cell, then choose <strong>Run all</strong>.</p>
+          <pre><code>SELECT sum(dv_value)::INT AS all_rows FROM silver.rides</code></pre>
+          <pre><code>SELECT sum(DISTINCT dv_value)::INT AS by_distance FROM silver.rides</code></pre>
+          <pre><code>SELECT sum(dv_value)::INT AS by_ride FROM silver.rides WHERE dv_status = 'accepted'</code></pre>
+          <figure>
+            <a href="images/notebook.png" target="_blank" rel="noopener"><img src="images/notebook.png" width="1360" height="1000" loading="lazy" alt="A note and three SQL cells in the cycling notebook. Each query shows its own result, 104, 78 and 91 miles."></a>
+            <figcaption>104 counts Thursday twice. 78 counts the 13-mile distance just once, losing Sunday’s separate ride. The Silver rule counts each ride ID once and returns 91.</figcaption>
+          </figure>
+        </div>
+        <div class="step">
+          <h3>Fix a cell and pick up where you left off</h3>
+          <p>In the second SQL query, change <code>dv_value</code> to <code>distance</code> and choose <strong>Run all</strong> again. The failed cell points to the missing field. The last query still shows 91 from the previous run, marked <strong>Not run · stale</strong>.</p>
+          <figure>
+            <a href="images/notebook-error.png" target="_blank" rel="noopener"><img src="images/notebook-error.png" width="1360" height="1000" loading="lazy" alt="The query using distance fails with a missing column error. The next cell is marked Not run and its old result is dimmed."></a>
+            <figcaption>Run all stops at the first error. The Stop button also lets you interrupt a running query.</figcaption>
+          </figure>
+          <p>Restore <code>dv_value</code>. Press <strong>Ctrl+Enter</strong> or <strong>⌘+Enter</strong> to check just that cell. <strong>Shift+Enter</strong> runs it and advances. Choose <strong>Run all</strong> to refresh the entire notebook.</p>
+          <p>Use a cell’s <strong>⋯</strong> menu to insert, move or delete it. <strong>Save as view</strong> saves a separate SQL definition to Silver or Gold. Further edits to the cell stay in the notebook until you save the view again.</p>
+          <aside><strong>Keep your work.</strong> Choose <strong>Save → Entire workspace → Download project</strong>. Each project holds one notebook. The file includes notes and SQL in plain text. Reopen from <strong>Project</strong> and select <strong>Notebook</strong> to return to your cells. Results stay out of the file and cells wait for you to run them.</aside>
         </div>
       </section>
       </div>

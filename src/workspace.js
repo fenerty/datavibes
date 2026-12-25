@@ -36,6 +36,23 @@ export function projectName(name) {
   return name.trim();
 }
 
+export const maxNotebookCells=100;
+
+export function notebookName(name) {
+  if (typeof name!=="string" || !name.trim() || name.length>80 || /[\x00-\x1f\x7f-\x9f]/.test(name))
+    throw Error("Enter a notebook name of up to 80 characters.");
+  return name.trim();
+}
+
+function readNotebook(value) {
+  const book=record(value);
+  const cells=list(book.cells,maxNotebookCells,1).map(cell=>{
+    record(cell);
+    return {type:choice(cell.type,["sql","text"]),source:text(cell.source)};
+  });
+  return {name:notebookName(book.name),cells,active:position(book.active,cells.length)};
+}
+
 function readDraft(value) {
   const d = record(value);
   const draft = {title:text(d.title,256),sql:text(d.sql),original:text(d.original)};
@@ -84,11 +101,14 @@ export function readWorkspace(input) {
   const pipeline=w.pipeline===null?null:readPipeline(w.pipeline);
   const others=list(w.others,100).map(readPipeline);
   const boards=w.boards===undefined?undefined:readBoards(w.boards);
-  const panel=choice(w.panel,["pipeline","editor","columns","lineage","sample","quality","dashboard","jobs"]);
+  const notebook=w.notebook===undefined?undefined:readNotebook(w.notebook);
+  const panel=choice(w.panel,["pipeline","editor","columns","lineage","sample","quality","dashboard","jobs","notebook"]);
   requireValue(panel!=="pipeline" || pipeline);
   requireValue(panel!=="dashboard" || boards);
+  requireValue(panel!=="notebook" || notebook);
   return {drafts,active:position(w.active,drafts.length),selected:text(w.selected,72),panel,pipeline,others,
     ...(boards?{boards}:{}),
+    ...(notebook?{notebook}:{}),
     chart:w.chart===null?null:text(w.chart),
     status:choice(w.status??null,[null,"repeat","conflict","missing_key","invalid_measure","accepted"])};
 }

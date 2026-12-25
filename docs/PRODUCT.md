@@ -14,6 +14,10 @@ Two entry points share one project format and execution policy. The self-contain
 
 The reference case has six rows across two files. The sum is 104 miles. Counting the repeated Thursday ride once gives 91. Counting each distance once gives 78 because two different rides cover 13 miles. Use those three answers to test changes to the workflow.
 
+## SQL notebook
+
+Open one named notebook from New or return via Notebook. A person can write a question in a text cell, compare several SQL approaches and inspect the results directly below each query. Keep the compact catalog and familiar shortcuts in reach. Give a failed cell focus, mark any skipped results stale and make it easy to fix and rerun. Saving the entire workspace keeps the working notes and unfinished SQL. A separate Save as view action adds a definition to Silver or Gold.
+
 ## Pipeline builder
 
 A first-time visitor should be able to reproduce 91 from the original exports without typing SQL or naming any views. Keep the generated SQL in the normal editor throughout. On a fresh import, start with one file. Let the user stack matching exports or join two tables explicitly, select and convert fields, filter records, check repeats, and summarize by a category or calendar period. Show which records contribute to an answer and offer a way to inspect exceptions beyond the first page. Never guess that two personal exports should be combined or that a field is a unique key.

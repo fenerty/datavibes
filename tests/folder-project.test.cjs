@@ -110,16 +110,45 @@ test("switch an existing table to a folder, reopen multiple rules once and prese
   assert.match(await page.locator("#error").innerText(),/conflicting/i);
   await page.keyboard.press("Escape");
   await ready();
+  await click("#newMenu");
   await click("#newQuery");
   await page.locator("#sql").fill("SELECT count(*), sum(amount::INTEGER) FROM bronze.orders");
   await click("#run");
   await ready();
   assert.deepEqual(await page.locator("#results tbody td").allTextContents(),["3","40"]);
 
+  // Refresh the folder twice with the notebook in front. A preview from
+  // the previous month must never survive or trigger an automatic rerun.
+  await click("#notebook");
+  await page.fill("#notebookName","Check the month");
+  await page.press("#notebookName","Enter");
+  const query="SELECT count(*), sum(amount::INTEGER) FROM bronze.orders";
+  await page.fill(".nb-cell textarea",query);
+  await click("#runAll");
+  await ready();
+  assert.deepEqual(await page.locator(".nb-result td").allTextContents(),["3","40"]);
+  write("orders-02.csv","id,amount\n002,15\n003,20\n004,60\n");
+  for (let i=0;i<2;i++) {
+    await click("#refresh");
+    await folder.setInputFiles(dir);
+    await command("Review files");
+    await dialog.locator(".folderReview").waitFor();
+    await command("Apply refresh");
+    await ready();
+    assert.equal(await page.inputValue("#notebookName"),"Check the month");
+    assert.equal(await page.inputValue(".nb-cell textarea"),query);
+    assert.equal(await page.locator(".nb-result td").count(),0);
+    await click("#runAll");
+    await ready();
+    assert.deepEqual(await page.locator(".nb-result td").allTextContents(),["4","100"]);
+  }
+
   await click("#project");
   await command("Clear workspace");
   await command("Clear workspace");
   await ready();
   assert.ok(await page.locator("#refresh").isHidden());
+  assert.equal(await page.locator(".nb-cell").count(),0);
+  assert.equal(await page.inputValue("#notebookName"),"");
   assert.deepEqual(errors,[]);
 });

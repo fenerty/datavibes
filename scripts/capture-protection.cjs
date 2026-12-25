@@ -10,6 +10,7 @@ async function captureProtection({page,shot,open}) {
   await click("Turn on recovery");
   await dialog.locator(".browserState",{hasText:"Saved"}).waitFor();
   await click("Done");
+  await page.click("#newMenu");
   await page.click("#newQuery");
   const draft="SELECT * FROM gold.weekly_miles WHERE";
   await page.fill("#sql",draft);

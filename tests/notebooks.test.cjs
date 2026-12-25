@@ -1,0 +1,235 @@
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const path=require("node:path");
+const {pathToFileURL}=require("node:url");
+const {chromium}=require("playwright");
+
+async function workspace(t) {
+  const browser=await chromium.launch({headless:true,chromiumSandbox:true,executablePath:process.env.DV_BROWSER||undefined});
+  t.after(()=>browser.close());
+  const errors=[];
+  const page=await browser.newPage({offline:true,serviceWorkers:"block",acceptDownloads:true});
+  page.setDefaultTimeout(15000);
+  page.on("pageerror",e=>errors.push(e.message));
+  page.on("request",r=>{if (/^https?:/.test(r.url())) errors.push("Unexpected network request");});
+  t.after(()=>assert.deepEqual(errors,[]));
+  await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
+  await page.locator("#lesson").waitFor();
+  const dialog=page.locator("#dialog");
+  const command=name=>dialog.getByRole("button",{name,exact:true}).click();
+  const sql=page.locator('.nb-cell[data-type="sql"]');
+  const editor=i=>sql.nth(i).locator("textarea");
+  const result=(i,value)=>sql.nth(i).locator(".nb-result td").filter({hasText:new RegExp("^"+value+"$")}).waitFor();
+  const cellAction=async (cell,name)=>{
+    await cell.locator(".nb-more").click();
+    await page.getByText(name,{exact:true}).filter({visible:true}).click();
+  };
+  const create=async name=>{
+    // Import may still be preparing the first pipeline preview after the dialog closes.
+    await page.locator("#newMenu:enabled").press("Enter");
+    await page.keyboard.press("ArrowDown");
+    await page.locator("#newNotebook:focus").waitFor();
+    await page.keyboard.press("Enter");
+    await page.locator("#notebookName:focus").waitFor();
+    await page.locator("#notebookName").fill(name);
+    await page.keyboard.press("Enter");
+    await editor(0).and(page.locator(":focus")).waitFor();
+  };
+  return {page,dialog,command,sql,editor,result,create,cellAction};
+}
+
+test("Run all stops at an error, marks skipped results and reopens only the source offline",
+  {timeout:90000},async t=>{
+  const {page,dialog,command,sql,editor,result,create,cellAction}=await workspace(t);
+  const file=(name,rows)=>({name,mimeType:"text/csv",buffer:Buffer.from("ride_id,miles,route\n"+rows)});
+  const rides=[
+    file("rides-01.csv","001,30,Road\n002,25,Trail\n003,13,Road\n"),
+    file("rides-02.csv","003,13,Road\n004,10,Trail\n005,13,Road\n")
+  ];
+  await page.click("#import");
+  await dialog.locator('input[type=file]').setInputFiles(rides);
+  await command("Import to Bronze");
+  await dialog.waitFor({state:"hidden"});
+  const name="What counts as a ride?";
+  const note="Compare 13-mile rides. <img> is literal text.";
+  const source="WITH rides AS (SELECT * FROM bronze.rides_01 UNION ALL SELECT * FROM bronze.rides_02)\n";
+  const queries=[
+    source+"SELECT SUM(miles::INTEGER) AS miles FROM rides",
+    source+"SELECT SUM(DISTINCT miles::INTEGER) AS miles FROM rides",
+    source+"SELECT SUM(miles::INTEGER) AS miles FROM (SELECT DISTINCT ride_id, miles FROM rides)"
+  ];
+  await create(name);
+  await editor(0).fill(queries[0]);
+  await page.click("#addText");
+  const text=page.locator('.nb-cell[data-type="text"]');
+  await text.locator("textarea").fill(note);
+  // The SQL-only action is hidden here. Keyboard navigation must skip it both ways.
+  await text.locator(".nb-more").press("Enter");
+  const choices=text.locator(".popList button:enabled:visible");
+  await choices.first().and(page.locator(":focus")).waitFor();
+  await page.keyboard.press("ArrowUp");
+  await choices.last().and(page.locator(":focus")).waitFor();
+  await page.keyboard.press("ArrowDown");
+  await choices.first().and(page.locator(":focus")).waitFor();
+  await page.keyboard.press("Escape");
+  await text.locator(".nb-more:focus").waitFor();
+  await cellAction(text,"Move up");
+  for (const i of [1,2]) {
+    await page.click("#addSql");
+    await editor(i).fill(queries[i]);
+  }
+  const runAll=page.locator("#runAll");
+  await runAll.click();
+  await result(2,91);
+  await result(0,104);
+  await result(1,78);
+  assert.equal(await page.locator(".nb-cell img").count(),0);
+
+  await editor(1).fill("SELECT 10; SELECT 20");
+  assert.match(await sql.nth(1).locator(".nb-status").innerText(),/stale/i);
+  await runAll.click();
+  await sql.nth(1).locator(".nb-error").waitFor();
+  await editor(1).and(page.locator(":focus")).waitFor();
+  assert.match(await sql.nth(1).locator(".nb-error").innerText(),/one read-only SELECT/i);
+  const skipped=await sql.nth(2).locator(".nb-status").innerText();
+  assert.match(skipped,/not run|skipped/i);
+  assert.match(skipped,/stale|previous|out of date/i);
+  await editor(1).fill(queries[1]);
+  await runAll.click();
+  await page.locator('.nb-cell[data-state="done"]').nth(2).waitFor();
+  await result(1,78);
+  await result(2,91);
+  assert.equal(await page.locator(".nb-error:visible").count(),0);
+  assert.doesNotMatch(await sql.nth(2).locator(".nb-status").innerText(),/not run|skipped|stale|previous/i);
+
+  await editor(1).focus();
+  await page.keyboard.press("Control+s");
+  assert.match(await dialog.locator(".projectInfo").innerText(),/4 notebook cells/);
+  const [download]=await Promise.all([page.waitForEvent("download"),command("Download project")]);
+  const buffer=fs.readFileSync(await download.path());
+  const spec=JSON.parse(buffer.toString());
+  assert.equal(spec.workspace.panel,"notebook");
+  assert.deepEqual(spec.views,[]);
+  const cells=queries.map(source=>({type:"sql",source}));
+  cells.unshift({type:"text",source:note});
+  assert.deepEqual(spec.workspace.notebook,{name,cells,active:2});
+  assert.doesNotMatch(buffer.toString(),/Trail|Road/);
+
+  await page.reload();
+  await page.locator("#lesson").waitFor();
+  // Observe the real worker. A blank result area alone cannot prove that no cells ran.
+  await page.evaluate(()=>{
+    const send=Worker.prototype.postMessage;
+    window.cellRuns=0;
+    Worker.prototype.postMessage=function(message,...args) {
+      if (message.op==="run" && message.sql.includes("bronze.rides_01")) window.cellRuns++;
+      return send.call(this,message,...args);
+    };
+  });
+  await page.click("#project");
+  await command("Open project");
+  await dialog.locator('input[accept=".json"]').setInputFiles({name:"rides.json",mimeType:"application/json",buffer});
+  await command("Review project");
+  for (const [i,ride] of rides.entries()) await dialog.locator('input[accept=".csv"]').nth(i).setInputFiles(ride);
+  await command("Open and run");
+  await dialog.waitFor({state:"hidden"});
+  assert.equal(await page.locator("#notebookName").inputValue(),name);
+  await editor(1).and(page.locator(":focus")).waitFor();
+  assert.deepEqual(await page.locator(".nb-cell textarea").evaluateAll(nodes=>nodes.map(n=>n.value)),cells.map(c=>c.source));
+  assert.equal(await page.locator(".nb-result td, .nb-cell img").count(),0);
+  assert.equal(await page.evaluate(()=>window.cellRuns),0);
+  await runAll.click();
+  await result(2,91);
+  assert.equal(await page.evaluate(()=>window.cellRuns),3);
+});
+
+test("notebook keyboard execution, cancellation and retry stay in the current document",
+  {timeout:60000},async t=>{
+  const {page,sql,editor,result,create,cellAction,dialog,command}=await workspace(t);
+  await create("Checks");
+  await editor(0).fill("SELECT 42");
+  await page.click("#addSql");
+  await editor(1).fill("SELECT 32");
+  await editor(0).press("Control+Enter");
+  await result(0,42);
+  assert.ok(await editor(0).evaluate(el=>document.activeElement===el));
+  assert.equal(await sql.nth(1).locator(".nb-result td").count(),0);
+  await editor(0).fill("SELECT 43");
+  await editor(0).press("Shift+Enter");
+  await result(0,43);
+  await editor(1).and(page.locator(":focus")).waitFor();
+  await page.keyboard.press("Control+Enter");
+  await result(1,32);
+
+  // Stop before the worker replies, without a timer or an expensive query.
+  const label=await page.locator("#runAll").evaluate(button=>{
+    button.click();
+    const stop=document.getElementById("runAll");
+    const label=stop.textContent;
+    stop.click();
+    return label;
+  });
+  assert.match(label,/Stop/);
+  await sql.nth(0).locator(".nb-status").filter({hasText:/stopped|cancelled/i}).waitFor();
+  assert.match(await sql.nth(1).locator(".nb-status").innerText(),/not run|skipped/i);
+  await editor(0).fill("SELECT 44");
+  await sql.nth(0).locator(".nb-run").click();
+  await result(0,44);
+  await page.click('[data-panel="editor"]');
+  await page.click("#notebook");
+  assert.equal(await editor(0).inputValue(),"SELECT 44");
+  await result(0,44);
+  await cellAction(sql.nth(1),"Delete cell");
+  assert.equal(await sql.count(),1);
+  await page.getByRole("button",{name:"Undo",exact:true}).click();
+  assert.equal(await editor(1).inputValue(),"SELECT 32");
+
+  await cellAction(sql.nth(0),"Save as view");
+  assert.equal(await dialog.locator(".readout").textContent(),"SELECT 44");
+  await dialog.getByLabel("View name").fill("answer");
+  await command("Save view");
+  await dialog.waitFor({state:"hidden"});
+  await page.locator("#tree").getByText("answer",{exact:true}).waitFor();
+  assert.equal(await editor(0).inputValue(),"SELECT 44");
+  assert.match(await sql.nth(0).locator(".nb-status").innerText(),/stale/i);
+
+  // Shift+Enter at the end creates a fresh cell and leaves long results bounded.
+  await editor(1).fill("SELECT i FROM range(201) t(i)");
+  await editor(1).press("Shift+Enter");
+  await editor(2).and(page.locator(":focus")).waitFor();
+  assert.equal(await editor(2).inputValue(),"");
+  assert.equal(await sql.nth(1).locator(".nb-result tbody tr").count(),200);
+  assert.match(await sql.nth(1).locator(".nb-status").innerText(),/first 200/i);
+});
+
+test("replacing a view from a notebook invalidates the SQL editor preview and its export",
+  {timeout:60000},async t=>{
+  const {page,sql,editor,create,cellAction,dialog,command}=await workspace(t);
+  const totals=()=>page.locator("#results tbody td:last-child").allTextContents();
+  const download=page.locator("#download");
+  assert.deepEqual(await totals(),["104","91","78"]);
+  assert.ok(await download.isVisible());
+  await create("Revising weekly miles");
+  await editor(0).fill("SELECT 1 AS all_rows, 2 AS by_ride_id, 3 AS by_distance");
+  await page.click("#addText");
+  assert.deepEqual(await page.locator(".nb-cell textarea").evaluateAll(inputs=>inputs.map(el=>el.spellcheck)),
+    [false,false]);
+  await cellAction(sql.first(),"Save as view");
+  await dialog.waitFor();
+  await page.keyboard.press("Escape");
+  await sql.first().locator(".nb-more:focus").waitFor();
+
+  await cellAction(sql.first(),"Save as view");
+  await dialog.getByLabel("Layer").selectOption("gold");
+  await dialog.getByLabel("View name").fill("weekly_miles");
+  await command("Replace view");
+  await dialog.waitFor({state:"hidden"});
+  await page.click('[data-panel="editor"]');
+  assert.deepEqual(await totals(),[]);
+  assert.ok(await download.isHidden());
+  assert.ok(await page.locator("#lesson").isHidden());
+  await page.click("#run");
+  await download.waitFor();
+  assert.deepEqual(await totals(),["3","2","1"]);
+});

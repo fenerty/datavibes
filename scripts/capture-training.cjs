@@ -32,6 +32,7 @@ async function captureTraining({page,shot,open}) {
     await run(["pack",key,"--out",folder]);
     await connect(folder,path.join(folder,"Starter.datavibes.json"));
     await page.locator("#tree .bronze").getByRole("button",{name:table,exact:true}).click();
+    await page.click("#newMenu");
     await page.click("#newQuery");
     await page.fill("#sql",sql);
     await page.click("#run");

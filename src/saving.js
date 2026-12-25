@@ -113,7 +113,7 @@ export function createSaving(state,snapshot,review) {
       if (!target || signal.aborted) return;
       if (!target.existing) return activateFile(target,title);
       modal("Replace project file?",node("h3",target.name,"projectName"),
-        node("p","This replaces the selected project with the entire current workspace, including drafts. It will keep updating as you work."));
+        node("p","This replaces the selected project with the entire current workspace, including drafts and notebook cells. It will keep updating as you work."));
       action("Cancel",()=>settings(title));
       action("Replace and autosave",()=>activateFile(target,title),"accent");
     } catch (e) {
@@ -191,7 +191,7 @@ export function createSaving(state,snapshot,review) {
       message="This browser cannot write directly to a project file. Use Save → Download project to keep a copy.";
     }
     section("file","File autosave",message,controls);
-    details.append(node("p",window.localJobs?"File autosave stores SQL drafts, filters and other workspace details in plain text. Reconnect source files when reopening.":"Both options save the entire workspace in plain text, including SQL drafts and filters. Reconnect source files when reopening. Results stay out. Other pages on this site can access browser copies.","savingPrivacy"));
+    details.append(node("p",window.localJobs?"File autosave stores SQL drafts, notebook cells and filters in plain text. Reconnect source files when reopening.":"Both options save the entire workspace in plain text, including SQL drafts, notebook cells and filters. Reconnect source files when reopening. Results stay out. Other pages on this site can access browser copies.","savingPrivacy"));
     modal(label,details);
     renderStatus();
     action("Done",dismiss,"accent");

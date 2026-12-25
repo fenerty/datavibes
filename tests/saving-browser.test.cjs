@@ -84,6 +84,21 @@ async function records(page) {
   return origins.flatMap(o=>o.indexedDB.flatMap(db=>db.stores.flatMap(s=>s.records.map(r=>r.value))));
 }
 
+// Observe a committed write while still editing, before any pagehide handler.
+async function committedCopy(page,draft) {
+  for (let i=0;i<80;i++) {
+    const stored=await records(page);
+    const copy=stored.find(value=>typeof value==="string" && value.includes(draft));
+    if (copy) {
+      assert.equal(stored.length,2);
+      assert.doesNotMatch(JSON.stringify(stored),noSource);
+      return copy;
+    }
+    await wait(100);
+  }
+  assert.fail("Recovery did not commit the latest draft.");
+}
+
 test("crash recovery before a first save restores an unfinished Silver step after reconnect", {timeout:90000}, async t=>{
   const fresh = await session(t);
   let page = await fresh();
@@ -95,17 +110,7 @@ test("crash recovery before a first save restores an unfinished Silver step afte
   await page.getByLabel("Silver view name").fill("payments");
   const draft = "SELECT id, amount FROM bronze.ledger WHERE";
   await page.fill("#sql",draft);
-  // Observe persistence while still editing. No reliance on a clean exit,
-  // download, visibility event or a last-minute save in a pagehide handler.
-  let stored;
-  for (let i=0;i<80;i++) {
-    stored=await records(page);
-    if (JSON.stringify(stored).includes(draft)) break;
-    await wait(100);
-  }
-  assert.equal(stored.length,2);
-  assert.doesNotMatch(JSON.stringify(stored),noSource);
-  const project = JSON.parse(stored.find(value=>typeof value==="string"));
+  const project = JSON.parse(await committedCopy(page,draft));
   assert.equal(project.workspace.pipeline.steps[1].customSql,draft);
   assert.equal(await page.evaluate(()=>disk.picks),0);
   await page.close({runBeforeUnload:false});
@@ -139,6 +144,59 @@ test("crash recovery before a first save restores an unfinished Silver step afte
   await page.locator("#results td").first().waitFor();
   assert.equal(await page.locator("#saveStatus, #recoveryOffer").filter({visible:true}).count(),0);
   assert.deepEqual(await records(page),[]);
+});
+
+test("both saving destinations preserve notebook edits across an abrupt close without results", {timeout:90000}, async t=>{
+  const fresh=await session(t);
+  let page=await fresh();
+  await start(page);
+  await command(page,"Turn on recovery");
+  await command(page,"Choose new file");
+  await command(page,"Done");
+
+  await page.click("#newMenu");
+  await page.click("#newNotebook");
+  const name="Ledger review";
+  await page.fill("#notebookName",name);
+  await page.press("#notebookName","Enter");
+  const cells=[
+    {type:"sql",source:"SELECT note FROM bronze.ledger"},
+    {type:"sql",source:"SELECT amount FROM bronze.ledger WHERE"},
+    {type:"text",source:"Check the new month before finishing this filter."}
+  ];
+  const first=page.getByLabel("SQL cell 1",{exact:true});
+  await first.fill(cells[0].source);
+  await first.press("Control+Enter");
+  await page.locator(".nb-result").getByText("PRIVATE_JAN",{exact:true}).waitFor();
+  await page.click("#addSql");
+  await page.getByLabel("SQL cell 2",{exact:true}).fill(cells[1].source);
+  await page.click("#addText");
+  await page.getByLabel("Text cell 3",{exact:true}).fill(cells[2].source);
+
+  // Observe both writes before closing, with no download or explicit Save action.
+  await page.waitForFunction(text=>disk.text.includes(text),cells[2].source);
+  const file=await page.evaluate(()=>disk.text);
+  const copy=await committedCopy(page,cells[2].source);
+  for (const json of [file,copy]) {
+    assert.doesNotMatch(json,noSource);
+    const spec=JSON.parse(json);
+    assert.equal(spec.version,9);
+    assert.equal(spec.workspace.panel,"notebook");
+    assert.deepEqual(spec.workspace.notebook,{name,cells,active:2});
+  }
+  await page.close({runBeforeUnload:false});
+
+  page=await fresh();
+  await page.locator("#recoveryOffer").getByRole("button",{name:"Review copies"}).click();
+  await command(page,"Review");
+  await page.locator("#dialog input[type=file]").setInputFiles(ledger("replacement.csv","PRIVATE_FEB"));
+  await command(page,"Open without preview");
+  await page.locator("#dialog").waitFor({state:"hidden"});
+  assert.equal(await page.inputValue("#notebookName"),name);
+  assert.deepEqual(await page.locator(".nb-cell textarea").evaluateAll(inputs=>inputs.map(el=>el.value)),cells.map(cell=>cell.source));
+  assert.equal(await page.locator(".nb-result td, .nb-error:visible, #saveStatus:visible").count(),0);
+  await page.getByLabel("SQL cell 1",{exact:true}).press("Control+Enter");
+  await page.locator(".nb-result").getByText("PRIVATE_FEB",{exact:true}).waitFor();
 });
 
 test("autosave is separate, requires review for replacement and stops on external edits", {timeout:90000}, async t=>{

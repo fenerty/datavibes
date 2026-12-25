@@ -51,12 +51,13 @@ export function dialogs(state, options) {
     load(initial);
   }
 
-  function saveView() {
-    const draft = state.drafts[state.active];
+  function saveView(cellSql) {
+    const fromCell=typeof cellSql==="string";
+    const draft = fromCell?{}:state.drafts[state.active];
     const layer = select([["silver","Silver"],["gold","Gold"]],draft.layer ||
       (draft.target?.startsWith("gold.") ? "gold" : "silver"));
     const name = textbox(draft.name || "");
-    const sql = $("sql").value;
+    const sql = fromCell?cellSql:$("sql").value;
     const warning = note("");
     modal("Save as view",note("Keep this query in the current session. Save the project to reuse it after closing."),
       field("Layer",layer),field("View name",name),warning,readout(sql));
@@ -67,7 +68,7 @@ export function dialogs(state, options) {
       const index = views.findIndex(t=>keyOf(t)===keyOf(view));
       if (index >= 0) views[index] = view;
       else views.push(view);
-      await install({...state.project,views},{focus:keyOf(view),validate:true});
+      await install({...state.project,views},{focus:keyOf(view),validate:true,fromCell});
     },"accent");
     function check() {
       const key = layer.value+"."+name.value.trim();
