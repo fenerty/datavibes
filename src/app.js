@@ -1,3 +1,4 @@
+import {localRun} from "./local-run.js";
 import {createJobs} from "./jobs.js";
 import {openHistory} from "./job-history.js";
 import {executeTasks} from "./job-runner.js";
@@ -31,7 +32,11 @@ const boards=dashboards(state,{table,install,queryBatch,openQuery,show:()=>showP
 const builder = pipeline(state,{execute,install,dropResult,enterEditor:()=>showPanel("editor"),
   openProject:form.saveProject,showLineage:key=>{state.selected=key;drawCatalog();showPanel("lineage");},
   importFiles:form.importFiles,createDashboard:boards.create});
-const jobs=createJobs(state,{run:runJob,stop:()=>job?.close(),choose,openQuery,
+const local=window.localJobs && localRun(window.localJobs,{install,
+  lock(close){job={close};busy(true,"Running local job…");},
+  unlock(){job=null;busy(false);jobs.show();}
+});
+const jobs=createJobs(state,{local,run:runJob,stop:()=>job?.close(),choose,openQuery,
   load:()=>openHistory(state,()=>{jobs.show();saving.changed();})});
 const titleCase = word => word[0].toUpperCase()+word.slice(1);
 
@@ -240,6 +245,7 @@ async function runJob() {
     if (active && active!==engine) active.close();
     if (active && job===active) {
       const row=attempt.finish(issue);
+      local?.add(row);
       state.project.jobs={...old,runs:addRun(old.runs,row)};
       job=null;
       busy(false);
@@ -657,4 +663,5 @@ if (/Mac|iPhone|iPad/.test(navigator.platform)) {
   $("shortcut").textContent = "⌘ + Enter to run";
 }
 reset();
-install(examples(),{replace:true}).catch(problem).finally(saving.discover);
+if (local) showPanel("jobs");
+else install(examples(),{replace:true}).catch(problem).finally(saving.discover);

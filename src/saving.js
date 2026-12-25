@@ -19,6 +19,7 @@ export function createSaving(state,snapshot,review) {
   const active = ()=>!!(disk || local);
 
   function description() {
+    if (!active() && window.localJobs) return "Save edits to a file before closing this temporary Jobs window.";
     if (!active()) return "Save a project or turn on crash recovery to keep your work after closing this tab.";
     if (issue(local) || issue(disk)) return "Saving needs attention. Check Autosave and recovery before closing.";
     const location = disk && local ? "File autosave and crash recovery are on." :
@@ -164,7 +165,8 @@ export function createSaving(state,snapshot,review) {
       disk?.schedule();
       settings(title);
     },"enableSaving");
-    section("browser","Crash recovery",local ?
+    if (window.localJobs) section("browser","Crash recovery","This window uses a temporary browser profile. Save edits to a file before closing.",[]);
+    else section("browser","Crash recovery",local ?
       "Changes are kept in this browser. Turning recovery off leaves the last copy until you delete it." :
       "Resume even before your first save. This browser keeps a copy after you close the tab. You can delete it at any time.",
       [browserAction,button("Manage copies",()=>copies())]);
@@ -189,7 +191,7 @@ export function createSaving(state,snapshot,review) {
       message="This browser cannot write directly to a project file. Use Save → Download project to keep a copy.";
     }
     section("file","File autosave",message,controls);
-    details.append(node("p","Both options save the entire workspace in plain text, including SQL drafts and filters. Reconnect source files when reopening. Results stay out. Other pages on this site can access browser copies.","savingPrivacy"));
+    details.append(node("p",window.localJobs?"File autosave stores SQL drafts, filters and other workspace details in plain text. Reconnect source files when reopening.":"Both options save the entire workspace in plain text, including SQL drafts and filters. Reconnect source files when reopening. Results stay out. Other pages on this site can access browser copies.","savingPrivacy"));
     modal(label,details);
     renderStatus();
     action("Done",dismiss,"accent");

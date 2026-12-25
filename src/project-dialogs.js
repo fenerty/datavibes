@@ -202,14 +202,14 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
       note(saving.description()));
     const menu=node("div",null,"menu");
     menu.append(button("Save project",saveProject),button("Open project",openProject),
-      button("Autosave and recovery",()=>saving.settings()),button("Recovery copies",()=>saving.copies()),
+      button("Autosave and recovery",()=>saving.settings()),...(window.localJobs?[]:[button("Recovery copies",()=>saving.copies())]),
       button(state.project.folder?"Manage folder":"Connect folder",()=>folder()),
       ...(state.project.folder?[button("Refresh folder",()=>folder(true))]:[]),
       button("Load cycling example",()=>{
         modal("Replace this session?",note("This clears all current inputs, results, views, and drafts."));
         action("Load example",()=>install(examples(),{replace:true}),"accent");
       }),button("Clear workspace",()=>{
-        modal("Clear workspace?",note("Remove files, views, pipelines, SQL drafts, and results from this tab. Source files and project files stay on disk. Clear stops both saving options. Delete browser copies separately under Recovery copies."));
+        modal("Clear workspace?",note(window.localJobs?"Remove the current workspace and stop file autosave. The approved local job, history and saved files remain available.":"Remove files, views, pipelines, SQL drafts, and results from this tab. Source files and project files stay on disk. Clear stops both saving options. Delete browser copies separately under Recovery copies."));
         action("Clear workspace",()=>{dismiss();reset();},"accent");
       }));
     $("content").append(menu);

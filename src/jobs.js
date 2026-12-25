@@ -100,7 +100,10 @@ function help() {
   instructions.append(
     node("p","Try the four-order example from a datavibes checkout. Use a terminal with Python, DuckDB and dbt-duckdb installed. Replace DIR with a new project directory."),
     example("init DIR --example jobs"),
-    node("h3","Python task"),
+    node("h3","Run from Jobs"),
+    node("p","After reviewing the code, launch a dedicated local window. It opens on Jobs. Choose Run job there to run Python, dbt and SQL together. Each success saves a project and its Bronze files under runs/."),
+    example("launch DIR --trust"),
+    node("h3","Or run each step separately"),
     node("p","Review prepare.py and the dbt project first. They run with your permissions, including file and network access. The script creates one Parquet input."),
     example("python DIR --file prepare.py --table bronze.orders --format parquet --trust"),
     node("h3","dbt import"),
@@ -116,7 +119,7 @@ function help() {
   action("Done",dismiss,"accent");
 }
 
-export function createJobs(state,{run,load,openQuery,choose,stop}) {
+export function createJobs(state,{local,run,load,openQuery,choose,stop}) {
   const body=$("jobsBody");
   let selected,selectedTask,newest,filter="",result="",locked=false;
   let start,controls,list,details;
@@ -132,11 +135,12 @@ export function createJobs(state,{run,load,openQuery,choose,stop}) {
     locked=active;
     if (!start || $("jobs").hidden) return;
     start.disabled=active && !stop;
-    start.textContent=active?"Stop run":"Run now";
+    start.textContent=active?"Stop run":local?"Run job":"Run now";
     start.prepend(icon(active?"M5 5h10v10H5z":"M6 3l10 7-10 7z"));
     start.classList.toggle("jobStop",active);
     controls.inert=list.inert=details.inert=active;
     list.setAttribute("aria-busy",String(active));
+    if (local && list.querySelector(".jobHint")) list.querySelector(".jobHint").hidden=active;
   }
 
   function inspect(task,container) {
@@ -168,11 +172,13 @@ export function createJobs(state,{run,load,openQuery,choose,stop}) {
     const check=["test","check"].includes(kind) && state.project.jobs?.checks.find(c=>c.name===task.name);
     const view=["sql","dbt","test"].includes(kind) && state.project.views.find(t=>keyOf(t)===output);
     const input=bronze && catalog.get(output);
-    if (kind==="python" || kind==="dbt" && !view) {
+    if (!local && (kind==="python" || kind==="dbt" && !view)) {
       container.append(node("p",kind==="python"?
         "Run the trusted script from the local CLI to refresh this input.":
         "Import compiled models from the local CLI to update this project.","jobHint"));
     }
+    if (local && output && !catalog.has(output)) container.append(node("p",
+      "Open a successful result to inspect its tables and SQL.","jobHint"));
     if (view || check || input) {
       const draft=view ? {target:output,title:"Edit "+output,name:view.name,layer:view.layer,sql:view.sql}
         : input ? {target:output,title:"Query "+output,layer:"silver",sql:queryOf(input)}
@@ -204,7 +210,7 @@ export function createJobs(state,{run,load,openQuery,choose,stop}) {
       inspect(task,inspector);
     };
     if (!tasks.includes(selectedTask)) selectedTask=tasks.find(t=>t.status==="failed")
-      || tasks.find(t=>t.kind==="dbt")
+      || tasks.find(t=>t.kind==="dbt" && t.output)
       || tasks.find(t=>t.kind==="sql" && t.output && !t.output.startsWith("bronze.")) || tasks[0];
     const longest=Math.max(1,...tasks.map(t=>t.durationMs || 0));
     const headings=record?["Task name","Type","Status","Duration"]:["Name","Depends on"];
@@ -227,9 +233,15 @@ export function createJobs(state,{run,load,openQuery,choose,stop}) {
   }
 
   function render() {
-    const runs=state.project.jobs?.runs || [];
+    const runs=local?.runs || state.project.jobs?.runs || [];
     const header=node("h3","Runs");
     if (!runs.length) {
+      if (local) {
+        list.replaceChildren(node("h3","Tasks"),local.plan(),node("h3","Runs"),
+          node("p","No runs yet. Choose Run job to review the steps and start the first run.","jobHint"));
+        details.replaceChildren();
+        return;
+      }
       const empty=node("div",null,"jobEmpty");
       empty.append(node("h3","No runs yet"),
         node("p",state.catalog.length?
@@ -268,7 +280,7 @@ export function createJobs(state,{run,load,openQuery,choose,stop}) {
       }
       if (!items.length) rows.replaceChildren(node("p","No matching runs. Change your search or status filter.","jobHint"));
       else rows.replaceChildren(table("jobRuns","Runs",["Run name","Type","Start time","Duration","Trigger","Status","Tasks"],
-        items,selected,r=>[types[r.kind],stamp.format(r.startedAt),duration(r.durationMs),r.trigger,status(r.status),String(r.tasks.length+(r.omitted || 0))],
+        items,selected,r=>[r.kind==="dbt" && r.trigger==="Workspace"?"Local job":types[r.kind],stamp.format(r.startedAt),duration(r.durationMs),r.trigger,status(r.status),String(r.tasks.length+(r.omitted || 0))],
         inspectRun));
       if (selected) inspectRun(selected);
       else details.replaceChildren();
@@ -280,7 +292,7 @@ export function createJobs(state,{run,load,openQuery,choose,stop}) {
 
   function show() {
     const focused=document.activeElement?.id;
-    const latest=state.project.jobs?.runs[0]?.id;
+    const latest=(local?.runs || state.project.jobs?.runs)?.[0]?.id;
     if (latest!==newest) {
       newest=latest;
       selected=selectedTask=undefined;
@@ -289,18 +301,19 @@ export function createJobs(state,{run,load,openQuery,choose,stop}) {
     const open=button("Open history",()=>load());
     open.id="openHistory";
     open.prepend(icon("M10 13V2m-4 4 4-4 4 4M3 12v5h14v-5"));
-    start=button("Run now",()=>locked?stop?.():run(),"jobPrimary");
+    start=button("Run now",()=>locked?stop?.():local?local.review():run(),"jobPrimary");
     start.id="runNow";
-    start.hidden=!state.catalog.length;
-    const name=state.project.name || (state.project.demo?"Cycling example":"Local workspace");
+    start.hidden=!local && !state.catalog.length;
+    const name=local?.name || state.project.name || (state.project.demo?"Cycling example":"Local workspace");
     const title=row("jobLine jobTitle",node("h2","Jobs"),node("span",name));
-    controls=row("jobLine",button("Python and dbt",help,"jobLink"),open);
+    controls=local ? row("jobLine",local.open) : row("jobLine",button("Python and dbt",help,"jobLink"),open);
+    if (local && state.catalog.length) controls.prepend(button("Check workspace",run,"jobLink"));
     const top=row("jobLine jobHead",title,controls,start);
     const note=node("p",(state.catalog.length?"Run now scans your tables, tests the data and validates dashboards.":
       "Import files to run checks in this workspace.")+" Python tasks and dbt imports run in your terminal.","jobHint");
     list=node("section",null,"jobList");
     details=node("section",null,"jobDetails");
-    body.replaceChildren(top,note,list,details);
+    body.replaceChildren(top,local?.note || note,list,details);
     render();
     busy(locked);
     if (focused===start.id || focused===open.id) $(focused).focus({preventScroll:true});
