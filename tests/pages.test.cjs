@@ -72,7 +72,7 @@ test("the project page has working local assets, keyboard demo, and distribution
   await page.getByRole("link",{name:"Guide",exact:true}).click();
   assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"),"https://datavibes.apf.fyi/guide/");
   const chapters = await page.locator(".chapters section").evaluateAll(sections=>sections.map(s=>s.id));
-  assert.deepEqual(chapters,["build","explore","share","refresh","cli","catalog","evals","training","jobs","notebook","objects","resume","editor"]);
+  assert.deepEqual(chapters,["build","explore","share","refresh","cli","catalog","evals","training","jobs","notebook","objects","resume","editor","pipeline"]);
   for (const [i,chapter] of chapters.entries()) {
     const nav = page.locator("nav a").nth(i);
     const number = String(i+1).padStart(2,"0");
@@ -94,7 +94,10 @@ test("the project page has working local assets, keyboard demo, and distribution
   assert.deepEqual(shots.sort(),images.slice().sort());
   const samples=await page.locator("a[download]").evaluateAll(links=>
     Object.fromEntries(links.map(a=>[a.download,decodeURIComponent(a.href.split(",")[1])])));
-  assert.deepEqual(samples,require("../scripts/capture-folder.cjs").practiceFiles);
+  assert.deepEqual(samples,{
+    ...require("../scripts/capture-folder.cjs").practiceFiles,
+    ...require("../scripts/capture-pipeline.cjs").samples
+  });
   assert.ok(await page.locator('a[href^="#"]').evaluateAll(links=>links.every(a=>document.getElementById(a.hash.slice(1)))));
   for (const width of [320,768,1440]) {
     await page.setViewportSize({width,height:850});
