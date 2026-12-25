@@ -12,7 +12,7 @@ const {lineageFor, runQuality, qualitySQL} = require("../src/catalog-model.js");
 
 const commands = {
   init:      {flags:["example"], description:"Create a new directory. Try --example rides or --example high-street."},
-  exercise:  {flags:["example","init","table"], description:"Create a private --example high-street or use --init on your solved project."},
+  exercise:  {flags:["example","init","table"], description:"Use --example high-street, parcel-run, or daylight. Or --init on your solved project."},
   pack:      {flags:["out"], description:"Write only learner materials to a new --out directory."},
   grade:     {flags:["submission"], description:"Compare --submission FILE or DIR with the private exercise."},
   eval:      {flags:["init","input","table","file","case","list"], description:"Run evals.json. Use --init to start, --list to see cases, or --case NAME."},
@@ -54,7 +54,7 @@ function parse(args) {
     throw Error("Choose exactly one of --sql and --file.");
   if (command === "exercise" && (used.has("init") === used.has("example") ||
       (used.has("example") && (!values.example || used.has("table")))))
-    throw Error("Use exercise DIR --example high-street or exercise DIR --init [--table gold.name].");
+    throw Error("Use exercise DIR --example NAME or exercise DIR --init [--table gold.name].");
   if (command === "pack" && !values.out?.trim()) throw Error("Choose a new learner directory with --out.");
   if (command === "grade" && !values.submission?.trim()) throw Error("Use --submission with a project JSON file or CLI directory.");
   if (command === "eval") {

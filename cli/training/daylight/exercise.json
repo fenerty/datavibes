@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "title": "Daylight · Measure electricity use",
+  "outputs": [
+    {"table": "silver.readings", "points": 15},
+    {"table": "silver.intervals", "points": 35},
+    {"table": "gold.daily_usage", "points": 25},
+    {"table": "gold.outages", "points": 25}
+  ],
+  "datasets": [
+    {"name": "Midnight", "inputs": {"schedule": "private/midnight-schedule.csv", "readings": "private/midnight-readings.csv"}},
+    {"name": "Long run", "inputs": {"schedule": "private/long-schedule.csv", "readings": "private/long-readings.csv"}}
+  ]
+}

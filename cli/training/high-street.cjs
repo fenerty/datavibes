@@ -1,5 +1,4 @@
-const fs = require("node:fs");
-const path = require("node:path");
+const {writeExercise} = require("./write.cjs");
 const {randomInt} = require("node:crypto");
 
 const sample = {
@@ -86,18 +85,12 @@ function privateExports(clearance) {
 }
 
 function highStreet(dir) {
-  for (const folder of ["data", "private", "silver", "gold"])
-    fs.mkdirSync(path.join(dir, folder));
-  for (const file of ["BRIEF.md", "datavibes.json", "exercise.json",
-    "silver/sales.sql", "silver/refund_decisions.sql", "silver/accepted_refunds.sql",
-    "gold/review.sql", "gold/monthly_close.sql"]) {
-    fs.copyFileSync(path.join(__dirname, "high-street", file), path.join(dir, file), fs.constants.COPYFILE_EXCL);
-  }
+  const csv = {};
   for (const [prefix, files] of [["data/", sample], ["private/winter-", privateExports(false)],
     ["private/clearance-", privateExports(true)]]) {
-    for (const [name, csv] of Object.entries(files))
-      fs.writeFileSync(path.join(dir, prefix + name + ".csv"), csv, {flag:"wx"});
+    for (const [name, text] of Object.entries(files)) csv[prefix + name + ".csv"] = text;
   }
+  writeExercise(dir,"high-street",csv);
 }
 
 module.exports = {highStreet};

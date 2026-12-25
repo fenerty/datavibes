@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "title": "Parcel Run · Rebuild the dispatch board",
+  "outputs": [
+    {"table": "silver.scan_versions", "points": 25},
+    {"table": "silver.active_scans", "points": 20},
+    {"table": "gold.dispatch", "points": 35},
+    {"table": "gold.depot_board", "points": 20}
+  ],
+  "datasets": [
+    {"name": "overnight", "inputs": {"shipments": "private/overnight-shipments.csv", "scans": "private/overnight-scans.csv", "shift": "private/overnight-shift.csv"}},
+    {"name": "peak", "inputs": {"shipments": "private/peak-shipments.csv", "scans": "private/peak-scans.csv", "shift": "private/peak-shift.csv"}}
+  ]
+}

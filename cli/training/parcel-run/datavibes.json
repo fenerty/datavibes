@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "name": "Parcel Run · Rebuild the dispatch board",
+  "inputs": [
+    {"name": "shipments", "file": "data/shipments.csv"},
+    {"name": "scans", "file": "data/scans.csv"},
+    {"name": "shift", "file": "data/shift.csv"}
+  ],
+  "views": [
+    {"name": "silver.scan_versions", "file": "silver/scan_versions.sql"},
+    {"name": "silver.active_scans", "file": "silver/active_scans.sql"},
+    {"name": "gold.dispatch", "file": "gold/dispatch.sql"},
+    {"name": "gold.depot_board", "file": "gold/depot_board.sql"}
+  ],
+  "annotations": [
+    {"table": "bronze.shift", "column": "cutoff_at", "description": "Inclusive UTC cutoff for the dispatch snapshot."},
+    {"table": "bronze.shipments", "column": "shipment_id", "description": "Exact parcel identifier, including leading zeros.", "expectations": [{"type": "unique"}, {"type": "not_blank"}]},
+    {"table": "bronze.scans", "column": "received_at", "description": "Time the message reached dispatch, which can differ from the time of the scan."},
+    {"table": "silver.scan_versions", "description": "One revision per scan known to dispatch, including withdrawals."},
+    {"table": "silver.scan_versions", "column": "scan_id", "description": "Stable identifier shared by all corrections to a scan.", "expectations": [{"type": "unique"}, {"type": "not_blank"}]},
+    {"table": "silver.active_scans", "description": "One effective scan at the cutoff. Withdrawn and future scans are excluded."},
+    {"table": "silver.active_scans", "column": "shipment_id", "description": "Parcel on the corrected scan.", "expectations": [{"type": "not_null"}, {"type": "relationship", "source": "bronze.shipments", "sourceColumn": "shipment_id"}]},
+    {"table": "gold.dispatch", "description": "Latest status and service outcome for every manifest shipment, including unscanned parcels."},
+    {"table": "gold.dispatch", "column": "shipment_id", "expectations": [{"type": "unique"}, {"type": "not_blank"}]},
+    {"table": "gold.dispatch", "column": "outcome", "description": "Delivery performance against the promise at the shift cutoff.", "expectations": [{"type": "not_null"}, {"type": "accepted_values", "values": ["on_time", "late", "pending", "overdue"]}]},
+    {"table": "gold.depot_board", "description": "One row per depot with service outcomes and the size of the unscanned queue."},
+    {"table": "gold.depot_board", "column": "depot", "expectations": [{"type": "unique"}, {"type": "not_blank"}]}
+  ]
+}
