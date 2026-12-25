@@ -4,6 +4,8 @@ A shop wants totals per order. Six item lines represent four receipts. Pricing o
 
 In this exercise a reviewed Python script creates a typed Bronze table. A local dbt build calculates order totals and checks them against four register receipts. Import the compiled SQL into datavibes, verify the same rule in the browser's SQL engine, then open the editable project and its task history.
 
+**Prefer using Jobs?** Follow the [launcher setup](LAUNCHER.md) to run all three stages in a dedicated window with the same example. The manual steps below show how each stage works separately.
+
 ## Set up once
 
 Follow the [CLI setup](CLI.md#setup). Use a trusted Python environment **outside** the new project with DuckDB and [dbt-duckdb](https://github.com/duckdb/dbt-duckdb) installed. This example uses the adapter's in-memory database. No warehouse account, server or connection string is required.

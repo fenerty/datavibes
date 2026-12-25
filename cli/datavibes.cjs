@@ -15,6 +15,8 @@ const commands = {
   exercise:  {flags:["example","init","table"], description:"Use --example high-street, parcel-run, or daylight. Or --init on your solved project."},
   pack:      {flags:["out"], description:"Write only learner materials to a new --out directory."},
   grade:     {flags:["submission"], description:"Compare --submission FILE or DIR with the private exercise."},
+  shortcut:  {flags:["trust","python","out"], description:"Create a launcher in dist/ with --out NAME.cmd (Windows) or NAME.command (POSIX), --trust and optional --python PATH."},
+  launch:    {flags:["trust","python","pin"], description:"Open Jobs for one reviewed datavibes.job.json with --trust and optional --python PATH."},
   python:    {flags:["file","table","trust","python","format","replace","input"], description:"Run a reviewed --file SCRIPT with --trust and publish --table bronze.name. See docs/PYTHON.md."},
   dbt:       {flags:["target","file"], description:"Import compiled SQL from --target target with optional --file dbt.json."},
   run:       {flags:["out","replace"], description:"Run local SQL tasks and write a workspace with checks and history. Optional --out name.datavibes.json."},
@@ -40,7 +42,7 @@ const help = ["datavibes · local SQL workspace",
 function parse(args) {
   const opts = {help:{type:"boolean", short:"h"}};
   for (const name of ["trust","json","clear","replace","show-sql","init","list"]) opts[name] = {type:"boolean"};
-  for (const name of ["python","target","format","id","example","file","sql","table","column","out","input","case","submission"]) opts[name] = {type:"string"};
+  for (const name of ["python","pin","target","format","id","example","file","sql","table","column","out","input","case","submission"]) opts[name] = {type:"string"};
   const {values, positionals, tokens} = parseArgs({args, options:opts, allowPositionals:true, tokens:true});
   const [command, folder] = positionals;
   if (values.help || !args.length || command === "help") return {help:true};
@@ -54,6 +56,8 @@ function parse(args) {
       throw Error("Unexpected or repeated --" + name + " for " + command + ".");
     used.add(name);
   }
+  if (["launch","shortcut"].includes(command) && !values.trust)
+    throw Error("Review the job, Python and dbt files before launching with --trust.");
   if (command==="python" && (!values.trust || !values.file || !values.table))
     throw Error("Review the script first. Python needs --file SCRIPT --table bronze.name --trust.");
   if (command==="dbt" && !values.target?.trim()) throw Error("Choose a local dbt artifact directory with --target.");
@@ -101,6 +105,8 @@ async function run(args) {
   const opts = parse(args);
   if (opts.help) return {help};
   const {dir, command, replace} = opts;
+  if (command==="shortcut") return require("./shortcut.cjs").createShortcut(opts);
+  if (command==="launch") return require("./launcher.cjs").launchJob(opts);
   if (command==="runs") return require("./jobs.cjs").runs(opts);
   if (["run","dbt","python"].includes(command)) return require("./jobs.cjs").job(opts);
   if (command === "init") return init(dir, opts.example);

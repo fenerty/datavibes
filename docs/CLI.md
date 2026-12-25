@@ -52,6 +52,8 @@ Use `node cli/datavibes.cjs COMMAND DIRECTORY` or `pnpm dv COMMAND DIRECTORY`. F
 | `eval DIR --init` | Create a new `evals.json` with a replay case. Optionally select `--table gold.summary` and add `--input bronze.events` for a reverse-order case. |
 | `eval DIR` | Validate the baseline and run all cases. Use `--list`, `--case "Exact name"`, or `--file another.json`. See the [evaluation cookbook](EVALS.md). |
 | `init DIR --example jobs` | Create the [four-order lab](JOBS-EXAMPLE.md) with a Python script and a dbt project. Run neither automatically. |
+| `shortcut DIR --trust --out Orders.cmd` | Create a [double-click shortcut](LAUNCHER.md) in dist/ for one reviewed job. Use .command on POSIX. Optionally specify an absolute interpreter with `--python`. |
+| `launch DIR --trust` | Open the dedicated Jobs window for one reviewed plan. The optional `--pin` checks its definition digest. Native work requires confirmation in Jobs. |
 | `python DIR --file prepare.py --table bronze.orders --format parquet --trust` | [Run one trusted script](PYTHON.md). The optional `--python` selects an absolute interpreter path and `--input` lists ordered Bronze aliases. Native code runs with your permissions. |
 | `dbt DIR --target target --file dbt.json` | [Import compatible compiled DuckDB models, tests and documentation](DBT.md). The mapping file is optional. |
 | `run DIR` | Scan tables and run checks and dashboards, log outcomes and publish a version 8 workspace on success. Supports `--out NAME.datavibes.json` and `--replace`. |

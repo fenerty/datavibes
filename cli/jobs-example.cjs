@@ -1,8 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-// A runnable local project. Only the explicitly trusted Python command
-// creates the first Bronze input. dbt supplies its own compiled artifacts.
+// Source files only. The CLI task or a confirmed launcher run prepares Bronze.
 function jobsExample(dir, project, write) {
   project.name = "Order totals";
   for (const folder of ["models","tests"]) fs.mkdirSync(path.join(dir, folder));
@@ -78,6 +77,12 @@ from receipts as r full outer join actual as a on r.order_id = a.order_id
 where a.copies is distinct from 1 or r.order_id is null
    or a.units is distinct from r.units or a.total is distinct from r.total
 `);
+  write("datavibes.job.json", JSON.stringify({
+    version:1, name:"Order refresh",
+    python:[{file:"prepare.py",table:"bronze.orders",format:"parquet"}],
+    dbt:{profile:"order_lab",files:["dbt_project.yml","models/order_totals.sql","models/schema.yml",
+      "tests/order_totals_match.sql","dbt.json"]}
+  },null,2)+"\n");
   write("dbt.json", JSON.stringify({
     parquet:{"data/python/orders.parquet":"bronze.orders"},
     models:{"model.order_lab.order_totals":"gold.order_totals"}

@@ -53,7 +53,7 @@ async function init(dir, example) {
   fs.mkdirSync(dir);
   const write = (name, value) => fs.writeFileSync(path.join(dir, name), value, {flag:"wx"});
   for (const folder of ["data","silver","gold","checks"]) fs.mkdirSync(path.join(dir, folder));
-  write(".gitignore", "data/\n*.datavibes.json\n*.parquet\n*.csv\ndatavibes.runs.json\n.datavibes-job.lock\ntarget/\ndbt_packages/\nlogs/\n.user.yml\n");
+  write(".gitignore", "data/\n*.datavibes.json\n*.parquet\n*.csv\ndatavibes.runs.json\nruns/\n.datavibes-job.lock\ntarget/\ndbt_packages/\nlogs/\n.user.yml\n");
   if (example === "jobs") await require("./jobs-example.cjs").jobsExample(dir,project,write);
   if (example === "high-street") {
     fs.mkdirSync(path.join(dir, "queries"));

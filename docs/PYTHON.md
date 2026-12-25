@@ -4,7 +4,7 @@ Use Python for a transformation that needs a library or file format outside the 
 
 ## Trust and data flow
 
-Only the explicit `python` command with `--trust` starts an interpreter. Review the script, installed packages and workspace first. A project file, SQL, browser session, job history, build, dbt import or grading run can never opt into Python execution. Keep the executable and dependencies outside the project. Nothing installs packages automatically.
+Use the explicit `python` command with `--trust` or a confirmed run in the [local Jobs window](LAUNCHER.md) to start an interpreter. Review the script, installed packages and workspace first. A project file, SQL, browser session, job history, build, dbt import or grading run can never opt into Python execution. Keep the executable and dependencies outside the project. Nothing installs packages automatically.
 
 **Python runs as your operating system user.** Its code can access your files, processes and network. The [isolated mode flag](https://docs.python.org/3/using/cmdline.html#cmdoption-I) leaves the script directory and user site packages off the import path. It does not sandbox code. Use a trusted virtual environment. Use a separate, restricted environment for tasks requiring isolation. Never grant this permission to a submission from a learner or to a script you have not reviewed.
 

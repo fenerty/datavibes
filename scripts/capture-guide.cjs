@@ -29,12 +29,12 @@ async function capture(browser, group) {
   }
   const pending = new Set(groups[group]);
   const photos = [];
-  async function shot(name, target=page) {
+  async function shot(name, target=page,owner=page) {
     if (!pending.delete(name)) throw Error("Unexpected capture "+name);
-    await page.mouse.move(0,0);
-    await page.evaluate(()=>document.fonts.ready);
-    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
-    if (await page.locator("#error:visible,#notice:visible").count()) throw Error("Resolve errors before capturing "+name);
+    await owner.mouse.move(0,0);
+    await owner.evaluate(()=>document.fonts.ready);
+    await owner.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+    if (await owner.locator("#error:visible,#notice:visible").count()) throw Error("Resolve errors before capturing "+name);
     const bytes = await target.screenshot({type:"png",animations:"disabled",caret:"hide"});
     photos.push({name,bytes});
   }

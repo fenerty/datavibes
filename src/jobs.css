@@ -4,6 +4,13 @@
   grid-column:2/-1; border:1px solid var(--rule); border-radius:9px; background:var(--surface);
   container:jobs / inline-size; overflow-wrap:anywhere; --jobPad:18px;
 }
+.jobPlan {margin:10px 0 20px;list-style:none;padding:0;border:1px solid var(--rule);border-radius:6px;overflow-wrap:anywhere}
+.jobPlan li {display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;padding:10px 12px}
+.jobPlan li+li {border-top:1px solid var(--rule)}
+.jobPlan strong {font-size:13px;min-width:98px}
+.jobPlan code {font:12px/19px var(--mono)}
+.jobPlan li> :last-child {color:var(--quiet)}
+.jobList>.jobHint {margin-top:8px}
 #jobsBody {padding:14px var(--jobPad) 22px}
 #jobs :is(h2,h3) {font-family:var(--ui);font-weight:650}
 #jobs h2 {font-size:19px;line-height:26px}

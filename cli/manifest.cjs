@@ -133,7 +133,8 @@ function writeAnnotations(dir, original, annotations) {
 // arbitrary query. The first board, or the final view, opens in the browser.
 function serialize(project, catalog) {
   const {boards} = project;
-  const selected = boards ? boards.items[0].source : keyOf(catalog.at(-1));
+  const model=project.jobs?.runs[0]?.tasks.find(task=>task.kind==="dbt" && task.output);
+  const selected = boards ? boards.items[0].source : model?.output ?? keyOf(catalog.at(-1));
   const table = catalog.find(t => keyOf(t) === selected);
   const sql = queryOf(table);
   const draft = {title:"Query " + selected, target:selected, sql, original:sql,
