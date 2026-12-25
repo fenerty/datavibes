@@ -59,15 +59,16 @@ Use `node cli/datavibes.cjs COMMAND DIRECTORY` or `pnpm dv COMMAND DIRECTORY`. F
 | `run DIR` | Scan tables and run checks and dashboards, log outcomes and publish a version 8 workspace on success. Supports `--out NAME.datavibes.json` and `--replace`. |
 | `runs DIR` | [Inspect recent runs](LOCAL-JOBS.md), including failures. Use `--id RUN_ID` for one. |
 | `catalog DIR` | Return columns, types, table dependencies, direct column inputs, and annotations. Optionally restrict to `--table gold.ride_log`. |
+| `profile DIR --table gold.ride_log --column miles` | Count rows, nulls and distinct non-null values in one column. Add `--show-values` to include the minimum, maximum and frequent values. |
 | `annotate DIR --table gold.ride_log --file note.json` | Write one table annotation to `datavibes.json`. Add `--column miles` for a column annotation. Use `--replace` to replace an existing annotation, or `--clear` instead of a file to remove one. |
-| `lineage DIR --table gold.ride_log --column miles` | Follow upstream and downstream value dependencies across saved views. |
+| `lineage DIR --table gold.ride_log` | Find upstream tables, downstream views, catalog expectations and dashboard bindings. Add `--column miles` to follow that value. |
 | `quality DIR` | Check all catalog expectations. Optionally restrict to `--table gold.ride_log`. Add `--show-sql` to return the generated queries. |
 | `query DIR --sql "SELECT * FROM gold.ride_log"` | Run one read-only query. Use `--file queries/preview.sql` instead for a file in DIR. Output includes fields, types, rows, and a truncation flag named `more`. |
 | `validate DIR` | Scan every saved view, run every widget and filter query, evaluate catalog expectations and SQL checks, and verify project serialization. Write nothing. |
 | `build DIR` | Validate and write `<directory-name>.datavibes.json`. Optionally use `--out report.datavibes.json`. |
 | `export DIR --table gold.ride_log --out rides.parquet` | Validate and materialize a full named Bronze, Silver, or Gold relation as Parquet. This file contains data. |
 
-Build and export accept a filename in DIR and refuse to overwrite existing files by default. To deliberately replace an output, add `--replace`. Use a local filesystem supporting hard links for new outputs. A failed validation leaves the previous output in place. Catalog, lineage, annotate, and query skip quality checks and chart execution so you can diagnose failures. They still need a well-formed manifest and valid view definitions.
+Build and export accept a filename in DIR and refuse to overwrite existing files by default. To deliberately replace an output, add `--replace`. Use a local filesystem supporting hard links for new outputs. A failed validation leaves the previous output in place. Catalog, profile, lineage, annotate and query skip quality checks and chart execution so you can diagnose failures. They still need a well-formed manifest and valid view definitions.
 
 ```sh
 node cli/datavibes.cjs catalog .work/ride-lab --json
@@ -81,13 +82,25 @@ node cli/datavibes.cjs build .work/ride-lab --replace
 
 ```sh
 node cli/datavibes.cjs catalog .work/ride-lab --table gold.ride_log --json
+node cli/datavibes.cjs profile .work/ride-lab --table gold.ride_log --column miles --json
 node cli/datavibes.cjs lineage .work/ride-lab --table gold.ride_log --column miles --json
+node cli/datavibes.cjs lineage .work/ride-lab --table bronze.rides --json
 node cli/datavibes.cjs quality .work/ride-lab --show-sql --json
 ```
 
 The `catalog` array includes ordered `[name, type]` column pairs and direct table dependencies in `depends`. A view's `lineage` array follows the same column order. Each entry lists the direct `inputs` and a `complete` flag. The separate `annotations` array holds descriptions, tags, and rule definitions.
 
-The `lineage` command returns upstream and downstream columns with their distance in saved views. For the exercise, **gold.ride_log.miles** comes from **silver.rides.dv_value** at depth 1 and **bronze.rides.miles** at depth 2. Use qualified table names and exact column names. A literal can have no input column. When `complete` is false, inspect the saved SQL before drawing conclusions. These links follow projected values. A filter or join condition can still change which records contribute to a result.
+Use `profile` with a qualified table and an exact column name. It scans the whole column. The rides example returns `{"total":5,"missing":0,"distinct":4}` under `profile`. Missing means SQL NULL. Distinct excludes nulls. Use `--show-values` only when the caller may see source values. It adds `minimum`, `maximum` and up to eight non-null `values` with a text `label` and a `count`. The labels preserve decimal precision and text identifiers. In this example, 13 miles occurs twice.
+
+Use `lineage` with a qualified table and an optional exact column name. For the exercise, **gold.ride_log.miles** comes from **silver.rides.dv_value** at depth 1 and **bronze.rides.miles** at depth 2. The field has two expectations and feeds four widgets, including **Total miles**. Start from **bronze.rides** without a column to see every dependent view and dashboard binding.
+
+Read the `lineage` object before changing a field.
+
+- `upstream` and `downstream` follow table references or, with `--column`, projected values. Depth is the shortest number of saved views traversed. A literal may have no input column. If `complete` is false, inspect the SQL for unresolved expressions or incomplete paths. `related` lists downstream views reached only by table references. A join or filter can affect which rows contribute even without a value link.
+- `boundaries` lists Bronze tables where the trace stops. Files may come from Python or another materialization. The project cannot tell how those files were produced.
+- `checks` lists catalog expectations, including rules on another table that reference this one. `charts` lists dashboard widgets and filters. These are bindings in the project, independent of job SQL checks or earlier runs. Use `quality` or `validate` to check the current inputs.
+- Each binding has a `via` table and a `depth` of zero for a direct use or greater for a downstream use. A `scope` of `column` indicates a known field binding. `table` covers a whole-table trace. `possible` flags a downstream object whose rows may change even though the column trace does not establish a direct value dependency. Check those objects separately.
+- Indexes are zero-based. A check's `index` selects the expectation on its table or column. For a dashboard, `board` selects the dashboard and `index` selects a widget or a filter according to `kind`. The browser also marks widgets included in saved exports and lists saved export filters without their values.
 
 ## Document a table or column
 

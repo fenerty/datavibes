@@ -8,7 +8,9 @@ const evaluation = require("./eval.cjs");
 const {withSession} = require("./runner.cjs");
 const {keyOf} = require("../src/project.js");
 const {relation} = require("../src/transforms.js");
-const {lineageFor, runQuality, qualitySQL} = require("../src/catalog-model.js");
+const {runQuality, qualitySQL} = require("../src/catalog-model.js");
+const {catalogImpact} = require("../src/catalog-impact.js");
+const {runProfile} = require("../src/catalog-profile.js");
 
 const commands = {
   init:      {flags:["example"], description:"Create a new directory. Try --example rides, high-street or jobs."},
@@ -23,8 +25,9 @@ const commands = {
   runs:      {flags:["id"], description:"Read datavibes.runs.json. Optional --id RUN_ID."},
   eval:      {flags:["init","input","table","file","case","list"], description:"Run evals.json. Use --init to start, --list to see cases, or --case NAME."},
   catalog:   {flags:["table"], description:"List schemas, annotations and dependencies. Optional --table gold.name."},
+  profile:   {flags:["table","column","show-values"], description:"Count rows, nulls and distinct values for --table gold.name --column field. Add --show-values for minimum, maximum and frequent values."},
   annotate:  {flags:["table","column","file","clear","replace"], description:"Edit --table gold.name [--column field] with --file note.json or --clear."},
-  lineage:   {flags:["table","column"], description:"Trace value sources and uses for --table gold.name --column field."},
+  lineage:   {flags:["table","column"], description:"Trace inputs, views, expectations and charts for --table gold.name [--column field]."},
   quality:   {flags:["table","show-sql"], description:"Count expectation failures. Optional --table gold.name and --show-sql."},
   query:     {flags:["sql","file"], description:"Preview up to 200 rows with --sql SELECT or --file query.sql."},
   validate:  {flags:[], description:"Scan views, validate dashboards, and run expectations and SQL checks."},
@@ -41,7 +44,7 @@ const help = ["datavibes · local SQL workspace",
 
 function parse(args) {
   const opts = {help:{type:"boolean", short:"h"}};
-  for (const name of ["trust","json","clear","replace","show-sql","init","list"]) opts[name] = {type:"boolean"};
+  for (const name of ["trust","json","clear","replace","show-sql","show-values","init","list"]) opts[name] = {type:"boolean"};
   for (const name of ["python","pin","target","format","id","example","file","sql","table","column","out","input","case","submission"]) opts[name] = {type:"string"};
   const {values, positionals, tokens} = parseArgs({args, options:opts, allowPositionals:true, tokens:true});
   const [command, folder] = positionals;
@@ -81,8 +84,10 @@ function parse(args) {
     throw Error("Export needs --table and --out.");
   if ((used.has("table") && !values.table) || (used.has("column") && !values.column))
     throw Error("Provide a nonempty table or column name.");
-  if (command === "lineage" && (!values.table || !values.column))
-    throw Error("Lineage needs --table and --column.");
+  if (command === "lineage" && !values.table)
+    throw Error("Lineage needs --table. Use --column to follow a field.");
+  if (command === "profile" && (!values.table || !values.column))
+    throw Error("Profile needs --table and --column.");
   if (command === "annotate" && (!values.table || used.has("file") === used.has("clear") || (values.clear && values.replace)))
     throw Error("Annotate needs --table and either --file [--replace] or --clear.");
   return {command, dir:files.directory(folder), ...values};
@@ -126,16 +131,23 @@ async function run(args) {
     ".datavibes.json", replace, sources);
   if (command === "export") dest = files.output(dir, opts.out, ".parquet", replace, sources);
 
-  const result = await withSession({sources, views, checkViews, redactErrors:!!suite}, async session => {
+  // A failed cast can expose source values in a worker error.
+  const result = await withSession({sources, views, checkViews, redactErrors:!!suite || command === "profile"}, async session => {
     const {catalog, version, request} = session;
     if (command === "annotate") return {version, annotations:manifest.edit(opts, annotations, catalog)};
     const selected = opts.table ? catalog.filter(t => keyOf(t) === opts.table) : catalog;
     if (!selected.length) throw Error("Choose a qualified table from catalog.");
     const notes = opts.table ? annotations.filter(a => a.table === opts.table) : annotations;
     if (command === "catalog") return {version, catalog:selected, annotations:notes};
+    if (command === "profile") {
+      const {table,column} = opts;
+      const profile = await runProfile(selected[0],column,request);
+      const {total,missing,distinct} = profile;
+      return {version,table,column,profile:opts["show-values"] ? profile : {total,missing,distinct}};
+    }
     if (command === "lineage") {
       const {table, column} = opts;
-      return {version, table, column, lineage:lineageFor(catalog, table, column)};
+      return {version, table, column, lineage:catalogImpact({catalog,annotations,boards},table,column)};
     }
     if (command === "query") return {version, ...await request({op:"run", sql})};
     // Exports check the entire project just like builds. Only an explicit
