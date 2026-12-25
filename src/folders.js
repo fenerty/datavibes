@@ -55,7 +55,7 @@ function ruleRow(rule,fixed,singles,onChange,remove) {
   }};
 }
 
-export function folderDialog(state,{install,snapshot},refresh) {
+export function folderDialog(state,{install,snapshot,saving},refresh) {
   const base=state.project.demo?{sources:[],views:[],demo:false}:state.project;
   const existing=base.sources.filter(s=>s.pattern);
   const singles=base.sources.filter(s=>!s.pattern);
@@ -94,7 +94,7 @@ export function folderDialog(state,{install,snapshot},refresh) {
   }
   const form=node("div",null,"folderForm");
   form.append(node("p","Keep monthly CSV or Parquet exports together. Only files directly in this folder are included."),picker.root);
-  if (state.project.demo) form.append(node("p","Connecting replaces the cycling example. Save any changes first."));
+  if (state.project.demo) form.append(node("p","Connecting replaces the cycling example. Save any changes first."+saving.importNotice()));
   if (refresh && !base.folder.handle) form.append(node("p","Select the folder once to refresh all its tables."));
   form.append(rules,add,matches,node("p","Use * for changing text, like rides-*.csv. Each file can feed one folder table. Copies and overlaps are checked separately for each table.","folderTip"));
   modal(refresh?"Refresh folder":existing.length?"Manage folder":"Connect a folder",form);

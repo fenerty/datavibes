@@ -16,7 +16,7 @@ export function dialogs(state, options) {
     const list = node("div");
     const replacing = state.project.demo;
     modal("Import local files",note(replacing
-      ? "Importing starts a new project and replaces the cycling example. Save any changes you want to keep first."
+      ? "Importing starts a new project and replaces the cycling example. Save any changes you want to keep first."+options.saving.importNotice()
       : "Add original files as read-only Bronze tables. CSV files need a header row. CSV values start as text."),
       field("Choose CSV or Parquet files",fileInput),list,
       button(state.project.folder?"Manage folder":"Choose folder",()=>folder()),
@@ -85,7 +85,7 @@ export function dialogs(state, options) {
       node("h3","Start with your files"),
       note("Import CSV or Parquet into Bronze. Use Pipeline to prepare a Silver view and summarize it in Gold. Run previews after making changes. Save the project to keep your settings, drafts, and views."),
       node("h3","Privacy and limits"),
-      note("This early build is for public or synthetic data. The app runs in your browser without a remote query service. Browser recovery, extensions, device caches, and folder sync are outside its control."),
+      note("This early build is for public or synthetic data. The app runs in your browser without a remote query service. Autosave and crash recovery start off. Manage plain-text browser copies under Project → Recovery copies. Extensions, device caches and folder sync are outside the app’s control."),
       note("Queries have a 60-second timeout. Large scans, sorts, and exports may exceed memory. Exports run the full SQL again, so time-dependent results can change."),
       note("Engine · DuckDB "+(state.version || "starting")));
     action("Open-source notices",()=>download(binary("notices"),"datavibes-notices.txt"));

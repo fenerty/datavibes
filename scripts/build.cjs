@@ -51,6 +51,7 @@ function stylesheet(name) {
   return text("src/"+name+".css")
     .replace("@@BASE@@", () => text("src/base.css"))
     .replace("@@CATALOG@@", () => text("src/catalog.css"))
+    .replace("@@SAVING@@", () => text("src/saving.css"))
     .replace("@@CARDS@@", () => text("src/cards.css"));
 }
 

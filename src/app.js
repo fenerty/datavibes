@@ -1,3 +1,4 @@
+import { createSaving } from "./saving.js";
 import { Session } from "./engine.js";
 import { createQueryPlan } from "./query-plan.js";
 import { keyOf, examples, demoQueries, queryOf, recipe, maxProjectBytes } from "./project.js";
@@ -18,7 +19,8 @@ const profiler = createQueryPlan();
 const table = key => state.catalog.find(t=>keyOf(t)===key);
 const current = () => table(state.selected);
 const selectedView = () => state.project.views.find(t=>keyOf(t)===state.selected);
-const form = dialogs(state,{install,reset,snapshot,otherPipelines:()=>builder.list(),reopen:i=>builder.reopen(i)});
+const saving=createSaving(state,snapshot,(spec,meta)=>form.confirmOpen(spec,meta));
+const form = dialogs(state,{install,reset,snapshot,saving,otherPipelines:()=>builder.list(),reopen:i=>builder.reopen(i)});
 let engine, job, result, panel = "editor";
 const boards=dashboards(state,{table,install,queryBatch,openQuery,show:()=>showPanel("dashboard"),
   stop:()=>job?.close(),startPipeline:()=>$("pipeline").click(),saveProject:form.saveProject,snapshot});
@@ -69,7 +71,7 @@ function busy(active, message) {
     $("notice").textContent = "";
   }
   $("content").inert=active;
-  for (const element of document.querySelectorAll("nav button, #tree button, #examples, #reset, #queryTable, #saveView, #download, #import, #refresh, #saveProject, #searchAll, #layerBadge, #inspect button:not([role=tab][aria-selected=true]), #about, #actions button, #close"))
+  for (const element of document.querySelectorAll("nav button, #tree button, #examples, #reset, #queryTable, #saveView, #download, #import, #refresh, #saveProject, #saveStatus, #reviewCopies, #searchAll, #layerBadge, #inspect button:not([role=tab][aria-selected=true]), #about, #actions button, #close"))
     element.disabled = active;
   editor.readOnly = active;
   $("queryPlan").disabled = active;
@@ -81,6 +83,7 @@ function busy(active, message) {
   $("buildExample").disabled = $("trace").disabled = active;
   builder.busy(active);
   if (!active) {
+    saving.changed();
     $("queryTable").disabled = !current();
     $("saveView").disabled = !editor.value.trim();
   }
@@ -118,7 +121,7 @@ function showResult(data,sql,status) {
 
 // Rebuild in isolation. A broken file or view must never replace a working
 // catalog. Only the winning worker is kept after all definitions bind.
-async function install(project,{replace=false,focus,validate,expected,imported=false,guidedSave=false,workspace,preview=true,folderPlan}={}) {
+async function install(project,{replace=false,focus,validate,expected,imported=false,guidedSave=false,workspace,preview=true,folderPlan,recovery}={}) {
   if (job) return;
   const candidate = new Session();
   job = candidate;
@@ -153,6 +156,13 @@ async function install(project,{replace=false,focus,validate,expected,imported=f
       state.project.views.some(v=>!project.views.includes(v)));
     const commitChanges=changed && await builder.reconcile(project,catalog,candidate);
     if (job!==candidate) return;
+    // A folder refresh rebinds this same project. Opening a different one
+    // must never redirect its edits into the former project's file.
+    if (replace && !(folderPlan && workspace && !expected)) {
+      const firstImport=imported && state.project.demo && saving.recovering;
+      saving.disconnect();
+      if (firstImport) recovery=true;
+    }
     engine?.close();
     engine = candidate;
     dismiss();
@@ -194,6 +204,8 @@ async function install(project,{replace=false,focus,validate,expected,imported=f
   } else {
     openQuery({title:"New query",sql:"",note:"Import files to create Bronze tables, or write a SELECT query."});
   }
+  if (recovery) saving.protect(recovery===true?null:recovery);
+  saving.changed();
 }
 
 // A dashboard refresh owns the worker until every widget settles. Keep
@@ -301,7 +313,7 @@ function drawCatalog() {
     tree.append(group);
   }
   $("refresh").hidden=!state.project.folder;
-  $("session").textContent = state.project.demo?"Cycling example · Synthetic":state.project.folder?"Local folder · Read only":"Session only";
+  saving.sessionLabel();
   $("path").replaceChildren(node("span","local"));
   const t = current();
   if (t) {
@@ -459,6 +471,7 @@ function queryTable() {
 }
 
 function reset(restart=true) {
+  saving.disconnect({clear:restart});
   const retiring = job;
   job = null;
   retiring?.close();
@@ -594,10 +607,10 @@ function theme(dark) {
 theme(matchMedia("(prefers-color-scheme: dark)").matches);
 $("theme").onclick = () => theme(document.documentElement.dataset.theme!=="dark");
 window.addEventListener("pagehide",()=>reset(false));
-window.addEventListener("pageshow",event=>{if (event.persisted) reset();});
+window.addEventListener("pageshow",event=>{if (event.persisted) {reset();saving.discover();}});
 if (/Mac|iPhone|iPad/.test(navigator.platform)) {
   $("searchAll").querySelector("kbd").textContent = "⌘ K";
   $("shortcut").textContent = "⌘ + Enter to run";
 }
 reset();
-install(examples(),{replace:true}).catch(problem);
+install(examples(),{replace:true}).catch(problem).finally(saving.discover);

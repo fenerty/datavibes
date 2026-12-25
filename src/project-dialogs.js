@@ -1,5 +1,5 @@
 import { $, action, button, dismiss, download, field, modal, node, picker, problem, select, textbox } from "./ui.js";
-import { examples, maxProjectBytes, parseRecipe, recipe } from "./project.js";
+import { examples, maxProjectBytes, parseRecipe, projectDocument } from "./project.js";
 import { projectName } from "./workspace.js";
 import { folderPicker, matchSummary } from "./folder-picker.js";
 
@@ -38,33 +38,30 @@ function review(json) {
   return details;
 }
 
-function filename(name) {
+export function filename(name) {
   const base=name.replace(/[<>:"/\\|?*]/g,"_").replace(/[. ]+$/,"");
   return (base || "Workspace")+".datavibes.json";
 }
 
-export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reopen,folder}) {
+export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reopen,folder,saving}) {
   function saveProject() {
     const name=textbox(state.project.name || (state.project.demo?"Cycling":"Workspace"));
     name.maxLength=80;
     const kind=select([["workspace","Entire workspace"],["recipe",state.project.annotations?.length?"Views, schemas, and catalog annotations":"Saved views and schemas only"]]);
     const content=node("div");
-    modal("Save project",field("Project name",name),field("Include",kind),content);
+    const settings=button("Autosave and recovery",()=> {
+      try { saving.settings(projectName(name.value)); } catch (e) { problem(e); }
+    },"savingLink");
+    modal("Save project",field("Project name",name),field("Include",kind),content,settings);
     function build() {
-      const spec=recipe({...state.project,name:projectName(name.value)},state.catalog,
+      return projectDocument({...state.project,name:projectName(name.value)},state.catalog,
         kind.value==="workspace"?snapshot():null);
-      const json=JSON.stringify(spec,null,2);
-      if (new Blob([json]).size>maxProjectBytes) throw Error(kind.value==="workspace" ?
-        "Project exceeds 2 MB. Try saving without the workspace." :
-        "Project exceeds 2 MB. Shorten catalog descriptions or reduce the number of views.");
-      // Reject an invalid snapshot before offering a download.
-      parseRecipe(json);
-      return {spec,json};
     }
     const submit=action("Download project",()=>{
       const {json}=build();
       state.project.name=name.value.trim();
       download(json,filename(state.project.name));
+      saving.changed();
       dismiss();
     },"accent");
     function refresh() {
@@ -91,7 +88,7 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
     name.select();
   }
 
-  function confirmOpen(spec) {
+  function confirmOpen(spec,recovery=null) {
     const rows=[];
     const mapping=node("div",null,"inputMapping");
     const rules=spec.inputs.filter(t=>t.pattern);
@@ -135,6 +132,13 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
         "Opening replaces this session after the inputs and views pass validation."),
       note("Review the SQL first. Saved views and generated previews can run on open. Select Run yourself for unfinished drafts."),
       review(JSON.stringify(spec,null,2)));
+    const resume=node("input");
+    if (recovery) {
+      resume.type="checkbox";
+      const label=node("label",null,"check continueRecovery");
+      label.append(resume,"Continue crash recovery for this copy in this browser");
+      $("content").append(label);
+    }
     function markInput(item) {
       item.row.classList.add("mismatch");
       item.row.append($("error"));
@@ -165,7 +169,8 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
       try {
         const folderPlan=selection && {files:selection.files,confirm:"Open project"};
         await install({name:spec.name,sources,views:spec.views,annotations:spec.annotations,demo:spec.sample,folder:selection?.binding},
-          {replace:true,expected:spec.inputs,workspace:spec.workspace,preview,folderPlan});
+          {replace:true,expected:spec.inputs,workspace:spec.workspace,preview,folderPlan,
+            recovery:resume.checked?recovery:null});
       } catch(e) {
         const match=rows.find(({t})=>e.message.startsWith("Input changed for bronze."+t.name+":"));
         if (match) markInput(match);
@@ -191,16 +196,17 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
 
   function project() {
     modal("Project",node("h3",state.project.name || (state.project.demo?"Cycling example":"Local workspace"),"projectName"),
-      note("Work stays in this tab until you download a project. Save before closing or replacing it."));
+      note(saving.description()));
     const menu=node("div",null,"menu");
     menu.append(button("Save project",saveProject),button("Open project",openProject),
+      button("Autosave and recovery",()=>saving.settings()),button("Recovery copies",()=>saving.copies()),
       button(state.project.folder?"Manage folder":"Connect folder",()=>folder()),
       ...(state.project.folder?[button("Refresh folder",()=>folder(true))]:[]),
       button("Load cycling example",()=>{
         modal("Replace this session?",note("This clears all current inputs, results, views, and drafts."));
         action("Load example",()=>install(examples(),{replace:true}),"accent");
       }),button("Clear workspace",()=>{
-        modal("Clear workspace?",note("Remove files, views, pipelines, SQL drafts, and results from this tab. Original files and downloads stay on disk."));
+        modal("Clear workspace?",note("Remove files, views, pipelines, SQL drafts, and results from this tab. Source files and project files stay on disk. Clear stops both saving options. Delete browser copies separately under Recovery copies."));
         action("Clear workspace",()=>{dismiss();reset();},"accent");
       }));
     $("content").append(menu);
@@ -211,5 +217,5 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
       $("content").append(node("h3","Other pipelines"),list);
     }
   }
-  return {saveProject,project};
+  return {saveProject,project,confirmOpen};
 }

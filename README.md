@@ -16,7 +16,7 @@ This project grew out of the [SQL workspace in Present on Admission: Standard Er
 
 Open the web app or download **datavibes.html** and open it in a desktop browser. The file includes the engine, extensions, fonts, and notices. For a fixed version and SHA-256 checksum, see [GitHub Releases](https://github.com/fenerty/datavibes/releases). The web app follows main and may include newer changes.
 
-Your browser reads your files and runs the queries locally. The host sees ordinary requests when you visit or download. Save before closing or refreshing. Start with the synthetic cycling example or [seven public datasets](docs/DATASETS.md). Use public or synthetic data while evaluating this early version. There has been no independent security audit. Read about [privacy and limits](SECURITY.md).
+Your browser reads your files and runs the queries locally. The host sees ordinary requests when you visit or download. Save before closing or refreshing, or [choose local saving options](#protect-work-as-you-edit). Start with the synthetic cycling example or [seven public datasets](docs/DATASETS.md). Use public or synthetic data while evaluating this early version. There has been no independent security audit. Read about [privacy and limits](SECURITY.md).
 
 Start with **Build this pipeline → Prepare data → Save Silver & continue → Save Gold**. The example stacks two cycling exports and counts the repeated Thursday ride once. Look for five accepted rides and 91 miles. Each step shows the query and its results. No typing is required.
 
@@ -165,9 +165,19 @@ Folder CSV expects consistent line endings within each file. Quoted empty text a
 3. In a fresh tab, choose **Project → Open project → Review project**. Match each Bronze table to a CSV or Parquet file of the same format, column names, and types. Filenames and column order may change. Check the mapping yourself when several files have the same schema. A failed match leaves your current workspace intact.
 4. Choose **Open and run** for a fresh preview or **Open without preview** to resume editing first. Both validate inputs and saved views. Unfinished custom SQL waits for **Run**. The saved views remain separate from your edits until you explicitly save them. Use **Project → Other pipelines** to switch among workflows.
 
-The full workspace includes saved view definitions, visual settings, active step or editor selection, and original and edited SQL, including inactive drafts. Editing an earlier step keeps the prior downstream workflow under **Other pipelines**. Downloads are separate snapshots. Save again to keep subsequent changes. There is no automatic browser storage.
+The full workspace includes saved view definitions, visual settings, active step or editor selection, and original and edited SQL, including inactive drafts. Editing an earlier step keeps the prior downstream workflow under **Other pipelines**. Each download is a separate snapshot. Both automatic saving options start off.
 
 Project files are plain text, limited to 2 MB. They omit source files, rows, and cached results. Names, patterns, filters, SQL, and catalog annotations can still contain private values. Saving only definitions keeps views, schemas, and any annotations, and leaves out dashboards, export settings, visual steps, and drafts. Projects with accepted values, relationship, balance, or reconciliation rules use version 7. Other annotated projects use version 6. Versions 1 through 6 still open.
+
+## Protect work as you edit
+
+Choose **Project → Autosave and recovery** or use the link under **Save**. Each option saves the entire workspace, even if you last downloaded just the definitions. You can use either or both. See the [illustrated walkthrough](https://apf.fyi/datavibes/guide/#protect).
+
+- **Turn on recovery** before your first save. No file is required. The browser keeps a local copy after you close the tab. At the next visit in the same profile and location, choose **Review copies → Review**. Check the SQL, reconnect your files and choose **Open without preview**. Check **Continue crash recovery** if you want to keep updating that copy. Manage up to ten copies under **Project → Recovery copies**. Turning recovery off or clearing the workspace leaves the last copy available until deleted or cleared by the browser.
+- **Choose new file** to save to an unused `.datavibes.json` filename in a browser that supports direct writes. For a file you intend to replace, choose **Use existing project**, inspect the name and approve replacement. Confirming an overwrite in the new-file picker can erase a file immediately. File access ends for the app when the project closes. Choose a destination again when reopening. **Download project** remains available without direct writes.
+- Opening another project stops the previous project's saving. If you enable recovery on the cycling example and then import your first files, a separate recovery copy starts for them. File autosave stops. Refreshing a connected folder keeps the same destinations.
+
+Check the times at the bottom of the workspace. Recovery normally writes after half a second without changes, file autosave after five seconds. During continuous editing they try every two and fifteen seconds respectively. Click the toolbar status if saving pauses. You can lose changes since the last completed save, including work in an unconfirmed dialog. Browser copies can disappear and other pages on the same origin can read them. Keep your original data and a separate backup. See [privacy and limits](SECURITY.md#optional-local-saving).
 
 ## Know what counted
 
