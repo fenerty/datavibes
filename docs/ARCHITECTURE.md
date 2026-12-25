@@ -92,6 +92,14 @@ Use the regular worker to evaluate generated read-only expectation queries over 
 
 Derive direct column inputs from the parsed SQL of saved views. Follow value expressions and aliases, keeping table dependencies separate from column origins. Row selection, join predicates, and grouping can affect a result without supplying a projected value. Indicate partial coverage when an expression cannot be traced. Build the upstream and reverse walks from this session only. Do not infer lineage from name similarity, persisted hints, or sample records.
 
+### Exploring a column
+
+Keep the selected field and navigation trail in the current catalog session. Search names, descriptions and tags locally. Only an explicit profile request scans a column for statistics and frequent values. Resolve identifiers against the current schema and run bounded, read-only queries through the existing worker. Support Stop. Discard observations on navigation or rebinding and keep them out of the project, history, startup, recovery and exports. Route a saved profile tab back to Overview on reopen.
+
+Use the same profiling query in the CLI. Return only counts by default. Exposing the minimum, maximum and frequent values requires an explicit request. Profile values can identify people even when the caller only sees a few distinct groups.
+
+Share the impact walk between the CLI and Catalog. Follow qualified references through saved views, then attach catalog expectations and dashboard bindings, including indirect and reference-side uses. Distinguish known value inputs from potential effects on which rows survive. Show incomplete traces and stop at files, including outputs of native jobs. Never infer how Python or a materialized dbt step produced those files. Navigation to checks and dashboards uses current project objects. Derive these links on demand without executing the dependent assets or introducing a project version.
+
 ## Folder refresh
 
 Version 3 adds `pattern` and `recordKey` only to folder inputs. A null key means compare all columns. A named key must exist in the saved input schema. Support definitions alone or a full workspace and allow single-file inputs alongside the rules. Continue to emit versions 1 and 2 for projects without folder tables.

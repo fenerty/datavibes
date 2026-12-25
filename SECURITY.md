@@ -60,6 +60,8 @@ Only the selected standalone tables change on **Refresh files**. Replacements re
 
 ## Local catalog
 
+Profiles scan the full column. The browser shows actual minimum, maximum and frequent values only after you run the profile. These results stay in memory and are discarded on leaving the tab. Reopening a project returns to Overview. CLI profiles return counts by default. Use `--show-values` only when the recipient and terminal logs are authorized to receive data. Dashboard links identify saved visualizations and filter columns without including the filter choices.
+
 Descriptions, tags, accepted values, and expectation thresholds are included in a saved project, including the definitions-only option. Keep private notes out of a file you intend to share. The browser renders metadata as text and restricts rules to a small set of generated queries. Reviewing failed rows can expose sensitive values in the SQL editor. Query results, pass counts, and computed lineage stay out of project files. The standalone dashboard exporter does not include catalog annotations or lineage.
 
 Tags label data. They confer no privileges, masking, or redaction. A projected value can depend on records selected by other fields. A lineage diagram cannot certify that a value is safe to release. Use file permissions and an isolated environment to control access.

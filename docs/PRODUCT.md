@@ -72,6 +72,8 @@ A person or their agent can prepare an input with trusted local Python, import s
 
 Select a relation and see what one row represents, its columns, their descriptions and tags, quality expectations, and upstream and downstream dependencies. A learner should be able to explain a metric, find unexpected records, follow a renamed field through a join, and inspect the defining SQL. Keep the same metadata and checks accessible from a terminal. Search descriptions and tags alongside names.
 
+Carry the selected field across the schema, a small sample and an explicit full-column profile. Let a person inspect both copies of a duplicate, return to the failed rule, fix a saved definition and verify the result. Before changing a measure, show the checks, filters and charts that use it. Distinguish a traced value from a possible change in which rows contribute. Stop at files and mark uncertain paths.
+
 This is a local dictionary for one workspace. Tags describe data. They never grant or restrict access. Keep roles, identity management, and governance simulations out of the everyday interface. If a future exercise requires permissions, isolate that exercise and make its trust boundary explicit.
 
 ## Training and evaluation
