@@ -170,7 +170,7 @@ test("only ordered view SQL can enter grading from a browser save, single file, 
   assert.deepEqual(readSubmission(file),views);
   const entry = {name:table,sql:"SELECT 1"};
   for (const invalid of [
-    "{", Buffer.from([0xff]), " ".repeat(maxProjectBytes+1), {version:8,views}, {version:1},
+    "{", Buffer.from([0xff]), " ".repeat(maxProjectBytes+1), {version:9,views}, {version:1},
     {version:1,views:Array(1025).fill(entry)}, {version:1,views:[entry,views[1]]},
     ...[{file:"helper.sql"},{name:"bronze.x"},{name:"gold.bad/name"},{sql:" "},{sql:"a".repeat(16001)},
       {sql:"SELECT\0 1"}].map(change=>({version:1,views:[{...entry,...change}]}))

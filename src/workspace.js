@@ -84,7 +84,7 @@ export function readWorkspace(input) {
   const pipeline=w.pipeline===null?null:readPipeline(w.pipeline);
   const others=list(w.others,100).map(readPipeline);
   const boards=w.boards===undefined?undefined:readBoards(w.boards);
-  const panel=choice(w.panel,["pipeline","editor","columns","lineage","sample","quality","dashboard"]);
+  const panel=choice(w.panel,["pipeline","editor","columns","lineage","sample","quality","dashboard","jobs"]);
   requireValue(panel!=="pipeline" || pipeline);
   requireValue(panel!=="dashboard" || boards);
   return {drafts,active:position(w.active,drafts.length),selected:text(w.selected,72),panel,pipeline,others,

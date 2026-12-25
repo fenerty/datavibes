@@ -1,7 +1,7 @@
 const {validateName, recipe, parseRecipe, queryOf, keyOf, maxProjectBytes} = require("../src/project.js");
 const {projectName} = require("../src/workspace.js");
 const {readBoards, validateBoards} = require("../src/dashboard-model.js");
-const {dashboardSQL, optionsSQL} = require("../src/dashboard-sql.js");
+const {validateDashboard, validateCheck} = require("../src/job-runner.js");
 const {readAnnotations, validateAnnotations} = require("../src/catalog-model.js");
 const files = require("./files.cjs");
 
@@ -54,7 +54,7 @@ function source(dir) {
   catch (e) { throw Error("Cannot read datavibes.json. " + e.message); }
 }
 
-function read(dir, text = source(dir)) {
+function read(dir, text = source(dir), {allowEmpty=false}={}) {
   let doc;
   try { doc = JSON.parse(text); }
   catch (e) { throw Error("Cannot read datavibes.json. " + e.message); }
@@ -66,7 +66,7 @@ function read(dir, text = source(dir)) {
     if (seen.has(key)) throw Error("Duplicate name: " + key);
     seen.add(key);
   }
-  const sources = list(doc.inputs, 1024, "Bronze inputs", 1).map(item => {
+  const sources = list(doc.inputs, 1024, "Bronze inputs", allowEmpty ? 0 : 1).map(item => {
     shape(item, ["name","file"], "input");
     validateName(item.name);
     unique("bronze." + item.name);
@@ -147,21 +147,9 @@ function serialize(project, catalog) {
 
 async function validate(project, {catalog, request}) {
   validateBoards(project.boards, catalog);
-  for (const layout of project.boards?.items ?? []) {
-    const table = item => catalog.find(t => keyOf(t) === item.source);
-    for (const f of layout.filters) await request({op:"run", sql:optionsSQL(table(f), f.column)});
-    for (const w of layout.widgets) await request({op:"run", sql:dashboardSQL(table(w), w)});
-  }
+  for (const layout of project.boards?.items ?? []) await validateDashboard(layout,catalog,request);
   const checks = [];
-  for (const {name, sql} of project.checks) {
-    let reply;
-    try { reply = await request({op:"run", sql}); }
-    catch (error) { throw Error("Check “" + name + "” failed to run. " + error.message); }
-    const {fields, types, rows, more} = reply;
-    if (fields.length !== 1 || rows.length !== 1 || more || types[0] !== "BOOLEAN")
-      throw Error("Check “" + name + "” must return exactly one BOOLEAN.");
-    checks.push({name, passed:rows[0][0] === true});
-  }
+  for (const check of project.checks) checks.push(await validateCheck(check,request));
   return checks;
 }
 

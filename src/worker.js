@@ -337,9 +337,12 @@ import { createColumnTracer } from "./column-lineage.js";
     return {version:scalar(connection.query("SELECT version()")), catalog:[...catalog.values()], folderStats};
   }
 
-  function scanViews() {
-    for (const {layer, name} of catalog.values()) {
-      if (layer === "bronze") continue;
+  function scanViews(only) {
+    const entries=only===undefined ? catalog.values() : [catalog.get(only)];
+    for (const entry of entries) {
+      if (!entry) throw Error("Select an existing table to scan.");
+      const {layer,name}=entry;
+      if (only===undefined && layer==="bronze") continue;
       // A count alone can skip expressions such as casts. Consume every
       // value in a scalar aggregate without returning the rows to JS.
       try {
@@ -461,6 +464,11 @@ import { createColumnTracer } from "./column-lineage.js";
         postMessage(result);
       } else if (status === "ready" && data.op === "run") {
         postMessage(run(data));
+      } else if (status === "ready" && data.op === "scan" && typeof data.key === "string") {
+        scanViews(data.key);
+        postMessage({scanned:true});
+      } else if (status === "ready" && data.op === "dependencies") {
+        postMessage({depends:validate(data.sql).depends});
       } else if (status === "ready" && data.op === "trial") {
         postMessage(runTrial(data,{connection,catalog,run,scanViews}));
       } else if (status === "ready" && data.op === "describe") {
