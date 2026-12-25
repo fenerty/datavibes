@@ -14,9 +14,15 @@ Two entry points share one project format and execution policy. The self-contain
 
 The reference case has six rows across two files. The sum is 104 miles. Counting the repeated Thursday ride once gives 91. Counting each distance once gives 78 because two different rides cover 13 miles. Use those three answers to test changes to the workflow.
 
+## Workspace
+
+Organize a project's named queries, notebooks and dashboards in folders. Keep a separate Catalog for Bronze tables and Silver and Gold views. Let users search across both, switch tabs without losing edits or their place, and close a tab without deleting its contents. Reopening the full project brings back the current folder and saved work. Tab layout and cursor positions are temporary.
+
+Keep a working query and its most recently saved SQL together. Compare and restore should make an experiment reversible without running it or implying the underlying data was versioned. Promote a draft in place. Duplicate only by explicit request. Offer a plain SQL download for local review. Keep workspace names and edits out of definitions-only downloads.
+
 ## SQL notebook
 
-Open one named notebook from New or return via Notebook. A person can write a question in a text cell, compare several SQL approaches and inspect the results directly below each query. Keep the compact catalog and familiar shortcuts in reach. Give a failed cell focus, mark any skipped results stale and make it easy to fix and rerun. Saving the entire workspace keeps the working notes and unfinished SQL. A separate Save as view action adds a definition to Silver or Gold.
+Create a named notebook from New or Workspace. Return to the active one via Notebook. A person can write a question in a text cell, compare several SQL approaches and inspect the results directly below each query. Keep the compact catalog and familiar shortcuts in reach. Give a failed cell focus, mark any skipped results stale and make it easy to fix and rerun. Saving the entire workspace keeps the working notes and unfinished SQL. A separate Save as view action adds a definition to Silver or Gold.
 
 ## Pipeline builder
 

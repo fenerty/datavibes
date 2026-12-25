@@ -30,13 +30,24 @@ Start with **Build this pipeline → Prepare data → Save Silver & continue →
 
 Editing a step's SQL pauses its controls. Run with Ctrl+Enter or ⌘+Enter. Continue with the edited query or choose **Use controls** to return to generated SQL. The edited query remains a draft in **SQL editor**. Use **Catalog → Lineage** on a saved view to inspect its inputs and edit its definition.
 
+## Organize your workspace
+
+Open **Workspace → Create → Folder**. Use **Create** inside the folder for a query, notebook or dashboard. Dashboard creation needs a saved Gold view. Use **Ctrl+K** or **⌘+K** to find items by name or search the catalog. Each item's **⋯** menu lets you rename, move or delete it. Empty a folder before deleting it. The [workspace walkthrough](https://apf.fyi/datavibes/guide/#objects) starts with the cycling example.
+
+- **Save query** names a draft in the current workspace folder. On later saves it replaces the saved SQL. **Compare** shows that text beside your working edits. **Restore saved SQL** discards the edits without running anything. **Duplicate** starts an independent query from the current working text.
+- **Save as view** creates or replaces a Silver or Gold catalog definition. Subsequent edits to your named query leave that view alone.
+- **Save** or **Ctrl+S** / **⌘+S** saves the project. Choose the entire workspace to keep folders, saved SQL and unfinished edits. Closing a tab leaves the item in the workspace. Open tabs, selections and previews last only in the session.
+- For Git review, use **⋯ → Download saved SQL**. Check the SQL for private values before committing it. This exports one plain-text query. The comparison covers a single saved version of the SQL and cannot restore past data.
+
+A project supports up to 100 folders and 1,024 SQL drafts including named queries. Use distinct names within a folder for each item type. Dashboard names must be unique across the project. Names differing only by case count as the same.
+
 ## Work in a SQL notebook
 
 Choose **New → Notebook**. Name it, press Enter and run `SELECT * FROM gold.weekly_miles` in the cycling example. Add SQL with **+ Code** or write a note with **+ Text**. [Compare the three ways of counting rides](https://apf.fyi/datavibes/guide/#notebook) in the visual guide.
 
 - **Ctrl+Enter** or **⌘+Enter** runs the current cell. **Shift+Enter** runs and advances. **Run all** runs nonempty SQL cells in order until the first error or **Stop**. A skipped previous result is marked stale.
 - The cell menu moves, inserts and deletes cells. Use **Save as view** to create a Silver or Gold definition from a query. The ordinary **Save** action keeps the notebook in your project.
-- Return with **Notebook**. Each project has one notebook with up to 100 cells of 16,000 characters each. Use one read-only SELECT or WITH statement per SQL cell. Every preview shows up to 200 rows. Large runs can clear earlier previews to limit memory. Run a cell again to see its results.
+- Return to the current notebook with **Notebook** or choose another in **Workspace**. Each project supports up to 12 notebooks with up to 100 cells of 16,000 characters each. Switching notebooks clears previous results. Use one read-only SELECT or WITH statement per SQL cell. Every preview shows up to 200 rows. Large runs can clear earlier previews to limit memory. Run a cell again to see its results.
 
 ## Explore the catalog
 
@@ -185,7 +196,7 @@ Folder CSV expects consistent line endings within each file. Quoted empty text a
 
 The full workspace includes saved view definitions, visual settings, active step or editor selection, and original and edited SQL, including inactive drafts. Editing an earlier step keeps the prior downstream workflow under **Other pipelines**. Each download is a separate snapshot. Both automatic saving options start off.
 
-Project files are plain text, limited to 2 MB. They omit source files, rows, and cached results. Names, patterns, filters, SQL, and catalog annotations can still contain private values. Saving only definitions keeps views, schemas, and any annotations, and leaves out dashboards, export settings, visual steps, and drafts. A full workspace with a notebook uses version 9, including the notes, SQL and active cell. Projects without a notebook still use the earliest applicable version through 8. This build reads versions 1–9. Definitions-only saves omit notebooks and jobs. Opening or recovering a project never runs notebook cells. Check the full workspace for private names, checks and run details before sharing.
+Project files are plain text, limited to 2 MB. They omit source files, rows, and cached results. Names, patterns, filters, SQL, and catalog annotations can still contain private values. Saving only definitions keeps views, schemas, and any annotations, and leaves out dashboards, export settings, visual steps, and drafts. This build reads versions 1–10. A full workspace with folders, named queries, multiple notebooks or the Workspace browser open uses version 10. Other saves keep the earliest applicable version, including version 9 for a single notebook. Definitions-only saves omit workspace items and jobs. Opening or recovering a project never runs named queries or notebook cells. Check the full workspace for private names, checks and run details before sharing.
 
 ## Protect work as you edit
 

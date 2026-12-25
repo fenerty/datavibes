@@ -23,7 +23,7 @@ function iconButton(name,fn,path,cls="") {
   return b;
 }
 
-export function dashboards(state,{table,install,show:enter,queryBatch,openQuery,stop,startPipeline,saveProject,snapshot}) {
+export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch,openQuery,stop,startPipeline,saveProject,snapshot}) {
   const root=$("dashboard"),head=$("dashHead"),filters=$("dashFilters"),canvas=$("dashGrid");
   const status=$("dashStatus"),panel=$("dashInspector");
   const plots=plotArea();
@@ -58,8 +58,11 @@ export function dashboards(state,{table,install,show:enter,queryBatch,openQuery,
     editing=!item.widgets.length;
     enter();
   }
-  function create(key) {
-    createBoard(state.catalog,key,names(),append);
+  function create(key,folder=0) {
+    createBoard(state.catalog,key,names(),item=>{
+      if (folder) item.folder=folder;
+      append(item);
+    });
   }
   async function open() {
     if (!board() && state.project.demo && state.tutorial?.every(v=>state.project.views.includes(v))) {
@@ -116,6 +119,7 @@ export function dashboards(state,{table,install,show:enter,queryBatch,openQuery,
     renderHeader();
   }
   function renderHeader() {
+    updateTabs();
     const current=board();
     const title=select(names().map((name,i)=>[i,name]),state.boards.active);
     title.setAttribute("aria-label","Dashboard");
@@ -429,6 +433,7 @@ export function dashboards(state,{table,install,show:enter,queryBatch,openQuery,
     if (reveal) focusInspector();
   }
   function show(deferred=false) {
+    updateTabs();
     root.hidden=false;
     root.classList.toggle("dashEditing",editing);
     panel.hidden=!editing;
