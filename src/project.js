@@ -6,7 +6,7 @@ import { validatePattern } from "./folder-files.js";
 import { readAnnotations, validateAnnotations } from "./catalog-model.js";
 
 export const maxProjectBytes = 2_000_000;
-export const maxProjectVersion = 12;
+export const maxProjectVersion = 13;
 export const keyOf = t => t.layer + "." + t.name;
 export const quoted = name => '"' + name.replaceAll('"', '""') + '"';
 export const queryOf = t => "SELECT " + (t.columns.length > 150
@@ -29,6 +29,9 @@ export function validateName(name) {
 }
 
 function dashboardVersion(boards) {
+  if (!boards) return 0;
+  if (boards.items.some(b => b.pages || b.filters.some(f => f.targets) ||
+      b.exportSettings?.driverTargets || b.exportSettings?.filters.some(f => f.targets))) return 13;
   return boards.items.some(board => board.exportSettings !== undefined) ? 5 : 4;
 }
 
@@ -51,8 +54,13 @@ export function recipe(project, catalog, workspace) {
   if (annotations.length) base.annotations=annotations;
   if (saved && (project.jobs || saved.panel==="jobs"))
     base.jobs=readJobs(project.jobs || {runs:[],checks:[]});
-  const version=inputs.some(t=>t.renames) || groupedJoin(saved)?12:hasParameters(saved)?11:saved?.organizer?10:saved?.notebook?9:base.jobs?8:annotations.length || saved?.panel==="quality" ? catalogVersion(annotations) :
-    saved?.boards?dashboardVersion(saved.boards):inputs.some(t=>t.pattern)?3:saved?2:1;
+  const version=Math.max(
+    dashboardVersion(saved?.boards),
+    inputs.some(t=>t.renames) || groupedJoin(saved)?12:0,
+    hasParameters(saved)?11:0, saved?.organizer?10:0, saved?.notebook?9:0, base.jobs?8:0,
+    annotations.length || saved?.panel==="quality"?catalogVersion(annotations):0,
+    inputs.some(t=>t.pattern)?3:saved?2:1
+  );
   return saved?{version,name:projectName(project.name || "Workspace"),...base,workspace:saved}:
     {version,...base};
 }
@@ -114,8 +122,8 @@ export function parseRecipe(text) {
         columns.length > 1024 || columns.some(c => !Array.isArray(c) || c.length !== 2 || c.some(s => typeof s !== "string")))
       throw Error("Invalid input specification.");
     if ("renames" in input) {
-      if (data.version!==12 || data.sample || "pattern" in input || "recordKey" in input)
-        throw Error("Renamed fields require standalone inputs in a version 12 project.");
+      if (data.version<12 || data.sample || "pattern" in input || "recordKey" in input)
+        throw Error("Renamed fields require standalone inputs in a version 12 or later project.");
       return {name,format,columns,renames:readRenames(input.renames,columns)};
     }
     if ("pattern" in input || "recordKey" in input) {
@@ -156,12 +164,15 @@ export function parseRecipe(text) {
   }
   if (data.version===1 || (data.version===3 && !("workspace" in data))) return base;
   const workspace=readWorkspace(data.workspace);
-  if ((data.version===12)!==(inputs.some(t=>t.renames) || groupedJoin(workspace)))
+  const dashboardFormat=dashboardVersion(workspace.boards);
+  if ((data.version===13)!==(dashboardFormat===13))
+    throw Error("Dashboard pages and scoped filters require version 13. Older designs use an earlier version.");
+  if (data.version<13 && (data.version===12)!==(inputs.some(t=>t.renames) || groupedJoin(workspace)))
     throw Error("Version 12 requires renamed fields or grouped joins.");
   if (data.version<12 && hasParameters(workspace)!==(data.version===11))
     throw Error("Query and notebook parameter settings require project version 11 or later.");
   if (data.version===10 && !workspace.organizer) throw Error("Version 10 requires workspace settings.");
-  if (data.version<6 && workspace.boards && dashboardVersion(workspace.boards)!==data.version)
+  if (data.version<6 && workspace.boards && dashboardFormat!==data.version)
     throw Error("Version 5 requires a saved dashboard export. Older versions cannot include one.");
   if (workspace.selected ? !seen.has(workspace.selected) : seen.size>0 || !["editor","jobs","notebook","workspace"].includes(workspace.panel))
     throw Error("The selected table is missing from this project.");

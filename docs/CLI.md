@@ -56,7 +56,7 @@ Use `node cli/datavibes.cjs COMMAND DIRECTORY` or `pnpm dv COMMAND DIRECTORY`. F
 | `launch DIR --trust` | Open the dedicated Jobs window for one reviewed plan. The optional `--pin` checks its definition digest. Native work requires confirmation in Jobs. |
 | `python DIR --file prepare.py --table bronze.orders --format parquet --trust` | [Run one trusted script](PYTHON.md). The optional `--python` selects an absolute interpreter path and `--input` lists ordered Bronze aliases. Native code runs with your permissions. |
 | `dbt DIR --target target --file dbt.json` | [Import compatible compiled DuckDB models, tests and documentation](DBT.md). The mapping file is optional. |
-| `run DIR` | Scan tables and run checks and dashboards, log outcomes and publish a version 8 workspace on success. Supports `--out NAME.datavibes.json` and `--replace`. |
+| `run DIR` | Scan tables and run checks and dashboards, log outcomes and publish a workspace (version 8 or later) on success. Supports `--out NAME.datavibes.json` and `--replace`. |
 | `runs DIR` | [Inspect recent runs](LOCAL-JOBS.md), including failures. Use `--id RUN_ID` for one. |
 | `catalog DIR` | Return columns, types, table dependencies, direct column inputs, and annotations. Optionally restrict to `--table gold.ride_log`. |
 | `profile DIR --table gold.ride_log --column miles` | Count rows, nulls and distinct non-null values in one column. Add `--show-values` to include the minimum, maximum and frequent values. |
@@ -203,13 +203,35 @@ The following smaller manifest works with the files from the rides exercise.
 | Field | Values and defaults |
 | --- | --- |
 | `title`, `kind` | Required title and one of `counter`, `line`, `bar`, `table`. |
+| `page` | Optional zero-based page index when the dashboard declares `pages`. Defaults to 0. |
 | `source` | Qualified Gold name. Defaults to the board's source. |
 | `op`, `measure` | Choose `count` for rows, `distinct` with a column, or `sum`, `avg`, `min`, `max` with a numeric column. Omit both for a table. |
 | `group` | Required grouping column for bars and lines. Optional table sort column. Omit for counters. |
 | `sort`, `limit` | Use `value`, `label`, or `recent`. Set 1–100 displayed items. Defaults are 10 bars by value, 30 line points by recency, and 25 table rows. |
 | `width`, `color` | Choose `third`, `half`, or `full` and `blue`, `teal`, `purple`, `orange`, or `rose`. |
 
-A dropdown is a column name or an object with `source` and `column`. It affects widgets on that source. A counter counts Gold rows, so use a sum of a precomputed count when each Gold row represents a group.
+A dropdown is a column name or an object with `column`, optional `source` and optional `targets`. By default it affects all widgets on its Gold source across all pages. A counter counts Gold rows, so use a sum of a precomputed count when each Gold row represents a group.
+
+### Dashboard pages and scoped filters
+
+In a version 1 manifest, the following dashboard opens on Overview. Selecting a distance changes the total. The comparison chart and the detail table keep their full results.
+
+```json
+{
+  "name": "Ride report",
+  "source": "gold.ride_log",
+  "pages": ["Overview", "Details"],
+  "page": 0,
+  "filters": [{"column": "distance_band", "targets": [0]}],
+  "widgets": [
+    {"title": "Selected miles", "kind": "counter", "op": "sum", "measure": "miles"},
+    {"title": "All distances", "kind": "bar", "op": "count", "group": "distance_band"},
+    {"title": "All rides", "kind": "table", "page": 1}
+  ]
+}
+```
+
+Use up to eight unique page names of at most 60 characters. The dashboard’s `page` selects its opening tab. Widget and dashboard page numbers start at zero. Each `targets` list must contain one or more distinct zero-based indexes into the entire `widgets` array. All targets must use the filter’s Gold source. Update these indexes when editing the manifest by hand. The browser remaps them when you rearrange widgets. Pages or scoped filters produce a version 13 workspace. The author reviews and saves HTML export settings separately in the browser.
 
 ## Troubleshooting imports
 
@@ -219,7 +241,7 @@ If a CSV stops loading after an append, check the header, separator, quoting, nu
 
 Keep the manifest, SQL, exact input versions, and the datavibes revision. Use fixed dates and explicit ordering where order matters. Checks run separately from previews and exports, so volatile expressions may produce different answers. To try a new month, replace the inputs in a copy of the directory and build again. The CLI binds the current files each time. Opening the old browser project against new files also checks their schemas.
 
-The CLI manifest and browser project are different documents. Ordinary builds with annotations use version 6, or version 7 for any of the four extended rules. They include schemas, saved SQL, dashboard layouts, and catalog annotations. Ordinary builds exclude file paths, CLI SQL checks, evaluation cases, quality results, inferred lineage, and source records. The explicit `run` command includes the checks and bounded history. Review the SQL and names for private details before sharing any full project. To carry edited metadata back from the browser, review and copy the relevant `annotations` entries into the manifest. Run `validate` against the corresponding SQL and inputs. Keep both JSON files and SQL private when they contain sensitive names or literals.
+The CLI manifest and browser project are different documents. Annotations require at least version 6, or version 7 for any of the four extended rules. They include schemas, saved SQL, dashboard layouts, and catalog annotations. Ordinary builds exclude file paths, CLI SQL checks, evaluation cases, quality results, inferred lineage, and source records. The explicit `run` command includes the checks and bounded history. Review the SQL and names for private details before sharing any full project. To carry edited metadata back from the browser, review and copy the relevant `annotations` entries into the manifest. Run `validate` against the corresponding SQL and inputs. Keep both JSON files and SQL private when they contain sensitive names or literals.
 
 For [dbt tests and Python models](PLATFORM.md#can-i-use-dbt-or-python), use the explicit import and task commands. A local SQL check can reuse a compatible failing-row query after adapting its table references.
 
