@@ -68,14 +68,14 @@ function plan({dir, file, table, python, input, format = "csv", replace = false}
     inputs, initial:inputs.map(stamp), dependsOn, script, executable};
 }
 
-async function validate({dir, table, candidate}) {
+async function validate({dir, table, candidate},signal) {
   const project = manifest.read(dir, candidate);
   // The worker scans every Silver and Gold value. Include the new Bronze
   // file even when no downstream SQL reads it or only some columns are used.
   const guard = {layer:"silver", name:"dv_scan_" + randomUUID().replaceAll("-",""),
     sql:'SELECT * FROM bronze."' + table.slice(7) + '"'};
   const views = [...project.views, guard];
-  return withSession({sources:project.sources, views, redactErrors:true}, async session => {
+  return withSession({sources:project.sources, views, redactErrors:true, signal}, async session => {
     const {catalog, request} = session;
     const clean = catalog.filter(t => t.name !== guard.name || t.layer !== guard.layer);
     const quality = await runQuality(project.annotations, clean, request);
@@ -121,12 +121,15 @@ async function runPython(opts, report = () => {}) {
   let step = "Python did not finish successfully.";
   let rows;
   try {
-    await execute(task);
+    opts.signal?.throwIfAborted();
+    await execute({...task,signal:opts.signal});
+    opts.signal?.throwIfAborted();
     step = "Check the output file, its schema, downstream views, checks and expectations.";
     let checked;
     try { checked = stamp(files.input(task.dir, task.stage, Number.MAX_SAFE_INTEGER)); }
     catch { throw Error("Write one nonempty regular " + format.toUpperCase() + " file to sys.argv[1]."); }
-    rows = await validate(task);
+    rows = await validate(task,opts.signal);
+    opts.signal?.throwIfAborted();
     step = "Could not publish the output. Check for concurrent changes and available disk space.";
     publish(task, checked);
   } catch (error) {

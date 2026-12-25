@@ -61,8 +61,8 @@ function plan(dir, original, project, {tasks,sources}) {
   return {json, written, repeat};
 }
 
-async function validate(project, tasks, report) {
-  return withSession({...project,checkViews:false,redactErrors:true}, async ({catalog,request,version})=>{
+async function validate(project, tasks, report, signal) {
+  return withSession({...project,signal,checkViews:false,redactErrors:true}, async ({catalog,request,version})=>{
     const byOutput = new Map(tasks.map(t=>[t.output,t]));
     const tests = new Map(tasks.filter(t=>t.kind==="test").map(t=>[t.name,t]));
     for (const {output,dependsOn} of tasks) {
@@ -93,11 +93,11 @@ async function validate(project, tasks, report) {
       throw Error(reason+". Review the run before importing again.");
     }
     manifest.serialize(project,catalog);
-    return version;
+    return {version,catalog};
   });
 }
 
-async function importDbt(opts, report=()=>{}) {
+async function importDbt(opts, report=()=>{}, validated) {
   const {dir} = opts;
   const original = manifest.source(dir);
   const project = manifest.read(dir,original);
@@ -118,11 +118,12 @@ async function importDbt(opts, report=()=>{}) {
       }
     }
     const candidate = manifest.read(dir,json);
-    const version = await validate(candidate,input.tasks,report);
+    const {version,catalog} = await validate(candidate,input.tasks,report,opts.signal);
     const dest = files.input(dir,"datavibes.json",maxProjectBytes);
     if (manifest.source(dir) !== original || [...written].some(([file,sql])=>files.sql(dir,file)!==sql))
       throw Error("Project changed during import. Review your edits before retrying.");
     if (json !== original) files.publish(dest,json,true);
+    validated?.(candidate,catalog);
     const models = input.tasks.filter(t=>t.kind==="dbt").length;
     return {version,models,tests:input.tasks.length-models,matchedRun:input.verified,
       reused:repeat,outputs:input.tasks.map(t=>t.output)};

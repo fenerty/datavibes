@@ -7,12 +7,12 @@ const runner = path.resolve(__dirname, "../dist/runner.html");
 // Distinguish rejected SQL from failures to launch or control the browser.
 class QueryError extends Error {}
 
-async function launch() {
+async function launch(headless=true) {
   const executablePath = process.env.DV_BROWSER;
   const candidates = executablePath ? [{executablePath}] : [{}, {channel:"chrome"}, {channel:"msedge"}];
   for (const candidate of candidates) {
     try {
-      return await chromium.launch({headless:true, chromiumSandbox:true, ...candidate});
+      return await chromium.launch({headless, chromiumSandbox:true, ...candidate});
     } catch {
       // Never turn off Chromium's sandbox. Try another installed browser.
     }
@@ -42,10 +42,14 @@ async function dispatch(session, message) {
 
 // The CLI resolves and approves local file paths before calling this adapter.
 // Each invocation gets a fresh browser and one disposable Session.
-async function withSession({sources, views, expected, checkViews = true, redactErrors = false}, use) {
+async function withSession({sources, views, expected, checkViews = true, redactErrors = false, signal}, use) {
   if (!fs.existsSync(runner)) throw Error("Run pnpm build to prepare the local CLI engine.");
+  signal?.throwIfAborted();
   const browser = await launch();
+  const stop=()=>browser.close().catch(()=>{});
+  signal?.addEventListener("abort",stop,{once:true});
   try {
+    signal?.throwIfAborted();
     const page = await browser.newPage({offline:true, serviceWorkers:"block", acceptDownloads:false});
     await page.goto(pathToFileURL(runner).href);
     if (sources.length) {
@@ -78,8 +82,9 @@ async function withSession({sources, views, expected, checkViews = true, redactE
     const info = await request({op:"start", sources:inputs, views, expected, checkViews});
     return await use({...info, request});
   } finally {
+    signal?.removeEventListener("abort",stop);
     await browser.close();
   }
 }
 
-module.exports = {withSession, QueryError};
+module.exports = {withSession, QueryError, launch};

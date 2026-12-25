@@ -50,6 +50,14 @@ async function job(opts) {
   const kind=command==="run"?"sql":command;
   const taskName=/^bronze\.[a-z_][a-z0-9_]{0,62}$/.test(opts.table) ? "Prepare "+opts.table : "Run Python task";
   const label={sql:"Run workspace",dbt:"Import dbt project",python:taskName}[kind];
+  return recordJob({dir,kind,label,trigger:"CLI"},async report=>{
+    if (kind==="python") return {summary:await require("./python.cjs").runPython(opts,report)};
+    if (kind==="dbt") return {summary:await require("./dbt.cjs").importDbt(opts,report)};
+    return sqlJob(opts,report);
+  });
+}
+
+async function recordJob({dir,kind,label,trigger},work) {
   manifest.source(dir);
   const guard=path.join(dir,lock);
   let fd;
@@ -57,12 +65,10 @@ async function job(opts) {
   catch { throw Error("Cannot acquire the project job lock. Check the directory and any other running job."); }
   try {
     const original=source(dir),recent=read(original);
-    const {report,finish}=startRun(kind,label,"CLI");
+    const {report,finish}=startRun(kind,label,trigger);
     let summary,publish,row,records;
     try {
-      if (kind==="python") summary=await require("./python.cjs").runPython(opts,report);
-      else if (kind==="dbt") summary=await require("./dbt.cjs").importDbt(opts,report);
-      else ({summary,publish}=await sqlJob(opts,report));
+      ({summary,publish}=await work(report));
       row=finish(summary.ok===false?"Review the failed tasks.":undefined);
       records=addRun(recent,row);
       if (publish && source(dir)!==original) throw Error("Job history changed during execution.");
@@ -90,4 +96,4 @@ async function job(opts) {
   }
 }
 
-module.exports={job,runs};
+module.exports={job,runs,recordJob};

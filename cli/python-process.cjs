@@ -36,17 +36,19 @@ function interpreter(dir, python) {
 // Only a caller-reviewed interpreter and script may enter this path.
 // Isolated mode and a small environment prevent accidental imports and
 // credential inheritance. Trusted Python still has the caller's privileges.
-function execute({dir, executable, script, output, inputs}, timeout = 60000) {
+function execute({dir, executable, script, output, inputs, signal}, timeout = 60000) {
   const env = {};
   for (const key of ["SystemRoot","TEMP","TMP","TMPDIR","LANG","LC_ALL","HOME","USERPROFILE"])
     if (process.env[key]) env[key] = process.env[key];
   return new Promise((resolve, reject) => {
     const child = spawn(executable, ["-I","-B",script,output,...inputs], {
-      cwd:dir, env, windowsHide:true, shell:false, stdio:"ignore", timeout, killSignal:"SIGKILL"
+      cwd:dir, env, windowsHide:true, shell:false, stdio:"ignore", signal, timeout, killSignal:"SIGKILL"
     });
-    child.once("error", () => reject(Error("Could not start Python. " + missing)));
+    let failed=false;
+    child.on("error", () => {failed=true;});
     child.once("close", (code, signal) => {
-      if (signal === "SIGKILL") reject(Error("Python task exceeded the time limit or was stopped."));
+      if (failed) reject(Error("Could not start Python or execution stopped. " + missing));
+      else if (signal === "SIGKILL") reject(Error("Python task exceeded the time limit or was stopped."));
       else if (code !== 0) reject(Error("Python task failed. Check the script and interpreter in a private terminal."));
       else resolve();
     });
