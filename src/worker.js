@@ -1,6 +1,7 @@
 import { runTrial } from "./eval-trial.js";
 import { createColumnTracer } from "./column-lineage.js";
 import { prepareParameters } from "./parameters.js";
+import { readRenames } from "./field-map.js";
 
 // The build prepends DuckDB's blocking browser bindings. This worker owns one
 // immutable set of sources and views. A change or Stop creates a new worker.
@@ -220,13 +221,22 @@ import { prepareParameters } from "./parameters.js";
     return schemas;
   }
 
-  function bronzeQuery(name, reader, expected) {
+  function bronzeQuery(name, reader, expected, renames) {
     const from = " FROM " + reader;
-    if (expected === undefined) return "SELECT *" + from;
+    if (expected === undefined && renames === undefined) return "SELECT *" + from;
     if (!Array.isArray(expected) || !expected.length || expected.length > catalogWidth ||
         expected.some(pair => !Array.isArray(pair) || pair.length !== 2 ||
           pair.some(s => typeof s !== "string" || !s || s.includes("\0"))))
       changed(name, "invalid saved columns");
+    // Compare the whole file against the explicitly mapped header names,
+    // then expose only the original names and order to downstream SQL.
+    const saved = expected;
+    if (renames !== undefined) {
+      let fields;
+      try { fields = new Map(readRenames(renames, saved)); }
+      catch { changed(name, "invalid field mapping"); }
+      expected = saved.map(([key, type]) => [fields.get(key) ?? key, type]);
+    }
     const wanted = new Map(expected);
     if (wanted.size !== expected.length) changed(name, "duplicate saved column");
     const actual = describe("SELECT *" + from, catalogWidth, name);
@@ -246,7 +256,8 @@ import { prepareParameters } from "./parameters.js";
     if (details.length) changed(name, details.join(" · "));
     // UNION ALL, ORDER BY position, and SELECT * must see the saved order.
     // Only names confirmed against DuckDB's metadata enter this projection.
-    return "SELECT " + expected.map(([key]) => quote(key)).join(", ") + from;
+    const projection = expected.map(([key], i) => key === saved[i][0] ? quote(key) : quote(key) + " AS " + quote(saved[i][0]));
+    return "SELECT " + projection.join(", ") + from;
   }
 
   function registerInputs(sources) {
@@ -335,12 +346,14 @@ import { prepareParameters } from "./parameters.js";
   async function start(data) {
     const {sources, views, expected, checkViews} = data;
     const schemas = expectedSchemas(sources, expected);
+    for (const source of sources) if (source.files !== undefined && source.renames !== undefined)
+      changed(source.name, "renamed fields apply only to standalone files");
     await loadEngine(data);
     const readers = registerInputs(sources);
     const folderStats = [];
     sources.forEach((source, i) => {
       if (source.files !== undefined) folderStats.push(addFolder(source, readers[i], schemas[i]));
-      else addRelation("bronze", source.name, bronzeQuery(source.name, readers[i][0], schemas[i]), []);
+      else addRelation("bronze", source.name, bronzeQuery(source.name, readers[i][0], schemas[i], source.renames), []);
     });
     for (const {layer, name, sql:input} of views) {
       if (!["silver", "gold"].includes(layer)) throw Error("Save a view in Silver or Gold.");
