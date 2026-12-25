@@ -1,6 +1,9 @@
 import { $, node, button, select, grid, paint, modal, disclosure } from "./ui.js";
 import { notebookName, maxNotebookCells } from "./workspace.js";
 import { applyPosition } from "./session-tabs.js";
+import { attachCompletion } from "./completion.js";
+import { parameterBar } from "./parameter-bar.js";
+import { markerNames } from "./parameters.js";
 
 function blank(type="sql") {
   return {type,source:""};
@@ -38,10 +41,17 @@ function previews() {
   return {clear,render,reset:()=>sizes.clear()};
 }
 
-export function createNotebook({runBatch,stop,saveView,rename,changed}) {
+export function createNotebook({runBatch,stop,saveView,rename,changed,historyPanel,getCatalog}) {
   const name=$("notebookName"), all=$("runAll"), cells=$("nbCells"), feedback=$("nbFeedback");
   const views=new WeakMap(), results=previews();
   let book,running=false;
+  const inputs=parameterBar($("nbParameters"),(key,edit)=>{
+    feedback.replaceChildren();
+    for (const cell of book.cells) {
+      if (cell.type==="sql" && markerNames(cell.source).includes(key)) markOld(view(cell));
+    }
+    if (edit) changed();
+  });
   const current=()=>book.cells[book.active];
   const index=cell=>book.cells.indexOf(cell);
   const view=cell=>views.get(cell);
@@ -69,6 +79,8 @@ export function createNotebook({runBatch,stop,saveView,rename,changed}) {
   }
 
   function refresh() {
+    inputs.show(book);
+    $("nbParameters").inert=running;
     const full=book.cells.length>=maxNotebookCells;
     $("addSql").disabled=$("addText").disabled=running || full;
     const ready=book.cells.some(cell=>cell.type==="sql" && cell.source.trim());
@@ -167,6 +179,15 @@ export function createNotebook({runBatch,stop,saveView,rename,changed}) {
     const origin=book;
     let cell=queue[0],failed=false;
     if (cell) {
+      // Validate the requested cells before beginning a batch. An invalid
+      // value must remain focusable, and no earlier cell should run first.
+      const bindings=new Map();
+      try {
+        for (const item of queue) bindings.set(item,inputs.bind(item.source));
+      } catch (error) {
+        feedback.textContent=error.message;
+        return;
+      }
       running=true;
       feedback.replaceChildren();
       all.textContent="Stop";
@@ -180,8 +201,13 @@ export function createNotebook({runBatch,stop,saveView,rename,changed}) {
             const ui=view(cell);
             results.clear(ui);
             setStatus(ui,"Running…","running");
-            const data=await request(cell.source);
+            const parameters=bindings.get(cell);
+            const record=historyPanel.start(cell.source,book.name+" · Cell "+(index(cell)+1),parameters);
+            let data;
+            try {data=await request(cell.source,parameters);}
+            catch (error) {if (book===origin) record(null,error);throw error;}
             if (origin!==book) return;
+            record(data);
             results.render(ui,data);
             const rows=data.more?"First 200 rows":data.rows.length+(data.rows.length===1?" row":" rows");
             setStatus(ui,"✓ "+data.ms+" ms · "+rows,"done");
@@ -274,6 +300,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed}) {
     input.autocapitalize="off";
     input.setAttribute("autocorrect","off");
     input.setAttribute("aria-keyshortcuts","Control+Enter Meta+Enter Shift+Enter Alt+Enter");
+    attachCompletion(input,getCatalog);
     input.onscroll=()=>{
       syntax.scrollTop=lines.scrollTop=input.scrollTop;
       syntax.scrollLeft=input.scrollLeft;
@@ -374,6 +401,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed}) {
     feedback.replaceChildren();
     cells.replaceChildren();
     results.reset();
+    inputs.show(null);
     if (!book) return;
     for (const cell of book.cells) {
       cells.append(createCell(cell));
@@ -428,6 +456,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed}) {
   $("nbHelp").onclick=()=>{
     const shortcuts=node("dl",null,"nb-keys");
     for (const [keys,description] of [
+      ["Ctrl + Space","Complete SQL from the catalog"],[":name","Use a parameter across SQL cells"],
       [mod+" + Enter","Run the current cell"],["Shift + Enter","Run and advance"],["Alt + Enter","Run and insert below"],
       ["Esc / Enter","Select or edit a cell"],["Alt + ↑ / ↓","Go to the previous or next cell"],
       ["Alt + Shift + ↑ / ↓","Move the cell"],["Esc then A / B","Insert above or below"],[mod+" + S","Save the project"]
@@ -437,5 +466,9 @@ export function createNotebook({runBatch,stop,saveView,rename,changed}) {
   };
   disclosure($("newMenu"),$("newItems"));
   return {show,restore,invalidate,snapshot:()=>book,remember,session,resume,
+    closeTab(item) {
+      inputs.forget(item);
+      if (item===book && item.parameters) restore(item);
+    },
     saved(key){feedback.textContent="Saved "+key+". Run cells again to refresh results.";focus(current());}};
 }

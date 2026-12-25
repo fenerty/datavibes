@@ -55,6 +55,8 @@ function stylesheet(name) {
     .replace("@@NOTEBOOK@@", () => text("src/notebook.css"))
     .replace("@@OBJECTS@@", () => text("src/objects.css"))
     .replace("@@RECENT@@", () => text("src/recent.css"))
+    .replace("@@EDITOR@@", () => text("src/editor.css"))
+    .replace("@@COMPLETION@@", () => text("src/completion.css"))
     .replace("@@SAVING@@", () => text("src/saving.css"))
     .replace("@@CARDS@@", () => text("src/cards.css"));
 }

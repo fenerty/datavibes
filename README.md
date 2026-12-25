@@ -49,6 +49,25 @@ Open **Workspace → Create → Folder**. Use **Create** inside the folder for a
 
 A project supports up to 100 folders and 1,024 SQL drafts including named queries. Use distinct names within a folder for each item type. Dashboard names must be unique across the project. Names differing only by case count as the same.
 
+## Write and revisit SQL
+
+In the cycling example, choose **New → SQL query**. Try this query, or follow the [illustrated walkthrough](https://datavibes.apf.fyi/guide/#editor).
+
+```sql
+SELECT sum(dv_value)::INTEGER AS miles
+FROM silver.rides
+WHERE dv_status = 'accepted'
+  AND dv_value < :max_miles
+```
+
+Choose **Number** beside **max_miles**, enter **15** and press **Run**. Look for **36** miles. Change the value to **31** and run again for **91**. Changing a value leaves the SQL intact.
+
+- **Ctrl+Space** suggests local tables, fields, keywords and common functions. Try `r.` in a query using `FROM silver.rides r`. Use arrows and Enter or Tab to accept a match. Escape dismisses suggestions. Completion recognizes common catalog aliases. It does not infer every subquery or CTE output.
+- **Run selection** runs just the highlighted SQL with Ctrl+Enter or ⌘+Enter. You can keep several statements in the editor. Select a single read-only statement to run it. With nothing selected, Run submits the whole document as one statement. Plans and Parquet downloads use the last successful result’s SQL and bindings.
+- **+ Parameter** inserts a marker at the cursor. You can also type `:name` directly. Choose Text, Number or Date. Reusing a name within a query or across SQL cells of one notebook shares its input. Use up to 32 case-sensitive names per document. Start with a letter or underscore and use up to 63 ASCII letters, digits and underscores. Use parameters for values such as a date or an amount. Column names, table names and SQL fragments belong in the SQL. Saved views need self-contained SQL.
+- **Save query** saves the full document and parameter types. **Compare** and **Restore saved SQL** include type changes. Download the entire workspace or remember it to keep the definitions across visits. Re-enter values after closing the document or reopening the workspace. Parameter values are excluded from the project. A full Parquet export can contain them.
+- **Query history** lists the latest 100 editor and notebook runs in this session. Search by SQL or source, filter by status and select a run for details. **Open in editor** opens the exact statement in a fresh draft. **Measure plan** reruns it on the current data with fresh parameter values. The plan distinguishes actual rows from estimates. **Clear history** leaves your open work intact. Opening a different workspace or closing the browser tab clears history.
+
 ## Work in a SQL notebook
 
 Choose **New → Notebook**. Name it, press Enter and run `SELECT * FROM gold.weekly_miles` in the cycling example. Add SQL with **+ Code** or write a note with **+ Text**. [Compare the three ways of counting rides](https://datavibes.apf.fyi/guide/#notebook) in the visual guide.
@@ -204,7 +223,7 @@ Folder CSV expects consistent line endings within each file. Quoted empty text a
 
 The full workspace includes saved view definitions, visual settings, active step or editor selection, and original and edited SQL, including inactive drafts. Editing an earlier step keeps the prior downstream workflow under **Other pipelines**. Each download is a separate snapshot. All automatic saving options start off.
 
-Project files are plain text, limited to 2 MB. They omit source files, rows, and cached results. Names, patterns, filters, SQL, and catalog annotations can still contain private values. Saving only definitions keeps views, schemas, and any annotations, and leaves out dashboards, export settings, visual steps, and drafts. This build reads versions 1–10. A full workspace with folders, named queries, multiple notebooks or the Workspace browser open uses version 10. Other saves keep the earliest applicable version, including version 9 for a single notebook. Definitions-only saves omit workspace items and jobs. Opening or recovering a project never runs named queries or notebook cells. Check the full workspace for private names, checks and run details before sharing.
+Project files are plain text, limited to 2 MB. They omit source files, rows, and cached results. Names, patterns, filters, SQL, and catalog annotations can still contain private values. Saving only definitions keeps views, schemas, and any annotations, and leaves out dashboards, export settings, visual steps, and drafts. This build reads versions 1–11. Version 11 keeps query and notebook parameter definitions. Without those definitions, a full workspace with folders, named queries, multiple notebooks or the Workspace browser open uses version 10. Other saves keep the earliest applicable version, including version 9 for a single notebook. Definitions-only saves omit workspace items and jobs. Opening or recovering a project never runs named queries or notebook cells. Check the full workspace for private names, checks and run details before sharing.
 
 ## Protect work as you edit
 

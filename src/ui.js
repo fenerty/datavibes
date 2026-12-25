@@ -1,4 +1,5 @@
 import { $, node, button, field, select } from "./dom.js";
+import {markers} from "./parameters.js";
 export { $, node, button, field, select };
 
 export function textbox(value) {
@@ -141,11 +142,25 @@ export function paint(input=$("sql"), lines=$("lines"), code=$("paint")) {
   const tokens = /--[^\n]*|\/\*[\s\S]*?\*\/|'(?:''|[^'])*'|"(?:""|[^"])*"|\b(?:select|where|from|like|group|order|by|join|left|inner|right|on|case|when|then|else|end|distinct|as|asc|desc|and|or|not|is|null|in|limit|offset|sum|avg|count|min|max|cast|try_cast|round|nullif|coalesce|using|with|over|partition|between|having|union|all|filter|qualify|row_number|except|true|false)\b|\b\d+\.?\d*\b/gi;
   code.replaceChildren();
   let index = 0;
+  const names=markers(text);
+  let marker=0;
   for (const token of text.matchAll(tokens)) {
+    while (marker<names.length && names[marker].start<=token.index) {
+      const {start,end}=names[marker++];
+      if (start<index) continue;
+      code.append(text.slice(index,start),node("span",text.slice(start,end),"sql-marker"));
+      index=end;
+    }
+    if (token.index<index) continue;
     const s = token[0];
     const cls = /^[-/]/.test(s)?"comment":/^['"]/.test(s)?"literal":/^\d/.test(s)?"number":"keyword";
     code.append(text.slice(index,token.index),node("span",s,cls));
     index = token.index + s.length;
+  }
+  for (const {start,end} of names.slice(marker)) {
+    if (start<index) continue;
+    code.append(text.slice(index,start),node("span",text.slice(start,end),"sql-marker"));
+    index=end;
   }
   code.append(text.slice(index)+"\n");
   input.onscroll();

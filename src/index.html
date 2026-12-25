@@ -53,6 +53,7 @@
           <button id="workspaceNav" data-panel="workspace" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 7V4a1 1 0 0 1 1-1h5l2 2h7a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7h16"/></svg>Workspace</button>
           <button id="notebook" data-panel="notebook" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="2" width="13" height="16" rx="1.5"/><path d="M2 6h4m-4 4h4m-4 4h4M9 6h5"/></svg>Notebook</button>
           <button data-panel="editor" aria-pressed="true"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="1"/><path d="m5 7 3 3-3 3m5 0h5"/></svg>SQL editor</button>
+          <button id="historyNav" data-panel="history" aria-pressed="false" aria-label="Query history"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 9a8 8 0 1 1 2 6M2 4v5h5M10 5v5l3 2"/></svg><span>Query history</span></button>
           <button data-panel="columns" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><ellipse cx="10" cy="4.5" rx="7" ry="2.5"/><path d="M3 4.5v11c0 3.3 14 3.3 14 0v-11M3 10c0 3.3 14 3.3 14 0"/></svg>Catalog</button>
           <button id="pipeline" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="2" width="6" height="5" rx="1"/><rect x="12" y="13" width="6" height="5" rx="1"/><path d="M8 4.5h7V10m-3-3 3 3 3-3M5 7v5m-3 0h6v5H2z"/></svg>Pipeline</button>
           <button id="dashboards" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="2" width="16" height="16" rx="2"/><path d="M2 8h16M9 8v10M5 5h2m5 0h2M12 15v-2m3 2v-4"/></svg>Dashboards</button>
@@ -78,6 +79,26 @@
             <select id="objectType" aria-label="Filter by type"><option value="">All types</option></select>
           </div>
           <div id="objectRows"></div>
+        </div>
+      </section>
+      <section id="queryHistory" aria-label="Query history" hidden>
+        <div class="history-line">
+          <h2>Query history</h2>
+          <button id="clearHistory">Clear history</button>
+        </div>
+        <p>This session · Last 100 runs from the SQL editor and notebooks</p>
+        <div id="historyBody">
+          <div id="historyMain">
+            <div class="history-line history-filters">
+              <div class="search"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="m12 12 5 5"/></svg>
+                <input id="historyFind" type="search" placeholder="Search SQL or source" aria-label="Search SQL or source" autocomplete="off" spellcheck="false">
+              </div>
+              <select id="historyFilter" aria-label="Filter by status"></select>
+              <span id="historyCount" role="status"></span>
+            </div>
+            <div id="historyList"></div>
+          </div>
+          <section id="historyDetail" aria-label="Query details" hidden></section>
         </div>
       </section>
       <section id="jobs" aria-label="Jobs workspace" hidden><div id="jobsBody"></div></section>
@@ -133,6 +154,7 @@
             <button id="nbHelp" aria-label="Notebook shortcuts" title="Notebook shortcuts"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="1.5" y="4" width="17" height="12" rx="2"/><path d="M4 8h1m2 0h1m2 0h1m2 0h2M4 10.5h1m2 0h1m2 0h1m2 0h2M6 13h8"/></svg></button>
             <button id="runAll" class="primary">Run all</button>
           </div>
+          <div id="nbParameters" class="parameter-bar" role="group" aria-label="Notebook parameters" hidden></div>
           <div id="nbFeedback" role="status"></div>
           <div id="nbBody">
             <div id="nbCells"></div>
@@ -167,6 +189,7 @@
             <span id="connection" role="status">Starting DuckDB…</span>
             <button id="details" hidden></button>
           </div>
+          <div id="queryParameters" class="parameter-bar" role="group" aria-label="Query parameters" hidden></div>
           <div class="codebox">
             <pre id="lines" aria-hidden="true"></pre>
             <div class="code">
@@ -174,7 +197,7 @@
               <textarea id="sql" aria-label="SQL query" maxlength="16000" aria-describedby="context" wrap="off" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off"></textarea>
             </div>
           </div>
-          <div class="hint"><span>DuckDB-Wasm · SELECT or WITH · 200 rows shown at most</span><span id="shortcut">Ctrl + Enter to run</span></div>
+          <div class="hint"><button id="insertParameter" aria-haspopup="dialog">+ Parameter</button><span id="completeHint">Ctrl + Space to complete</span><span id="shortcut">Ctrl + Enter to run</span></div>
           <div class="resultsbar">
             <h2>Results</h2><span role="status" id="metrics"></span>
             <div class="buttons" id="resultTools" hidden>
@@ -209,7 +232,7 @@
         </section>
         <section id="planDetail" aria-label="Selected operator" aria-live="polite" tabindex="0"></section>
       </div>
-      <p class="planNote">Pick a step to see what it did. Each branch feeds the step above it. This rerun reads local files and checks for a 201st row beyond the preview. Fast steps can show 0 ms.</p>
+      <p class="planNote">Rows out and operator time are measured on this rerun. Estimated Cardinality is the planner’s prediction. This reads local files and checks for a 201st row beyond the preview. Fast steps can show 0 ms.</p>
     </div>
   </dialog>
   <dialog id="dialog" aria-labelledby="title">

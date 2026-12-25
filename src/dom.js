@@ -1,4 +1,12 @@
 export const $ = id => document.getElementById(id);
+// Preserve native Undo where supported. setRangeText alone bypasses it.
+export function insertText(input,start,end,text) {
+  input.focus();
+  input.setSelectionRange(start,end);
+  if (document.activeElement===input && document.execCommand?.("insertText",false,text)) return;
+  input.setRangeText(text,start,end,"end");
+  input.dispatchEvent(new InputEvent("input",{bubbles:true,inputType:"insertReplacementText",data:text}));
+}
 export function node(tag,text,cls) {
   const item = document.createElement(tag);
   if (text != null) item.textContent = text;

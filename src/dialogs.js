@@ -1,5 +1,6 @@
+import {markerNames} from "./parameters.js";
 import { projectDialogs } from "./project-dialogs.js";
-import { $, action, button, download, field, modal, node, picker, select, textbox } from "./ui.js";
+import { $, action, button, dismiss, download, field, modal, node, picker, select, textbox } from "./ui.js";
 import { folderDialog } from "./folders.js";
 import { keyOf, suggest, validateName } from "./project.js";
 import { binary } from "./engine.js";
@@ -58,6 +59,11 @@ export function dialogs(state, options) {
       (draft.target?.startsWith("gold.") ? "gold" : "silver"));
     const name = textbox(draft.name || "");
     const sql = fromCell?cellSql:$("sql").value;
+    if (markerNames(sql).length) {
+      modal("Parameters in a view",note("A view needs self-contained SQL. Remove the parameters or keep this SQL as a query or notebook cell."));
+      action("Back",dismiss);
+      return;
+    }
     const warning = note("");
     modal("Save as view",note("Keep this query in the current session. Save the project to reuse it after closing."),
       field("Layer",layer),field("View name",name),warning,readout(sql));

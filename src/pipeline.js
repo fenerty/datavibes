@@ -44,6 +44,8 @@ export function pipeline(state,{execute,install,dropResult,enterEditor,openProje
   function visible(on) {
     active = on;
     bench.classList.toggle("building",on);
+    $("run").textContent="Run";
+    $("run").setAttribute("aria-label","Run");
     $("steps").hidden = $("builder").hidden = $("mode").hidden = !on;
     $("pipeline").setAttribute("aria-pressed",String(on));
     editor.setAttribute("aria-describedby",on?"mode":"context");

@@ -1,0 +1,234 @@
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const path=require("node:path");
+const {chromium}=require("playwright");
+
+async function session(t) {
+  const browser=await chromium.launch({headless:true,chromiumSandbox:true,executablePath:process.env.DV_BROWSER||undefined});
+  const errors=[];
+  t.after(async()=>{await browser.close();assert.deepEqual(errors,[]);});
+  const page=await browser.newPage({serviceWorkers:"block",offline:true});
+  page.on("pageerror",e=>errors.push(e.message));
+  const url="https://datavibes.apf.fyi/app/";
+  await page.route(/^https?:/,route=>{
+    if (route.request().url()===url) return route.fulfill({path:path.resolve(__dirname,"../dist/datavibes.html"),contentType:"text/html"});
+    errors.push("Unexpected network request");
+    return route.abort();
+  });
+  page.setDefaultTimeout(14000);
+  await page.goto(url);
+  await page.locator("#lesson").waitFor();
+  const editor=page.locator("#sql"),dialog=page.locator("#dialog");
+  const cmd=name=>dialog.getByRole("button",{name,exact:true}).click();
+  const type=name=>page.getByLabel("Type for "+name,{exact:true});
+  const value=name=>page.getByLabel("Value for "+name,{exact:true});
+  const result=async expected=>{
+    await page.locator("#results tbody td").first().waitFor();
+    assert.deepEqual(await page.locator("#results tbody td").allTextContents(),expected);
+  };
+  const save=async()=>{
+    await page.click("#saveProject");
+    const [file]=await Promise.all([page.waitForEvent("download"),cmd("Download project")]);
+    return fs.readFileSync(await file.path());
+  };
+  const reopen=async buffer=>{
+    await page.reload();
+    await page.locator("#lesson").waitFor();
+    await page.click("#project");
+    await cmd("Open project");
+    await dialog.locator('input[accept=".json"]').setInputFiles({name:"test.json",mimeType:"application/json",buffer});
+    await cmd("Review project");
+    await cmd("Open and run");
+    await dialog.waitFor({state:"hidden"});
+  };
+  await page.click("#newMenu");
+  await page.click("#newQuery");
+  return {page,editor,dialog,cmd,type,value,result,save,reopen};
+}
+
+test("selection runs exactly one statement for two periods, with independent bounds for history and measured plans",
+  {timeout:90000},async t=>{
+  const {page,editor,cmd,type,value,result}=await session(t);
+  const sql="SELECT count(*) FROM (VALUES (DATE '2026-01-12'), (DATE '2026-02-04')) AS t(day) WHERE day < :until;";
+  const rest="\nSELECT :unused;";
+  await editor.fill(sql+rest);
+  await type("until").selectOption("date");
+  await editor.evaluate((e,n)=>e.setSelectionRange(0,n),sql.length);
+  await page.getByRole("button",{name:"Run selection",exact:true}).waitFor();
+  await page.click("#run");
+  await page.locator("#notice",{hasText:"until"}).waitFor();
+  assert.ok(await value("until").evaluate(e=>e===document.activeElement));
+  await value("until").fill("2026-02-01");
+  await value("until").press("Control+Enter");
+  await result(["1"]);
+  assert.ok(await value("until").evaluate(e=>e===document.activeElement));
+  await value("until").fill("2026-03-01");
+  assert.equal(await page.locator("#results tbody").count(),0);
+  await page.click("#run");
+  await result(["2"]);
+  await editor.evaluate(e=>e.setSelectionRange(0,0));
+  assert.match(await page.innerText("#metrics"),/Selection/);
+  await page.click("#queryPlan");
+  await page.locator("#planSummary",{hasText:"Measured rerun"}).waitFor();
+  assert.doesNotMatch(await page.locator("#planDetail code").innerText(),/^(EXECUTE|EXPLAIN_ANALYZE)$/);
+  await page.click("#closePlan");
+  await page.click("#historyNav");
+  const runs=page.locator("#historyList tbody tr");
+  assert.equal(await runs.count(),2);
+  await runs.first().click();
+  assert.equal(await page.locator("#historyDetail .history-sql").textContent(),sql);
+  assert.doesNotMatch(await page.innerText("#queryHistory"),/2026-02-01|2026-03-01|unused/);
+  await page.locator("#historyDetail").getByText("Measure plan",{exact:true}).click();
+  await page.locator("#dialog input").fill("2026-03-01");
+  await cmd("Measure plan");
+  await page.locator("#planSummary",{hasText:"Measured rerun"}).waitFor();
+  await page.click("#closePlan");
+  await page.locator("#historyDetail").getByText("Open in editor").click();
+  assert.equal(await editor.inputValue(),sql);
+  assert.equal(await value("until").inputValue(),"");
+  assert.equal(await page.locator("#results td").count(),0);
+  await page.locator("#openTabs .item-select").filter({hasText:/^New query/}).click();
+  assert.equal(await editor.inputValue(),sql+rest);
+  await page.click("#run");
+  await page.locator("#notice",{hasText:"unused"}).waitFor();
+});
+
+test("a query saves separate working and original types, never browser values, errors or history",
+  {timeout:90000},async t=>{
+  const {page,editor,dialog,cmd,type,value,result,save,reopen}=await session(t);
+  const secret="O'Neil PRIVATE_6083";
+  await editor.fill("SELECT ");
+  await page.click("#insertParameter");
+  await dialog.getByLabel("Name",{exact:true}).fill("customer");
+  await cmd("Add parameter");
+  const sql="SELECT :customer";
+  assert.equal(await editor.inputValue(),sql);
+  await value("customer").fill(secret);
+  await page.click("#run");
+  await result([secret]);
+  await page.click("#saveQuery");
+  await dialog.getByLabel("Name",{exact:true}).fill("Check customer");
+  await cmd("Save");
+  await page.click("#saveView");
+  await dialog.getByText("Parameters in a view").waitFor();
+  await cmd("Back");
+  await editor.fill(sql+"::INT");
+  await page.click("#run");
+  await page.locator("#notice").waitFor();
+  await page.click("#historyNav");
+  await page.selectOption("#historyFilter","Failed");
+  await page.locator(".history-link").click();
+  assert.doesNotMatch(await page.innerText("#queryHistory"),/PRIVATE_6083/);
+  await page.click('[data-panel="editor"]');
+  await type("customer").selectOption("number");
+  await value("customer").fill("56940107");
+  await editor.press("Control+a");
+  await editor.press("Backspace");
+  assert.equal(await type("customer").count(),0);
+  await editor.press("Control+z");
+  assert.equal(await editor.inputValue(),sql+"::INT");
+  assert.equal(await type("customer").inputValue(),"number");
+  assert.equal(await value("customer").inputValue(),"");
+  await value("customer").fill("56940107");
+  await page.click("#run");
+  await result(["56940107"]);
+  const file=await save();
+  assert.doesNotMatch(file.toString(),/PRIVATE_6083|56940107|Conversion Error|queryHistory/);
+  const spec=JSON.parse(file),d=spec.workspace.drafts.at(-1);
+  assert.equal(spec.version,11);
+  assert.deepEqual(d.originalParameters,[{name:"customer",type:"text"}]);
+  assert.deepEqual(d.parameters,[{name:"customer",type:"number"}]);
+  await reopen(file);
+  assert.equal(await value("customer").inputValue(),"");
+  assert.equal(await type("customer").inputValue(),"number");
+  await page.click("#compareQuery");
+  await cmd("Restore saved SQL");
+  assert.equal(await editor.inputValue(),sql);
+  assert.equal(await type("customer").inputValue(),"text");
+  await value("customer").fill(secret);
+  await editor.evaluate(e=>e.setSelectionRange(e.value.length,e.value.length));
+  await editor.press("End");
+  await editor.press("Comma");
+  await page.click("#insertParameter");
+  await dialog.getByLabel("Name",{exact:true}).fill("customer");
+  await dialog.getByLabel("Name",{exact:true}).press("Enter");
+  assert.equal(await editor.inputValue(),sql+",:customer");
+  assert.equal(await value("customer").inputValue(),secret);
+  await page.getByRole("button",{name:"Close Check customer",exact:true}).click();
+  await page.click("#workspaceNav");
+  await page.locator(".object-open").filter({hasText:"Check customer"}).click();
+  assert.equal(await value("customer").inputValue(),"");
+  await page.click("#historyNav");
+  assert.equal(await page.locator(".history-link").count(),0);
+  assert.deepEqual(await page.evaluate(()=>indexedDB.databases()),[]);
+});
+
+test("notebook markers share values across SQL cells, skip text and restore definitions with no results",
+  {timeout:90000},async t=>{
+  const {page,cmd,type,value,save,reopen}=await session(t);
+  await page.click("#notebook");
+  await page.fill("#notebookName","Ride limits");
+  await page.press("#notebookName","Enter");
+  const cells=page.locator(".nb-cell textarea");
+  await cells.first().fill("SELECT :cutoff + 1");
+  await page.click("#addText");
+  await cells.nth(1).fill("Ignore :note");
+  await page.click("#addSql");
+  await cells.nth(2).fill("SELECT :cutoff - 1");
+  assert.equal(await page.locator("#nbParameters input").count(),1);
+  await type("cutoff").selectOption("number");
+  await value("cutoff").fill("70010");
+  await page.click("#runAll");
+  await page.locator(".nb-result td").nth(1).waitFor();
+  assert.deepEqual(await page.locator(".nb-result td").allTextContents(),["70011","70009"]);
+  await value("cutoff").fill("70123");
+  assert.equal(await page.locator(".nb-cell.stale").count(),2);
+  const data=await save();
+  assert.doesNotMatch(data.toString(),/70010|70011|70009|70123/);
+  await page.click("#historyNav");
+  await page.fill("#historyFind","Ride limits");
+  assert.equal(await page.locator(".history-link").count(),2);
+  await page.click("#clearHistory");
+  await cmd("Clear history");
+  assert.equal(await page.locator(".history-link").count(),0);
+  await reopen(data);
+  assert.equal(await type("cutoff").inputValue(),"number");
+  assert.equal(await value("cutoff").inputValue(),"");
+  assert.equal(await page.locator(".nb-result td").count(),0);
+  await cells.first().fill("SELECT 1");
+  await value("cutoff").fill("41");
+  await page.locator(".nb-cell").nth(2).getByRole("button",{name:"Cell actions"}).click();
+  await page.getByRole("button",{name:"Delete cell"}).click();
+  assert.equal(await type("cutoff").count(),0);
+  await page.getByRole("button",{name:"Undo"}).click();
+  assert.equal(await cells.nth(2).inputValue(),"SELECT :cutoff - 1");
+  assert.equal(await type("cutoff").inputValue(),"number");
+  assert.equal(await value("cutoff").inputValue(),"");
+});
+
+test("Stop records a cancellation and the next 100 explicit runs evict it in order",
+  {timeout:90000},async t=>{
+  const {page,editor}=await session(t);
+  await editor.fill("SELECT 0");
+  // Stop synchronously before the worker can respond, even on a fast machine.
+  await page.locator("#run").evaluate(run=>{run.click();run.click();});
+  await page.click("#historyNav");
+  await page.selectOption("#historyFilter","Stopped");
+  const runs=page.locator(".history-link");
+  assert.deepEqual(await runs.allTextContents(),["SELECT 0"]);
+  await page.selectOption("#historyFilter","");
+  await page.click('[data-panel="editor"]');
+  await editor.evaluate(async input=>{
+    const run=document.getElementById("run");
+    for (let i=1;i<=100;i++) {
+      input.value="SELECT "+i;
+      input.dispatchEvent(new Event("input",{bubbles:true}));
+      run.click();
+      while (input.readOnly) await new Promise(requestAnimationFrame);
+    }
+  });
+  await page.click("#historyNav");
+  assert.deepEqual(await runs.allTextContents(),Array.from({length:100},(_,i)=>"SELECT "+(100-i)));
+  assert.equal(await page.locator(".query-state",{hasText:"Finished"}).count(),100);
+});
