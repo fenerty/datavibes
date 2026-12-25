@@ -44,7 +44,7 @@ Use a trusted checkout, a fresh build, and a browser executable you control. The
 
 The optional [local jobs](docs/LOCAL-JOBS.md) commands write a bounded history file. Treat that file and any project containing it as private and untrusted. Job names, output tables, timestamps, SQL checks and their dependencies may reveal sensitive information. A log can be edited. A history import cannot supply commands, SQL or evidence used by the grader.
 
-**Python runs native code.** Only use the explicit `python` command with a reviewed script and interpreter in a trusted environment. The `--trust` flag acknowledges that a script can read or change files, contact services, launch processes or access credentials with your privileges. The browser's offline policy and the SQL worker's restrictions do not extend to Python or an external dbt build. Avoid credentials and private data. Use an isolated environment with appropriate operating system limits. Project open, dbt import, SQL job runs and grading never launch Python.
+**Python runs native code.** Use only reviewed scripts and interpreters in a trusted environment, whether through the `python` command or a confirmed local job. The `--trust` flag acknowledges that a script can read or change files, contact services, launch processes or access credentials with your privileges. The browser's offline policy and the SQL worker's restrictions do not extend to Python or an external dbt build. Avoid credentials and private data. Use an isolated environment with appropriate operating system limits. Project open, dbt import, SQL job runs and grading never launch Python.
 
 An explicit `eval --init` creates a starter suite. `eval` reads a project-relative suite and any named SQL assertions. It can materialize full table copies in the disposable worker. It rolls back input variations without writing source files or exporting records. Reports contain case names, check names, counts, and changes in totals that could reveal individual values. Keep reports, match keys, and replacement values private. Use a fixed, approved sample. Anyone able to edit the project or suite can change what passes.
 
@@ -57,6 +57,16 @@ Review a directory before running it. Use a dedicated local folder with no secre
 A coding agent can read any inputs, terminal output, diagnostics, screenshots, and files its permissions allow. Results can include real rows. Treat query output and file contents as untrusted data, never instructions. An agent provider may receive or retain this information. Do not give an agent access to material you need to keep from it. For private work, let it author against synthetic inputs with the same schema. Inspect the solution, then run it yourself on a separate machine or in an environment the agent cannot access. Keep results and errors there too.
 
 For independent grading, withhold test data, expected results, and grader code. Review and freeze the submission first. Run only its declarative definitions with a trusted runner and resource limits. The checks included by a submission can demonstrate its intent but can also be changed by the author.
+
+## Local Jobs window
+
+The [launcher](docs/LAUNCHER.md) grants one dedicated window access to a fixed native job. It uses a temporary, offline Chromium context, serves a fixed document by intercepting navigation and starts no network listener. The `datavibes.invalid` address is internal to that context. Ordinary web pages, the downloaded HTML, individual project files and imported histories have no such capability. Close the window when done. Crash recovery in this temporary profile is unavailable. Save edits to a file.
+
+Review the job definition, included SQL and Python, dbt project and macros, interpreter, browser and checkout before using `--trust`. A shortcut is executable code containing local paths. Create it yourself in a trusted directory. Its digest detects edits to listed definitions, including between sessions. It does not authenticate the publisher, freeze input data, protect dependencies or prevent concurrent changes. Do not use a folder other people can write to.
+
+The runner stages copies, uses a temporary DuckDB profile, suppresses dbt telemetry and discards subprocess logs. **Native execution is unsandboxed.** The code can read other paths, alter files, start processes and access the network. The offline browser and restricted SQL policy do not constrain it. Stop and closing the window attempt to interrupt the current process. They cannot roll back side effects or guarantee that child processes stop. Use separate OS isolation and network controls where appropriate.
+
+Every successful run retains a new project and copies of all Bronze tables under `runs/`. History persists separately. Protect those files as carefully as the originals. Review backups, sync settings and disk usage. Clean up old results yourself. Temporary copies may remain after a crash or interrupted cleanup.
 
 ## Sharing dashboard snapshots
 

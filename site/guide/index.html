@@ -423,7 +423,7 @@ LIMIT 8</code></pre>
         <div class="step">
           <h2><span>09</span> Run local jobs</h2>
           <p class="lead">How can a register show four orders when the export contains six rows? Follow each line from a Python task through a dbt model to a check against the register.</p>
-          <p>For a quick look, select <strong>Jobs → Run now</strong> in the cycling example. For this exercise, follow the <a href="https://github.com/fenerty/datavibes/blob/main/docs/JOBS-EXAMPLE.md">order lab setup</a> to create a project with Python and dbt. You can also find the commands under <strong>Jobs → Python and dbt</strong>.</p>
+          <p>To run Python and dbt from one button, skip to <a href="#local-job">Run the entire job</a>. To try SQL alone, select <strong>Jobs → Run now</strong> in the cycling example. For this exercise, follow the <a href="https://github.com/fenerty/datavibes/blob/main/docs/JOBS-EXAMPLE.md">order lab setup</a> to create a project with Python and dbt. You can also find the commands under <strong>Jobs → Python and dbt</strong>.</p>
           <p>Choose <strong>Project → Open project</strong>. Review <code>order-lab.datavibes.json</code>, reconnect <code>data/python/orders.parquet</code> and choose <strong>Open without preview</strong>. Under <strong>Jobs</strong>, select <strong>Prepare bronze.orders</strong>.</p>
           <figure>
             <a href="images/jobs-python.png" target="_blank" rel="noopener"><img src="images/jobs-python.png" width="1360" height="850" loading="lazy" alt="Jobs shows the Python task that produced bronze.orders and its link to the current input."></a>
@@ -449,6 +449,24 @@ LIMIT 8</code></pre>
           </figure>
           <p>Restore the multiplication in <code>gold.order_totals</code>, replace the view and choose <strong>Run now</strong> again. The latest run should succeed. Older results stay in the list. Task links show current SQL.</p>
           <aside>Use <strong>Open history</strong> to review a newer <code>datavibes.runs.json</code> from the CLI, including a failure that prevented a new project download. A full project save keeps recent runs and SQL checks.</aside>
+        </div>
+        <div class="step" id="local-job">
+          <h3>Run the entire job</h3>
+          <p>Follow the <a href="https://github.com/fenerty/datavibes/blob/main/docs/LAUNCHER.md">one-time setup</a> for the order lab. Review the code and create a shortcut. Double-click it to open a dedicated window on <strong>Jobs</strong>. The ordinary web app and offline download run SQL only.</p>
+          <p>Choose <strong>Run job</strong>. Check the folder, Python steps and <strong>Job files</strong>. Confirm <strong>Run job</strong> to read the current inputs, prepare Bronze and build the dbt models.</p>
+          <figure>
+            <a href="images/jobs-confirm.png" target="_blank" rel="noopener"><img src="images/jobs-confirm.png" width="1360" height="850" loading="lazy" alt="The Order refresh confirmation lists prepare.py, dbt build, SQL checks and where copies will be saved."></a>
+            <figcaption>Only run reviewed code. Python and dbt have your account’s file and network access. If the definitions change, review the changes and make a new shortcut.</figcaption>
+          </figure>
+        </div>
+        <div class="step">
+          <h3>Open the completed result</h3>
+          <p>Follow the run through the dbt build, model and test. Choose <strong>Open latest result → Open result</strong> to load the last success from this session. Its Bronze files connect automatically. Check for four orders in the SQL editor.</p>
+          <figure>
+            <a href="images/jobs-result.png" target="_blank" rel="noopener"><img src="images/jobs-result.png" width="1360" height="850" loading="lazy" alt="Jobs lists five successful tasks from the Python step through the order totals check, with Open latest result available."></a>
+            <figcaption>Each success gets its own folder under <code>runs/</code>. A failure leaves earlier results in place. Select the failed task for details.</figcaption>
+          </figure>
+          <p>Use <strong>Check workspace</strong> to test your edits. <strong>Run job</strong> always uses the reviewed files on disk. Save edits to a file before closing this temporary window.</p>
         </div>
       </section>
       </div>

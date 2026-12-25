@@ -1,6 +1,6 @@
 // Explicit list of synthetic captures that may ship on Pages.
 module.exports = {
-  jobs: ["jobs-python","jobs-dbt","jobs-failure"],
+  jobs: ["jobs-python","jobs-dbt","jobs-failure","jobs-confirm","jobs-result"],
   workspace: ["workspace", "prepare", "gold", "dashboard", "edit", "export", "project"],
   protection: ["saving-settings", "recovery-review"],
   folder: ["import", "folder", "refresh", "reopen"],

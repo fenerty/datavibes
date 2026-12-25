@@ -50,6 +50,31 @@ async function captureJobs({page,open,shot}) {
     await page.locator(".jobInspector .failed").waitFor();
     assert.match(await page.locator(".jobInspector").innerText(),/order_totals_match/);
     await shot("jobs-failure");
+
+    // A second clean order project exercises the exact launcher path.
+    const fresh=path.join(root,"orders");
+    await require("../cli/init.cjs").init(fresh,"jobs");
+    const job=require("../cli/local-job.cjs").localJob({dir:fresh,trust:true,python});
+    const {page:local,done}=await require("../cli/launcher.cjs").openWindow(job,{headless:true});
+    const errors=[];
+    local.on("pageerror",e=>errors.push(e.message));
+    local.on("request",r=>{if(/^https?:/.test(r.url())) errors.push("External request");});
+    try {
+      await local.setViewportSize({width:1360,height:850});
+      await local.emulateMedia({colorScheme:"light",reducedMotion:"reduce"});
+      await local.click("#runNow");
+      await shot("jobs-confirm",local,local);
+      await local.click("#confirmJob");
+      await local.locator("#openResult").waitFor({timeout:90000});
+      await shot("jobs-result",local,local);
+      await local.click("#openResult");
+      await local.click("#confirmResult");
+      await local.locator("#results tbody tr").nth(3).waitFor();
+      assert.deepEqual(errors,[]);
+    } finally {
+      await local.close();
+      await done;
+    }
   } finally {
     fs.rmSync(root,{recursive:true,force:true});
   }

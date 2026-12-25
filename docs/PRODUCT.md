@@ -44,7 +44,7 @@ Build a normal project that opens in the workspace. A person can follow lineage,
 
 ## Jobs
 
-A person or their agent can prepare an input with trusted local Python, import supported dbt SQL and tests, then run and inspect the project. Bring the same task names, outcomes and dependencies into Jobs. Distinguish the local SQL a person can run in this browser from upstream work performed through the CLI. Keep historical outcomes separate from the current SQL and make both inspectable.
+A person or their agent can prepare an input with trusted local Python, import supported dbt SQL and tests, then run and inspect the project. Bring the same task names, outcomes and dependencies into Jobs. Allow a dedicated [Jobs window](LAUNCHER.md) to start a reviewed local plan after confirmation. Distinguish a full run from checking the SQL in an open project. Preserve edits and the last successful output when a new run fails. Keep historical outcomes separate from the current SQL and make both inspectable.
 
 ## Catalog
 
@@ -86,7 +86,7 @@ Retain drafts when inspecting a table. Make keyboard navigation, visible focus, 
 
 ## Boundaries
 
-Start with one local workspace or CLI run and explicitly chosen files. Keep the source, SQL, and results under the user's control. No jobs, clusters, account system, shared catalog, remote query endpoint, AI service, or compatibility claims about Spark or Delta Lake. The three layers describe the work on the data. This is a single-device analytical workspace.
+Start with one local workspace or CLI run and explicitly chosen files. Keep the source, SQL, and results under the user's control. No remote job service, clusters, account system, shared catalog, remote query endpoint, AI service, or compatibility claims about Spark or Delta Lake. The three layers describe the work on the data. This is a single-device analytical workspace.
 
 ## What would make this worth keeping?
 

@@ -4,14 +4,16 @@ A job answers a practical question. After replacing last month’s files, which 
 
 ## Execution boundaries
 
-- The trusted CLI can run **one explicitly selected Python script** and register its output as a Bronze input. See [Python](PYTHON.md). Scripts run with the caller's permissions. No project can request execution on open, run or refresh.
+- **Run job** is available only in the [dedicated Jobs window](LAUNCHER.md). It runs one reviewed Python and dbt plan on disk, checks the resulting SQL and saves each successful result separately. Use **Check workspace** for your open SQL edits. A shortcut can reopen the same job with updated data.
+
+- The standalone Python command can run **one explicitly selected Python script** and register its output as a Bronze input. See [Python](PYTHON.md). Scripts run with the caller's permissions. No project can request execution on open, run or refresh.
 - The **dbt importer** reads already compiled local artifacts. Map external reads to declared Bronze tables, compile supported models into editable local SQL views and expose compatible data tests as failing-row views and Boolean checks. See [dbt](DBT.md). Fail if the translation is unsafe or ambiguous.
 - **Run now** and the CLI **run** command use the existing DuckDB-Wasm worker. Scan each saved view, run catalog expectations and SQL assertions, then validate dashboard queries. Surface failures and skip a downstream task on a failed dependency. Report only work actually performed. Opening an existing project never runs job checks automatically.
 - **Jobs** shows history and links tasks to current definitions. Current SQL and the last recorded outcome can diverge. Opening a history file alone never imports executable definitions. No scheduler, notebook kernel, remote service, additional runtime download, hosted secrets or new browser permission.
 
 ## Storage and sharing
 
-Only explicit CLI job commands (`python`, `dbt`, `run`) write `datavibes.runs.json` in the chosen project directory. Record successful and failed attempts. Guard against links, malformed history and overlapping writers. The separate `runs` command reads history. Ordinary validation, project builds, evaluation and grading retain their existing behavior.
+Confirmed launcher runs and explicit CLI job commands (`python`, `dbt`, `run`) write `datavibes.runs.json` in the chosen project directory. Record successful and failed attempts. Guard against links, malformed history and overlapping writers. The separate `runs` command reads history. Ordinary validation, project builds, evaluation and grading retain their existing behavior.
 
 A successful CLI job run writes an editable full project with reviewed SQL checks and recent outcomes. A failed run leaves an existing project untouched. Use **Jobs → Open history** to review a newer local run log, including failures. History records contain names, table dependencies, times and statuses. Never record source paths, SQL, row samples, script bodies, process output or exception text in the history. Names themselves can be private. Treat imported history as unverified evidence, never as grading authority.
 

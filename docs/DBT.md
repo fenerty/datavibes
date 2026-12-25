@@ -1,5 +1,7 @@
 # Import a compiled dbt project
 
+To run Python, dbt build and SQL from **Jobs**, see the [local launcher](LAUNCHER.md). The following instructions cover importing existing artifacts.
+
 Use your trusted dbt environment to compile or build the project. The local CLI reads the resulting artifacts and creates ordinary editable SQL files, catalog notes and checks. The browser needs only the saved project and the Bronze inputs you choose. No Python runtime, dbt packages, macros, credentials or profiles ship with the workspace.
 
 ## Import a model
