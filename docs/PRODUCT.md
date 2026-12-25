@@ -56,6 +56,8 @@ Let a person drop monthly exports into one folder and update all related tables 
 
 After saving Gold, let a person pick a table and start with a dashboard they can use immediately. Support more than one named dashboard. In Edit, provide field and calculation choices, counters, comparisons, trends, and detail tables. Keep the layout and source of each visualization visible. Allow inspection of the generated query and a path into the SQL editor. Make filters work across visualizations using the same table. Show scope, missing values, and display limits clearly.
 
+Use page tabs within a dashboard to separate a summary from its details. Keep the current selection when switching pages. Let authors choose which visualizations respond across pages and keep fixed comparisons visible. Explain the effect of each filter on the visualization and in its SQL. Support the same design through the CLI.
+
 Refresh the visible dashboard with the rest of the lakehouse. Reopening a project should restore the dashboard designs and active selection without storing chart data. A failed refresh, cancelled change, or incompatible view replacement must leave the last working dashboard available.
 
 ## Build from the terminal
@@ -86,7 +88,7 @@ For independent scoring, freeze the submitted solution and test it against separ
 
 ## Share a dashboard
 
-Let the author review and download one dashboard as an interactive, self-contained HTML snapshot. Let the recipient inspect and compare published chart values and switch between explicitly approved filtered views offline. Make the date and fixed scope clear. Keep detail rows and the underlying lakehouse out of the file. Allow the author to omit widgets and rename titles for sharing. Show every value being shared, including optional views. Exporting never sends a file or grants access to the live project.
+Let the author review and download one dashboard as an interactive, self-contained HTML snapshot. Let the recipient inspect and compare published chart values and switch between explicitly approved filtered views offline. Make the date and fixed scope clear. Keep detail rows and the underlying lakehouse out of the file. Start a new report on the active page. Let the author include charts from other pages and rename titles for sharing. Keep page names private. Remember which widgets respond to each saved restriction, even when the author later edits the dashboard. Show every value being shared, including optional views. Exporting never sends a file or grants access to the live project.
 
 Keep one optional export setup per dashboard in the full project. The author should be able to reopen the project, refresh, and review a new copy with the same public titles, selected charts, filters, and linked groups. Adding a widget or reordering groups must never include it in a saved export by accident. Keep one-time exports available. Every download requires a fresh review.
 
