@@ -6,7 +6,7 @@ Publish a small static landing page at `https://apf.fyi/datavibes/` from this re
 
 Serve the single document as `app/index.html`. Offer the same build as `datavibes.html` with a SHA-256 checksum on versioned GitHub Releases. Pages follows tested changes on main, so a newer browser build can precede the next tagged download. Stage an explicit list of public files in CI. Do not commit generated builds or publish the source tree as the site.
 
-Opening the hosted workspace requires a request to the host, which sees ordinary request metadata. Other pages on the same HTTPS host share its origin. Review the code delivered by that origin and keep the file download available for people who want a fixed copy they can check and run disconnected. The browser path adds no app API, third-party embeds, telemetry, service worker, or automatic project storage. Verify both the hosted subpath and the local file with synthetic data. Check network activity separately from browser storage.
+Opening the hosted workspace requires a request to the host, which sees ordinary request metadata. Other pages on the same HTTPS host share its origin. Review the code delivered by that origin and keep the file download available for people who want a fixed copy they can check and run disconnected. The browser path adds no app API, third-party embeds, telemetry, service worker, or default project storage. Verify both the hosted subpath and the local file with synthetic data. Check network activity separately from browser storage.
 
 ## Decisions
 
@@ -22,9 +22,17 @@ The pipeline builder shares the editor, worker, catalog, and project format. Sou
 
 Editing SQL takes ownership of that step until the user explicitly returns to the controls. Invalidate previews on every query change. Do not infer control settings by parsing arbitrary SQL.
 
+## Local saving and crash recovery
+
+Use two independent, explicit opt-ins. A user may protect their current work before choosing a file. Reuse the existing bounded, validated Entire workspace project for both destinations. Never cache source records, results, file handles, permissions, or a command to run on startup. Plaintext drafts and settings may contain private values. Explain that browser recovery is visible to the same origin and profile, may be cleared, and is separate from the user's project file.
+
+- File autosave uses a trusted picker and a tab-only writable handle. Use the open picker to inspect an existing project before replacement. The new-file picker can truncate a user-confirmed overwrite before handing control to the app. Suggest an unused name, warn before opening that picker, serialize writes, and stop on conflicting changes or lost permission. No periodic downloads. Keep manual download available everywhere.
+- Recovery stores a limited set of independent, revision-checked checkpoints in IndexedDB. Never create a database on a first visit without consent. Offer review and deletion. Parse and review the selected project, then reconnect local inputs through normal validation. Never execute restored project SQL on startup. Do not let an older tab silently overwrite or resurrect another tab's deleted checkpoint.
+- Save changes after a short pause with a bound for continuous editing. Flush on hide as a best effort. Keep the last successful checkpoint on invalid edits or errors. Detach destinations when replacing or clearing a project. Keep refreshes within the same project. On the first import from the example, tell the user that active recovery starts a separate copy and file autosave stops. A crash can lose work since the last completed write. Do not infer consent from a project document.
+
 ## Local project files
 
-Version 2 adds a named workspace to the version 1 recipe. The default explicit download includes source aliases and expected schemas, ordered view definitions, editor drafts and their reset text, visual pipeline settings and custom SQL, and the current selection. Keep version 1 readable as a definitions-only project. Never save file handles, raw source files, results, status counts, plans, or errors. Project files are plaintext. Show the contents and warn about SQL, filters, and names before download. Do not add automatic storage.
+Version 2 adds a named workspace to the version 1 recipe. The default explicit download includes source aliases and expected schemas, ordered view definitions, editor drafts and their reset text, visual pipeline settings and custom SQL, and the current selection. Keep version 1 readable as a definitions-only project. Never save file handles, raw source files, results, status counts, plans, or errors. Project files are plaintext. Show the contents and warn about SQL, filters, and names before download. Keep both automatic saving options off until explicitly enabled.
 
 On open, review the project and map each Bronze alias to an original or replacement file. Check the selected files against the expected schema before binding dependent views. Validate the workspace and rebind references in a candidate session before replacing the existing tab state. Reconstruct generated queries from typed settings. Preserve custom SQL as text and require Run for uncommitted edits. Use the worker's statement policy for metadata checks as well as previews. Never promote a draft into a saved definition on open. Recompute previews from the newly selected inputs.
 

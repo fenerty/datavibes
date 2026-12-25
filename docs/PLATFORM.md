@@ -38,6 +38,22 @@ DuckDB-Wasm executes the local SQL in a single worker. You can test join cardina
 
 [Spark](https://docs.databricks.com/aws/en/spark/) also has its own DataFrame APIs, SQL behavior, optimizer, and distributed execution model. An exercise using PySpark, a streaming checkpoint, or a skewed join across partitions depends on that runtime. Even small tables can expose differences in casts and errors under different [SQL settings](https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-ansi-compliance). Verify translated SQL, types, and execution plans on the target engine before making compatibility or performance claims.
 
+## Can I use dbt or Python?
+
+Yes, in a local workflow alongside datavibes. Run trusted Python and [dbt with the DuckDB adapter](https://github.com/duckdb/dbt-duckdb) in a separate environment. Let them read the source files, run models and tests, and write approved outputs to a dedicated Parquet folder. Import that folder or use it as Bronze for the [CLI](CLI.md). Keep the transforms you want to edit visually in datavibes. A materialized Parquet input starts a new lineage boundary. It carries the result and schema without the upstream Python or dbt graph.
+
+The workspace and CLI run constrained DuckDB-Wasm SQL. They have no Python runtime, package installer, Jinja compiler, dbt project runner or credentials for a warehouse. A coding agent with local process access can run both tools and coordinate the handoff. That agent has its own access to files. Review scripts, macros, dependencies and permissions before running them.
+
+A [dbt data test](https://docs.getdbt.com/docs/build/data-tests) typically returns failing records. For example, to find missing ride IDs in the editor, run `SELECT * FROM silver.rides WHERE ride_id IS NULL` against a table with that column. To make the same rule a [CLI check](CLI.md), return a single Boolean.
+
+```sql
+SELECT NOT EXISTS (
+  SELECT 1 FROM silver.rides WHERE ride_id IS NULL
+) AS ok
+```
+
+For an existing test, inspect the compiled **failure query**, map its table references to the local views, and check functions, types and null behavior. Confirm the result with both a passing input and a deliberately broken one. The wrapper applies to zero-failure rules. Keep custom thresholds, warnings, dbt unit tests, snapshots, hooks and incremental behavior in the original dbt build. A SQL replay only checks the translated assertion against the inputs you supply.
+
 ## A fair evaluation
 
 Give every solver a clear definition of a sale and a refund. Hold out a second dataset where the sales leader changes after refunds, then compare full accepted and rejected rows, cent totals, and the dashboard's data source. Record the task, engine, agent configuration, and input versions. Repeat trials. Report the result as a test of local data engineering logic. Measure Spark execution, Delta concurrency, and catalog governance separately on the platforms that implement them.

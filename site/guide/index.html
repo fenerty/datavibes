@@ -79,7 +79,7 @@
           <a href="images/gold.png" target="_blank" rel="noopener"><img src="images/gold.png" width="1360" height="850" loading="lazy" alt="Summarize results and confirmation that gold.summary is saved in this tab."></a>
           <figcaption>The Gold summary has one row. Look for 91 miles, five valid numbers, and zero invalid numbers.</figcaption>
         </figure>
-          <aside><strong>Save before closing.</strong> A saved view lives in the current tab. Use <a href="#share">Save → Entire workspace</a> to keep your work on disk.</aside>
+          <aside><strong>Save before closing.</strong> By default, views live in the current tab. <a href="#protect">Turn on recovery</a> before experimenting or use <a href="#share">Save → Entire workspace</a> to keep a file.</aside>
         </div>
       </section>
 
@@ -130,9 +130,34 @@
             <p>After a refresh, <strong>Export HTML</strong> opens a fresh review. Recheck fixed filters such as a particular month. Download a new copy for your recipient.</p>
           </div>
           <figure>
-          <a href="images/project.png" target="_blank" rel="noopener"><img src="images/project.png" width="601" height="572" loading="lazy" alt="Save project dialog showing Entire workspace and one saved export."></a>
+          <a href="images/project.png" target="_blank" rel="noopener"><img src="images/project.png" width="601" height="614" loading="lazy" alt="Save project dialog showing Entire workspace and one saved export."></a>
           <figcaption>Your count will include any dashboards you added. A previously shared HTML file stays a snapshot.</figcaption>
         </figure>
+        </div>
+        <div class="step split" id="protect">
+          <div>
+            <h3>Protect work before the first save</h3>
+            <p>Open <strong>Project → Autosave and recovery</strong>. Choose either option or both.</p>
+            <p><strong>Turn on recovery</strong> keeps an up-to-date copy in this browser. You can start before choosing a project file.</p>
+            <p>For file autosave, use <strong>Choose new file</strong> with an unused name. For a project you intend to replace, choose <strong>Use existing project</strong> and review the prompt. If direct writing is unavailable, use <strong>Save → Download project</strong>.</p>
+            <p>Check the last saved time at the bottom of the workspace. A crash can lose more recent edits.</p>
+          </div>
+          <figure>
+            <a href="images/saving-settings.png" target="_blank" rel="noopener"><img src="images/saving-settings.png" width="581" height="526" loading="lazy" alt="Autosave and recovery in a supported browser with both settings off and separate controls for each."></a>
+            <figcaption>Both keep a full workspace in plain text. Other pages on the same site can read browser copies. Keep a project file for long-term use.</figcaption>
+          </figure>
+        </div>
+        <div class="step split">
+          <div>
+            <h3>Recover an unfinished query</h3>
+            <p>Try this in a fresh cycling example. Turn on recovery, choose <strong>New query</strong> and type <code>SELECT * FROM gold.weekly_miles WHERE</code>. Leave it unfinished. Wait for the recovery time to update, then reload.</p>
+            <p>In the same browser profile, select <strong>Review copies → Review</strong>. Check the project and SQL. Reconnect your original inputs for personal projects. The cycling files reconnect automatically.</p>
+            <p>Select <strong>Open without preview</strong>. Finish the query before choosing <strong>Run</strong>.</p>
+          </div>
+          <figure>
+            <a href="images/recovery-review.png" target="_blank" rel="noopener"><img src="images/recovery-review.png" width="601" height="408" loading="lazy" alt="Review project lists four SQL drafts and identifies New query 4 as the active editor. Continue crash recovery is unchecked."></a>
+            <figcaption>Check the box to keep updating this copy. Reconnect file autosave separately. Under <strong>Project → Recovery copies</strong>, you can review or delete old copies.</figcaption>
+          </figure>
         </div>
       </section>
 
@@ -347,7 +372,7 @@
           <h3>Return one file and check all four views</h3>
           <p><strong>Learner.</strong> Choose <strong>Save → Saved views and schemas only</strong>. Review the SQL and choose <strong>Download project</strong>. Send that JSON file to your instructor. Unsaved editor drafts do not count.</p>
           <figure>
-            <a href="images/training-save.png" target="_blank" rel="noopener"><img src="images/training-save.png" width="601" height="478" loading="lazy" alt="Save project includes saved views and schemas only. The project has two sources and five saved views."></a>
+            <a href="images/training-save.png" target="_blank" rel="noopener"><img src="images/training-save.png" width="601" height="520" loading="lazy" alt="Save project includes saved views and schemas only. The project has two sources and five saved views."></a>
             <figcaption>This submission has four required views and one helper. The original CSVs stay with the learner.</figcaption>
           </figure>
           <p><strong>Instructor.</strong> Review the returned file. Save a copy as <code>.work/return.json</code> and grade it against your original key in a separate environment.</p>

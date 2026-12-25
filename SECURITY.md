@@ -4,13 +4,22 @@ Use public or synthetic data while evaluating this project. There has been no in
 
 ## What the design protects
 
-The browser workspace and offline download run entirely from a single document. Neither should send filenames, schemas, SQL, rows, results, errors, or usage events to a service. There is no data account or hosted query processor. Files enter through user selection. Queries run in a dedicated worker. Project state belongs to the tab. Saving a table, copying SQL, or saving a project is an explicit action.
+The browser workspace and offline download run entirely from a single document. Neither should send filenames, schemas, SQL, rows, results, errors, or usage events to a service. There is no data account or hosted query processor. Files enter through user selection. Queries run in a dedicated worker. By default, project state belongs to the tab. Downloads, copying SQL, and turning on either saving destination require an explicit action.
 
 ## Opening the workspace
 
 The [landing page](https://apf.fyi/datavibes/) and [web app](https://apf.fyi/datavibes/app/) use GitHub Pages. GitHub [logs visitor IP addresses](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages#data-collection). Following an external link or downloading a release makes an ordinary request to that host. The app itself needs only the initial document. Refreshing it can load a newer version and discard unsaved work.
 
 The web version shares a browser origin with other pages at `https://apf.fyi`. A path does not isolate scripts or storage. You rely on the code served when you open it. For a fixed version, download `datavibes.html` from a [tagged release](https://github.com/fenerty/datavibes/releases), compare its SHA-256 digest with the release checksum, and open the file directly while disconnected. The checksum checks file integrity. It cannot protect against a compromised publisher.
+
+## Optional local saving
+
+**Project → Autosave and recovery** has two independent opt-ins. Each uses the same plain-text, 2 MB full workspace format as the download. It includes SQL drafts and original text, schema information, saved filters, dashboard settings and catalog notes. Any of those may reveal private values. It excludes Bronze file contents, file handles, cached results and temporary dashboard selections. No project can enable saving when opened.
+
+- **Crash recovery** uses IndexedDB. At startup the app checks for existing copies and reads their metadata to offer recovery. It creates storage only on opt-in. Anyone using the same browser profile and other code on the same origin can access these copies. The published app shares its origin with other pages on apf.fyi. Access for local HTML files varies by browser. Treat a recovery copy as untrusted when reopening. Review the SQL before allowing saved views to run.
+- Closing or clearing the workspace and turning off recovery leave previously committed copies available. Delete them individually under **Project → Recovery copies** or clear site data. Clearing site data can also remove data for unrelated pages on that origin. Private browsing, storage limits, browser eviction and device failure can remove recovery data. Keep independent project and input backups.
+- **File autosave** uses one file handle for the open session. The browser may remember permissions separately. Choose an unused filename in the [save picker](https://wicg.github.io/file-system-access/#dom-window-showsavefilepicker). Confirming a replacement there can clear a file before the app can inspect it. Use **Use existing project** to inspect an existing datavibes file and explicitly approve replacing it. The app checks the file before writing and again before committing. Concurrent changes outside the browser can still race a write. Avoid shared writers and check where your folder syncs.
+- Only the last committed state is recoverable. Invalid workspaces, full storage, access changes or conflicting edits can pause a destination. Check the time and warnings before closing, and use a separate download when in doubt.
 
 ## What it cannot guarantee
 

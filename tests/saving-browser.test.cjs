@@ -1,0 +1,218 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const path = require("node:path");
+const {setTimeout:wait} = require("node:timers/promises");
+const {chromium} = require("playwright");
+
+const app = path.resolve(__dirname,"../dist/datavibes.html");
+const url = "https://host.test/datavibes/app/";
+const ledger = (name,marker)=>({
+  name,mimeType:"text/csv",buffer:Buffer.from("id,amount,note\n001,22,"+marker+"\n")
+});
+const command = (page,name)=>page.locator("#dialog").getByRole("button",{name,exact:true}).click();
+const settings = async page=>{
+  await page.click("#project");
+  await command(page,"Autosave and recovery");
+};
+const noSource = /PRIVATE_|ledger\.csv|replacement\.csv|"(?:results|rows|stats|plan|error)"\s*:/;
+
+// Exercise the actual workspace and IndexedDB. Only the native file picker and
+// its destination are simulated, including the staged write before close().
+function addPicker() {
+  const disk = window.disk = {text:"",writes:0,aborts:0,picks:0,prompts:0};
+  const handle = {
+    name:"Budget.datavibes.json",
+    async queryPermission() { return "granted"; },
+    async requestPermission() { disk.prompts++; return "granted"; },
+    async getFile() { return new File([disk.text],handle.name,{lastModified:1+disk.writes}); },
+    async createWritable() {
+      let pending;
+      return {
+        async write(text) {
+          pending=text;
+          if (disk.hold) await new Promise(resolve=>{disk.release=resolve;});
+        },
+        async close() { disk.text=pending; disk.writes++; },
+        async abort() { disk.aborts++; }
+      };
+    }
+  };
+  window.showSaveFilePicker=async()=>{disk.picks++;return handle;};
+  window.showOpenFilePicker=async()=>{disk.picks++;return [handle];};
+}
+
+async function session(t) {
+  const browser = await chromium.launch({headless:true,chromiumSandbox:true,executablePath:process.env.DV_BROWSER || undefined});
+  const context = await browser.newContext({serviceWorkers:"block"});
+  const unexpected = [];
+  t.after(async()=>{await browser.close();assert.deepEqual(unexpected,[]);});
+  await context.addInitScript(addPicker);
+  await context.route(/^https?:/,route=>{
+    if (route.request().url()===url) return route.fulfill({path:app,contentType:"text/html; charset=utf-8"});
+    unexpected.push(route.request().url());
+    return route.abort();
+  });
+  return async()=>{
+    const page = await context.newPage();
+    page.setDefaultTimeout(15000);
+    page.on("pageerror",error=>unexpected.push(error.message));
+    page.on("download",()=>unexpected.push("download"));
+    await page.goto(url);
+    await context.setOffline(true);
+    await page.locator("#results td").first().waitFor();
+    return page;
+  };
+}
+
+async function importLedger(page) {
+  await page.click("#import");
+  await page.locator("#content input[type=file]").setInputFiles(ledger("ledger.csv","PRIVATE_JAN"));
+  await command(page,"Import to Bronze");
+  await page.locator("#results").getByText("PRIVATE_JAN",{exact:true}).waitFor();
+}
+
+async function start(page) {
+  await importLedger(page);
+  await settings(page);
+  assert.equal(await page.locator("#saveStatus").isVisible(),false);
+  assert.equal(await page.evaluate(()=>disk.picks),0);
+  assert.deepEqual(await page.evaluate(async()=>[localStorage.length,sessionStorage.length,(await indexedDB.databases()).length]),[0,0,0]);
+}
+
+async function records(page) {
+  const {origins} = await page.context().storageState({indexedDB:true});
+  return origins.flatMap(o=>o.indexedDB.flatMap(db=>db.stores.flatMap(s=>s.records.map(r=>r.value))));
+}
+
+test("crash recovery before a first save restores an unfinished Silver step after reconnect", {timeout:90000}, async t=>{
+  const fresh = await session(t);
+  let page = await fresh();
+  await start(page);
+  await command(page,"Turn on recovery");
+  await command(page,"Done");
+  await page.locator("#saveStatus").waitFor();
+  await page.click("#next");
+  await page.getByLabel("Silver view name").fill("payments");
+  const draft = "SELECT id, amount FROM bronze.ledger WHERE";
+  await page.fill("#sql",draft);
+  // Observe persistence while still editing. No reliance on a clean exit,
+  // download, visibility event or a last-minute save in a pagehide handler.
+  let stored;
+  for (let i=0;i<80;i++) {
+    stored=await records(page);
+    if (JSON.stringify(stored).includes(draft)) break;
+    await wait(100);
+  }
+  assert.equal(stored.length,2);
+  assert.doesNotMatch(JSON.stringify(stored),noSource);
+  const project = JSON.parse(stored.find(value=>typeof value==="string"));
+  assert.equal(project.workspace.pipeline.steps[1].customSql,draft);
+  assert.equal(await page.evaluate(()=>disk.picks),0);
+  await page.close({runBeforeUnload:false});
+
+  page = await fresh();
+  assert.notEqual(await page.inputValue("#sql"),draft);
+  await page.locator("#recoveryOffer").getByRole("button",{name:"Review copies"}).click();
+  await command(page,"Review");
+  await page.getByRole("heading",{name:"Review project",exact:true}).waitFor();
+  const resume = page.getByRole("checkbox",{name:/crash recovery/i});
+  assert.equal(await resume.isChecked(),false);
+  await resume.check();
+  const source = page.locator("#dialog input[type=file]");
+  assert.equal(await source.inputValue(),"");
+  await command(page,"Open without preview");
+  await page.locator("#error").waitFor();
+  await source.setInputFiles(ledger("replacement.csv","PRIVATE_FEB"));
+  await command(page,"Open without preview");
+  await page.locator("#dialog").waitFor({state:"hidden"});
+  assert.equal(await page.inputValue("#sql"),draft);
+  assert.equal(await page.getByLabel("Silver view name").inputValue(),"payments");
+  assert.equal(await page.locator("#results td").count(),0);
+  await settings(page);
+  await command(page,"Turn off recovery");
+  await command(page,"Manage copies");
+  await command(page,"Delete");
+  await command(page,"Delete copy");
+  await page.getByText("No recovery copies in this browser.").waitFor();
+  assert.deepEqual(await records(page),[]);
+  await page.reload();
+  await page.locator("#results td").first().waitFor();
+  assert.equal(await page.locator("#saveStatus, #recoveryOffer").filter({visible:true}).count(),0);
+  assert.deepEqual(await records(page),[]);
+});
+
+test("autosave is separate, requires review for replacement and stops on external edits", {timeout:90000}, async t=>{
+  const fresh = await session(t);
+  const page = await fresh();
+  await start(page);
+  await command(page,"Choose new file");
+  await command(page,"Done");
+  await page.locator("#saveStatus").waitFor();
+  const draft = "SELECT amount FROM bronze.ledger WHERE amount > 10";
+  await page.fill("#sql",draft);
+  await page.waitForFunction(text=>disk.text.includes(text),draft);
+  const saved = await page.evaluate(()=>disk.text);
+  assert.doesNotMatch(saved,noSource);
+  assert.equal(JSON.parse(saved).workspace.pipeline.steps[0].customSql,draft);
+  assert.deepEqual(await records(page),[]);
+  await settings(page);
+  await command(page,"Turn off autosave");
+  await command(page,"Done");
+  await page.locator("#saveStatus").waitFor({state:"hidden"});
+  const changed = draft+"0";
+  await page.fill("#sql",changed);
+  await settings(page);
+  await command(page,"Use existing project");
+  await page.getByRole("heading",{name:"Replace project file?"}).waitFor();
+  assert.equal(await page.evaluate(()=>disk.text),saved);
+  assert.equal(await page.evaluate(()=>disk.prompts),0);
+  await command(page,"Replace and autosave");
+  await command(page,"Done");
+  await page.waitForFunction(text=>disk.text.includes(text),changed);
+  assert.equal(await page.evaluate(()=>disk.prompts),1);
+
+  await page.evaluate(()=>{disk.hold=true;});
+  await page.fill("#sql",changed+"0");
+  await page.click("#saveStatus");
+  await command(page,"Save now");
+  await page.waitForFunction(()=>disk.release!==undefined);
+  await page.evaluate(()=>{disk.text="External edit";disk.release();});
+  await page.waitForFunction(()=>disk.aborts===1);
+  await page.getByText(/file changed outside this tab/i).waitFor();
+  assert.equal(await page.locator("#dialog").getByRole("button",{name:"Save now",disabled:false}).count(),0);
+  await command(page,"Done");
+  await page.locator("#saveStatus",{hasText:"Save paused"}).waitFor();
+  assert.equal(await page.evaluate(()=>disk.text),"External edit");
+  assert.equal(await page.evaluate(()=>disk.prompts),1);
+  assert.deepEqual(await records(page),[]);
+});
+
+test("recovery follows the first import and Clear workspace cancels a staged file write", {timeout:90000}, async t=>{
+  const fresh = await session(t);
+  const page = await fresh();
+  await settings(page);
+  await command(page,"Turn on recovery");
+  await page.locator(".browserState",{hasText:"Saved"}).waitFor();
+  await command(page,"Done");
+  await importLedger(page);
+  await page.locator("#saveStatus",{hasText:"Recovery on"}).click();
+  await page.locator(".browserState",{hasText:"Saved"}).waitFor();
+  const stored = await records(page);
+  const projects = stored.filter(value=>typeof value==="string").map(value=>JSON.parse(value));
+  assert.ok(projects.some(project=>project.sample));
+  assert.ok(projects.some(project=>project.inputs[0]?.name==="ledger"));
+  assert.doesNotMatch(JSON.stringify(stored),noSource);
+  await page.evaluate(()=>{disk.hold=true;});
+  await command(page,"Choose new file");
+  await page.waitForFunction(()=>disk.release!==undefined);
+  await command(page,"Done");
+  await page.click("#project");
+  await command(page,"Clear workspace");
+  await command(page,"Clear workspace");
+  assert.equal(await page.locator("#saveStatus").isVisible(),false);
+  assert.equal(await page.inputValue("#sql"),"");
+  await page.evaluate(()=>disk.release());
+  await page.waitForFunction(()=>disk.aborts===1);
+  assert.equal(await page.evaluate(()=>disk.writes),0);
+  assert.deepEqual(await records(page),stored);
+});

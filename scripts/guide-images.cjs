@@ -1,6 +1,7 @@
 // Explicit list of synthetic captures that may ship on Pages.
 module.exports = {
   workspace: ["workspace", "prepare", "gold", "dashboard", "edit", "export", "project"],
+  protection: ["saving-settings", "recovery-review"],
   folder: ["import", "folder", "refresh", "reopen"],
   cli: ["cli-open", "cli-lineage", "cli-edit"],
   catalog: ["catalog-overview", "catalog-lineage", "catalog-quality"],

@@ -16,6 +16,7 @@
       <span>Search tables and columns</span><kbd>Ctrl K</kbd>
     </button>
     <div class="utilities">
+      <button id="saveStatus" aria-haspopup="dialog" hidden><span></span></button>
       <button id="refresh" aria-label="Refresh folder" title="Refresh folder" aria-haspopup="dialog" hidden>
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M17 8A7.2 7.2 0 0 0 4 6L3 8m0-5v5h5M3 12a7.2 7.2 0 0 0 13 2l1-2m0 5v-5h-5"/></svg><span>Refresh</span>
       </button>
@@ -34,6 +35,11 @@
   </header>
   <main>
     <h1>Local SQL workspace</h1>
+    <div id="recoveryOffer" hidden>
+      <span role="status">A recovery copy is available in this browser.</span>
+      <button id="reviewCopies">Review copies</button>
+      <button id="dismissOffer" aria-label="Dismiss recovery reminder">×</button>
+    </div>
     <div class="workbench">
       <nav aria-label="Workspace">
         <button id="newQuery" title="New query"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v14M3 10h14"/></svg>New query</button>
@@ -140,7 +146,7 @@
     </div>
     <noscript>Enable JavaScript in your browser to use this offline workspace.</noscript>
   </main>
-  <footer>datavibes · Austin P. Fenerty <span>Local session · Save your work before closing</span></footer>
+  <footer>datavibes · Austin P. Fenerty <span id="localStatus" role="status">Local session · Save your work before closing</span></footer>
   <dialog id="planGuide" aria-labelledby="planTitle" aria-describedby="planSummary">
     <div class="plan-header">
       <h2 id="planTitle">Query plan</h2>

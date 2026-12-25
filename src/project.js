@@ -49,6 +49,17 @@ export function recipe(project, catalog, workspace) {
     {version,...base};
 }
 
+// All three destinations use the same reviewed, bounded project format.
+export function projectDocument(project,catalog,workspace) {
+  const spec=recipe(project,catalog,workspace);
+  const json=JSON.stringify(spec,null,2);
+  if (new Blob([json]).size>maxProjectBytes) throw Error(workspace ?
+    "Project exceeds 2 MB. Try saving without the workspace." :
+    "Project exceeds 2 MB. Shorten catalog descriptions or reduce the number of views.");
+  parseRecipe(json);
+  return {spec,json};
+}
+
 export function parseRecipe(text) {
   if (new Blob([text]).size>maxProjectBytes) throw Error("Choose a project up to 2 MB.");
   let data;

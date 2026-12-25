@@ -201,6 +201,8 @@ Keep the manifest, SQL, exact input versions, and the datavibes revision. Use fi
 
 The CLI manifest and browser project are different documents. Browser projects with annotations use version 6, or version 7 for any of the four extended rules. They include schemas, saved SQL, dashboard layouts, and catalog annotations. They exclude file paths, CLI SQL checks, evaluation cases, quality results, inferred lineage, and source records. To carry edited metadata back from the browser, review and copy the relevant `annotations` entries into the manifest. Run `validate` against the corresponding SQL and inputs. Keep both JSON files and SQL private when they contain sensitive names or literals.
 
+For [dbt tests and Python models](PLATFORM.md#can-i-use-dbt-or-python), run trusted code separately and bring over the reviewed outputs. A local SQL check can reuse a compatible failing-row query after adapting its table references.
+
 Neither document is a historical copy of the data. The project size limit is 2 MB. The engine runs on one thread with a 256 MB managed memory setting, no disk spill, and a 60-second timeout per worker request. Previews show up to 200 rows and 150 columns. Use Parquet for full results.
 
 For exercises, keep a second dataset outside the learner's workspace. A check that the learner can edit is useful feedback. For [independent grading](TRAINING.md), keep a private reference solution and use `grade` with the same instructor project for every submission. See [what transfers to a larger platform](PLATFORM.md).
