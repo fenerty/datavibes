@@ -19,7 +19,8 @@ const options = {skip:!python && "Python 3 unavailable. Set DV_TEST_PYTHON to th
 async function fixture(t, example) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "dv-python-"));
   const dir = path.join(root, "Local task");
-  t.after(() => fs.rmSync(root, {recursive:true, force:true}));
+  // Windows can briefly retain the working directory of a timed-out child.
+  t.after(() => fs.rmSync(root, {recursive:true, force:true, maxRetries:3}));
   await init(dir, example);
   const file = name => path.join(dir, name);
   const write = (name, value) => fs.writeFileSync(file(name), value);
