@@ -107,14 +107,19 @@ function plot(box,widget,rows,filter) {
       tip.textContent=action?exact:exact+" · No linked view";
       tip.hidden=false;
       tip.style.left=Math.max(0,Math.min(width-tip.offsetWidth,cx-tip.offsetWidth/2))+"px";
-      tip.style.top=(cy<55?cy+12:cy-tip.offsetHeight-10)+"px";
+      // Leave the exact value printed on a bar unobscured.
+      const gap=line?10:23;
+      tip.style.top=(cy<tip.offsetHeight+gap?cy+gap:cy-tip.offsetHeight-gap)+"px";
     };
     point.onpointerenter=point.onfocus=show;
     point.onpointerleave=point.onblur=()=>{tip.hidden=true;};
-    const activate=()=>{if (action) filter(label,i);};
-    point.onclick=activate;
+    const activate=keyboard=>{if (action) filter(label,i,keyboard);};
+    point.onclick=e=>activate(e.detail===0);
     point.onkeydown=e=>{
-      if (e.key==="Enter" || e.key===" ") {e.preventDefault();activate();}
+      if (e.key==="Enter" || e.key===" ") {
+        e.preventDefault();
+        if (!e.repeat) activate(true);
+      }
       if (e.key==="Escape") tip.hidden=true;
       if (e.key==="ArrowLeft" || e.key==="ArrowRight") {
         e.preventDefault();
@@ -129,14 +134,31 @@ function plot(box,widget,rows,filter) {
 export function plotArea() {
   const charts=new Map();
   const observer=new ResizeObserver(entries=>{
-    for (const {target} of entries) charts.get(target)?.();
+    for (const {target} of entries) charts.get(target)?.draw();
   });
   return {
     chart(widget,rows,filter) {
       const box=node("div",null,"dashPlot");
-      charts.set(box,()=>plot(box,widget,rows,filter));
+      function draw() {
+        const focused=[...box.querySelectorAll(".plotPoint")].indexOf(document.activeElement);
+        plot(box,widget,rows,filter);
+        if (focused>=0) box.querySelectorAll(".plotPoint")[focused]?.focus({preventScroll:true});
+      }
+      charts.set(box,{draw,rows});
       observer.observe(box);
       return box;
+    },
+    focus(box,label) {
+      const chart=charts.get(box);
+      if (!chart) return false;
+      // A filter can reorder or clip the marks. Follow the value, not its
+      // former position, and don't wait for a later resize to move focus.
+      const index=chart.rows.findIndex(row=>row[0]===label);
+      if (index<0) return false;
+      if (!box.firstChild) chart.draw();
+      const point=box.querySelectorAll(".plotPoint")[index];
+      point?.focus();
+      return !!point;
     },
     remove(box) {
       if (!box) return;
