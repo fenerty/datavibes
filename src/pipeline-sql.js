@@ -1,6 +1,6 @@
 // Pure SQL generators. The local worker validates the complete statement,
 // including any manually edited source query, before it can run or be saved.
-import { checkedSQL, columnMap, decimal, goldSQL, markers, quote, relation, schema } from "./transforms.js";
+import { blankPattern, checkedSQL, columnMap, decimal, goldSQL, markers, quote, relation, schema } from "./transforms.js";
 
 function literal(value) {
   if (typeof value !== "string" || value.includes("\0")) throw Error("Enter a filter value.");
@@ -100,13 +100,13 @@ export function sourceSQL(tables, {mode, leftKey, rightKey, rightSum} = {}) {
   }
 }
 
-function filterSQL(filter, source) {
+function filterSQL(filter, source, legacyBlank) {
   if (filter === null) return "";
   const {name, op, value} = filter;
   if (!source.has(name)) throw Error("Choose a source column to filter.");
   const text = quote(name) + "::VARCHAR";
   if (op === "blank" || op === "present") {
-    const blank = `coalesce(regexp_full_match(${text}, '[[:space:]]*'), true)`;
+    const blank = `coalesce(regexp_full_match(${text}, '${blankPattern(legacyBlank)}'), true)`;
     return "WHERE " + (op === "present" ? "NOT " : "") + blank;
   }
   const raw = typeof value === "number" && Number.isFinite(value) ? String(value) : value;
@@ -164,14 +164,15 @@ function projection(columns, source, checked) {
  * rows before projecting, renaming, or changing types. Set provenance only
  * when the caller still has the unchanged result of the generated append.
  */
-export function prepareSQL(sourceSql, sourceColumns, {columns, filter = null, dedup = null, provenance = false} = {}) {
+export function prepareSQL(sourceSql, sourceColumns, {columns, filter = null, dedup = null, provenance = false,
+  legacyBlank = false} = {}) {
   const source = columnMap(sourceColumns);
   if (typeof sourceSql !== "string" || !sourceSql.trim() || sourceSql.includes("\0"))
     throw Error("Run the source query before preparing its columns.");
   if (typeof provenance !== "boolean" || (provenance && source.get("dv_input") !== "VARCHAR"))
     throw Error("Use the original append query to keep source names.");
   const sql = sourceSql.trim().replace(/;$/, "");
-  const where = filterSQL(filter, source);
+  const where = filterSQL(filter, source, legacyBlank);
   // A generated append only contains validated table aliases. Leave custom
   // SQL untouched because leading spaces may belong to a multiline literal.
   const pad = dedup ? "  " : "";
@@ -188,7 +189,7 @@ ${from}`;
   const partition = provenance ? "PARTITION BY dv_input" : "";
   const combined = `  SELECT *, ${label} AS dv_source, row_number() OVER (${partition}) AS dv_row
   ${from}`;
-  return checkedSQL(combined, source, dedup, {provenance, selection:select});
+  return checkedSQL(combined, source, dedup, {provenance, selection:select, legacyBlank});
 }
 
 export { goldSQL as summarySQL };

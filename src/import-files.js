@@ -32,7 +32,10 @@ function filePreview(root) {
       output.replaceChildren(grid(["Column","Type"],columns));
     } else if (!asSchema && rows) {
       const data=grid(rows.fields,rows.rows.slice(0,10),rows.types);
-      data.querySelectorAll("th").forEach((cell,i)=>cell.append(node("small",rows.types[i])));
+      data.querySelectorAll("th").forEach((cell,i)=>{
+        cell.title=rows.fields[i]+" · "+rows.types[i];
+        cell.append(node("small",rows.types[i]));
+      });
       const count=rows.rows.length;
       const shown=count>10?"First 10 rows":count+(count===1?" row":" rows");
       const part=rows.fields.length===columns.length?"":"First "+rows.fields.length+" of ";
