@@ -14,7 +14,7 @@ import { attachCompletion } from "./completion.js";
 import { parameterBar } from "./parameter-bar.js";
 import { queryHistory } from "./query-history.js";
 import { keyOf, examples, demoQueries, queryOf, recipe, maxProjectBytes, quoted } from "./project.js";
-import { $, button, node, grid, paint, measures, chart, modal, dismiss, download, clearDownloads, problem, dialogSignal } from "./ui.js";
+import { $, button, node, grid, paint, measures, chart, modal, action, dismiss, download, clearDownloads, problem, dialogSignal } from "./ui.js";
 import { snapshotFolder, reviewFolder } from "./folder-review.js";
 import { dialogs } from "./dialogs.js";
 import { pipeline } from "./pipeline.js";
@@ -32,11 +32,13 @@ const editor = $("sql");
 let editorDocument;
 function showSQL(owner,text) {
   if (owner!==editorDocument || editor.value!==text) {
-    editorDocument=owner;
     // Chromium can keep native Undo across .value assignments, including
     // two blank queries. Reattach at document switches or text replacement
     // to retire the previous editing session and keep our event listeners.
     editor.replaceWith(editor);
+    // Reattachment can fire blur. Keep its selection with the previous owner
+    // even when two documents have identical SQL.
+    editorDocument=owner;
   }
   editor.value=text;
 }
@@ -63,8 +65,9 @@ const historyPanel=queryHistory({
 });
 const notebook=createNotebook({runBatch,stop:()=>job?.close(),saveView:form.saveView,historyPanel,getCatalog:()=>state.catalog,
   rename:(book,name)=>objects.renameBook(book,name),changed:saving.changed});
-const boards=dashboards(state,{table,install,updateTabs:()=>objects.updateTabs(),queryBatch,openQuery,show:()=>showPanel("dashboard"),changed:saving.changed,
-  stop:()=>job?.close(),startPipeline:()=>$("pipeline").click(),saveProject:form.saveProject,snapshot});
+const openQuality=(key,column,rule)=>explorer.start(key,"quality",column,rule);
+const boards=dashboards(state,{table,install,updateTabs:()=>objects.updateTabs(),queryBatch,openQuery,openQuality,show:()=>showPanel("dashboard"),changed:saving.changed,
+  destination:()=>objects.destination(),stop:()=>job?.close(),startPipeline:()=>$("pipeline").click(),saveProject:form.saveProject,snapshot});
 const explorer=catalogNavigation({state,drawCatalog,showPanel,openQuery,boards,busy:()=>!!job});
 const builder = pipeline(state,{execute,install,dropResult,showSQL,enterEditor:()=>showPanel("editor"),
   openProject:form.saveProject,showLineage:key=>{state.selected=key;drawCatalog();showPanel("lineage");},
@@ -99,6 +102,7 @@ async function taskInputs(sql,target) {
 }
 const jobs=createJobs(state,{local,run:attempts.perform,taskInputs,install,changed:saving.changed,
   stop(){attempts.stop();job?.close();},choose,openQuery,
+  openQuality,
   load:()=>openHistory(state,()=>{jobs.show();saving.changed();})});
 const titleCase = word => word[0].toUpperCase()+word.slice(1);
 
@@ -151,6 +155,7 @@ function busy(active, message) {
     element.disabled = active;
   editor.readOnly = active;
   $("queryPlan").disabled = active;
+  $("resultLineage").disabled = active;
   $("connection").textContent = message || "DuckDB-Wasm · In browser";
   $("connection").classList.toggle("ready",!active && !!engine && !engine.closed);
   $("run").textContent = active?"Stop":selectedSQL()?"Run selection":"Run";
@@ -173,6 +178,7 @@ function dropResult(message="Run to see the results.") {
   $("lesson").hidden = true;
   $("results").replaceChildren(node("p",message));
   $("resultTools").hidden = $("details").hidden = $("queryPlan").hidden = true;
+  $("resultLineage").removeAttribute("title");
   $("metrics").textContent = "";
 }
 function renderResult(asChart=false) {
@@ -188,6 +194,12 @@ function renderResult(asChart=false) {
 function showResult(data,sql,status) {
   result = {...data,sql,status};
   $("resultTools").hidden = false;
+  // Bind to the executed view preview. The selected catalog table may have
+  // changed while the result stayed open in the editor.
+  const view=!builder.active && data.depends.length===1 && table(data.depends[0]);
+  const lineage=$("resultLineage");
+  lineage.hidden=!view || view.layer==="bronze" || sql!==queryOf(view);
+  if (!lineage.hidden) lineage.title="View lineage for "+keyOf(view);
   $("chart").hidden = !measures(data).length || data.rows.length<2;
   $("metrics").textContent = (data.more?"First 200 rows":data.rows.length+(data.rows.length===1?" row":" rows"))+" · "+data.ms+" ms";
   $("details").hidden = $("queryPlan").hidden = false;
@@ -607,12 +619,14 @@ function removeRelation(source,view) {
 
 function selectDraft(index,run=false) {
   if (job) return;
-  rememberPosition();
+  // On dialog close the focused editor can transiently report a zero range.
+  // Let blur capture its real selection before giving the next draft ownership.
+  if (document.activeElement!==editor) rememberPosition();
   if (builder.active) builder.leave();
-  state.active = index;
   const draft = state.drafts[index];
   if (table(draft.target)) state.selected = draft.target;
   showSQL(draft,draft.sql);
+  state.active = index;
   editor.scrollTop = editor.scrollLeft = 0;
   $("context").textContent = draft.parameters?"Enter the parameter values and run the query. Values stay in this tab.":
     draft.note || "Edit the query, run it, then save a view in Silver or Gold.";
@@ -651,7 +665,7 @@ function queryTable() {
   openQuery({title:"Query "+keyOf(t), target:keyOf(t), sql:queryOf(t),layer:t.layer==="bronze"?"silver":"gold",
     note:t.columns.length>150?"Wide table · Showing the first ten columns. Select up to 150 columns.":
       t.layer==="bronze"?"Original file · Review columns and check for repeats, or edit the SQL to create a Silver view.":
-      "Select Lineage to inspect the saved SQL and its inputs."},true);
+      "Saved view · "+keyOf(t)},true);
 }
 
 function reset(restart=true) {
@@ -771,10 +785,19 @@ $("details").onclick = () => modal("Query details",
 $("newQuery").onclick = () => openQuery({title:"New query "+(state.drafts.length+1),sql:"",target:state.selected});
 $("reset").onclick = () => {
   const draft = state.drafts[state.active];
-  draft.sql = draft.original;
-  draft.parameters=draft.originalParameters;
-  const t=table(draft.target);
-  selectDraft(state.active,draft.folder===undefined && !!t && draft.sql===queryOf(t));
+  function restore() {
+    if (state.drafts[state.active]!==draft) return;
+    draft.sql = draft.original;
+    draft.parameters=draft.originalParameters;
+    const t=table(draft.target);
+    selectDraft(state.active,draft.folder===undefined && !!t && draft.sql===queryOf(t));
+  }
+  if (!objects.dirty(draft)) return restore();
+  modal("Reset query?",node("p",(draft.original?"Restore the original SQL and parameter types?":"Clear this draft?")+
+    " Your edits will be discarded. This cannot be undone."));
+  const cancel=action("Cancel",dismiss);
+  action("Reset query",()=>{dismiss();restore();},"remove");
+  cancel.focus();
 };
 $("examples").onchange = () => {
   const i = Number($("examples").value);
@@ -789,6 +812,10 @@ $("copy").onclick = async () => {
 $("find").oninput = drawCatalog;
 $("browse").onclick = () => $("browse").setAttribute("aria-expanded",String($("browse").getAttribute("aria-expanded")!=="true"));
 $("layerBadge").onclick = () => showPanel("lineage");
+$("resultLineage").onclick = () => {
+  const key=result?.depends[0];
+  if (table(key)) explorer.start(key,"lineage");
+};
 $("queryTable").onclick = queryTable;
 for (const b of document.querySelectorAll("[data-panel]")) b.onclick = () => showPanel(b.dataset.panel);
 $("searchAll").onclick = () => {
@@ -797,12 +824,24 @@ $("searchAll").onclick = () => {
   input.setAttribute("aria-label",input.placeholder);
   matches.id = "matches";
   input.oninput = () => {
-    const find = input.value.toLowerCase();
-    matches.replaceChildren(...objects.search(find),...catalogMatches(state,find).map(({t,column,hint})=>{
-      const b = button(keyOf(t),()=>{dismiss();$("find").value="";explorer.start(keyOf(t),"columns",column);});
+    const find = input.value.trim().toLowerCase();
+    const results=objects.search(find);
+    for (const {t,column,hint} of catalogMatches(state,find)) {
+      const key=keyOf(t);
+      const b = button(key,()=>{dismiss();$("find").value="";explorer.start(key,"columns",column);});
       b.append(node("small",hint || t.columns.slice(0,5).map(c=>c[0]).join(", ")));
-      return b;
-    }));
+      const field=column?.toLowerCase();
+      const exact=field && (find===field || find===key+"."+field);
+      const rank=find===key || find===t.name ? 1 : exact ? 2 : key.includes(find)?3:4;
+      results.push({rank,button:b});
+    }
+    matches.replaceChildren(...results.sort((a,b)=>a.rank-b.rank).map(r=>r.button));
+    matches.scrollTop=0;
+    if (!results.length) {
+      const empty=node("p","No matches. Try a different name, column or tag.");
+      empty.setAttribute("role","status");
+      matches.append(empty);
+    }
   };
   input.onkeydown = e => {
     if (e.key==="Enter" && !e.isComposing) {

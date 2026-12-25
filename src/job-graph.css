@@ -29,5 +29,9 @@
   overflow-wrap:anywhere; font:600 13px/17px var(--ui);
 }
 .jobNodeType,.jobNode .jobState {display:flex;align-items:center;gap:5px;font:500 12px/17px var(--ui)}
+.jobNode .jobState:is(.succeeded,.failed)::before {
+  content:""; position:absolute; inset:0 0 auto; height:4px;
+  border-radius:5px 5px 0 0; background:currentColor;
+}
 .jobNodeType {color:var(--quiet)}
 .jobNodeType small {margin-left:auto;font:400 12px/17px var(--ui);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

@@ -8,6 +8,18 @@ const unique=values=>[...new Set(values)];
 const sourceTask=t=>t.output?.startsWith("bronze.");
 const complete=(project,catalog)=>catalog.length===(project.sources?.length||0)+(project.views?.length||0);
 
+const qualityName=a=>a.table+(a.column===undefined?"":"."+a.column);
+const qualityLabel=a=>qualityName(a).replace(/[\x00-\x1f]/g," ").slice(0,160);
+
+// Historical labels can be truncated or sanitized. Never infer a field by
+// splitting a dotted label or link to a different check with the same prefix.
+export function qualityTarget(task,annotations) {
+  const key=task.dependsOn?.[0];
+  if (task.kind!=="quality" || !key || task.output) return;
+  const matches=annotations.filter(a=>a.table===key && a.expectations?.length && qualityLabel(a)===task.name);
+  if (matches.length===1 && qualityName(matches[0])===task.name) return matches[0];
+}
+
 // Keep one task order and one dependency model for full and selective runs.
 function definitions(project,catalog) {
   const sources=new Map(project.sources?.map(s=>["bronze."+s.name,s]));
@@ -21,8 +33,7 @@ function definitions(project,catalog) {
   for (const a of project.annotations || []) {
     if (!a.expectations?.length) continue;
     const dependsOn=unique([a.table,...a.expectations.map(r=>r.source).filter(Boolean)]);
-    const label=a.table+(a.column===undefined?"":"."+a.column.replace(/[\x00-\x1f]/g," "));
-    records.push({name:label.slice(0,160),kind:"quality",dependsOn,definition:a});
+    records.push({name:qualityLabel(a),kind:"quality",dependsOn,definition:a});
   }
   for (const check of project.checks || [])
     records.push({name:check.name,kind:"check",definition:check});
@@ -70,7 +81,7 @@ export async function planTasks({project,catalog,request,stopped=()=>false}) {
         unique(dependsOn).length!==dependsOn.length || ids.has(id) || !definition ||
         (sql!==null && (typeof sql!=="string" || !sql.trim()))) valid=false;
     // A shortened or sanitized column label is not a reliable history key.
-    if (kind==="quality" && definition.column!==undefined && name!==definition.table+"."+definition.column)
+    if (kind==="quality" && name!==qualityName(definition))
       valid=false;
     ids.add(id);
     if (output) outputs.add(output);

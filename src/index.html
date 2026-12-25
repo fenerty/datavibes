@@ -105,7 +105,7 @@
       <section id="jobs" aria-label="Jobs workspace" hidden><div id="jobsBody"></div></section>
       <section id="dashboard" aria-label="Dashboard workspace" hidden>
         <div id="dashHead" class="dashRow"></div>
-        <div id="dashStatus" class="dashRow" role="status" hidden></div>
+        <div id="dashStatus" class="dashRow" role="status" tabindex="-1" hidden></div>
         <div id="dashBody">
           <div id="dashCanvas">
             <div id="dashPages" hidden></div>
@@ -204,6 +204,7 @@
           <div class="resultsbar">
             <h2>Results</h2><span role="status" id="metrics"></span>
             <div class="buttons" id="resultTools" hidden>
+              <button id="resultLineage" hidden>Lineage</button>
               <button id="chart" aria-pressed="false">Chart</button>
               <button id="download" title="Rerun and export the full result as Parquet">↓ Parquet</button>
             </div>

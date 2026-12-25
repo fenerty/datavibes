@@ -282,6 +282,47 @@ test("notebook tabs keep long cell positions and respond to one click after a co
   assert.equal(await page.innerText("#nbFeedback"),"");
 });
 
+test("Catalog and New dashboard use the current workspace folder and allow a one-off destination",
+  {timeout:90000},async t=>{
+  const {page,dialog,command,create,save,reopen,browse,row}=await fresh(t);
+  await page.click("#dashboards");
+  const ready=()=>page.locator("#dashboard:not([aria-busy]) .dashNumber").first().waitFor();
+  await ready();
+  await create("Folder","Cycling");
+  await create("Folder","Reports");
+  await create("Query","Miles");
+  await page.locator("#tree").getByText("ride_log",{exact:true}).click();
+  await page.locator("#inspect").getByRole("button",{name:"Create dashboard"}).click();
+  const destination=dialog.getByLabel("Destination");
+  const selected=()=>destination.locator("option:checked").textContent();
+  const title=dialog.getByLabel("Dashboard name");
+  assert.equal(await dialog.getByLabel("Gold table").inputValue(),"gold.ride_log");
+  assert.equal(await selected(),"Workspace / Cycling / Reports");
+  await title.fill("Ride summary");
+  await command("Create dashboard");
+  await ready();
+
+  await page.getByRole("button",{name:"New dashboard",exact:true}).click();
+  assert.equal(await selected(),"Workspace / Cycling / Reports");
+  await destination.selectOption({label:"Workspace"});
+  await title.fill("Ride summary");
+  await command("Create dashboard");
+  assert.match(await dialog.innerText(),/different dashboard name/);
+  assert.equal(await selected(),"Workspace");
+  await title.fill("Public summary");
+  await command("Create dashboard");
+  await ready();
+  await browse();
+  const project=await save();
+  const {organizer,boards}=JSON.parse(project).workspace;
+  assert.equal(boards.items.find(b=>b.name==="Ride summary").folder,organizer.current);
+  assert.equal(boards.items.find(b=>b.name==="Public summary").folder,undefined);
+  await reopen(project);
+  await browse();
+  assert.ok(await row("Ride summary").isVisible());
+  assert.equal(await row("Public summary").count(),0);
+});
+
 test("a dashboard survives tab close and folder reopen, and prevents deleting a nonempty folder",
   {timeout:90000},async t=>{
   const {page,dialog,command,browse,create,row,action,save,reopen}=await fresh(t);
@@ -294,6 +335,7 @@ test("a dashboard survives tab close and folder reopen, and prevents deleting a 
   await command("Create dashboard");
   const number=page.locator("#dashboard:not([aria-busy]) .dashNumber");
   assert.equal(await number.innerText(),"91");
+  assert.equal(await page.locator("#dashHead .dashName:focus").count(),1);
   await page.getByRole("button",{name:"Close "+name,exact:true}).click();
   assert.equal(await page.locator("#openTabs").getByTitle(name,{exact:true}).count(),0);
   await browse();
@@ -316,6 +358,7 @@ test("a dashboard survives tab close and folder reopen, and prevents deleting a 
   assert.match(await dialog.locator("#matches button").innerText(),/Dashboard.*Workspace.*Reviews/);
   await page.keyboard.press("Enter");
   assert.equal(await number.innerText(),"91");
+  assert.equal(await page.locator("#dashHead .dashName:focus").count(),1);
 
   await action("Reviews","Delete");
   assert.match(await dialog.innerText(),/folder is not empty/i);
@@ -329,6 +372,38 @@ test("a dashboard survives tab close and folder reopen, and prevents deleting a 
   assert.equal(after.workspace.boards,undefined);
   assert.deepEqual(after.workspace.organizer.folders,[]);
   assert.deepEqual(after.views.map(v=>v.name),["rides","weekly_miles"]);
+});
+
+test("opening a dashboard from Workspace keeps Stop, Retry and the loaded dashboard in keyboard reach",
+  {timeout:60000},async t=>{
+  const {page,browse,row,dialog,command}=await fresh(t);
+  await page.click("#dashboards");
+  const total=page.locator("#dashboard:not([aria-busy]) .dashNumber").first();
+  assert.equal(await total.innerText(),"91");
+  await browse();
+  // Hold only the first query so a fast worker cannot beat the Stop key.
+  await page.evaluate(()=>{
+    const send=Worker.prototype.postMessage;
+    Worker.prototype.postMessage=function(message,...args) {
+      if (message.op!=="run") return send.call(this,message,...args);
+      Worker.prototype.postMessage=send;
+    };
+  });
+  await row("Cycling overview").locator(".object-open").press("Enter");
+  assert.equal(await page.locator("#dashStatus:focus").count(),1);
+  await page.keyboard.press("Tab");
+  const action=page.locator("#dashStatus button:focus");
+  assert.equal(await action.innerText(),"Stop");
+  await page.keyboard.press("Enter");
+  assert.equal(await action.innerText(),"Retry");
+  await page.keyboard.press("Enter");
+  assert.equal(await total.innerText(),"91");
+  assert.equal(await page.locator("#dashHead .dashName:focus").count(),1);
+  await page.getByRole("button",{name:"New dashboard",exact:true}).press("Enter");
+  await dialog.getByLabel("Start with").selectOption("empty");
+  await command("Create dashboard");
+  await page.locator("#dashboard:not([aria-busy]) .dashPageEmpty").waitFor();
+  assert.equal(await page.locator("#dashHead button:focus").innerText(),"Add visualization");
 });
 
 test("saving an editor draft promotes it once and deleting the named query removes both SQL texts",
@@ -346,6 +421,42 @@ test("saving an editor draft promotes it once and deleting the named query remov
   await command("Delete");
   const buffer=await save();
   assert.ok(!/saved_marker|edit_marker/.test(buffer.toString()),"Deleted SQL was retained in the download");
+});
+
+test("global search finds the exact table and open drafts without exposing SQL or running them",
+  {timeout:60000},async t=>{
+  const {page,dialog,sql,create}=await fresh(t);
+  const input=dialog.getByRole("searchbox");
+  const results=dialog.locator("#matches button");
+  await create("Notebook");
+  await page.locator("#notebookName").fill("Audit rides");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Control+k");
+  await input.fill("  RIDES  ");
+  assert.match(await results.first().innerText(),/^silver\.rides/);
+  await input.press("Enter");
+  await page.locator("#inspect:visible").waitFor();
+  await page.click("#newMenu");
+  await page.click("#newQuery");
+  const name=await page.locator("#examples option:checked").innerText();
+  await sql.fill("SELECT 47 AS private_marker");
+  await page.click("#workspaceNav");
+  await page.keyboard.press("Control+k");
+  assert.doesNotMatch(await dialog.innerText(),/private_marker/);
+  await input.fill("private_marker");
+  await input.press("Enter");
+  assert.match(await dialog.locator("#matches [role=status]").innerText(),/No matches/);
+  await input.fill(name);
+  assert.match(await results.first().innerText(),/Open tab/);
+  await input.press("Enter");
+  assert.equal(await sql.inputValue(),"SELECT 47 AS private_marker");
+  assert.equal(await page.locator("#results td").count(),0);
+  await page.click("#run");
+  await page.locator("#results td").waitFor();
+  await page.keyboard.press("Control+k");
+  await input.fill(name);
+  await input.press("Enter");
+  assert.equal(await page.locator("#results td").innerText(),"47");
 });
 
 test("same-name queries stay distinct across folders, keyboard search and narrow tabs",
@@ -379,6 +490,8 @@ test("same-name queries stay distinct across folders, keyboard search and narrow
   await page.keyboard.press("Control+k");
   await dialog.getByRole("searchbox").fill("Distance");
   const matches=dialog.locator("#matches button");
+  // Workspace is at the root, even though the child tab was selected last.
+  assert.match(await matches.first().innerText(),/Query · Workspace$/);
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   assert.ok(await matches.nth(1).evaluate(el=>el===document.activeElement));

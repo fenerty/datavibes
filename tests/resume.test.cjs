@@ -217,6 +217,7 @@ test("resume unfinished Prepare and editor drafts with two months of replacement
   assert.equal(await sql(page).inputValue(), report);
   assert.deepEqual(await rows(page), [["22.250000"]]);
   await hit(page, "#reset");
+  await command(page, "Reset query");
   await ready(page);
   assert.equal(await sql(page).inputValue(), original);
   assert.equal((await rows(page))[0][0], "021");

@@ -47,6 +47,77 @@ async function session(t) {
   return {page,editor,dialog,cmd,type,value,result,save,reopen};
 }
 
+test("returning from search or a project download keeps SQL and notebook selections ready for typing",async t=>{
+  const {page,editor,dialog,cmd}=await session(t);
+  const first="SELECT 5 AS first_query;\n", sql=first+"SELECT 6 AS second_query;";
+  const key=k=>page.keyboard.press(k);
+  const selection=input=>input.evaluate(e=>[e===document.activeElement,e.selectionStart,e.selectionEnd,e.selectionDirection]);
+  async function check(input) {
+    for (const [shortcut,download] of [["Control+k"],["Control+s"],["Control+s",true]]) {
+      await input.fill(sql);
+      await key("Control+End");
+      await key("Shift+Home");
+      await key(shortcut);
+      await dialog.waitFor();
+      if (download) await Promise.all([page.waitForEvent("download"),cmd("Download project")]);
+      else await key("Escape");
+      await dialog.waitFor({state:"hidden"});
+      assert.deepEqual(await selection(input),[true,first.length,sql.length,"backward"]);
+      if (input===editor) assert.equal(await page.innerText("#run"),"Run selection");
+      // Do not refocus the editor. A visible caret alone does not guarantee it accepts typing.
+      await page.keyboard.type("SELECT 91");
+      assert.equal(await input.inputValue(),first+"SELECT 91");
+    }
+  }
+  await check(editor);
+
+  // Choosing a different query with identical text must use its own caret.
+  await page.click("#saveQuery");
+  await dialog.getByLabel("Name",{exact:true}).fill("Earlier trip");
+  await cmd("Save");
+  await editor.press("Control+Home");
+  await page.click("#newMenu");
+  await page.click("#newQuery");
+  await editor.fill(first+"SELECT 91");
+  const source=await page.locator("#openTabs [aria-pressed=true]").getAttribute("title");
+  await key("Control+a");
+  await key("Control+k");
+  await dialog.getByRole("searchbox").fill("Earlier trip");
+  await key("Enter");
+  await dialog.waitFor({state:"hidden"});
+  assert.equal(await page.locator("#openTabs [aria-pressed=true]").getAttribute("title"),"Earlier trip");
+  assert.deepEqual((await selection(editor)).slice(0,3),[true,0,0]);
+  await page.locator("#openTabs").getByTitle(source,{exact:true}).click();
+  assert.deepEqual((await selection(editor)).slice(0,3),[true,0,(await editor.inputValue()).length]);
+
+  await page.click("#newMenu");
+  await page.click("#newNotebook");
+  await page.fill("#notebookName","Rides");
+  await page.press("#notebookName","Enter");
+  await check(page.locator(".nb-cell textarea").first());
+});
+
+test("Reset defaults to Cancel for edited drafts and stays immediate for clean ones",async t=>{
+  const {page,editor,dialog,cmd,type,value}=await session(t);
+  const sql="SELECT :distance AS miles";
+  await editor.fill(sql);
+  await type("distance").selectOption("number");
+  await value("distance").fill("91");
+  await page.click("#reset");
+  assert.ok(await dialog.getByRole("button",{name:"Cancel"}).evaluate(e=>e===document.activeElement));
+  await page.keyboard.press("Enter");
+  await dialog.waitFor({state:"hidden"});
+  assert.equal(await editor.inputValue(),sql);
+  assert.equal(await type("distance").inputValue(),"number");
+  assert.equal(await value("distance").inputValue(),"91");
+  await page.click("#reset");
+  await cmd("Reset query");
+  assert.equal(await editor.inputValue(),"");
+  assert.equal(await type("distance").count(),0);
+  await page.click("#reset");
+  assert.equal(await dialog.isVisible(),false);
+});
+
 test("blank Run actions explain what to do without creating empty history entries",async t=>{
   const {page,editor}=await session(t);
   const prompt=page.locator("#notice",{hasText:"Enter a SQL query to run."});

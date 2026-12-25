@@ -4,6 +4,7 @@ import { keyOf, queryOf } from "./project.js";
 import {jobGraph,types,duration,icon,status,taskStatus} from "./job-graph.js";
 import {reviewRepair,compareRuns,editTask} from "./job-actions.js";
 import {originalId} from "./job-session.js";
+import {qualityTarget} from "./job-repair.js";
 
 const stamp = new Intl.DateTimeFormat(undefined,{
   month:"short",day:"numeric",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit"
@@ -95,7 +96,7 @@ function help() {
   action("Done",dismiss,"accent");
 }
 
-export function createJobs(state,{local,run,load,openQuery,choose,stop,taskInputs,install,changed}) {
+export function createJobs(state,{local,run,load,openQuery,openQuality,choose,stop,taskInputs,install,changed}) {
   const body=$("jobsBody");
   let selected,selectedTask,newest,filter="",result="",locked=false;
   let start,controls,list,details,graph=false;
@@ -162,6 +163,17 @@ export function createJobs(state,{local,run,load,openQuery,choose,stop,taskInput
     if (local && output && !catalog.has(output)) container.append(node("p",
       "Open a successful result to inspect its tables and SQL.","jobHint"));
     const actions=row("jobLine jobRowActions");
+    if (kind==="quality" && task.status==="failed") {
+      const target=qualityTarget(task,state.project.annotations || []);
+      if (target && catalog.has(target.table)) {
+        const {table,column,expectations}=target;
+        const failed=state.quality.find(r=>!r.passed && r.table===table && r.column===column);
+        const rule=failed?.type ?? (expectations.length===1?expectations[0].type:undefined);
+        const show=button("View quality",()=>openQuality(table,column,rule));
+        show.title="Review current expectations for "+task.name;
+        actions.append(show);
+      } else container.append(node("p","This expectation is unavailable in the open workspace.","jobHint"));
+    }
     const exceptions=kind==="test"?output:kind==="check" && dependsOn.length===1 && !task.moreDependencies?dependsOn[0]:null;
     if (exceptions?.endsWith("_exceptions") && catalog.has(exceptions)) {
       const t=catalog.get(exceptions);

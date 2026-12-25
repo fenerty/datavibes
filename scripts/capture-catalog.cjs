@@ -109,6 +109,11 @@ async function captureCatalog({page,shot,open}) {
     else await panel.locator(".catalogStatus.pass").nth(1).waitFor();
     assert.equal(await panel.locator(".catalogQuality td").nth(2).textContent(),broken?"2":"0");
     if (broken) {
+      await page.click("#dashboards");
+      await page.locator("#dashboard:not([aria-busy]) .dashQuality.failed").waitFor();
+      assert.equal(await miles.textContent(),"104");
+      await shot("catalog-warning");
+      await page.locator(".dashQuality.failed").click();
       await click("View failed rows");
       await page.locator("#results tbody tr").nth(1).waitFor();
       assert.deepEqual(await page.locator("#results tbody tr td:first-child").allTextContents(),["003","003"]);
@@ -119,6 +124,7 @@ async function captureCatalog({page,shot,open}) {
   await page.click("#dashboards");
   await page.locator(".dashNumber").first().waitFor();
   assert.equal(await miles.textContent(),"91");
+  assert.equal(await page.locator(".dashQuality").count(),0);
 }
 
 module.exports = {captureCatalog};

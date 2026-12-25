@@ -82,6 +82,10 @@ test("Jobs repairs failed and blocked tasks, retaining the original and requirin
 
   await button(jobs,"Graph").click();
   assert.equal(await graph.locator("button").count(),6);
+  const accent=card=>card.locator(".jobState").evaluate(el=>getComputedStyle(el,"::before").backgroundColor);
+  assert.notEqual(await accent(button(graph,"silver.rides")),await accent(button(graph,"gold.other_rides")));
+  assert.equal(await button(graph,"gold.mileage").locator(".jobState").evaluate(el=>
+    getComputedStyle(el,"::before").content),"none");
   assert.equal(await graph.locator(".jobStage>svg path").count(),4);
   assert.equal(await graph.locator("img").count(),0);
   assert.equal(await button(graph,"silver.rides").getAttribute("aria-current"),"true");

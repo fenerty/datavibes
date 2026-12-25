@@ -25,7 +25,7 @@ function iconButton(name,fn,path,cls="") {
   return b;
 }
 
-export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch,openQuery,stop,startPipeline,saveProject,snapshot,changed}) {
+export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch,openQuery,openQuality,stop,startPipeline,saveProject,snapshot,changed,destination}) {
   const root=$("dashboard"),head=$("dashHead"),filters=$("dashFilters"),canvas=$("dashGrid");
   const status=$("dashStatus"),panel=$("dashInspector");
   const plots=plotArea();
@@ -116,11 +116,8 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
     editing=!item.widgets.length;
     enter();
   }
-  function create(key,folder=0) {
-    createBoard(state.catalog,key,names(),item=>{
-      if (folder) item.folder=folder;
-      append(item);
-    });
+  function create(key) {
+    createBoard(state.catalog,key,names(),destination(),append);
   }
   async function open() {
     if (!board() && state.project.demo && state.tutorial?.every(v=>state.project.views.includes(v))) {
@@ -163,6 +160,7 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
       }
     } else box.append(button("Open pipeline",startPipeline,"dashPrimary"));
     canvas.replaceChildren(box);
+    box.querySelector("button").focus();
   }
   function storeExport(settings) {
     const current=board();
@@ -204,7 +202,7 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
       tools.append(add,filter);
     } else {
       const share=button("Export HTML",()=>exportDashboard({
-        board:current,results,values:selections(),table,queryBatch,stop,storeExport,saveProject
+        board:current,results,values:selections(),table,queryBatch,stop,storeExport,saveProject,qualityIssues
       }));
       share.id="dashExport";
       if (current.exportSettings) {
@@ -271,6 +269,29 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
     if (editing) wrap.lastChild.setAttribute("aria-label","Remove filter "+def.column);
     return wrap;
   }
+  // Read the same live results as Catalog. One source can feed several
+  // charts, and the author's export can select a different set of charts.
+  function qualityIssues(widgets) {
+    const issues=[];
+    for (const table of new Set(widgets.map(w=>w.source))) {
+      const failed=[];
+      let pending;
+      for (const entry of state.project.annotations) {
+        if (entry.table!==table) continue;
+        const {column}=entry;
+        for (const {type} of entry.expectations || []) {
+          const result=state.quality.find(r=>r.table===table && r.column===column && r.type===type);
+          if (!result) pending??={column,type};
+          else if (!result.passed) failed.push(result);
+        }
+      }
+      const target=failed[0] || pending;
+      if (!target) continue;
+      const label=failed.length?failed.length+" failed check"+(failed.length===1?"":"s"):"Checks not run";
+      issues.push({table,target,label,failed:!!failed.length});
+    }
+    return issues;
+  }
   function renderFilters() {
     const current=board();
     filters.replaceChildren(...current.filters.map((f,i)=>filterChoice(f,results[i])));
@@ -279,6 +300,13 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
     }
     if (values.length) filters.append(button("Reset filters",()=>{values=[];refresh({reset:true});},"linkAction"));
     const sources=new Set(current.widgets.map(w=>w.source));
+    for (const {table,target,label,failed} of qualityIssues(onPage(current).map(i=>current.widgets[i]))) {
+      const text=(sources.size>1?table+" · ":"")+label+" · View quality";
+      const review=button(text,()=>openQuality(table,target.column,target.type),"dashQuality");
+      review.title="View quality for "+table;
+      review.classList.toggle("failed",failed);
+      filters.append(review);
+    }
     if (sources.size<=1) {
       const source=[...sources][0] || current.source;
       const about=node("span",source,"dashSource");
@@ -512,6 +540,8 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
     status.hidden=false;
     root.setAttribute("aria-busy","true");
     head.inert=$("dashBody").inert=true;
+    // Keep Tab one step from Stop while the rest of the dashboard is inert.
+    status.focus({preventScroll:true});
     try {
       const data=await queryBatch(jobs);
       if (generation!==token) return;
@@ -542,6 +572,9 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
       }
     }
     if (generation!==token) return;
+    // A user can move elsewhere while waiting, including back to Catalog.
+    if (document.activeElement!==document.body && !status.contains(document.activeElement)) return;
+    if (!status.hidden) return status.querySelector("button").focus();
     if (setting) panel.querySelector('[data-setting="'+setting+'"]')?.focus({preventScroll:true});
     if (mark?.keyboard && plots.focus(card(mark.index)?.querySelector(".dashPlot"),mark.value)) return;
     if (filter || reset) {
@@ -553,6 +586,8 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
     if (removed) (card(selected)?.querySelector(".tileEdit") || head.querySelector(".dashAdd")).focus();
     if (reveal) focusInspector();
     if (pageFocus) pages.querySelector("[aria-selected=true]")?.focus();
+    if (document.activeElement===document.body || status.contains(document.activeElement))
+      head.querySelector(editing && !current.widgets.length?".dashAdd":".dashName").focus();
   }
   function show(deferred=false) {
     updateTabs();
@@ -564,6 +599,7 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
     if (deferred) {
       status.replaceChildren(board().name+" ",button("Load dashboard",()=>refresh(),"dashPrimary"));
       status.hidden=false;
+      status.querySelector("button").focus();
       return;
     }
     return refresh();
