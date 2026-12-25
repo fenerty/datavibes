@@ -370,8 +370,8 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
     remember();
     return {selections,offsets};
   }
-  // Inactive books have no DOM. Apply their offsets once, after the user's
-  // first visit has laid out the cells and focused the project's active cell.
+  // Switching books rebuilds the cell DOM. Wait for layout and focus before
+  // restoring both the notebook scroll and each cell's editing position.
   function resumeVisible() {
     if (!pending.has(book) || $("notebookPanel").hidden) return;
     pending.delete(book);
@@ -403,10 +403,8 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
     results.reset();
     inputs.show(null);
     if (!book) return;
-    for (const cell of book.cells) {
-      cells.append(createCell(cell));
-      if (selections.has(cell)) view(cell).input.setSelectionRange(...selections.get(cell).selection);
-    }
+    if (offsets.has(book)) pending.add(book);
+    for (const cell of book.cells) cells.append(createCell(cell));
     refresh();
   }
   function show() {
@@ -429,17 +427,27 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
       name.removeAttribute("aria-invalid");
       feedback.textContent="";
     } catch (error) {
+      // A prefix typed on the way to a conflicting name is not the
+      // intended rename. Roll it back before blur so the tab clicked to
+      // leave this notebook is not replaced between pointerdown and click.
+      if (book.name!==previous) rename(book,previous);
       name.setAttribute("aria-invalid","true");
       feedback.textContent=error.message;
     }
   };
   name.onblur=()=>{
     if (!book) return;
-    if (name.hasAttribute("aria-invalid")) rename(book,previous);
+    if (name.hasAttribute("aria-invalid")) feedback.textContent="";
     name.value=book.name;
     name.removeAttribute("aria-invalid");
   };
   name.onkeydown=e=>{
+    if (e.isComposing) return;
+    if (e.key==="Enter" && name.hasAttribute("aria-invalid")) {
+      e.preventDefault();
+      name.select();
+      return;
+    }
     if (e.key==="Escape") {
       rename(book,previous);
       feedback.textContent="";

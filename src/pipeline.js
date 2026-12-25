@@ -16,7 +16,7 @@ const explanations = [
 const labels = {accepted:"accepted",repeat:"repeat",conflict:"conflict",missing_key:"missing key",
   invalid_measure:"invalid number",other:"other"};
 
-export function pipeline(state,{execute,install,dropResult,enterEditor,openProject,showLineage,importFiles,createDashboard}) {
+export function pipeline(state,{execute,install,dropResult,showSQL,enterEditor,openProject,showLineage,importFiles,createDashboard}) {
   const bench = document.querySelector(".workbench");
   const editor = $("sql");
   const tabs = [...$("steps").querySelectorAll("button")].slice(0,3);
@@ -273,9 +273,9 @@ export function pipeline(state,{execute,install,dropResult,enterEditor,openProje
     }
     let error;
     try {
-      editor.value=generate(index,s);
+      showSQL(s,generate(index,s));
       if (editor.value.length>editor.maxLength) throw Error("Choose fewer columns or a shorter query to fit 16,000 characters.");
-    } catch (e) {editor.value="";error=e;}
+    } catch (e) {showSQL(s,"");error=e;}
     editor.scrollTop=editor.scrollLeft=0;
     if (editor.value!==s.sql) changed();
     else {update();inputs();}
@@ -315,7 +315,7 @@ export function pipeline(state,{execute,install,dropResult,enterEditor,openProje
     renderControls(i,s,generateSQL);
     if (s.sql===undefined) generateSQL();
     else {
-      editor.value=s.sql;
+      showSQL(s,s.sql);
       editor.scrollTop=editor.scrollLeft=0;
       paint();
       update();

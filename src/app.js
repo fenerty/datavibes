@@ -29,6 +29,17 @@ import { validateBoards } from "./dashboard-model.js";
 const blank = () => ({sources:[],views:[],demo:false});
 const state = {project:blank(),quality:[],catalog:[],selected:"",version:"",drafts:[],active:0};
 const editor = $("sql");
+let editorDocument;
+function showSQL(owner,text) {
+  if (owner!==editorDocument || editor.value!==text) {
+    editorDocument=owner;
+    // Chromium can keep native Undo across .value assignments, including
+    // two blank queries. Reattach at document switches or text replacement
+    // to retire the previous editing session and keep our event listeners.
+    editor.replaceWith(editor);
+  }
+  editor.value=text;
+}
 const profiler = createQueryPlan();
 const table = key => state.catalog.find(t=>keyOf(t)===key);
 const current = () => table(state.selected);
@@ -55,7 +66,7 @@ const notebook=createNotebook({runBatch,stop:()=>job?.close(),saveView:form.save
 const boards=dashboards(state,{table,install,updateTabs:()=>objects.updateTabs(),queryBatch,openQuery,show:()=>showPanel("dashboard"),changed:saving.changed,
   stop:()=>job?.close(),startPipeline:()=>$("pipeline").click(),saveProject:form.saveProject,snapshot});
 const explorer=catalogNavigation({state,drawCatalog,showPanel,openQuery,boards,busy:()=>!!job});
-const builder = pipeline(state,{execute,install,dropResult,enterEditor:()=>showPanel("editor"),
+const builder = pipeline(state,{execute,install,dropResult,showSQL,enterEditor:()=>showPanel("editor"),
   openProject:form.saveProject,showLineage:key=>{state.selected=key;drawCatalog();showPanel("lineage");},
   importFiles:form.importFiles,createDashboard:boards.create});
 const positions=new WeakMap();
@@ -67,7 +78,7 @@ const objects=workspaceObjects(state,{boards,notebook,showPanel,selectDraft,chan
 const recent=recentWorkspaces(state,{objects,saving,form,snapshot,install});
 function rememberPosition() {
   const draft=state.drafts[state.active];
-  if (panel==="editor" && !builder.active && draft && draft.sql===editor.value)
+  if (panel==="editor" && !builder.active && draft && draft===editorDocument && draft.sql===editor.value)
     positions.set(draft,{selection:[editor.selectionStart,editor.selectionEnd,editor.selectionDirection],
       left:editor.scrollLeft,top:editor.scrollTop});
 }
@@ -471,7 +482,8 @@ function showPanel(name,deferred=false,column,rule) {
   if (builder.active) {
     builder.leave();
     if (name==="editor") return selectDraft(state.active);
-    editor.value=state.drafts[state.active].sql;
+    const draft=state.drafts[state.active];
+    showSQL(draft,draft.sql);
     dropResult();
   }
   if (name==="notebook" && !notebook.snapshot()) return objects.newBook();
@@ -539,8 +551,11 @@ function showPanel(name,deferred=false,column,rule) {
 
 function saveAnnotation(next) {
   const previous=state.project.annotations;
-  const keep=previous.filter(a=>a.table!==next.table || a.column!==next.column);
-  const annotations=validateAnnotations([...keep,next],state.catalog);
+  // A metadata edit must not reorder the quality tasks in a repair plan.
+  const index=previous.findIndex(a=>a.table===next.table && a.column===next.column);
+  const updated=previous.slice();
+  updated[index<0?updated.length:index]=next;
+  const annotations=validateAnnotations(updated,state.catalog);
   const size = data=>new Blob([JSON.stringify(data,null,2)]).size;
   if (size(annotations)>size(previous) &&
       size(recipe({...state.project,annotations},state.catalog))>maxProjectBytes)
@@ -597,7 +612,7 @@ function selectDraft(index,run=false) {
   state.active = index;
   const draft = state.drafts[index];
   if (table(draft.target)) state.selected = draft.target;
-  editor.value = draft.sql;
+  showSQL(draft,draft.sql);
   editor.scrollTop = editor.scrollLeft = 0;
   $("context").textContent = draft.parameters?"Enter the parameter values and run the query. Values stay in this tab.":
     draft.note || "Edit the query, run it, then save a view in Silver or Gold.";
@@ -661,7 +676,8 @@ function reset(restart=true) {
   dismiss();
   clearDownloads();
   Object.assign(state,{project:blank(),quality:[],catalog:[],selected:"",version:"",drafts:[],active:0,tutorial:null});
-  $("find").value = editor.value = "";
+  $("find").value = "";
+  showSQL(null,"");
   $("notice").textContent = $("details").textContent = "";
   $("notice").hidden = true;
   $("inspect").replaceChildren();
@@ -704,6 +720,10 @@ function runEditor() {
   if (builder.active) return execute();
   const selection=selectedSQL();
   const sql=selection || editor.value;
+  if (!sql.trim()) {
+    editor.focus();
+    return problem(Error("Enter a SQL query to run."));
+  }
   let parameters;
   try {parameters=inputs.bind(sql);}
   catch (error) {dropResult("Check the parameter values and run again.");return problem(error);}
