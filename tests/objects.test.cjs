@@ -148,6 +148,70 @@ test("organize, duplicate and restore independent queries without losing unfinis
   assert.deepEqual(await page.locator("#results tbody td:last-child").allTextContents(),["104","91","78"]);
 });
 
+test("native undo follows a reopened query but cannot cross into its duplicate or a new blank draft",
+  {timeout:60000},async t=>{
+  const {page,sql,tab,row,nameObject,command}=await fresh(t);
+  const source=row("Trip");
+  await page.click("#newMenu");
+  await page.click("#newQuery");
+  await sql.pressSequentially("SELECT 42");
+  await page.click("#saveQuery");
+  await nameObject("Trip","Save");
+  await sql.press("End");
+  await sql.pressSequentially("0");
+  await page.click("#workspaceNav");
+  await source.locator(".object-open").click();
+  await sql.press("Control+z");
+  assert.equal(await sql.inputValue(),"SELECT 42");
+
+  await sql.press("End");
+  await sql.pressSequentially("0");
+  await page.click("#workspaceNav");
+  await source.locator(".object-more").click();
+  await page.getByRole("button",{name:"Duplicate",exact:true}).click();
+  await command("Duplicate");
+  assert.equal(await sql.inputValue(),"SELECT 420");
+  await sql.press("Control+z");
+  assert.equal(await sql.inputValue(),"SELECT 420");
+
+  await tab("Trip");
+  await sql.press("Control+a");
+  await sql.press("Backspace");
+  await page.click("#newMenu");
+  await page.click("#newQuery");
+  await sql.press("Control+z");
+  assert.equal(await sql.inputValue(),"");
+
+  // Replacing text in the same editor must also retire the old deletion.
+  // Chromium can otherwise concatenate deleted text onto restored SQL.
+  await tab("Trip");
+  await page.click("#compareQuery");
+  await command("Restore saved SQL");
+  assert.equal(await sql.inputValue(),"SELECT 42");
+  await sql.press("Control+a");
+  await sql.press("Backspace");
+  await page.click("#compareQuery");
+  await command("Restore saved SQL");
+  await sql.press("Control+z");
+  assert.equal(await sql.inputValue(),"SELECT 42");
+
+  await page.click("#pipeline");
+  await page.locator("#next:enabled").waitFor();
+  const generated=await sql.inputValue();
+  assert.match(generated,/bronze/);
+  await sql.press("Control+a");
+  await sql.press("Backspace");
+  await page.click("#useControls");
+  await page.locator("#next:enabled").waitFor();
+  await sql.press("Control+z");
+  assert.equal(await sql.inputValue(),generated);
+  await sql.press("Control+a");
+  await sql.press("Backspace");
+  await page.click('[data-panel="editor"]');
+  await sql.press("Control+z");
+  assert.equal(await sql.inputValue(),"SELECT 42");
+});
+
 test("notebook tabs retain distinct cells and reopen by name without results",
   {timeout:60000},async t=>{
   const {page,tab,create,open,save,reopen}=await fresh(t);
@@ -172,6 +236,50 @@ test("notebook tabs retain distinct cells and reopen by name without results",
   assert.equal(await cell.inputValue(),"SELECT 91");
   assert.equal(await page.locator(".nb-result td").count(),0);
   assert.equal(await page.evaluate(()=>window.runs),0);
+});
+
+test("notebook tabs keep long cell positions and respond to one click after a conflicting name",
+  {timeout:60000},async t=>{
+  const {page,tab,create}=await fresh(t);
+  const name=page.locator("#notebookName"),cells=page.locator(".nb-cell textarea");
+  const position=()=>cells.nth(1).evaluate(el=>[el.selectionStart,el.selectionEnd,el.selectionDirection,
+    el.scrollTop,el.scrollLeft,document.getElementById("nbBody").scrollTop]);
+  await create("Notebook");
+  await name.fill("Mileage");
+  await name.press("Enter");
+  const source=("-- "+"long ".repeat(60)+"\n").repeat(35)+"SELECT 91";
+  for (let i=0;i<3;i++) {
+    if (i) await page.click("#addSql");
+    await cells.nth(i).fill(source);
+  }
+  await cells.nth(1).focus();
+  await cells.nth(1).evaluate(el=>{
+    el.setSelectionRange(6430,6438,"backward");
+    el.scrollTop=295;
+    el.scrollLeft=125;
+    document.getElementById("nbBody").scrollTop=290;
+  });
+  const before=await position();
+  assert.ok(before.slice(3).every(n=>n>0));
+  await create("Notebook");
+  await name.fill("Exceptions");
+  await name.press("Enter");
+  // The intermediate prefix must not become the saved name on dismissal.
+  await name.fill("Milea");
+  await name.pressSequentially("ge");
+  await name.press("Enter");
+  assert.equal(await name.getAttribute("aria-invalid"),"true");
+  assert.ok(await name.evaluate(el=>el===document.activeElement));
+  assert.match(await page.innerText("#nbFeedback"),/already exists/);
+  await tab("Mileage");
+  assert.equal(await name.inputValue(),"Mileage");
+  assert.deepEqual(await position(),before);
+  await tab("Exceptions");
+  assert.equal(await name.inputValue(),"Exceptions");
+  await name.fill("mileage");
+  await name.press("Escape");
+  assert.equal(await name.inputValue(),"Exceptions");
+  assert.equal(await page.innerText("#nbFeedback"),"");
 });
 
 test("a dashboard survives tab close and folder reopen, and prevents deleting a nonempty folder",

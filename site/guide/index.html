@@ -136,10 +136,10 @@
             <a href="images/report-scope.png" target="_blank" rel="noopener"><img src="images/report-scope.png" width="1360" height="920" loading="lazy" alt="The filter applies to Rides and Sum of miles, leaving the distance chart and the two widgets on Ride details unchecked."></a>
             <figcaption>A custom selection stays with those widgets even if you move them. New widgets start outside the selection.</figcaption>
           </figure>
-          <p>Click <strong>Under 15 mi</strong>. The counters change and both bars remain available. Select a funnel icon to see what filtered a counter. Use <strong>&lt;/&gt;</strong> on the counter and the chart to compare the queries. Only the counter has a <code>WHERE</code> clause.</p>
+          <p>Click <strong>Under 15 mi</strong> or focus the bar and press Enter. The counters change and both bars remain available. Select a funnel icon to see what filtered a counter. Use <strong>&lt;/&gt;</strong> on the counter and the chart to compare the queries. Only the counter has a <code>WHERE</code> clause.</p>
           <figure>
-            <a href="images/report-filtered.png" target="_blank" rel="noopener"><img src="images/report-filtered.png" width="1360" height="920" loading="lazy" alt="The Under 15 mi bar is highlighted. The counters show 3 rides and 36 miles while the fixed chart still shows 55 miles in the other group."></a>
-            <figcaption>Ride details still shows five records. Use the arrow keys to switch page tabs. Return to Overview and choose <strong>Reset filters</strong>.</figcaption>
+            <a href="images/report-filtered.png" target="_blank" rel="noopener"><img src="images/report-filtered.png" width="1360" height="920" loading="lazy" alt="Keyboard focus stays on the highlighted Under 15 mi bar. The counters show 3 rides and 36 miles while the fixed chart still shows 55 miles in the other group."></a>
+            <figcaption>Ride details still shows five records. Focus a page tab and use the arrow keys to switch pages. Return to Overview and choose <strong>Reset filters</strong> or select the highlighted bar again.</figcaption>
           </figure>
         </div>
         <div class="step">
@@ -536,7 +536,7 @@ LIMIT 8</code></pre>
             <a href="images/jobs-repair.png" target="_blank" rel="noopener"><img src="images/jobs-repair.png" width="1360" height="850" loading="lazy" alt="Repair run proposes running the edited Gold view, exceptions view and check again while reusing the Bronze validation."></a>
             <figcaption>The original scan of the order lines passed. Datavibes verifies the same files are still connected before it can reuse that result.</figcaption>
           </figure>
-          <p>Confirm <strong>Repair run</strong>. Select the new partial run and choose <strong>Compare runs</strong>.</p>
+          <p>Confirm <strong>Repair run</strong>. Select the new partial run and choose <strong>Compare runs</strong>. If a catalog expectation fails, follow the table link to <strong>Quality</strong>. Check the failing rows and the rule before repairing the run.</p>
           <figure>
             <a href="images/jobs-compare.png" target="_blank" rel="noopener"><img src="images/jobs-compare.png" width="1360" height="850" loading="lazy" alt="Original and repair outcomes shown together. The check changed from Failed to Succeeded. The Bronze task says Reused."></a>
             <figcaption>One task skipped a fresh validation. Choose <strong>Done → Run now</strong> to verify all four tasks. The Gold view should have four orders, 11 units and $78.00.</figcaption>
@@ -567,7 +567,7 @@ LIMIT 8</code></pre>
         <div class="step">
           <h2><span>10</span> Use a SQL notebook</h2>
           <p class="lead">Which rule gets you to 91 miles? Put each idea in its own cell so you can compare the results and keep your reasoning with the SQL.</p>
-          <p>Start in the <a href="#build">cycling example</a>. Choose <strong>New → Notebook</strong>. Name it <strong>How far did I ride?</strong> and press Enter. Change the first cell from <strong>SQL</strong> to <strong>Text</strong> and write a question about Thursday’s repeated ride.</p>
+          <p>Start in the <a href="#build">cycling example</a>. Choose <strong>New → Notebook</strong>. Name it <strong>How far did I ride?</strong> and press Enter. If the name is taken in this folder, enter another name or press Escape to keep the previous one. Change the first cell from <strong>SQL</strong> to <strong>Text</strong> and write a question about Thursday’s repeated ride.</p>
           <p>Choose <strong>+ Code</strong> for each of the three queries below. Copy one query into each cell, then choose <strong>Run all</strong>.</p>
           <pre><code>SELECT sum(dv_value)::INT AS all_rows FROM silver.rides</code></pre>
           <pre><code>SELECT sum(DISTINCT dv_value)::INT AS by_distance FROM silver.rides</code></pre>
@@ -618,7 +618,7 @@ WHERE dv_status = 'accepted'</code></pre>
             <a href="images/compare-query.png" target="_blank" rel="noopener"><img src="images/compare-query.png" width="1360" height="850" loading="lazy" alt="Compare shows the saved SQL beside the working SQL for Short rides. The working query adds a filter for distances below 15 miles."></a>
             <figcaption>Compare uses the last saved text of this query. The Weekly miles query, dashboard and Silver view are unchanged.</figcaption>
           </figure>
-          <p>Choose <strong>Restore saved SQL</strong> and run again to get 91. Leave <strong>Short rides</strong> open for <a href="#resume">chapter 12</a>. To keep the shorter distance rule instead, close Compare and choose <strong>Save query</strong>. In Workspace, use <strong>⋯ → Move</strong> to file the copy under <strong>Monthly reviews</strong>.</p>
+          <p>Choose <strong>Restore saved SQL</strong> and run again to get 91. This replaces the working text and clears its Undo history. Leave <strong>Short rides</strong> open for <a href="#resume">chapter 12</a>. To keep the shorter distance rule instead, close Compare and choose <strong>Save query</strong>. In Workspace, use <strong>⋯ → Move</strong> to file the copy under <strong>Monthly reviews</strong>.</p>
           <aside><strong>Save the project before closing.</strong> <strong>Save query</strong> updates the saved SQL in this session. <strong>Save → Entire workspace → Download project</strong> keeps both saved SQL and unfinished edits on disk. Reopen the project and choose <strong>Run</strong> when you’re ready to see fresh results.</aside>
         </div>
       </section>
@@ -670,7 +670,7 @@ WHERE dv_status = 'accepted'</code></pre>
           <h2><span>13</span> Use the SQL editor</h2>
           <p class="lead">How much of your week came from rides under 15 miles? Start with the five rides, then try different distance limits without rewriting the query.</p>
           <h3>Find the right column</h3>
-          <p>In the <a href="#build">cycling example</a>, choose <strong>New → SQL query</strong>. Paste the query below and choose <strong>Run</strong>. We’ve included a mistake so you can practice fixing it. Look for the error about <code>distance</code>.</p>
+          <p>In the <a href="#build">cycling example</a>, choose <strong>New → SQL query</strong>. Paste the query below and choose <strong>Run</strong>. Running a blank editor prompts you to enter SQL and leaves history unchanged. We’ve included a mistake so you can practice fixing it. Look for the error about <code>distance</code>.</p>
           <pre><code>SELECT weekday, distance::INT AS miles
 FROM silver.rides
 WHERE dv_status = 'accepted'
@@ -722,7 +722,7 @@ WHERE dv_status = 'accepted'
           <p>Download <code>rides-01.csv</code> and <code>rides-02.csv</code> from the <a href="#refresh">practice files in chapter 4</a>. Keep the filenames as shown. Save any open work and start from the <a href="#build">cycling example</a>.</p>
           <ol>
             <li>Choose <strong>New → Add data → Choose CSV or Parquet files</strong>. Select both files together.</li>
-            <li>Select each filename to preview its rows. Open <strong>Schema</strong> to compare the column names and types. Both files have <code>ride_id</code>, <code>miles</code> and <code>route</code>.</li>
+            <li>Select each filename to preview its rows. Scroll sideways for more columns. Open <strong>Schema</strong> to compare the column names and types. Both files have <code>ride_id</code>, <code>miles</code> and <code>route</code>.</li>
             <li>Keep the suggested table names and choose <strong>Import to Bronze</strong>. This replaces the demo with your two tables.</li>
           </ol>
           <figure>
@@ -743,7 +743,7 @@ WHERE dv_status = 'accepted'
           <h3>Count each ride once</h3>
           <ol>
             <li>Choose <strong>Prepare data</strong> and turn on <strong>Check repeats</strong>. Set <strong>Record key</strong> to <code>ride_id</code> and <strong>Numeric measure</strong> to <code>miles</code>. Choose <strong>Run</strong>.</li>
-            <li>Check for <strong>5 accepted</strong> and <strong>1 repeat</strong>. Choose <strong>Save Silver &amp; continue</strong>. The Silver view keeps all six rows for inspection.</li>
+            <li>Check for <strong>5 accepted</strong> and <strong>1 repeat</strong>. Choose <strong>Save Silver &amp; continue</strong>. The Silver view keeps all six rows for inspection. If your own files have IDs made entirely of spaces, including nonbreaking spaces, look for rows flagged with a missing key before using the totals.</li>
             <li>Keep <strong>Sum</strong>, <strong>miles (checked)</strong> and <strong>All rows</strong>. Choose <strong>Save Gold</strong>. The total uses the five accepted rows.</li>
           </ol>
           <figure>

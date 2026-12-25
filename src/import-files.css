@@ -36,8 +36,10 @@
 .import-tabs span {margin-left:auto;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--quiet)}
 .import-preview .grid {max-height:clamp(135px,27vh,250px);margin-bottom:4px}
 .import-preview table {font-size:13px}
-.import-preview :is(th,td) {padding:5px 10px;max-width:320px;white-space:pre-wrap;overflow-wrap:anywhere}
-.import-preview th small {display:block;font-weight:400;font:12px var(--mono)}
+.import-preview :is(th,td) {padding:5px 10px;min-width:76px;max-width:min(320px,64vw)}
+.import-preview td {white-space:pre-wrap;overflow-wrap:anywhere}
+.import-preview th,.import-preview th small {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.import-preview th small {display:block;font:12px var(--mono)}
 .import-preview [role=status]:not(span) {overflow-wrap:anywhere;padding:12px 0}
 @media(max-width:650px) {
  #dialog:has(.local-import) #actions {bottom:-14px;padding-bottom:12px;margin-bottom:-12px}

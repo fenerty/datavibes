@@ -42,8 +42,8 @@
 .scopeGroup label {display:flex;gap:9px;padding:8px 12px;align-items:center;cursor:pointer;font-size:13px}
 .scopeGroup label:hover {background:var(--wash)}
 .scopeGroup input {width:15px;height:15px;flex:none;accent-color:var(--action)}
-.scopeGroup span {overflow-wrap:anywhere}
-.scopeGroup small {margin-left:auto;color:var(--quiet);font-size:12px}
+.scopeGroup span {min-width:0;overflow-wrap:anywhere}
+.scopeGroup small {flex:none;margin-left:auto;color:var(--quiet);font-size:12px}
 @container (max-width:760px) {
  .dashEditing .dashCard:has(.dashNumber) .dashHeading {flex-wrap:wrap}
  .dashEditing .dashCard:has(.dashNumber) .dashHeading h3 {flex-basis:70%}

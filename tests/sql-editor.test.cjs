@@ -47,6 +47,19 @@ async function session(t) {
   return {page,editor,dialog,cmd,type,value,result,save,reopen};
 }
 
+test("blank Run actions explain what to do without creating empty history entries",async t=>{
+  const {page,editor}=await session(t);
+  const prompt=page.locator("#notice",{hasText:"Enter a SQL query to run."});
+  await page.click("#run");
+  await prompt.waitFor();
+  await editor.fill("  \n\t  ");
+  await editor.press("Control+Enter");
+  await prompt.waitFor();
+  await page.click("#historyNav");
+  await page.locator("#historyList").getByText("No queries yet",{exact:true}).waitFor();
+  assert.equal(await page.locator("#historyList tbody tr").count(),0);
+});
+
 test("selection runs exactly one statement for two periods, with independent bounds for history and measured plans",
   {timeout:90000},async t=>{
   const {page,editor,cmd,type,value,result}=await session(t);

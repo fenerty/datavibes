@@ -76,10 +76,22 @@ test("cycling dashboard filters, keyboard controls, editing and private project 
   assert.match(await board.locator(".dashTip:visible").textContent(), /2 Tue.*25/);
   await page.keyboard.press("Escape");
   assert.equal(await board.locator(".dashTip:visible").count(), 0);
+  await page.keyboard.down("Space");
+  await counters(25, 1, 25);
+  assert.match(await focused.getAttribute("aria-label"), /2 Tue.*25/);
+  // Holding the key across the redraw must not undo the selection.
+  await page.keyboard.down("Space");
+  await page.keyboard.up("Space");
+  assert.equal(await board.getAttribute("aria-busy"),null);
+  assert.match(await focused.getAttribute("aria-label"), /2 Tue.*25/);
+  await page.keyboard.press("Enter");
+  await counters(91, 5, 18.2);
+  assert.match(await focused.getAttribute("aria-label"), /2 Tue.*25/);
   await page.keyboard.press("Enter");
   await counters(25, 1, 25);
-  await button(board, "Reset filters");
+  await board.getByRole("button",{name:"Reset filters"}).press("Enter");
   await counters(91, 5, 18.2);
+  assert.equal(await filters.first().evaluate(el=>el===document.activeElement),true);
 
   const title = "Average miles by distance";
   await page.locator("#dashEdit").click();

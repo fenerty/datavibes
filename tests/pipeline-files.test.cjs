@@ -30,7 +30,7 @@ test("standalone renamed fields require version 12, with or without the workspac
   }
 });
 
-async function open(t,files) {
+async function open(t,files,{preview=false}={}) {
   const browser=await chromium.launch({headless:true,chromiumSandbox:true,executablePath:process.env.DV_BROWSER||undefined});
   const errors=[];
   t.after(async()=>{await browser.close();assert.deepEqual(errors,[]);});
@@ -49,11 +49,32 @@ async function open(t,files) {
   await page.click("#newMenu");
   await page.click("#newData");
   await dialog.locator('input[type="file"]').setInputFiles(files);
+  if (preview) return {page,dialog,command};
   await command("Import to Bronze");
   await dialog.waitFor({state:"hidden"});
   await ready();
   return {page,dialog,command,ready,run,next,control:name=>page.locator("#settings").getByLabel(name)};
 }
+
+test("a wide CSV keeps its sample rows visible below the sticky header",async t=>{
+  const headers=Array.from({length:24},(_,i)=>"order_transaction_column_"+i);
+  headers[0]="description_".repeat(10);
+  const data=headers.join(",")+"\n"+headers.map((_,i)=>"value_"+i).join(",")+"\n";
+  const {page,dialog,command}=await open(t,[csv("orders.csv",data)],{preview:true});
+  const grid=dialog.locator(".import-preview .grid");
+  await grid.waitFor();
+  for (const width of [1360,320]) {
+    await page.setViewportSize({width,height:700});
+    assert.equal(await grid.evaluate(el=>{
+      const row=el.querySelector("tbody td").getBoundingClientRect();
+      return row.top>=el.querySelector("th").getBoundingClientRect().bottom-1 &&
+        row.bottom<=el.getBoundingClientRect().bottom && el.scrollWidth>el.clientWidth;
+    }),true);
+  }
+  await command("Schema");
+  assert.equal(await grid.locator("tbody td").first().textContent(),headers[0]);
+  await command("Cancel");
+});
 
 test("two exports through Gold, safe cancellation, repeat refresh and a renamed field after reopening offline",
   {timeout:120000},async t=>{

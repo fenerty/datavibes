@@ -224,8 +224,17 @@ export function renderControls(index,s,change) {
 
 export function generate(index,s) {
   if (index===0) return sourceSQL(sourceInputs(s),s);
-  if (index===1) return prepareSQL(s.sqlInput,s.columns.map(c=>[c.name,c.originalType]),{
-    columns:s.columns,filter:s.filtering?s.filter:null,dedup:s.checking?s.dedup:null,provenance:s.provenance
-  });
+  if (index===1) {
+    const columns=s.columns.map(c=>[c.name,c.originalType]);
+    const controls={columns:s.columns,filter:s.filtering?s.filter:null,dedup:s.checking?s.dedup:null,provenance:s.provenance};
+    const sql=prepareSQL(s.sqlInput,columns,controls);
+    // Old generated steps must still bind to their exact saved Silver SQL.
+    // Only reuse an earlier definition when these controls reproduce it.
+    if (s.saved && sql!==s.saved.sql && (s.checking || ["blank","present"].includes(controls.filter?.op))) {
+      const previous=prepareSQL(s.sqlInput,columns,{...controls,legacyBlank:true});
+      if (previous===s.saved.sql) return previous;
+    }
+    return sql;
+  }
   return summarySQL(s.table,{...s,measure:s.operation==="count"?"":s.measure});
 }

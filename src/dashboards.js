@@ -221,12 +221,12 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
     root.classList.toggle("dashEditing",editing);
   }
 
-  function setFilter(def,value,toggle=false) {
+  function setFilter(def,value,mark) {
     const old=values.find(f=>matches(f,def));
     values=values.filter(f=>!matches(f,def));
-    if (value!==undefined && !(toggle && old?.value===value))
+    if (value!==undefined && !(mark && old?.value===value))
       values.push({source:def.source,column:def.column,value});
-    refresh({filter:def});
+    refresh({filter:def,mark});
   }
   function filterChoice(def,answer) {
     const old=values.find(f=>matches(f,def));
@@ -277,7 +277,7 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
     for (const def of values.filter(f=>!current.filters.some(d=>matches(f,d)))) {
       filters.append(button(def.source+" · "+def.column+" = "+category(def.value)+" ×",()=>setFilter(def,undefined),"dashChip"));
     }
-    if (values.length) filters.append(button("Reset filters",()=>{values=[];refresh();},"linkAction"));
+    if (values.length) filters.append(button("Reset filters",()=>{values=[];refresh({reset:true});},"linkAction"));
     const sources=new Set(current.widgets.map(w=>w.source));
     if (sources.size<=1) {
       const source=[...sources][0] || current.source;
@@ -390,8 +390,8 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
       const choice=values.find(f=>f.source===w.source && f.column===w.group);
       const selected=choice?rows.findIndex(row=>row[0]===choice.value):-1;
       const chart={...w,selected,pointAction:()=>editing?"Edit "+w.title:"Filter "+w.source+" by "+w.group};
-      card.append(plots.chart(chart,rows,value=>editing?selectTile(index):
-        setFilter({source:w.source,column:w.group},value,true)));
+      card.append(plots.chart(chart,rows,(value,_,keyboard)=>editing?selectTile(index):
+        setFilter({source:w.source,column:w.group},value,{index,value,keyboard})));
       parts.push(describeMetric(w)+" by "+w.group.replaceAll("_"," "));
       if (clipped) parts.push((w.sort==="recent"?"Last ":w.sort==="value"?"Top ":"First ")+rows.length+" groups");
     }
@@ -485,13 +485,13 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
           dismiss();
           replaceWidgets(current,widgets.filter((_,i)=>i!==selected));
           selected=onPage(current).filter(i=>i<selected).at(-1) ?? onPage(current)[0] ?? -1;
-          refresh();
+          refresh({removed:true});
         },"accent");
       },
       inspect:()=>inspect(selected)
     });
   }
-  async function refresh({setting,filter,reveal,pageFocus}={}) {
+  async function refresh({setting,filter,reveal,pageFocus,mark,reset,removed}={}) {
     const token=++generation;
     const current=board();
     if (!onPage(current).includes(selected)) selected=onPage(current)[0] ?? -1;
@@ -543,10 +543,14 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
     }
     if (generation!==token) return;
     if (setting) panel.querySelector('[data-setting="'+setting+'"]')?.focus({preventScroll:true});
-    if (filter) {
-      const i=current.filters.findIndex(f=>matches(f,filter));
-      filters.querySelectorAll("select")[i]?.focus({preventScroll:true});
+    if (mark?.keyboard && plots.focus(card(mark.index)?.querySelector(".dashPlot"),mark.value)) return;
+    if (filter || reset) {
+      const i=filter?current.filters.findIndex(f=>matches(f,filter)):-1;
+      const pick=filters.querySelectorAll("select")[i];
+      const target=pick || filters.querySelector("select:enabled,.dashChip") || $("dashEdit");
+      target.focus({preventScroll:!!mark && !mark.keyboard});
     }
+    if (removed) (card(selected)?.querySelector(".tileEdit") || head.querySelector(".dashAdd")).focus();
     if (reveal) focusInspector();
     if (pageFocus) pages.querySelector("[aria-selected=true]")?.focus();
   }

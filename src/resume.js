@@ -1,7 +1,7 @@
 import {checkJoin} from "./pipeline-flow.js";
 import { keyOf, queryOf, examples, demoQueries } from "./project.js";
 import { sourceStep, prepareStep, summaryStep, generate } from "./pipeline-controls.js";
-import { markers, relation } from "./transforms.js";
+import { blankPattern, markers, relation } from "./transforms.js";
 
 function check(condition) {
   if (!condition) throw Error("The saved pipeline no longer matches its tables or columns. Check the project file.");
@@ -90,7 +90,12 @@ export async function rebind(saved,project,catalog,session,demo) {
 // needed for a successful reopen is bound in the disposable candidate worker.
 export async function resumeProject(workspace,project,catalog,session,preview) {
   const demo=project.demo && project.sources.length===2;
-  const tutorial=demo && examples().views.every(v=>project.views.some(t=>keyOf(v)===keyOf(t) && v.sql===t.sql));
+  const tutorial=demo && examples().views.every(v=>{
+    const saved=project.views.find(t=>keyOf(v)===keyOf(t));
+    // Compare only against the known current and previous built-in text.
+    return saved && (saved.sql===v.sql || (v.layer==="silver" &&
+      saved.sql===v.sql.replace(blankPattern(false),blankPattern(true))));
+  });
   const bind=item=>rebind(item,project,catalog,session,demo);
   const pipeline=workspace.pipeline && await bind(workspace.pipeline);
   const others=[];

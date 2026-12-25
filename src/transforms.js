@@ -5,6 +5,10 @@ export const relation = table => quote(table.layer) + "." + quote(table.name);
 export const markers = Object.freeze(["dv_source", "dv_row", "dv_value", "dv_status"]);
 const reserved = new Set([...markers, "dv_key", "dv_record", "dv_variants", "dv_copy"]);
 
+// Use the same whitespace definition as folder keys and Catalog's Not blank.
+// The earlier expression is needed only to reopen saved generated pipelines.
+export const blankPattern = legacy => legacy ? "[[:space:]]*" : "[[:space:]\\p{Z}\\x{FEFF}]*";
+
 export function schema(table) {
   if (!["bronze", "silver", "gold"].includes(table?.layer) ||
       typeof table.name !== "string" || !/^[a-z_][a-z0-9_]{0,62}$/.test(table.name))
@@ -62,7 +66,7 @@ export function silverSQL(tables, options) {
 
 // Only an unedited generated append has a known provenance column. A user's
 // own field named dv_input participates in comparisons like any other field.
-export function checkedSQL(combined, columns, {key, measure}, {provenance = false, selection = "*"} = {}) {
+export function checkedSQL(combined, columns, {key, measure}, {provenance = false, selection = "*", legacyBlank = false} = {}) {
   if (!columns.has(key) || !columns.has(measure) || key === measure ||
       (provenance && (key === "dv_input" || measure === "dv_input")))
     throw Error("Choose different original columns for the key and measure.");
@@ -91,7 +95,7 @@ ${combined}
 )
 SELECT ${output},
   CASE
-    WHEN dv_key IS NULL OR regexp_full_match(dv_key, '[[:space:]]*') THEN 'missing_key'
+    WHEN dv_key IS NULL OR regexp_full_match(dv_key, '${blankPattern(legacyBlank)}') THEN 'missing_key'
     WHEN dv_variants > 1 THEN 'conflict'
     WHEN dv_value IS NULL THEN 'invalid_measure'
     WHEN dv_copy > 1 THEN 'repeat'

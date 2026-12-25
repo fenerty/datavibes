@@ -110,6 +110,14 @@ Rebuild a snapshot from the full current set on demand. Read matched bytes into 
 
 Stage every affected table, saved view, and workspace binding in a candidate session. Compare each file with the saved schema and preserve column order. Validate saved view results as well as definitions. Review changes and counts, including removals, before replacing the session. A failed or cancelled refresh leaves the current worker, controls, and answers intact. The app never watches a folder or writes to it.
 
+## Consistency across workflows
+
+Keep each SQL document’s native editing history isolated. A duplicate can have exactly the same text as its source. A blank draft can also follow a deletion. Reattach the shared textarea at document switches and when restoring or regenerating text. Keep its listeners and let normal typing use the browser’s Undo stack. Preserve the position in each notebook cell after the new cells have been laid out.
+
+For a standalone CSV, examine at most the first 64 KiB for the header delimiter. Pin unambiguous separators so dialect detection cannot skip the header or collapse malformed records into one field. Delegate record parsing to DuckDB. Keep the fixed comma dialect and distinct quoted empty strings for folder inputs. Require users to review headers and samples. The app cannot determine whether the first row was intended as data.
+
+Use the same blank-key test in new Prepare steps, folder checks and Catalog expectations. Retain older generated SQL on reopen only when the earlier generator reproduces the saved step exactly. An existing annotation keeps its task position on edit so a change to its rule can be repaired without manufacturing a change to the dependency graph.
+
 ## Gold dashboards
 
 Dashboards are a workspace tool. Bind each widget to a saved Gold view and allowlisted columns, operations, and layout choices. Generate read-only SQL and use the existing worker policy and session lock. Perform filtering and aggregation over the full Gold relation before limiting marks and table rows. Counter values use the requested aggregate at Gold grain. Counts refer to Gold rows. A filter affects only that source. Cap filter suggestions and make truncated views explicit. Provide exact underlying values as well as chart geometry.

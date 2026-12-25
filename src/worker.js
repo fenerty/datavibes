@@ -260,15 +260,34 @@ import { readRenames } from "./field-map.js";
     return "SELECT " + projection.join(", ") + from;
   }
 
+  // A malformed row can make automatic dialect detection skip the header
+  // or fall back to one text column. Pin unambiguous header separators and
+  // leave quoted commas, embedded newlines and escaped quotes to DuckDB.
+  function csvDialect(input, name, folder) {
+    const prefix = new FileReaderSync().readAsText(input.slice(0, 65536));
+    const separators = new Set();
+    let quoted = false, named = false, complete = input.size <= 65536;
+    for (const c of prefix) {
+      if (c === '"') quoted = !quoted;
+      else if (!quoted && (c === "\r" || c === "\n")) { complete = true; break; }
+      else if (!quoted && ",;\t|".includes(c)) separators.add(c);
+      else if (c.trim()) named = true;
+    }
+    if (complete && (!named || quoted))
+      throw Error("Check the CSV header for bronze." + name + ". Use a nonempty first row and close any quoted fields.");
+    // A standalone export may use another common delimiter. For a mixed
+    // or unusually long header keep detection, but reject a collapsed row.
+    const delimiter = folder ? "," : complete && separators.size <= 1 ? [...separators][0] || "," : null;
+    const dialect = ", comment='', skip=0, quote='\"', escape='\"', null_padding=false" +
+      (delimiter ? ", delim='" + delimiter + "'" : "") + (folder ? ", allow_quoted_nulls=false" : "");
+    return {dialect, multi:!folder && separators.size>0};
+  }
+
   function registerInputs(sources) {
     const paths = [];
     const readers = sources.map(({name, format, file, files}) => {
       const batch = files === undefined ? [file] : files;
       if (!Array.isArray(batch) || !batch.length) throw Error("No files selected for bronze." + name + ".");
-      // Folder snapshots need one consistent CSV dialect across exports.
-      // A leading # is data. Only an unquoted empty field denotes NULL.
-      const dialect = files === undefined ? "" : ", delim=',', comment='', skip=0, quote='\"', escape='\"'," +
-        " null_padding=false, allow_quoted_nulls=false";
       return batch.map(input => {
         if (!(input instanceof File) || !["csv", "parquet"].includes(format))
           throw Error("Select a CSV or Parquet file.");
@@ -276,9 +295,10 @@ import { readRenames } from "./field-map.js";
         const path = "input_" + paths.length + "." + format;
         paths.push(path);
         db.registerFileHandle(path, input, duckdb.DuckDBDataProtocol.BROWSER_FILEREADER, true);
-        return format === "csv"
-          ? "read_csv('" + path + "', header=true, all_varchar=true, parallel=false, strict_mode=true" + dialect + ")"
-          : "read_parquet('" + path + "', hive_partitioning=false)";
+        if (format === "parquet") return {sql:"read_parquet('" + path + "', hive_partitioning=false)"};
+        const {dialect,multi} = csvDialect(input, name, files !== undefined);
+        return {sql:"read_csv('" + path + "', header=true, all_varchar=true, parallel=false, strict_mode=true" +
+          dialect + ")", multi};
       });
     });
     lockEngine(paths);
@@ -352,8 +372,20 @@ import { readRenames } from "./field-map.js";
     const readers = registerInputs(sources);
     const folderStats = [];
     sources.forEach((source, i) => {
-      if (source.files !== undefined) folderStats.push(addFolder(source, readers[i], schemas[i]));
-      else addRelation("bronze", source.name, bronzeQuery(source.name, readers[i][0], schemas[i], source.renames), []);
+      if (source.files !== undefined) folderStats.push(addFolder(source, readers[i].map(reader=>reader.sql), schemas[i]));
+      else {
+        const {sql,multi} = readers[i][0];
+        try {
+          const bronze = bronzeQuery(source.name, sql, schemas[i], source.renames);
+          const table = addRelation("bronze", source.name, bronze, []);
+          if (multi && table.columns.length===1) throw Error("Invalid Input Error: ambiguous CSV separator.");
+        } catch (error) {
+          if (source.format === "csv" && /^(Invalid Input|Conversion) Error/i.test(error.message))
+            throw Error("Cannot parse bronze." + source.name +
+              ". Check the CSV header, separators, quoting, column count, and consistent line endings.");
+          throw error;
+        }
+      }
     });
     for (const {layer, name, sql:input} of views) {
       if (!["silver", "gold"].includes(layer)) throw Error("Save a view in Silver or Gold.");
