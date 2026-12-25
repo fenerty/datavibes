@@ -2,7 +2,7 @@
 
 Use this when you want to refresh one reviewed project repeatedly. Set up a shortcut once. After that, double-click it, select **Jobs → Run job**, review the plan and confirm. Each run uses the latest files at the approved input paths.
 
-The [web workspace](https://apf.fyi/datavibes/app/) and standalone HTML can run the SQL portion with **Run now**. Native steps require the dedicated local window. No local server, browser extension, listening port or cloud account is required.
+The [web workspace](https://datavibes.apf.fyi/app/) and standalone HTML can run the SQL portion with **Run now**. Native steps require the dedicated local window. No local server, browser extension, listening port or cloud account is required.
 
 ## Try the order lab
 
@@ -22,7 +22,7 @@ node cli/datavibes.cjs shortcut .work/orders --trust --out Orders.cmd
 
 5. Open the resulting file in `dist/`. On Linux choose to run it as a program. A terminal may stay open behind the Jobs window. Leave it open until you close the workspace. For a single session without a shortcut, run `node cli/datavibes.cjs launch .work/orders --trust` instead.
 
-See the [illustrated walkthrough](https://apf.fyi/datavibes/guide/#local-job). The first run has five tasks including Python, a real dbt build, a Bronze scan, the model and a data test in DuckDB-Wasm. Select **Open latest result → Open result**. The files connect automatically. Expect four orders, 11 units and $78 in sales.
+See the [illustrated walkthrough](https://datavibes.apf.fyi/guide/#local-job). The first run has five tasks including Python, a real dbt build, a Bronze scan, the model and a data test in DuckDB-Wasm. Select **Open latest result → Open result**. The files connect automatically. Expect four orders, 11 units and $78 in sales.
 
 ## What to click next month
 

@@ -12,16 +12,17 @@ const issue = target=>target?.status.error || (target?.status.invalid ?
   "Check the current settings and the 2 MB project limit. Saving resumes after a valid edit." : "");
 
 export function createSaving(state,snapshot,review) {
-  let disk,local,details;
+  let disk,local,details,remembered;
   let generation=0;
   const name = ()=>state.project.name || (state.project.demo?"Cycling":state.project.sources[0]?.name || "Workspace");
   const capture = (title=name())=>projectDocument({...state.project,name:title},state.catalog,snapshot()).json;
-  const active = ()=>!!(disk || local);
+  const active = ()=>!!(disk || local || remembered);
 
   function description() {
     if (!active() && window.localJobs) return "Save edits to a file before closing this temporary Jobs window.";
     if (!active()) return "Save a project or turn on crash recovery to keep your work after closing this tab.";
-    if (issue(local) || issue(disk)) return "Saving needs attention. Check Autosave and recovery before closing.";
+    if (issue(local) || issue(disk) || issue(remembered)) return "Saving needs attention. Check Autosave and recovery before closing.";
+    if (remembered && !disk && !local) return "Remembered in this browser. Use Home to manage or forget this workspace.";
     const location = disk && local ? "File autosave and crash recovery are on." :
       local ? "Crash recovery is on in this browser." : "File autosave is on.";
     return location+" Opening another project stops saving this one.";
@@ -33,21 +34,21 @@ export function createSaving(state,snapshot,review) {
   }
 
   function update() {
-    const error=issue(local) || issue(disk);
-    const busy=disk?.status.busy || local?.status.busy;
+    const error=issue(local) || issue(disk) || issue(remembered);
+    const busy=disk?.status.busy || local?.status.busy || remembered?.status.busy || remembered?.status.queued;
     const status=$("saveStatus");
     status.hidden=!active();
-    const text=error?"Save paused":busy?"Saving…":disk?"Autosave on":"Recovery on";
+    const text=error?"Save paused":busy?"Saving…":disk?"Autosave on":local?"Recovery on":"Remembered";
     status.firstElementChild.textContent=text;
     status.classList.toggle("saveError",!!error);
-    status.setAttribute("aria-label",label+" · "+text);
+    status.setAttribute("aria-label",(remembered && !disk && !local?"Workspace preferences":label)+" · "+text);
     status.title=error || description();
     const footer=$("localStatus");
     const lines=[];
-    for (const [target,title] of [[disk,"File"],[local,"Recovery"]]) {
+    for (const [target,title] of [[disk,"File"],[local,"Recovery"],[remembered,"Workspace"]]) {
       if (!target) continue;
-      const {time:saved,busy}=target.status;
-      lines.push(title+(issue(target)?" paused":busy?" saving…":saved?" saved "+time(saved):" on"));
+      const {time:saved,busy,queued}=target.status;
+      lines.push(title+(issue(target)?" paused":busy || queued?" saving…":saved?" saved "+time(saved):" on"));
     }
     const message=lines.join(" · ") || "Local session · Save your work before closing";
     if (footer.textContent!==message) footer.textContent=message;
@@ -56,12 +57,13 @@ export function createSaving(state,snapshot,review) {
     if (details?.isConnected) renderStatus();
   }
 
-  function changed() {
+  function changed(editing=false) {
+    remembered?.schedule(editing===true);
     disk?.schedule();
     local?.schedule();
   }
   function flush() {
-    return Promise.all([local?.flush(),disk?.flush()]);
+    return Promise.all([local?.flush(),disk?.flush(),remembered?.flush()]);
   }
 
   function protect(meta=null) {
@@ -85,11 +87,11 @@ export function createSaving(state,snapshot,review) {
     generation++;
     // Capture synchronously before reset can clear the editor. In-flight
     // writes may finish against the old snapshot but never the next project.
-    for (const target of [local,disk]) {
-      if (clear) target?.detach();
+    for (const target of [local,disk,remembered]) {
+      if (clear && target!==remembered) target?.detach();
       else if (target) Promise.resolve(target.flush()).finally(target.detach);
     }
-    local=disk=details=null;
+    local=disk=details=remembered=null;
     $("recoveryOffer").hidden=true;
     update();
   }
@@ -265,7 +267,7 @@ export function createSaving(state,snapshot,review) {
     } catch { /* Unavailable storage is only relevant when recovery is requested. */ }
   }
 
-  $("saveStatus").onclick=()=>settings();
+  $("saveStatus").onclick=()=>remembered && !disk && !local?remembered.settings():settings();
   $("reviewCopies").onclick=copies;
   $("dismissOffer").onclick=()=>{ $("recoveryOffer").hidden=true; };
   // The full project model owns persisted state, not individual form fields.
@@ -274,11 +276,14 @@ export function createSaving(state,snapshot,review) {
     document.addEventListener(event,e=>{
       if (!active() || e.target.closest?.("dialog")) return;
       if (event==="keydown" && !["Enter"," "].includes(e.key)) return;
-      changed();
+      changed(event==="input" && e.target.matches("textarea,#notebookName"));
     },true);
   }
   $("dialog").addEventListener("close",changed);
   document.addEventListener("visibilitychange",()=>{if (document.hidden) flush();});
   return {sessionLabel,changed,disconnect,settings,copies,description,discover,protect,importNotice,
+    get remembered(){return remembered;},
+    remember(target){remembered?.detach();remembered=target;update();},
+    update,
     get recovering(){return !!local && !local.status.error;}};
 }

@@ -275,6 +275,43 @@ test("recovery follows the first import and Clear workspace cancels a staged fil
   assert.deepEqual(await records(page),stored);
 });
 
+test("a remembered workspace keeps its name and can be forgotten independently of recovery and disk autosave",
+  {timeout:90000},async t=>{
+  const fresh=await session(t);
+  const page=await fresh();
+  await importLedger(page);
+  await page.click("#project");
+  await command(page,"Remember workspace");
+  await page.fill("#recentName","On this device");
+  await command(page,"Remember");
+  await page.locator("#saveStatus",{hasText:"Remembered"}).waitFor();
+  await page.click("#saveProject");
+  await page.getByLabel("Project name",{exact:true}).fill("Budget");
+  await command(page,"Autosave and recovery");
+  await command(page,"Turn on recovery");
+  await command(page,"Choose new file");
+  await command(page,"Done");
+  const draft="SELECT amount FROM bronze.ledger WHERE";
+  await page.fill("#sql",draft);
+  await page.waitForFunction(text=>disk.text.includes(text),draft);
+  await page.click("#home");
+  await page.locator(".recent-open strong",{hasText:"On this device"}).waitFor();
+  const stored=await records(page);
+  assert.doesNotMatch(JSON.stringify(stored),noSource);
+  const project=JSON.parse(stored.find(item=>item.json).json);
+  assert.equal(project.name,"On this device");
+  assert.ok(JSON.stringify(project).includes(draft));
+  assert.equal(JSON.parse(await page.evaluate(()=>disk.text)).name,"Budget");
+  await command(page,"Forget On this device");
+  await command(page,"Forget");
+  await page.locator(".recent-list p").waitFor();
+  await command(page,"Back to workspace");
+  const next=draft+" id = '002'";
+  await page.fill("#sql",next);
+  await page.waitForFunction(text=>disk.text.includes(text),next);
+  assert.equal(JSON.parse(await committedCopy(page,next)).name,"Budget");
+});
+
 test("recovery and local autosave preserve an organized workspace and both query versions",
   {timeout:90000},async t=>{
   const fresh=await session(t);

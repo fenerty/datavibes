@@ -55,6 +55,9 @@ dl div:last-child {border-top:1px solid var(--line); margin-top:16px; padding-to
 dl div:last-child dd {font-size:29px; letter-spacing:-.05em}
 .layout {display:grid; grid-template-columns:226px minmax(0,1fr); gap:5%; align-items:start; margin:44px 0 72px}
 nav {position:sticky; top:32px}
+@media (min-width:1091px) {
+  nav {max-height:calc(100dvh - 48px); overflow:auto}
+}
 nav p.kicker {margin:0 0 14px 12px; color:var(--quiet)}
 nav a {gap:13px; color:var(--body); padding:10px 12px; border-radius:5px; font-size:15px}
 nav span {color:var(--teal)}
@@ -62,11 +65,12 @@ nav a:hover,body:has(#build:target) a[href="#build"],body:has(#explore:target) a
 body:has(#cli:target) a[href="#cli"],body:has(#catalog:target) a[href="#catalog"],body:has(#evals:target) a[href="#evals"],
 body:has(#training:target) a[href="#training"],body:has(#jobs:target) a[href="#jobs"],
 body:has(#notebook:target) a[href="#notebook"],body:has(#objects:target) a[href="#objects"],
+body:has(#resume:target) a[href="#resume"],
 body:has(#share:target) a[href="#share"],body:has(#refresh:target) a[href="#refresh"] {
   background:var(--fog); color:var(--action)
 }
 nav p:last-child {margin:20px 12px; padding-top:18px; border-top:1px solid var(--line); color:var(--quiet); font-size:14px}
-section,nav {scroll-margin-top:30px}
+section,nav,h3[id] {scroll-margin-top:30px}
 section+section {border-top:1px solid var(--line); margin-top:60px; padding-top:56px}
 h2 {gap:15px; font-size:clamp(27px,2.6vw,38px); margin-bottom:14px}
 h2 span {padding:6px 9px; border-radius:6px; background:var(--tint); color:var(--teal); letter-spacing:0; font-size:16px}
@@ -84,6 +88,7 @@ ol {padding-left:1.35em}
 li {padding-left:4px}
 li::marker {color:var(--teal); font-weight:650}
 .split {display:grid; grid-template-columns:minmax(0,.86fr) minmax(0,1.14fr); gap:5%; align-items:center}
+#resume .split {margin-block:26px}
 .split h2 {display:block}
 .split h2 span {display:block; width:fit-content; margin-bottom:14px}
 figure {margin:22px auto 0; max-width:100%}
@@ -167,6 +172,6 @@ footer span {margin-right:auto}
   #training .step[id] figure img {max-height:108mm}
   #cli pre,#training .step[id] pre {padding:10px}
   .samples a {display:none}
-  .samples::after {content:"Download the files from apf.fyi/datavibes/guide/#refresh"; display:block; margin-top:6px}
+  .samples::after {content:"Download the files from datavibes.apf.fyi/guide/#refresh"; display:block; margin-top:6px}
   figcaption {font-size:10pt}
 }

@@ -3,7 +3,7 @@ import { matchFiles } from "./folder-files.js";
 
 // Get metadata only. No recursive traversal or writes. Only the matching
 // subset is read into memory later, after the rules have been checked.
-async function listFiles(handle, signal) {
+export async function listFiles(handle, signal) {
   const files=[];
   let entries=0;
   for await (const entry of handle.values()) {
@@ -46,7 +46,7 @@ export function folderPicker(onPick) {
     hint.textContent=binding.handle?"Read only · Choose this folder once when reopening.":"Choose this folder again on each refresh.";
     fallback.hidden=true;
     $("error").hidden=true;
-    onPick(files);
+    onPick(files,binding);
   }
   input.onchange=()=>{
     const first=input.files[0];
@@ -85,7 +85,7 @@ export function folderPicker(onPick) {
       fallback.disabled=false;
     }
   }
-  return {root,load,async rescan(){
+  return {root,load,get busy(){return choose.disabled;},async rescan(){
     const {binding}=this.selection;
     return binding.handle?load(binding.handle):true;
   },get selection(){

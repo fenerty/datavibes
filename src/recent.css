@@ -1,0 +1,38 @@
+#home {padding:0;border:0;background:none}
+#home:hover {color:var(--blue)}
+#dialog:has(.recent-list) {width:min(660px,94vw)}
+.recent-head,.recent-row,.recent-open,.link-source,.recent-check {display:flex;align-items:center;gap:8px}
+.recent-head {flex-wrap:wrap;margin-bottom:22px}
+.recent-head .accent {background:var(--action);color:var(--on-action);border-color:var(--action)}
+.recent-head .accent:hover {background:var(--action-hover)}
+.recent-list {margin-top:8px;max-height:52vh;overflow:auto}
+.recent-row {padding:6px 4px;justify-content:space-between;border-bottom:1px solid var(--rule)}
+.recent-row:first-child {border-top:1px solid var(--rule)}
+.recent-row button {border:none;background:none;padding:5px 6px}
+.recent-row button:focus-visible {outline-offset:-2px}
+.recent-row:hover {background:var(--hover)}
+.recent-open {flex:1;text-align:left;color:var(--blue);gap:10px;flex-wrap:wrap}
+.recent-open strong {font-weight:600;overflow-wrap:anywhere}
+.recent-open small {color:var(--quiet);font-size:12px;font-weight:400;order:3;flex:1 1 100%;margin-top:-8px}
+.recent-open span,.forget-workspace {font-size:12px;color:var(--quiet)}
+.recent-open .startup-tag {background:var(--wash);color:var(--blue);padding:0 6px;border-radius:4px}
+.forget-workspace {flex:none}
+.forget-workspace:hover {color:var(--rust);text-decoration:underline}
+.recent-options {margin:16px 0}
+.recent-check {cursor:pointer;padding:5px 0;font-weight:550}
+#dialog .recent-check input {padding:0;width:15px;height:15px;margin:0;flex:none;accent-color:var(--action)}
+#dialog .source-links p {margin:0 0 6px 23px;font-size:12px}
+.link-source {overflow-wrap:anywhere;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--rule)}
+.link-source button {flex:none}
+.link-source button:disabled {cursor:default}
+.link-source input[type=file] {max-width:60%}
+.repair-connections {overflow-wrap:anywhere}
+.repair-connections .folderPicker {margin-top:10px}
+@media (max-width:510px) {
+ .recent-head button,#dialog:has(.recent-options) #actions button {padding-inline:7px;font-size:12px}
+ .link-source {flex-wrap:wrap}
+ .link-source span,.link-source input[type=file] {max-width:100%;flex-basis:100%}
+ #dialog:has(.recent-options) #actions {flex-wrap:wrap;gap:5px}
+}
+#dialog:has(.recent-options,.recent-list,.repair-connections) .bar {display:grid;grid-template-columns:1fr auto;gap:6px}
+#dialog:has(.recent-options,.recent-list,.repair-connections) #title {overflow-wrap:anywhere}

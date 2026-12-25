@@ -1,5 +1,6 @@
 import { $, node, button, select, grid, paint, modal, disclosure } from "./ui.js";
 import { notebookName, maxNotebookCells } from "./workspace.js";
+import { applyPosition } from "./session-tabs.js";
 
 function blank(type="sql") {
   return {type,source:""};
@@ -327,13 +328,43 @@ export function createNotebook({runBatch,stop,saveView,rename,changed}) {
     return root;
   }
 
-  const selections=new WeakMap();
-  function restore(savedBook) {
-    for (const cell of book?.cells || []) {
+  const body=$("nbBody");
+  const selections=new WeakMap(), offsets=new WeakMap(), pending=new WeakSet();
+  function remember() {
+    if (!book || $("notebookPanel").hidden || pending.has(book)) return;
+    offsets.set(book,body.scrollTop);
+    for (const cell of book.cells) {
       const el=view(cell).input;
-      selections.set(cell,[el.selectionStart,el.selectionEnd,el.selectionDirection]);
-      views.delete(cell);
+      selections.set(cell,{selection:[el.selectionStart,el.selectionEnd,el.selectionDirection],
+        left:el.scrollLeft,top:el.scrollTop});
     }
+  }
+  function session() {
+    remember();
+    return {selections,offsets};
+  }
+  // Inactive books have no DOM. Apply their offsets once, after the user's
+  // first visit has laid out the cells and focused the project's active cell.
+  function resumeVisible() {
+    if (!pending.has(book) || $("notebookPanel").hidden) return;
+    pending.delete(book);
+    for (const cell of book.cells) {
+      const position=selections.get(cell);
+      if (position) applyPosition(view(cell).input,position);
+    }
+    body.scrollTop=offsets.get(book);
+  }
+  function resume(saved) {
+    for (const {book,top,cells} of saved) {
+      offsets.set(book,top);
+      pending.add(book);
+      for (const {item,position} of cells) selections.set(item,position);
+    }
+    resumeVisible();
+  }
+  function restore(savedBook) {
+    remember();
+    for (const cell of book?.cells || []) views.delete(cell);
     book=savedBook;
     running=false;
     all.textContent="Run all";
@@ -346,13 +377,14 @@ export function createNotebook({runBatch,stop,saveView,rename,changed}) {
     if (!book) return;
     for (const cell of book.cells) {
       cells.append(createCell(cell));
-      if (selections.has(cell)) view(cell).input.setSelectionRange(...selections.get(cell));
+      if (selections.has(cell)) view(cell).input.setSelectionRange(...selections.get(cell).selection);
     }
     refresh();
   }
   function show() {
     for (const cell of book.cells) view(cell).update();
     focus(current());
+    resumeVisible();
   }
 
   let previous;
@@ -404,6 +436,6 @@ export function createNotebook({runBatch,stop,saveView,rename,changed}) {
       node("p","Save the entire workspace to keep your notebook. Results stay in this tab. Use the cell menu to save SQL as a view."));
   };
   disclosure($("newMenu"),$("newItems"));
-  return {show,restore,invalidate,snapshot:()=>book,
+  return {show,restore,invalidate,snapshot:()=>book,remember,session,resume,
     saved(key){feedback.textContent="Saved "+key+". Run cells again to refresh results.";focus(current());}};
 }
