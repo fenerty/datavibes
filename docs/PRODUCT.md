@@ -16,6 +16,8 @@ The reference case has six rows across two files. The sum is 104 miles. Counting
 
 ## Workspace
 
+Start in a temporary session. Let people opt into remembering a named workspace on this device, restore their open documents and cursor positions, and choose a startup workspace independently. Keep recent work in Home. Ask separately before retaining read access to selected files or a folder. If a grant expires or an input changes, explain which connection needs attention and offer a way back. Leave unfinished SQL idle. Keep the browser copy easy to forget and the portable project free of local access grants.
+
 Organize a project's named queries, notebooks and dashboards in folders. Keep a separate Catalog for Bronze tables and Silver and Gold views. Let users search across both, switch tabs without losing edits or their place, and close a tab without deleting its contents. Reopening the full project brings back the current folder and saved work. Tab layout and cursor positions are temporary.
 
 Keep a working query and its most recently saved SQL together. Compare and restore should make an experiment reversible without running it or implying the underlying data was versioned. Promote a draft in place. Duplicate only by explicit request. Offer a plain SQL download for local review. Keep workspace names and edits out of definitions-only downloads.

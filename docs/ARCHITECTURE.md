@@ -2,7 +2,7 @@
 
 ## Distribution
 
-Publish a small static landing page at `https://apf.fyi/datavibes/` from this repository's GitHub Pages project. Load the workspace only when a visitor chooses to launch it. The page can link to the repository, release downloads, and documentation. Keep the application independent of the portfolio build and its navigation.
+Publish a small static landing page at `https://datavibes.apf.fyi/` from this repository's GitHub Pages project. Load the workspace only when a visitor chooses to launch it. The page can link to the repository, release downloads, and documentation. Keep the application independent of the portfolio build and its navigation.
 
 Serve the single document as `app/index.html`. Offer the same build as `datavibes.html` with a SHA-256 checksum on versioned GitHub Releases. Pages follows tested changes on main, so a newer browser build can precede the next tagged download. Stage an explicit list of public files in CI. Do not commit generated builds or publish the source tree as the site.
 
@@ -22,11 +22,19 @@ The pipeline builder shares the editor, worker, catalog, and project format. Sou
 
 Editing SQL takes ownership of that step until the user explicitly returns to the controls. Invalidate previews on every query change. Do not infer control settings by parsing arbitrary SQL.
 
+## Returning to a workspace
+
+Remembering a workspace is a separate, per-browser opt-in. Store a bounded full project snapshot and a small index of open documents, caret positions and scroll offsets atomically in IndexedDB. Reuse project validation, coalesced writes and stale-writer protection. Keep this separate from crash recovery and disk autosave. Never serialize handles or session state into a portable project, definition, job or export. Never store input bytes, previews or native command authority. Forget removes the remembered entry and its connections without touching disk or other opt-ins. Startup discovery must not create a database on first visit.
+
+Only offer persistent read handles on an isolated app origin. The shared portfolio origin and file URLs support remembered definitions and tab state with manual input selection. Provide a dedicated local static launcher with a stable browser origin and no data or job endpoints. The temporary native Jobs profile does not participate. Recheck permission without prompting at startup. If permission needs renewal require a gesture. Keep connection consent scoped to the selected sources. Review changed or missing inputs and allow manual repair without discarding other connections. Never enable unattended disk writes on reopen.
+
+Use the existing staged installation with preview disabled. Bind the reviewed views and inputs, leave SQL drafts and notebook cells idle, and restore tabs only after a successful open. Never silently replace a live session. On failure preserve the last good checkpoint and show Home with a way to reconnect, open a different project or forget the workspace.
+
 ## Workspace objects
 
 Folders organize a project's named queries, notebooks and dashboards independently of the catalog. Version 10 adds an optional `workspace.organizer` containing `folders` (positive integer id, parent id, name), the current folder id and inactive `notebooks`. Folder 0 is the implicit project root. Reject missing parents, cycles, dangling placements and conflicting sibling names. Keep the active notebook in the version 9 field. Place notebooks and dashboards via an optional `folder` id. Keep dashboard names unique across the project for the existing dashboard picker. Store only whitelisted fields within the existing 2 MB limit. Older workspaces open at the root. Preserve the oldest applicable format on save.
 
-An editor draft becomes a named query by explicitly saving it to a folder. Its `title` is the name, `folder` is always present, even at the root, `original` is the most recently saved SQL and `sql` is the editable working text. A duplicate has independent source. Restore changes only the working text. Opening a named query never executes it. Saving a query never creates a catalog view or writes to disk by itself. Full project downloads and opted-in checkpoints include both texts. Definitions-only exports and grading exclude workspace objects. Open tabs, cursors, selections and previews are session state. No data snapshots or revision service.
+An editor draft becomes a named query by explicitly saving it to a folder. Its `title` is the name, `folder` is always present, even at the root, `original` is the most recently saved SQL and `sql` is the editable working text. A duplicate has independent source. Restore changes only the working text. Opening a named query never executes it. Saving a query never creates a catalog view or writes to disk by itself. Full project downloads and opted-in checkpoints include both texts. Definitions-only exports and grading exclude workspace objects. Only remembered workspaces can retain open tabs, cursors and selections. Previews remain in memory. No data snapshots or revision service.
 
 ## SQL notebook
 
@@ -44,7 +52,7 @@ Use two independent, explicit opt-ins. A user may protect their current work bef
 
 ## Local project files
 
-Version 2 adds a named workspace to the version 1 recipe. The default explicit download includes source aliases and expected schemas, ordered view definitions, editor drafts and their reset text, visual pipeline settings and custom SQL, and the current selection. Keep version 1 readable as a definitions-only project. Never save file handles, raw source files, results, status counts, plans, or errors. Project files are plaintext. Show the contents and warn about SQL, filters, and names before download. Keep both automatic saving options off until explicitly enabled.
+Version 2 adds a named workspace to the version 1 recipe. The default explicit download includes source aliases and expected schemas, ordered view definitions, editor drafts and their reset text, visual pipeline settings and custom SQL, and the current selection. Keep version 1 readable as a definitions-only project. Exclude file handles, raw source files, results, status counts, plans and errors from project files. Project files are plaintext. Show the contents and warn about SQL, filters, and names before download. Keep all automatic saving options off until explicitly enabled.
 
 On open, review the project and map each Bronze alias to an original or replacement file. Check the selected files against the expected schema before binding dependent views. Validate the workspace and rebind references in a candidate session before replacing the existing tab state. Reconstruct generated queries from typed settings. Preserve custom SQL as text and require Run for uncommitted edits. Use the worker's statement policy for metadata checks as well as previews. Never promote a draft into a saved definition on open. Recompute previews from the newly selected inputs.
 
@@ -66,7 +74,7 @@ Derive direct column inputs from the parsed SQL of saved views. Follow value exp
 
 Version 3 adds `pattern` and `recordKey` only to folder inputs. A null key means compare all columns. A named key must exist in the saved input schema. Support definitions alone or a full workspace and allow single-file inputs alongside the rules. Continue to emit versions 1 and 2 for projects without folder tables.
 
-One user-selected folder can supply several Bronze tables. Map each to a non-overlapping filename rule and a CSV or Parquet schema. Only direct children qualify. Keep a read-only directory handle in this tab where supported. Otherwise ask for a new directory selection on refresh. Persist rules in a versioned download. Never persist directory handles, paths, a list of scanned files, file digests, or records.
+One user-selected folder can supply several Bronze tables. Map each to a non-overlapping filename rule and a CSV or Parquet schema. Only direct children qualify. Keep a read-only directory handle in this tab where supported. Otherwise ask for a new directory selection on refresh. Persist rules in a versioned download. Keep handles, paths, scanned file lists, digests and records out of downloads. With separate connection consent, retain the read handle and a single fingerprint of the approved matches in the browser.
 
 Rebuild a snapshot from the full current set on demand. Read matched bytes into bounded, session-only files so a correction on disk cannot mutate the working snapshot. Compare file contents within a table to skip copies. For records, keep the highest number of identical occurrences in any one file. Alternatively, an explicit key counts identical records once and blocks refresh on blank keys or conflicting values. Never guess a key or choose a winning correction by modification time. Rules act independently per table.
 
