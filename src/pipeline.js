@@ -3,12 +3,13 @@ import { keyOf, suggest, validateName } from "./project.js";
 import { describeStep, generate, prepareStep, renderControls, sourceStep, summaryStep } from "./pipeline-controls.js";
 import { snapshotPipeline } from "./workspace.js";
 import { rebind } from "./resume.js";
+import { checkJoin, inputHint, renderInputs, showImpact, stepLabels } from "./pipeline-flow.js";
 
 const titles = ["Source","Prepare","Summarize"];
 const headings = ["Choose data","Prepare rows","Summarize data"];
 const actions = ["Prepare data","Save Silver & continue","Save Gold"];
 const explanations = [
-  "Start with a read-only table. Review the rows before preparing them.",
+  "Choose a Bronze table or combine several. Expand an input to inspect its columns.",
   "Keep the original rows or apply rules below. Save the result as a Silver view.",
   "Choose a calculation and, optionally, a group. Save the answer as a Gold view."
 ];
@@ -51,6 +52,7 @@ export function pipeline(state,{execute,install,dropResult,enterEditor,openProje
     editor.setAttribute("aria-describedby",on?"mode":"context");
     if (on) document.querySelector('[data-panel="editor"]').setAttribute("aria-pressed","false");
     else {
+      showImpact(null,null);
       $("useControls").hidden = true;
       $("answer").hidden = $("statuses").hidden = $("finish").hidden = true;
       $("download").hidden = false;
@@ -65,7 +67,7 @@ export function pipeline(state,{execute,install,dropResult,enterEditor,openProje
     others.length=0;
     index=0;
     preview=null;
-    for (const id of ["settings","outputName","mode","controlNote","instruction","statuses","finish","toggleSettings","answer"])
+    for (const id of ["settings","outputName","mode","controlNote","instruction","statuses","finish","toggleSettings","answer","pipelineInputs"])
       $(id).replaceChildren();
   }
 
@@ -151,6 +153,7 @@ export function pipeline(state,{execute,install,dropResult,enterEditor,openProje
         const other=catalog.find(t=>t.layer==="bronze" && keyOf(t)!==source.first);
         source.right=other?keyOf(other):null;
         source.rightKey="";
+        delete source.rightSum;
       }
       try {
         return await rebind(raw,project,catalog,session,project.demo && project.sources.length===2);
@@ -195,6 +198,7 @@ export function pipeline(state,{execute,install,dropResult,enterEditor,openProje
     const s = step(), done = index===2 && saved();
     $("toggleSettings").replaceChildren(titles[index]+" settings",node("span",describeStep(index,s)));
     $("settings").disabled = s.custom || busy;
+    $("pipelineInputs").inert=busy;
     $("outputName").querySelector("input")?.toggleAttribute("disabled",busy);
     $("useControls").hidden = !s.custom;
     $("useControls").disabled = busy;
@@ -213,17 +217,32 @@ export function pipeline(state,{execute,install,dropResult,enterEditor,openProje
       $("finish").replaceChildren(node("strong",keyOf(s.saved)+" saved in this tab"),
           node("span","Save the project to keep your work."),dashboard,b,again);
     }
+    stepLabels(tabs,steps,index);
     for (const [i,b] of tabs.entries()) {
-      b.disabled = busy || i>=index;
-      if (i===index) b.setAttribute("aria-current","step");
-      else b.removeAttribute("aria-current");
-      b.classList.toggle("complete",i<index || (i===index && done));
+      b.disabled = busy || i===index || !steps[i];
+      b.classList.toggle("complete",i+1<steps.length || !!steps[i]?.saved && steps[i].saved.sql===steps[i].sql && steps[i].saved.name===steps[i].name);
     }
     for (const b of $("statuses").querySelectorAll("button")) b.disabled = busy;
-    $("controlNote").textContent = !preview && !busy && editor.value.trim()?"Run to preview your changes before continuing.":"";
+    $("controlNote").textContent = !index && !s.custom && inputHint(s) ||
+      (!preview && !busy && editor.value.trim()?"Run to preview your changes before continuing.":"");
+  }
+  function inputs() {
+    renderInputs(state,steps,index,preview,async()=>{
+      if (index || busy || step().custom) return;
+      const s=step();
+      s.mode="append";
+      s.others=new Set(s.tables.filter(t=>t!==s.first));
+      generateSQL(true);
+      if (editor.value) await execute();
+      if (document.activeElement===document.body && active && !index) {
+        const target=preview?$("next"):$("settings").querySelector("select");
+        target?.focus({preventScroll:true});
+      }
+    });
   }
   function invalidate() {
     preview=null;
+    showImpact(null,null);
     $("notice").hidden=true;
     $("statuses").hidden=true;
     $("answer").hidden=true;
@@ -242,6 +261,7 @@ export function pipeline(state,{execute,install,dropResult,enterEditor,openProje
     s.sql=editor.value;
     paint();
     update();
+    inputs();
   }
   function generateSQL(redraw=false) {
     const s = step();
@@ -258,11 +278,11 @@ export function pipeline(state,{execute,install,dropResult,enterEditor,openProje
     } catch (e) {editor.value="";error=e;}
     editor.scrollTop=editor.scrollLeft=0;
     if (editor.value!==s.sql) changed();
-    else update();
+    else {update();inputs();}
     if (error) {
       expand(true);
       dropResult("Complete the settings or write SQL to preview these rows.");
-      problem(error);
+      if (index!==0 || !inputHint(s)) problem(error);
     }
   }
   function edit() {
@@ -276,9 +296,10 @@ export function pipeline(state,{execute,install,dropResult,enterEditor,openProje
     const s = step();
     invalidate();
     $("setupTitle").textContent=headings[i];
-    expand(i===0 && !s.demo);
+    expand(!s.demo && (i===0 || (i===1 && s.provenance && !s.sql)));
     $("instruction").textContent = i===0 && s.demo?
-      "The two cycling exports overlap. Stack the rows, then check which rides appear twice.":explanations[i];
+      "The two cycling exports overlap. Stack the rows, then check which rides appear twice.":
+      i===1 && s.provenance?"Appended rows can overlap. Use Check repeats to count each record once in Gold.":explanations[i];
     $("outputName").replaceChildren();
     if (i>0) {
       s.name ??= unused(i===1?(s.demo?"rides_clean":"prepared"):"summary");
@@ -298,6 +319,7 @@ export function pipeline(state,{execute,install,dropResult,enterEditor,openProje
       editor.scrollTop=editor.scrollLeft=0;
       paint();
       update();
+      inputs();
     }
     window.scrollTo(0,0);
     $("builder").scrollTop=0;
@@ -308,6 +330,8 @@ export function pipeline(state,{execute,install,dropResult,enterEditor,openProje
 
   function show(data,status) {
     preview=data;
+    showImpact(steps[0],data.join);
+    if (steps.slice(0,index+1).some(s=>s.custom)) inputs();
     const {total,statuses} = data.stats;
     const s = step();
     if (index===2 && !s.custom && !s.group && data.rows.length===1) {
@@ -396,6 +420,7 @@ export function pipeline(state,{execute,install,dropResult,enterEditor,openProje
   return {get active(){return active;},
     get inspectChecks(){return active && index===1 && step().checking && !step().custom;},
     start,edit,show,clear,invalidate,snapshot,restore,extend,list,reopen,reconcile,
+    measure:session=>checkJoin(steps,index,session),
     get summary(){return active && index===2 ? step():null;},
     refreshSummary(){renderControls(index,step(),generateSQL);},
     leave(){visible(false);preview=null;},busy(on){busy=on;update();}};

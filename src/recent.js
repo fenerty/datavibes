@@ -192,7 +192,7 @@ export function recentWorkspaces(state,{objects,saving,form,snapshot,install}) {
         const sources=spec.inputs.map(t=>{
           if (sample) return sample.find(s=>s.name===t.name);
           if (t.pattern) return t;
-          return {name:t.name,format:t.format,file:inputs.find(r=>r.input===t).file};
+          return {...t,file:inputs.find(r=>r.input===t).file};
         });
         const links=record.connections?{
           folder:record.connections.folder?directory?.handle:null,

@@ -1,11 +1,12 @@
 import {readJobs} from "./job-model.js";
+import {readRenames} from "./field-map.js";
 import { silverSQL } from "./transforms.js";
 import { hasParameters, projectName, readWorkspace } from "./workspace.js";
 import { validatePattern } from "./folder-files.js";
 import { readAnnotations, validateAnnotations } from "./catalog-model.js";
 
 export const maxProjectBytes = 2_000_000;
-export const maxProjectVersion = 11;
+export const maxProjectVersion = 12;
 export const keyOf = t => t.layer + "." + t.name;
 export const quoted = name => '"' + name.replaceAll('"', '""') + '"';
 export const queryOf = t => "SELECT " + (t.columns.length > 150
@@ -36,10 +37,13 @@ function catalogVersion(annotations) {
   return annotations.some(a => a.expectations?.some(rule => added.includes(rule.type))) ? 7 : 6;
 }
 
+const groupedJoin=w=>!!(w && [w.pipeline,...w.others].some(p=>p?.steps[0].rightSum));
+
 export function recipe(project, catalog, workspace) {
-  const inputs = project.sources.map(({name, format, pattern, recordKey}) => ({
+  const inputs = project.sources.map(({name, format, pattern, recordKey, renames}) => ({
     name, format, columns:catalog.find(t => t.layer === "bronze" && t.name === name).columns,
-    ...(pattern ? {pattern,recordKey} : {})
+    ...(pattern ? {pattern,recordKey} : {}),
+    ...(renames ? {renames} : {})
   }));
   const base={sample:!!project.demo, inputs, views:project.views.map(({layer,name,sql}) => ({layer,name,sql}))};
   const saved=workspace?readWorkspace(workspace):null;
@@ -47,7 +51,7 @@ export function recipe(project, catalog, workspace) {
   if (annotations.length) base.annotations=annotations;
   if (saved && (project.jobs || saved.panel==="jobs"))
     base.jobs=readJobs(project.jobs || {runs:[],checks:[]});
-  const version=hasParameters(saved)?11:saved?.organizer?10:saved?.notebook?9:base.jobs?8:annotations.length || saved?.panel==="quality" ? catalogVersion(annotations) :
+  const version=inputs.some(t=>t.renames) || groupedJoin(saved)?12:hasParameters(saved)?11:saved?.organizer?10:saved?.notebook?9:base.jobs?8:annotations.length || saved?.panel==="quality" ? catalogVersion(annotations) :
     saved?.boards?dashboardVersion(saved.boards):inputs.some(t=>t.pattern)?3:saved?2:1;
   return saved?{version,name:projectName(project.name || "Workspace"),...base,workspace:saved}:
     {version,...base};
@@ -109,6 +113,11 @@ export function parseRecipe(text) {
     if (!["csv","parquet"].includes(format) || !Array.isArray(columns) || !columns.length ||
         columns.length > 1024 || columns.some(c => !Array.isArray(c) || c.length !== 2 || c.some(s => typeof s !== "string")))
       throw Error("Invalid input specification.");
+    if ("renames" in input) {
+      if (data.version!==12 || data.sample || "pattern" in input || "recordKey" in input)
+        throw Error("Renamed fields require standalone inputs in a version 12 project.");
+      return {name,format,columns,renames:readRenames(input.renames,columns)};
+    }
     if ("pattern" in input || "recordKey" in input) {
       const {pattern,recordKey}=input;
       if (data.version<3 || data.sample) throw Error("Unexpected folder rule.");
@@ -141,10 +150,16 @@ export function parseRecipe(text) {
     if (annotations.length) base.annotations=annotations;
     if (data.version<8 && !("workspace" in data)) return base;
   }
+  if (data.version===12 && !("workspace" in data)) {
+    if (hasJobs || !inputs.some(t=>t.renames)) throw Error("Version 12 definitions require renamed fields and no jobs.");
+    return base;
+  }
   if (data.version===1 || (data.version===3 && !("workspace" in data))) return base;
   const workspace=readWorkspace(data.workspace);
-  if (hasParameters(workspace)!==(data.version===11))
-    throw Error("Query and notebook parameter settings require project version 11.");
+  if ((data.version===12)!==(inputs.some(t=>t.renames) || groupedJoin(workspace)))
+    throw Error("Version 12 requires renamed fields or grouped joins.");
+  if (data.version<12 && hasParameters(workspace)!==(data.version===11))
+    throw Error("Query and notebook parameter settings require project version 11 or later.");
   if (data.version===10 && !workspace.organizer) throw Error("Version 10 requires workspace settings.");
   if (data.version<6 && workspace.boards && dashboardVersion(workspace.boards)!==data.version)
     throw Error("Version 5 requires a saved dashboard export. Older versions cannot include one.");

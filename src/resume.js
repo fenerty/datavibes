@@ -1,3 +1,4 @@
+import {checkJoin} from "./pipeline-flow.js";
 import { keyOf, queryOf, examples, demoQueries } from "./project.js";
 import { sourceStep, prepareStep, summaryStep, generate } from "./pipeline-controls.js";
 import { markers, relation } from "./transforms.js";
@@ -46,6 +47,10 @@ export async function rebind(saved,project,catalog,session,demo) {
   check(!input.rightKey || source.right?.columns.some(([c])=>c===input.rightKey));
   source.leftKey=input.leftKey;
   source.rightKey=input.rightKey;
+  if (input.rightSum) {
+    check(source.right?.columns.some(([c])=>c===input.rightSum));
+    source.rightSum=input.rightSum;
+  }
   const steps=[applyEdit(source,input,0)];
   if (clean) {
     check(source.sql);
@@ -110,6 +115,7 @@ export async function resumeProject(workspace,project,catalog,session,preview) {
   }
   restored.status=inspectChecks?workspace.status??undefined:undefined;
   if (sql) restored.preview=await session.request({op:"run",sql,guided,inspectChecks,status:restored.status});
+  if (sql && guided) restored.preview.join=await checkJoin(pipeline.steps,pipeline.index,session);
   return restored;
 }
 

@@ -43,6 +43,7 @@ async function captureFolder({page,shot,open}) {
     name:"rides-01.csv",mimeType:"text/csv",buffer:Buffer.from(winter["rides-01.csv"])
   });
   await dialog.getByLabel(/rides-01\.csv/).fill("rides");
+  await dialog.locator(".import-preview tbody td").first().waitFor();
   await shot("import",dialog);
   await command("Import to Bronze");
   await ready();

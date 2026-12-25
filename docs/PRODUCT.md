@@ -34,6 +34,8 @@ Create a named notebook from New or Workspace. Return to the active one via Note
 
 ## Pipeline builder
 
+Make the first decision visible. Let the user inspect one file's rows and types at a time before import, see how many tables are selected, and append compatible exports in one explicit action. Let them revisit each built step and see which inputs feed it. Show how a join changes the row count, including multiple matches and misses. Offer an explicit right-side sum to avoid repeating left-side amounts. Keep unmatched and invalid totals distinguishable.
+
 A first-time visitor should be able to reproduce 91 from the original exports without typing SQL or naming any views. Keep the generated SQL in the normal editor throughout. On a fresh import, start with one file. Let the user stack matching exports or join two tables explicitly, select and convert fields, filter records, check repeats, and summarize by a category or calendar period. Show which records contribute to an answer and offer a way to inspect exceptions beyond the first page. Never guess that two personal exports should be combined or that a field is a unique key.
 
 ## Protect work before the first save
@@ -45,6 +47,8 @@ Offer crash recovery in this browser independently of file autosave. Both start 
 Save from any step, even halfway through writing a query. In a fresh tab, open the downloaded project, choose the new files by their roles, and return to the same step or editor draft. Changing a filename should require no edits to the workflow. Keep unfinished changes distinct from saved views. A file mismatch should identify the affected input, let the user retry, and leave the existing workspace intact.
 
 ## Refresh a folder
+
+For individual files, review explicit replacements together. Allow renamed fields to be matched to saved Bronze names with the same type. A later refresh or reopen should reuse those mappings. Preserve open edits and current parameter inputs while refreshing the same workspace. Keep folder refresh available for repeated monthly additions.
 
 Let a person drop monthly exports into one folder and update all related tables together. Show which files are in scope, how repeats are handled, and how the new totals compare. Refreshing the same files twice should leave the answer unchanged. A renamed copy, overlapping records, and a changed record with the same ID are different cases. Preserve the last working project until the person accepts a successful refresh. On reopen, request the folder once for all its tables.
 

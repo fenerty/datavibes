@@ -163,6 +163,10 @@ function readStep(value,i) {
   if (i===0) {
     const others=list(s.others,1024).map(k=>text(k,72));
     requireValue(new Set(others).size===others.length && !others.includes(s.first));
+    if (s.rightSum!==undefined) {
+      requireValue(["left","inner"].includes(s.mode) && s.rightKey && s.rightSum && s.rightSum!==s.rightKey);
+      step.rightSum=text(s.rightSum);
+    }
     return {...step,first:text(s.first,72),others,right:s.right===null?null:text(s.right,72),
       mode:choice(s.mode,["single","append","left","inner"]),leftKey:text(s.leftKey),rightKey:text(s.rightKey)};
   }
@@ -218,7 +222,7 @@ export function snapshotPipeline({steps,index,expanded}) {
   return {index,expanded,steps:steps.map((s,i)=>{
     const step={customSql:s.custom?s.sql:null};
     if (i===0) return {...step,first:key(s.first),others:[...s.others].map(key),right:key(s.right),
-      mode:s.mode,leftKey:s.leftKey,rightKey:s.rightKey};
+      mode:s.mode,leftKey:s.leftKey,rightKey:s.rightKey,...(s.rightSum?{rightSum:s.rightSum}:{})};
     step.name=s.name;
     step.saved=key(s.saved);
     if (i===1) return {...step,columns:s.columns.map(({name,as,type,keep})=>({name,as,type,keep})),

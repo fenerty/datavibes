@@ -66,6 +66,7 @@ body:has(#cli:target) a[href="#cli"],body:has(#catalog:target) a[href="#catalog"
 body:has(#training:target) a[href="#training"],body:has(#jobs:target) a[href="#jobs"],
 body:has(#notebook:target) a[href="#notebook"],body:has(#objects:target) a[href="#objects"],
 body:has(#resume:target) a[href="#resume"],body:has(#editor:target) a[href="#editor"],
+body:has(#pipeline:target) a[href="#pipeline"],
 body:has(#share:target) a[href="#share"],body:has(#refresh:target) a[href="#refresh"] {
   background:var(--fog); color:var(--action)
 }
@@ -88,7 +89,7 @@ ol {padding-left:1.35em}
 li {padding-left:4px}
 li::marker {color:var(--teal); font-weight:650}
 .split {display:grid; grid-template-columns:minmax(0,.86fr) minmax(0,1.14fr); gap:5%; align-items:center}
-#resume .split {margin-block:26px}
+#resume .split,#pipeline .split {margin-block:26px}
 .split h2 {display:block}
 .split h2 span {display:block; width:fit-content; margin-bottom:14px}
 figure {margin:22px auto 0; max-width:100%}
@@ -173,5 +174,6 @@ footer span {margin-right:auto}
   #cli pre,#training .step[id] pre {padding:10px}
   .samples a {display:none}
   .samples::after {content:"Download the files from datavibes.apf.fyi/guide/#refresh"; display:block; margin-top:6px}
+  #pipeline .samples::after {content:"Download the files from datavibes.apf.fyi/guide/#pipeline"}
   figcaption {font-size:10pt}
 }

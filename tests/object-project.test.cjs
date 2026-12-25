@@ -12,7 +12,7 @@ const query={folder:0,title:"Mileage",original:"SELECT 91",sql:"SELECT 91 +"};
 const notebook={name:"Mileage",active:0,cells:[{type:"text",source:"Check ride IDs"}]};
 const board={name:"Mileage",source:"gold.totals",widgets:[],filters:[]};
 
-test("only version 11 stores parameter types for working SQL, saved SQL and inactive notebooks",()=>{
+test("parameter types for working SQL, saved SQL and inactive notebooks require version 11 or later",()=>{
   const def={name:"price",type:"number",value:"PRIVATE_VALUE"};
   const w={...blank,drafts:[{...query,sql:"SELECT :price",parameters:[def],
     original:"SELECT :price",originalParameters:[{...def,type:"text"}]}],

@@ -55,6 +55,7 @@
         <a href="#objects"><span>11</span> Organize your work</a>
         <a href="#resume"><span>12</span> Resume a workspace</a>
         <a href="#editor"><span>13</span> Use the SQL editor</a>
+        <a href="#pipeline"><span>14</span> Combine local files</a>
         <p>Open the workspace in a second tab. Select any screenshot to see it full size.</p>
       </nav>
       <div class="chapters">
@@ -179,12 +180,12 @@
           <div class="split">
             <div>
               <h3>Start with one file</h3>
-              <p>Save your current work and start with the <a href="#build">cycling example</a>. Choose <strong>Import files</strong> and select <code>rides-01.csv</code>. Name the Bronze table <code>rides</code> and choose <strong>Import to Bronze</strong>. This replaces the cycling demo.</p>
-              <p>If you already have a folder of exports, you can choose <strong>Choose folder</strong> here and create a new table directly.</p>
+              <p>Save your current work and start with the <a href="#build">cycling example</a>. Choose <strong>Import files → Choose CSV or Parquet files</strong> and select <code>rides-01.csv</code>. Check the three rides in <strong>Sample data</strong>. Name the Bronze table <code>rides</code> and choose <strong>Import to Bronze</strong>. This replaces the cycling demo.</p>
+              <p>Already have a folder of exports? Select <strong>Choose folder</strong> to create a new table directly. You can also <a href="#pipeline">combine two files without connecting a folder</a>.</p>
             </div>
             <figure>
-          <a href="images/import.png" target="_blank" rel="noopener"><img src="images/import.png" width="581" height="420" loading="lazy" alt="Import local files with rides-01.csv mapped to the Bronze table rides."></a>
-          <figcaption>CSV headers become columns. The short table name stays useful as more files arrive.</figcaption>
+          <a href="images/import.png" target="_blank" rel="noopener"><img src="images/import.png" width="781" height="580" loading="lazy" alt="Import local files shows rides-01.csv mapped to bronze.rides and a preview of ride IDs 001, 002 and 003."></a>
+          <figcaption>The CSV fields start as text, preserving the zeros in each ride ID.</figcaption>
         </figure>
           </div>
         </div>
@@ -623,6 +624,96 @@ WHERE dv_status = 'accepted'
             <li>Back in <strong>Query history</strong>, change <strong>All statuses</strong> to <strong>Failed</strong>. Select the first attempt to see the error about <code>distance</code>. You can reopen it to try the fix again.</li>
           </ol>
           <aside><strong>Keep the query for next week.</strong> <a href="#share">Save the entire workspace</a> to keep the SQL and parameter types. Enter fresh values when you return. History keeps up to 100 runs in this session, including <a href="#notebook">notebook</a> SQL cells. <strong>Clear history</strong> removes the list and leaves your saved work intact.</aside>
+        </div>
+      </section>
+      <section id="pipeline">
+        <div class="step">
+          <h2><span>14</span> Combine local files</h2>
+          <p class="lead">Build the 91-mile answer from two separate CSV files. Then refresh one file after a column changes name. You can do both without writing SQL.</p>
+          <h3>Check the columns before importing</h3>
+          <p>Download <code>rides-01.csv</code> and <code>rides-02.csv</code> from the <a href="#refresh">practice files in chapter 4</a>. Keep the filenames as shown. Save any open work and start from the <a href="#build">cycling example</a>.</p>
+          <ol>
+            <li>Choose <strong>New → Add data → Choose CSV or Parquet files</strong>. Select both files together.</li>
+            <li>Select each filename to preview its rows. Open <strong>Schema</strong> to compare the column names and types. Both files have <code>ride_id</code>, <code>miles</code> and <code>route</code>.</li>
+            <li>Keep the suggested table names and choose <strong>Import to Bronze</strong>. This replaces the demo with your two tables.</li>
+          </ol>
+          <figure>
+            <a href="images/pipeline-schema.png" target="_blank" rel="noopener"><img src="images/pipeline-schema.png" width="781" height="580" loading="lazy" alt="Two CSV files have separate Bronze table names. The schema for rides-02.csv shows three VARCHAR columns."></a>
+            <figcaption>VARCHAR means text. Switching between filenames changes the preview. Both files will be imported.</figcaption>
+          </figure>
+        </div>
+        <div class="step">
+          <h3>Append both months</h3>
+          <p>The pipeline starts with <strong>1 of 2 tables selected</strong> and three rows. Choose <strong>Append both tables</strong>. Look for six rows and expand a table in the left pane to inspect its columns.</p>
+          <figure>
+            <a href="images/pipeline-source.png" target="_blank" rel="noopener"><img src="images/pipeline-source.png" width="1360" height="940" loading="lazy" alt="Source shows both monthly tables selected, editable UNION ALL BY NAME SQL and six rows. Ride 003 appears once from each file."></a>
+            <figcaption>The <code>dv_input</code> column identifies the source of each row. Ride 003 appears in both months.</figcaption>
+          </figure>
+          <p>Each step shows its SQL. Editing it pauses the controls for that step. Choose <strong>Use controls</strong> to return to generated SQL and keep the edit as a draft.</p>
+        </div>
+        <div class="step">
+          <h3>Count each ride once</h3>
+          <ol>
+            <li>Choose <strong>Prepare data</strong> and turn on <strong>Check repeats</strong>. Set <strong>Record key</strong> to <code>ride_id</code> and <strong>Numeric measure</strong> to <code>miles</code>. Choose <strong>Run</strong>.</li>
+            <li>Check for <strong>5 accepted</strong> and <strong>1 repeat</strong>. Choose <strong>Save Silver &amp; continue</strong>. The Silver view keeps all six rows for inspection.</li>
+            <li>Keep <strong>Sum</strong>, <strong>miles (checked)</strong> and <strong>All rows</strong>. Choose <strong>Save Gold</strong>. The total uses the five accepted rows.</li>
+          </ol>
+          <figure>
+            <a href="images/pipeline-total.png" target="_blank" rel="noopener"><img src="images/pipeline-total.png" width="1360" height="940" loading="lazy" alt="Summarize reads silver.prepared and saves gold.summary with 91 miles, five valid values and zero invalid values."></a>
+            <figcaption>Inspect the path from both Bronze files through <code>silver.prepared</code> to <code>gold.summary</code> with <strong>View lineage</strong>.</figcaption>
+          </figure>
+        </div>
+        <div class="step">
+          <h3>Refresh February after a header change</h3>
+          <aside class="samples">
+            <strong>Practice file · Revised February export</strong>
+            <p>The same rides now use <code>distance</code> for miles. Save this file outside the folder from chapter 4.</p>
+            <a download="rides-02-updated.csv" href="data:text/csv;charset=utf-8,ride_id%2Cdistance%2Croute%0A003%2C13%2CRoad%0A004%2C10%2CTrail%0A005%2C13%2CRoad%0A">rides-02-updated.csv ↓</a>
+          </aside>
+          <div class="split">
+            <div>
+              <p>In <strong>Pipeline</strong>, choose <strong>Refresh</strong> at the top. In <strong>Refresh files</strong>, select the revised CSV for <code>bronze.rides_02</code>. Leave January blank to keep it unchanged. Choose <strong>Review files</strong>.</p>
+              <p>For <strong>File field for miles</strong>, choose <code>distance</code>. Confirm the units still match. If you’re unsure, close the dialog to keep your current data.</p>
+            </div>
+            <figure>
+              <a href="images/pipeline-mapping.png" target="_blank" rel="noopener"><img src="images/pipeline-mapping.png" width="581" height="406" loading="lazy" alt="Review file changes shows the updated three-row February file. The distance field supplies the saved miles column."></a>
+              <figcaption>The saved SQL still reads <code>miles</code>. The original file stays untouched.</figcaption>
+            </figure>
+          </div>
+          <p>Choose <strong>Apply refresh</strong>. Check for <strong>91 miles</strong>. Try the same file again. The mapping is already selected and the answer stays at 91 because each refresh replaces February’s rows.</p>
+          <p><a href="#share">Save the updated workspace</a> to keep the mapping for next time. If you remember connections, link the replacement file again.</p>
+        </div>
+        <div class="step">
+          <h3>Spot a join that inflates a total</h3>
+          <aside class="samples">
+            <strong>Practice files · Two sales and two refunds</strong>
+            <p>A shop made sales of $12 and $6. Both refunds belong to the $12 sale.</p>
+            <a download="sales.csv" href="data:text/csv;charset=utf-8,sale_id%2Csale_amount%0A01%2C12%0A02%2C6%0A">sales.csv ↓</a>
+            <a download="refunds.csv" href="data:text/csv;charset=utf-8,sale_id%2Crefund_amount%0A01%2C5%0A01%2C4%0A">refunds.csv ↓</a>
+          </aside>
+          <p>Start again from the <a href="#build">cycling example</a>. Use <strong>New → Add data</strong> to import both shop files together. Keep the suggested table names.</p>
+          <ol>
+            <li>Set <strong>Source table</strong> to <code>bronze.sales</code>, <strong>Combine tables</strong> to <strong>Left join</strong> and <strong>Right table</strong> to <code>bronze.refunds</code>.</li>
+            <li>Choose <code>sale_id</code> for both columns and select <strong>Run</strong>. The left join keeps both sales, including the one without a refund.</li>
+          </ol>
+          <figure>
+            <a href="images/pipeline-join.png" target="_blank" rel="noopener"><img src="images/pipeline-join.png" width="1360" height="940" loading="lazy" alt="A left join takes two sales to three output rows. Sale 01 appears with each of its two refunds. Sale 02 has no refund."></a>
+            <figcaption>The $12 sale appears twice. Adding the three sale amounts gives $30 even though the shop sold only $18.</figcaption>
+          </figure>
+        </div>
+        <div class="step">
+          <h3>Keep one row per sale</h3>
+          <p>In <strong>Source</strong>, change <strong>Sum before join</strong> from <strong>Keep all matches</strong> to <code>refund_amount</code>. Choose <strong>Run</strong>. The pipeline adds the refunds for each sale ID before matching them to the sales.</p>
+          <figure>
+            <a href="images/pipeline-grouped.png" target="_blank" rel="noopener"><img src="images/pipeline-grouped.png" width="1360" height="940" loading="lazy" alt="Sum before join produces two rows. Sale 01 has two refunds totaling $9. Sale 02 has zero matches and a NULL refund total."></a>
+            <figcaption>Two sales go in and two rows come out. The $5 and $4 refunds share one row, so the $12 sale counts once.</figcaption>
+          </figure>
+          <p>Check <code>right_matches</code> and <code>invalid_amounts</code>. Sale <code>01</code> has two matching refunds and both amounts are valid. Sale <code>02</code> has no match, so its refund total is <code>NULL</code>.</p>
+          <ol>
+            <li>Choose <strong>Prepare data</strong>, leave the rows unchanged and choose <strong>Save Silver &amp; continue</strong>.</li>
+            <li>Set <strong>Calculation</strong> to <strong>Sum</strong> and <strong>Measure</strong> to <code>sale_amount</code>. Choose <strong>Run</strong> and check for <strong>$18 in sales</strong>. Choose <strong>Save Gold</strong>.</li>
+          </ol>
+          <p><a href="#share">Save the entire workspace</a> to keep the join settings and both views for your next refresh.</p>
         </div>
       </section>
       </div>

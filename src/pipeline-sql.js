@@ -24,8 +24,43 @@ FROM ${relation(table)}`;
   }).join("\nUNION ALL BY NAME\n");
 }
 
-function join(tables, [left, right], mode, leftKey, rightKey) {
+// Use identical comparison expressions in the editable join and its counts.
+export function joinKeys(left, right, leftKey, rightKey) {
   if (!left.has(leftKey) || !right.has(rightKey)) throw Error("Choose a matching column in each table.");
+  // Avoid an implicit numeric cast that would equate a text code 001 with 1.
+  const cast = left.get(leftKey) === right.get(rightKey) ? "" : "::VARCHAR";
+  return [`l.${quote(leftKey)}${cast}`, `r.${quote(rightKey)}${cast}`];
+}
+
+function join(tables, [left, right], mode, leftKey, rightKey, rightSum) {
+  const [lhs, rhs] = joinKeys(left, right, leftKey, rightKey);
+  if (rightSum) {
+    if (!right.has(rightSum) || rightSum===rightKey) throw Error("Choose a measure from the right table.");
+    const names=new Set([...left.keys()].map(k=>k.toLowerCase()));
+    function alias(base) {
+      let name=base;
+      for (let i=2;names.has(name.toLowerCase());i++) name=base+"_"+i;
+      names.add(name.toLowerCase());
+      return quote(name);
+    }
+    // Group on the actual comparison expression, including any text cast.
+    // An incomplete sum must never masquerade as a complete refund total.
+    return `SELECT l.*,
+  g.total AS ${alias(rightSum+"_total")},
+  coalesce(g.matches, 0) AS ${alias("right_matches")},
+  coalesce(g.invalid, 0) AS ${alias("invalid_amounts")}
+FROM ${relation(tables[0])} AS l
+${mode.toUpperCase()} JOIN (
+  SELECT match_key, count(*) AS matches, count(*) - count(amount) AS invalid,
+    CASE WHEN count(*) = count(amount) THEN sum(amount) END AS total
+  FROM (
+    SELECT ${rhs} AS match_key,
+      ${decimal(rightSum,right.get(rightSum))} AS amount
+    FROM ${relation(tables[1])} AS r
+  ) AS amounts
+  GROUP BY match_key
+) AS g ON ${lhs} = g.match_key`;
+  }
   // Reserve both sides before naming conflicts, including existing right_* names.
   const taken = new Set([...left.keys(), ...right.keys()].map(name => name.toLowerCase()));
   const leftNames = new Set([...left.keys()].map(name => name.toLowerCase()));
@@ -38,17 +73,15 @@ function join(tables, [left, right], mode, leftKey, rightKey) {
     taken.add(alias.toLowerCase());
     renames.push(quote(name) + " AS " + quote(alias));
   }
-  // Avoid an implicit numeric cast that would equate a text code 001 with 1.
-  const cast = left.get(leftKey) === right.get(rightKey) ? "" : "::VARCHAR";
   const rename = renames.length ? " RENAME (" + renames.join(", ") + ")" : "";
   return `SELECT l.*, r.*${rename}
 FROM ${relation(tables[0])} AS l
 ${mode.toUpperCase()} JOIN ${relation(tables[1])} AS r
-  ON l.${quote(leftKey)}${cast} = r.${quote(rightKey)}${cast}`;
+  ON ${lhs} = ${rhs}`;
 }
 
 /** Append preserves every row. A join preserves every matching pair. */
-export function sourceSQL(tables, {mode, leftKey, rightKey} = {}) {
+export function sourceSQL(tables, {mode, leftKey, rightKey, rightSum} = {}) {
   if (!Array.isArray(tables) || !tables.length) throw Error("Choose a source table.");
   const schemas = tables.map(schema);
   switch (mode) {
@@ -61,7 +94,7 @@ export function sourceSQL(tables, {mode, leftKey, rightKey} = {}) {
     case "left":
     case "inner":
       if (tables.length !== 2) throw Error("Choose two tables to join.");
-      return join(tables, schemas, mode, leftKey, rightKey);
+      return join(tables, schemas, mode, leftKey, rightKey, rightSum);
     default:
       throw Error("Choose how to combine the input tables.");
   }

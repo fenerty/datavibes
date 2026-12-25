@@ -1,0 +1,140 @@
+import {$,action,dialogSignal,dismiss,field,modal,node,picker,select} from "./ui.js";
+import {Session} from "./engine.js";
+import {readWorkspace} from "./workspace.js";
+import {readRenames} from "./field-map.js";
+import {relation} from "./transforms.js";
+
+// Never apply a positional match, even for a single missing field. Only an
+// extra column of exactly the original type can supply a missing column.
+function mapping(section,source,columns) {
+  const expected=new Map(source.columns), found=new Map(columns);
+  const extra=columns.filter(([k])=>!expected.has(k));
+  const missing=source.columns.filter(([k])=>!found.has(k));
+  const changed=source.columns.find(([k,type])=>found.has(k) && found.get(k)!==type);
+  const previous=new Map(source.renames);
+  if (changed || extra.length!==missing.length) {
+    const detail=changed?changed[0]+" expects "+changed[1]+", found "+found.get(changed[0]):
+      "Expected "+expected.size+" columns, found "+found.size;
+    section.append(node("p",detail+". Go back and choose a file with matching columns and types.","loss"));
+    return;
+  }
+  if (!missing.length) {
+    section.append(node("p",source.renames?"Original headers restored. Applying removes the previous mapping.":"All columns and types match."));
+    return ()=>undefined;
+  }
+  // A wrong export may replace every header. Bound the field pickers
+  // before allocating a quadratic number of options for a wide table.
+  if (missing.length>64) {
+    section.append(node("p","More than 64 headers changed. Restore the original headers or choose another file.","loss"));
+    return;
+  }
+  const byType=new Map();
+  for (const [key,type] of extra) {
+    if (!byType.has(type)) byType.set(type,[]);
+    byType.get(type).push([key,key]);
+  }
+  for (const [type,options] of byType) {
+    if (options.length!==missing.filter(([,t])=>t===type).length) {
+      section.append(node("p","The new fields do not match the saved types. Choose a file with the same number of "+type+" columns.","loss"));
+      return;
+    }
+  }
+  section.append(node("p","Choose a file field for each missing Bronze column. Saved SQL keeps its original names."));
+  const fields=[];
+  for (const [key,type] of missing) {
+    const choices=byType.get(type);
+    const prior=previous.get(key);
+    const input=select([["","Choose a field"],...choices],choices.some(([k])=>k===prior)?prior:"");
+    fields.push({key,input});
+    section.append(field("File field for "+key+" · "+type,input));
+  }
+  return ()=>{
+    const seen=new Set();
+    return readRenames(fields.map(({key,input})=>{
+      if (!input.value || seen.has(input.value)) {
+        input.focus();
+        throw Error("Choose a "+(input.value?"distinct ":"")+"field for "+key+".");
+      }
+      seen.add(input.value);
+      return [key,input.value];
+    }),source.columns);
+  };
+}
+
+export function refreshFiles(project,install,snapshot) {
+  const form=node("div",null,"replacement-list");
+  const review=node("div",null,"replacement-list");
+  review.hidden=true;
+  const pickers=[];
+  form.append(node("p","Choose replacements for one or more Bronze tables. Leave a file blank to keep its current rows."));
+  for (const source of project.sources.filter(s=>!s.pattern)) {
+    const input=picker("."+source.format);
+    const row=field("bronze."+source.name,input);
+    row.prepend(node("small",source.file.name));
+    form.append(row);
+    pickers.push({source,input});
+  }
+  modal("Refresh files",form,review);
+  form.onchange=review.onchange=()=>{$("error").hidden=true;};
+  const signal=dialogSignal();
+  const cancel=action("Cancel",dismiss);
+  const back=action("Back",()=>display(false));
+  let updates=[];
+  const inspect=action("Review files",async()=>{
+    const selected=pickers.filter(p=>p.input.files.length);
+    if (!selected.length) throw Error("Choose at least one replacement file.");
+    const files=selected.map(({source,input})=>{
+      const file=input.files[0];
+      if (!file.size || !file.name.toLowerCase().endsWith("."+source.format))
+        throw Error("Choose a nonempty "+source.format.toUpperCase()+" for bronze."+source.name+".");
+      return {name:source.name,format:source.format,file};
+    });
+    const session=new Session();
+    const stop=()=>session.close();
+    signal.addEventListener("abort",stop,{once:true});
+    form.inert=inspect.disabled=true;
+    inspect.textContent="Checking files…";
+    try {
+      const {catalog}=await session.start({sources:files,views:[]});
+      review.replaceChildren();
+      updates=[];
+      for (const [i,file] of files.entries()) {
+        const {source}=selected[i];
+        const table=catalog.find(t=>t.name===file.name);
+        const result=await session.request({op:"run",sql:"SELECT count(*) FROM "+relation(table)});
+        const section=node("section");
+        section.append(node("h3","bronze."+source.name),
+          node("p",source.file.name+" → "+file.file.name),
+          node("strong",result.rows[0][0].toLocaleString()+" rows · "+table.columns.length+" columns"));
+        updates.push({source,file,read:mapping(section,source,table.columns)});
+        review.append(section);
+      }
+      review.append(node("p","Apply refresh replaces these tables after checking all saved views. Replaced files need to be linked again if you remember connections."));
+      display(true);
+    } catch (error) {
+      if (!signal.aborted) throw error;
+    } finally {
+      signal.removeEventListener("abort",stop);
+      stop();
+      form.inert=inspect.disabled=false;
+      inspect.textContent="Review files";
+    }
+  },"accent");
+  const apply=action("Apply refresh",async()=>{
+    const sources=project.sources.map(source=>{
+      const item=updates.find(u=>u.source===source);
+      return item?{...source,...item.file,renames:item.read()}:source;
+    });
+    await install({...project,sources},{replace:true,fileRefresh:true,workspace:readWorkspace(snapshot())});
+  },"accent");
+  function display(check) {
+    form.hidden=cancel.hidden=inspect.hidden=check;
+    review.hidden=back.hidden=apply.hidden=!check;
+    apply.disabled=updates.some(u=>!u.read);
+    $("title").textContent=check?"Review file changes":"Refresh files";
+    $("dialog").scrollTop=0;
+    const focus=check?(review.querySelector("select") || back):pickers[0]?.input;
+    focus?.focus({preventScroll:true});
+  }
+  display(false);
+}

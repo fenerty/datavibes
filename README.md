@@ -22,13 +22,19 @@ Start with **Build this pipeline → Prepare data → Save Silver & continue →
 
 ## Build with your own files
 
-1. Choose **Import files** or drop local CSV or Parquet files. The first import replaces the example. Check the table names. CSV files need a header row and start as text so codes like `001` survive. Parquet types are preserved.
-2. In **Source**, use one read-only Bronze table, append matching exports, or join two tables by a pair of columns. A left join keeps unmatched left rows. An inner join keeps matches only. Multiple matches can multiply rows.
+1. Choose **New → Add data**, **Import files**, or drop local CSV or Parquet files. Select each filename to check its sample and schema before importing. Edit the Bronze table names and choose **Import to Bronze**. The first import replaces the example. CSV files need a header row and start as text so codes like `001` survive. Parquet types are preserved.
+2. **Source** starts with one Bronze table. Check the selected count, expand an input to see its fields, then choose **Append both tables** for two matching exports. For a subset or a join, use **Combine tables**. Appending keeps all rows. A left join keeps unmatched left rows. An inner join keeps matches only.
 3. In **Prepare**, select column names under **Columns & types** to rename or convert them. A conversion that fails produces NULL. Optionally filter the original values or check for repeats. Select **Run** after changes. Review the full counts and select a status to inspect its rows. Saving Silver keeps every row that passed the filter, including flagged rows.
 4. In **Summarize**, choose a calculation and optionally a category or time period. A generated repeat check contributes only accepted rows. A custom query with similar column names needs an explicit choice. **Save Gold** adds the summary to the catalog in this tab.
 5. **Save** downloads the workspace. **Parquet** exports all rows and columns from the chosen query, including any limit written into the SQL.
 
 Editing a step's SQL pauses its controls. Run with Ctrl+Enter or ⌘+Enter. Continue with the edited query or choose **Use controls** to return to generated SQL. The edited query remains a draft in **SQL editor**. Use **Catalog → Lineage** on a saved view to inspect its inputs and edit its definition.
+
+### Check your join before adding up sales
+
+A $12 sale with two refunds appears twice in a regular join. A second $6 sale with no refund appears once in a left join. Summing those three rows would give $30. The join notice measures all source rows, including those beyond the preview, and shows how many matched more than once.
+
+To keep one row per left record, choose **Sum before join** in Source and select the refund amount. The right side contributes its total per key, match count and invalid amount count. A missing or invalid amount makes that group's total NULL. No match gives NULL and zero matches. The two sales now add up to $18. Duplicate keys on the left can still repeat the right-side sum. Check the intended row meaning on both sides. [Try both examples without writing SQL](https://datavibes.apf.fyi/guide/#pipeline).
 
 ## Return to your workspace
 
@@ -196,6 +202,14 @@ Linked groups follow their labels when rankings change. If a group vanishes or i
 
 New charts begin excluded. Moving a chart keeps its shared title. Changing a shared calculation or dataset requires confirmation and removes the affected visualization from the setup. **New export** starts from your current dashboard and leaves the saved setup intact unless you replace it. Use **Edit settings → Remove settings** to forget it.
 
+## Refresh individual files
+
+Choose **Refresh** to replace one or more standalone files. When the project also uses a folder, use **Project → Refresh files** for individual tables and **Refresh** for the folder. Leave unchanged files blank. Choose **Review files**, verify the table names and row counts, and map any missing column to a new field of the same type. A replacement can reorder fields or rename up to 64 headers in this dialog. A change in the number of columns or their types needs a corrected file.
+
+**Apply refresh** checks the replacement files, saved views and pipeline settings before switching. **Back** lets you fix a selection. **Cancel** leaves the workspace in place. Keep the original files separate until you trust the replacement. External edits can invalidate a browser's existing file reference. A new file needs to be linked separately if you remember connections.
+
+A saved project keeps the mapping so the same new headers work on reopen. To restore the old names, refresh with the original headers and review the mapping removal. Use a folder for recurring additions that should build on previous months.
+
 ## Refresh monthly exports
 
 1. Put your CSV or Parquet exports in one dedicated folder. Choose **Project → Connect folder → Choose folder**. Keep older files there if their records should still count.
@@ -223,7 +237,7 @@ Folder CSV expects consistent line endings within each file. Quoted empty text a
 
 The full workspace includes saved view definitions, visual settings, active step or editor selection, and original and edited SQL, including inactive drafts. Editing an earlier step keeps the prior downstream workflow under **Other pipelines**. Each download is a separate snapshot. All automatic saving options start off.
 
-Project files are plain text, limited to 2 MB. They omit source files, rows, and cached results. Names, patterns, filters, SQL, and catalog annotations can still contain private values. Saving only definitions keeps views, schemas, and any annotations, and leaves out dashboards, export settings, visual steps, and drafts. This build reads versions 1–11. Version 11 keeps query and notebook parameter definitions. Without those definitions, a full workspace with folders, named queries, multiple notebooks or the Workspace browser open uses version 10. Other saves keep the earliest applicable version, including version 9 for a single notebook. Definitions-only saves omit workspace items and jobs. Opening or recovering a project never runs named queries or notebook cells. Check the full workspace for private names, checks and run details before sharing.
+Project files are plain text, limited to 2 MB. They omit source files, rows, and cached results. Names, patterns, filters, SQL, and catalog annotations can still contain private values. Saving only definitions keeps views, schemas, and any annotations, and leaves out dashboards, export settings, visual steps, and drafts. This build reads versions 1–12. Version 12 records renamed fields or a grouped join setting. Version 11 keeps query and notebook parameter definitions. Without those features, a full workspace with folders, named queries, multiple notebooks or the Workspace browser open uses version 10. Other saves keep the earliest applicable version, including version 9 for a single notebook. Definitions-only saves omit workspace items and jobs. Opening or recovering a project never runs named queries or notebook cells. Check the full workspace for private names, checks and run details before sharing.
 
 ## Protect work as you edit
 

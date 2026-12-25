@@ -176,7 +176,7 @@ function showResult(data,sql,status) {
 
 // Rebuild in isolation. A broken file or view must never replace a working
 // catalog. Only the winning worker is kept after all definitions bind.
-async function install(project,{replace=false,focus,validate,expected,imported=false,guidedSave=false,workspace,preview=true,folderPlan,recovery,fromCell=false,remembered}={}) {
+async function install(project,{replace=false,focus,validate,expected,imported=false,guidedSave=false,workspace,preview=true,folderPlan,fileRefresh=false,recovery,fromCell=false,remembered}={}) {
   if (job) return;
   const candidate = new Session();
   job = candidate;
@@ -195,9 +195,12 @@ async function install(project,{replace=false,focus,validate,expected,imported=f
   try {
     if (folderPlan) project=await snapshotFolder(project,folderPlan,AbortSignal.any([scan.signal,dialogSignal()]));
     const fingerprint=folderPlan?await manifestKey(project.sources):null;
-    const {catalog,version,folderStats=[]} = await candidate.start(project,expected,!!folderPlan);
+    const {catalog,version,folderStats=[]} = await candidate.start(project,expected,!!folderPlan || fileRefresh);
+    if (fileRefresh) for (const source of project.sources) {
+      if (!state.project.sources.includes(source)) await candidate.request({op:"scan",key:"bronze."+source.name});
+    }
     const annotations=validateAnnotations(project.annotations,catalog);
-    const quality=preview && (expected || folderPlan) ?
+    const quality=preview && (expected || folderPlan || fileRefresh) ?
       await runQuality(annotations,catalog,msg=>candidate.request(msg)) : [];
     validateBoards(replace?workspace?.boards:state.boards,catalog);
     if (workspace) restored=await resumeProject(workspace,project,catalog,candidate,preview);
@@ -212,10 +215,13 @@ async function install(project,{replace=false,focus,validate,expected,imported=f
       state.project.views.some(v=>!project.views.includes(v)));
     const commitChanges=changed && await builder.reconcile(project,catalog,candidate);
     if (job!==candidate) return;
-    // A folder refresh rebinds this same project. Opening a different one
+    // A file or folder refresh rebinds this same project. Opening a different one
     // must never redirect its edits into the former project's file.
-    const sameProject=replace && folderPlan && workspace && !expected;
+    const sameProject=replace && (folderPlan || fileRefresh) && workspace && !expected;
     const previousTabs=sameProject?objects.session():null;
+    // Preserve document identity for in-memory parameters. Rebind the
+    // pipeline and discard old results, without serializing input values.
+    if (sameProject) restored.drafts=state.drafts;
     if (replace && !sameProject) {
       historyPanel.reset();
       inputs.show(null);
@@ -232,9 +238,9 @@ async function install(project,{replace=false,focus,validate,expected,imported=f
     else if (commitChanges) commitChanges();
     else if (!guidedSave) builder.extend(catalog,imported);
     if (replace) {
-      objects.restore(workspace?.organizer);
-      notebook.restore(workspace?.notebook);
-      boards.restore(workspace?.boards,!!folderPlan && !expected);
+      objects.restore(sameProject?objects.snapshot():workspace?.organizer);
+      notebook.restore(sameProject?notebook.snapshot():workspace?.notebook);
+      boards.restore(workspace?.boards,!!sameProject);
       state.tutorial = project.demo && !expected ? project.views : null;
       state.drafts = [];
       state.active = 0;
@@ -371,6 +377,7 @@ async function execute(op="run",sql=editor.value,status,{parameters,record,selec
     if (guided && await refreshCounts(builder.summary,active)) builder.refreshSummary();
     if (job!==active) return;
     const data = await engine.request({op:op==="sample"?"run":op,sql,guided,status,parameters,inspectChecks:builder.inspectChecks});
+    if (guided && job===active) data.join=await builder.measure(active);
     if (job!==active) return;
     record?.(data);
     if (op==="profile") {
@@ -439,7 +446,8 @@ function drawCatalog() {
     }
     tree.append(group);
   }
-  $("refresh").hidden=!state.project.folder;
+  $("refresh").hidden=!!state.project.demo || !state.project.sources.length;
+  $("refresh").setAttribute("aria-label",$("refresh").title=state.project.folder?"Refresh folder":"Refresh files");
   saving.sessionLabel();
   $("path").replaceChildren(node("span","local"));
   const t = current();
@@ -803,8 +811,8 @@ $("about").onclick = form.about;
 $("project").onclick = form.project;
 $("dashboards").onclick = ()=>boards.open().catch(problem);
 $("saveProject").onclick = () => {try {form.saveProject();} catch(e) {problem(e);}};
-$("import").onclick = () => form.importFiles();
-$("refresh").onclick = () => form.folder(true);
+$("newData").onclick = $("import").onclick = () => form.importFiles();
+$("refresh").onclick = () => state.project.folder?form.folder(true):form.replaceFiles();
 $("saveView").onclick = () => form.saveView();
 $("trace").onclick = () => openQuery(demoQueries[1],true);
 for (const event of ["dragover","drop"]) window.addEventListener(event,e=>{
