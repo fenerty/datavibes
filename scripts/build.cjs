@@ -52,6 +52,7 @@ function stylesheet(name) {
     .replace("@@BASE@@", () => text("src/base.css"))
     .replace("@@CATALOG@@", () => text("src/catalog.css"))
     .replace("@@JOBS@@", () => text("src/jobs.css"))
+    .replace("@@NOTEBOOK@@", () => text("src/notebook.css"))
     .replace("@@SAVING@@", () => text("src/saving.css"))
     .replace("@@CARDS@@", () => text("src/cards.css"));
 }

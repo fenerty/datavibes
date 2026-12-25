@@ -168,9 +168,12 @@ test("only ordered view SQL can enter grading from a browser save, single file, 
     {layer:"gold",name:"activity",sql:"SELECT n FROM silver.clean"}];
   write(root,"solution.json",{version:7,views,workspace:{drafts:[{sql:"SELECT 0"}]},inputs:[{file:"../ignore.csv"}]});
   assert.deepEqual(readSubmission(file),views);
+  const notebook = {name:"Rough work",active:0,cells:[{type:"sql",source:"SELECT unfinished +"}]};
+  write(root,"solution.json",{version:9,views,workspace:{notebook}});
+  assert.deepEqual(readSubmission(file),views);
   const entry = {name:table,sql:"SELECT 1"};
   for (const invalid of [
-    "{", Buffer.from([0xff]), " ".repeat(maxProjectBytes+1), {version:9,views}, {version:1},
+    "{", Buffer.from([0xff]), " ".repeat(maxProjectBytes+1), {version:10,views}, {version:1},
     {version:1,views:Array(1025).fill(entry)}, {version:1,views:[entry,views[1]]},
     ...[{file:"helper.sql"},{name:"bronze.x"},{name:"gold.bad/name"},{sql:" "},{sql:"a".repeat(16001)},
       {sql:"SELECT\0 1"}].map(change=>({version:1,views:[{...entry,...change}]}))

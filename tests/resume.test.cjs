@@ -143,6 +143,7 @@ test("resume unfinished Prepare and editor drafts with two months of replacement
   const firstTitle = await page.locator("#examples option:checked").textContent();
   const report = "SELECT total FROM gold.monthly; -- working copy";
   await sql(page).fill(report);
+  await hit(page, "#newMenu");
   await hit(page, "#newQuery");
   const inactiveTitle = await page.locator("#examples option:checked").textContent();
   const unfinished = "SELECT * FROM -- next report";

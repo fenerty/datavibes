@@ -135,11 +135,10 @@ export function chart(result) {
 
 // Preserve the native text editor for shortcuts and accessibility.
 // Use text nodes for every token, including strings and column names.
-export function paint() {
-  const text = $("sql").value;
-  $("lines").textContent = text.split("\n").map((_,i)=>i+1).join("\n");
+export function paint(input=$("sql"), lines=$("lines"), code=$("paint")) {
+  const text = input.value;
+  lines.textContent = text.split("\n").map((_,i)=>i+1).join("\n");
   const tokens = /--[^\n]*|\/\*[\s\S]*?\*\/|'(?:''|[^'])*'|"(?:""|[^"])*"|\b(?:select|where|from|like|group|order|by|join|left|inner|right|on|case|when|then|else|end|distinct|as|asc|desc|and|or|not|is|null|in|limit|offset|sum|avg|count|min|max|cast|try_cast|round|nullif|coalesce|using|with|over|partition|between|having|union|all|filter|qualify|row_number|except|true|false)\b|\b\d+\.?\d*\b/gi;
-  const code = $("paint");
   code.replaceChildren();
   let index = 0;
   for (const token of text.matchAll(tokens)) {
@@ -149,7 +148,7 @@ export function paint() {
     index = token.index + s.length;
   }
   code.append(text.slice(index)+"\n");
-  $("sql").onscroll();
+  input.onscroll();
 }
 $("sql").onscroll = () => {
   $("paint").scrollTop = $("lines").scrollTop = $("sql").scrollTop;

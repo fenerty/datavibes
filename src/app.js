@@ -4,6 +4,7 @@ import {openHistory} from "./job-history.js";
 import {executeTasks} from "./job-runner.js";
 import {startRun,addRun} from "./job-model.js";
 import { createSaving } from "./saving.js";
+import { createNotebook } from "./notebook.js";
 import { Session } from "./engine.js";
 import { createQueryPlan } from "./query-plan.js";
 import { keyOf, examples, demoQueries, queryOf, recipe, maxProjectBytes } from "./project.js";
@@ -27,6 +28,8 @@ const selectedView = () => state.project.views.find(t=>keyOf(t)===state.selected
 const saving=createSaving(state,snapshot,(spec,meta)=>form.confirmOpen(spec,meta));
 const form = dialogs(state,{install,reset,snapshot,saving,otherPipelines:()=>builder.list(),reopen:i=>builder.reopen(i)});
 let engine, job, result, panel = "editor";
+const notebook=createNotebook({runBatch,stop:()=>job?.close(),saveView:form.saveView,
+  open:()=>showPanel("notebook"),changed:saving.changed});
 const boards=dashboards(state,{table,install,queryBatch,openQuery,show:()=>showPanel("dashboard"),
   stop:()=>job?.close(),startPipeline:()=>$("pipeline").click(),saveProject:form.saveProject,snapshot});
 const builder = pipeline(state,{execute,install,dropResult,enterEditor:()=>showPanel("editor"),
@@ -44,7 +47,7 @@ function snapshot() {
   const series=result && $("results").querySelector(".measure select");
   return {...builder.snapshot(),boards:state.boards,panel:builder.active?"pipeline":
     panel==="dashboard" && !state.boards?"editor":panel,
-    selected:state.selected,drafts:state.drafts,active:state.active,
+    selected:state.selected,drafts:state.drafts,active:state.active,notebook:notebook.snapshot(),
     chart:series?result.fields[Number(series.value)]:null,status:result?.status??null};
 }
 
@@ -133,7 +136,7 @@ function showResult(data,sql,status) {
 
 // Rebuild in isolation. A broken file or view must never replace a working
 // catalog. Only the winning worker is kept after all definitions bind.
-async function install(project,{replace=false,focus,validate,expected,imported=false,guidedSave=false,workspace,preview=true,folderPlan,recovery}={}) {
+async function install(project,{replace=false,focus,validate,expected,imported=false,guidedSave=false,workspace,preview=true,folderPlan,recovery,fromCell=false}={}) {
   if (job) return;
   const candidate = new Session();
   job = candidate;
@@ -183,6 +186,7 @@ async function install(project,{replace=false,focus,validate,expected,imported=f
     else if (commitChanges) commitChanges();
     else if (!guidedSave) builder.extend(catalog,imported);
     if (replace) {
+      notebook.restore(workspace?.notebook);
       boards.restore(workspace?.boards,!!folderPlan && !expected);
       state.tutorial = project.demo && !expected ? project.views : null;
       state.drafts = [];
@@ -190,6 +194,7 @@ async function install(project,{replace=false,focus,validate,expected,imported=f
       clearDownloads();
       $("find").value = "";
     }
+    if (!replace) notebook.invalidate();
     state.quality = quality;
     state.project = {...project,annotations,sources,folder:sources.some(s=>s.pattern)?project.folder:null};
     state.catalog = catalog;
@@ -204,6 +209,10 @@ async function install(project,{replace=false,focus,validate,expected,imported=f
   }
   if (restored) {
     resume(restored);
+  } else if (fromCell) {
+    dropResult("Catalog changed. Run to refresh results.");
+    drawCatalog();
+    notebook.saved(focus);
   } else if (guidedSave) {
     drawCatalog();
   } else if (imported) {
@@ -255,32 +264,39 @@ async function runJob() {
   }
 }
 
-// A dashboard refresh owns the worker until every widget settles. Keep
-// recoverable errors local to a tile and retire a stopped worker as usual.
-async function queryBatch(queries) {
+// Hold the single-flight worker for a whole notebook run or dashboard.
+// Callers decide whether a statement error ends their sequence.
+async function runBatch(task,message) {
   if (job) throw Error("Finish the running query first.");
   const active=!engine || engine.closed?new Session():engine;
   job=active;
-  busy(true,"Updating dashboard…");
+  busy(true,message);
   try {
     if (active!==engine) {
       const started=await active.start(state.project);
       state.version=started.version;
       engine=active;
     }
+    if (job!==active) throw Error("Stopped.");
+    return await task(sql=>active.request({op:"run",sql}),()=>active.closed);
+  } finally {
+    if (active!==engine) active.close();
+    if (job===active) {job=null;busy(false,active.closed?"Stopped · Run to reconnect":undefined);}
+  }
+}
+
+function queryBatch(queries) {
+  return runBatch(async (request,closed)=>{
     const answers=new Map();
     for (const sql of new Set(queries)) {
-      try { answers.set(sql,await active.request({op:"run",sql})); }
+      try { answers.set(sql,await request(sql)); }
       catch (e) {
-        if (active.closed) throw e;
+        if (closed()) throw e;
         answers.set(sql,{error:e.message});
       }
     }
     return answers;
-  } finally {
-    if (active!==engine) active.close();
-    if (job===active) {job=null;busy(false);}
-  }
+  },"Updating dashboard…");
 }
 
 async function execute(op="run",sql=editor.value,status) {
@@ -384,13 +400,13 @@ function choose(key,column) {
   state.selected = key;
   $("browse").setAttribute("aria-expanded","false");
   drawCatalog();
-  const target = ["editor","dashboard","jobs"].includes(panel) ? "columns" : panel;
+  const target = ["editor","dashboard","jobs","notebook"].includes(panel) ? "columns" : panel;
   showPanel(column!==undefined?"lineage":target,false,column);
 }
 function showPanel(name,deferred=false,column) {
   if (job) return;
   const t = current();
-  if (!["editor","dashboard","jobs"].includes(name) && !t) return form.importFiles();
+  if (!["editor","dashboard","jobs","notebook"].includes(name) && !t) return form.importFiles();
   if (builder.active) {
     builder.leave();
     if (name==="editor") return selectDraft(state.active);
@@ -398,6 +414,8 @@ function showPanel(name,deferred=false,column) {
     dropResult();
   }
   panel = name;
+  $("notebookPanel").hidden=name!=="notebook";
+  document.querySelector(".workspace > .bar").hidden=name==="notebook";
   const dashboard=name==="dashboard";
   $("dashboards").setAttribute("aria-pressed",String(dashboard));
   $("dashboard").hidden=!dashboard;
@@ -405,16 +423,17 @@ function showPanel(name,deferred=false,column) {
   document.querySelector(".workbench").classList.toggle("dashboarding",dashboard || name==="jobs");
   if (dashboard) $("dashStatus").after($("notice"));
   else {
-    $(name==="jobs"?"jobsBody":"editor").before($("notice"));
+    $(name==="jobs"?"jobsBody":name==="notebook"?"notebookPanel":"editor").before($("notice"));
     boards.leave();
   }
   $("notice").hidden = true;
   for (const b of document.querySelectorAll("[data-panel]"))
     b.setAttribute("aria-pressed",String(b.dataset.panel===(["sample","lineage","quality"].includes(name)?"columns":name)));
   const inspect = $("inspect");
-  inspect.hidden = name==="editor";
-  $("editor").hidden = !inspect.hidden;
+  inspect.hidden = name==="editor" || name==="notebook";
+  $("editor").hidden = name!=="editor";
   inspect.replaceChildren();
+  if (name==="notebook") return notebook.show();
   if (dashboard) return boards.show(deferred);
   if (name==="jobs") return jobs.show();
   if (inspect.hidden) {paint();return;}
@@ -521,6 +540,7 @@ function queryTable() {
 
 function reset(restart=true) {
   saving.disconnect({clear:restart});
+  notebook.restore();
   jobs.reset();
   const retiring = job;
   job = null;
@@ -643,7 +663,7 @@ $("dashboards").onclick = ()=>boards.open().catch(problem);
 $("saveProject").onclick = () => {try {form.saveProject();} catch(e) {problem(e);}};
 $("import").onclick = () => form.importFiles();
 $("refresh").onclick = () => form.folder(true);
-$("saveView").onclick = form.saveView;
+$("saveView").onclick = () => form.saveView();
 $("trace").onclick = () => openQuery(demoQueries[1],true);
 for (const event of ["dragover","drop"]) window.addEventListener(event,e=>{
   e.preventDefault();

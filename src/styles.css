@@ -75,8 +75,8 @@ nav :is(button,a) {display:flex; align-items:center; gap:10px; height:36px; widt
 nav h2 {font-size:12px; color:var(--quiet); margin:20px 10px 6px; font-weight:600}
 nav :is(button,a):hover {background:var(--hover)}
 nav button[aria-pressed=true] {color:var(--blue); background:var(--wash); font-weight:650}
-nav #newQuery {background:var(--surface); border:1px solid var(--edge); margin:0 0 13px; box-shadow:0 1px 3px #0001}
-nav #newQuery:hover {border-color:var(--blue)}
+nav #newMenu {background:var(--surface); border:1px solid var(--edge); margin:0 0 13px; box-shadow:0 1px 3px #0001}
+nav #newMenu:hover {border-color:var(--blue)}
 nav button:focus-visible {outline-offset:-3px}
 
 #finder input {padding-left:12px;font-size:16px}
@@ -169,7 +169,7 @@ dialog form button {float:right; font-size:20px; padding:1px 10px}
   .workspaceViews {display:flex; gap:3px}
   nav h2 {display:none}
   nav :is(button,a) {justify-content:center; width:auto; padding:7px 12px}
-  nav #newQuery {margin:0}
+  nav #newMenu {margin:0}
   .workbench :is(aside,.workspace) :focus {scroll-margin-top:55px}
   #tree button {padding-left:44px; font-size:12.5px}
   #tree button::before {left:24px}
@@ -184,7 +184,7 @@ dialog form button {float:right; font-size:20px; padding:1px 10px}
   .workbench {display:block}
   .workspace {border-radius:0 0 8px 8px}
   .workbench nav {gap:0}
-  nav #newQuery {display:none}
+  nav #newMenu {display:none}
   nav button {padding:7px 9px}
   nav .workspaceViews {flex:auto}
   nav .workspaceViews button {flex:auto}
@@ -300,7 +300,7 @@ header button.theme-toggle svg {
 @media(max-width:800px) {
  .workbench nav {display:flex;flex-wrap:wrap;gap:3px}
  .workspaceViews {flex:auto}
- #newQuery {display:flex!important}
+ #newMenu {display:flex!important}
  nav button {font-size:13px}
 }
 @media(max-width:650px) {
@@ -511,7 +511,7 @@ header button.theme-toggle svg {
 @media(max-width:650px) {
  .workbench nav {gap:0;padding-bottom:4px}
  nav .workspaceViews button {min-height:32px;height:32px}
- .workbench nav #newQuery {font-size:0;gap:0;padding:6px;width:32px;height:32px}
+ .workbench nav #newMenu {font-size:0;gap:0;padding:6px;width:32px;height:32px}
  .workbench nav .workspaceViews {min-width:0}
  .workbench nav .workspaceViews button {padding-inline:5px}
  .building .hint,.building #connection.ready,#mode span {display:none}
@@ -780,7 +780,7 @@ header button.theme-toggle svg {
 }
 @media(max-width:390px) {
  .workbench nav .workspaceViews button {padding-inline:3px;font-size:12px}
- .workbench nav #newQuery {padding-inline:3px;width:25px}
+ .workbench nav #newMenu {padding-inline:3px;width:25px}
  #dashInspector {grid-template-columns:minmax(0,1fr)}
  .dashTools button {font-size:12px}
 }
@@ -853,5 +853,6 @@ header button.theme-toggle svg {
  .workbench nav {flex-wrap:nowrap;gap:4px}
  .workbench nav .workspaceViews {flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px}
  .workbench nav .workspaceViews button {width:100%;padding-inline:1px;font-size:12px}
- .workbench nav #newQuery {height:64px}
+ .workbench nav #newMenu {height:64px}
 }
+@@NOTEBOOK@@

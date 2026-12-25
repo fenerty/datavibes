@@ -15,6 +15,7 @@ function inventory(spec) {
     const guided=w.others.length+Number(!!w.pipeline);
     if (guided) counts.push(count(guided,"guided pipeline"));
     counts.push(count(w.drafts.length,"SQL draft"));
+    if (w.notebook) counts.push(count(w.notebook.cells.length,"notebook cell"));
   }
   if (w?.boards) counts.push(count(w.boards.items.length,"dashboard"));
   const exports=w?.boards?.items.filter(b=>b.exportSettings).length;
@@ -24,9 +25,11 @@ function inventory(spec) {
   info.append(node("span",counts.join(" · ")));
   if (spec.jobs) info.append(note("Review job history and SQL checks before sharing. Checks run only when you choose Run now in Jobs."));
   if (spec.annotations) info.append(note("Descriptions, tags, and expectations are plain text. Review them before sharing."));
+  if (w?.notebook) info.append(note("Notebook SQL and notes are plain text. Opening the project never runs its cells."));
   if (w) {
     const step=w.pipeline?.steps[w.pipeline.index];
-    const where=w.panel==="jobs"?"Jobs":w.panel==="dashboard"?"Dashboard · "+w.boards.items[w.boards.active].name:
+    const where=w.panel==="notebook"?"Notebook · "+w.notebook.name+" · Cell "+(w.notebook.active+1):
+      w.panel==="jobs"?"Jobs":w.panel==="dashboard"?"Dashboard · "+w.boards.items[w.boards.active].name:
       w.panel==="pipeline" ? stages[w.pipeline.index]+(step.customSql!==null?" · Custom SQL":""):
       w.panel==="editor"?"SQL editor · "+w.drafts[w.active].title:({columns:"Overview",quality:"Quality",lineage:"Lineage",sample:"Sample data"})[w.panel]+" · "+w.selected;
     info.append(node("strong","Resume in "+where));
@@ -76,7 +79,7 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
             "Keep your files separately. Reconnect them or choose new exports next time.":"You can reopen this project without source files."),
           note(spec.workspace?
             "This plain-text file includes pipelines, dashboard layouts, original and edited SQL, and drafts. Names, filters, and edits may reveal private information. Source files, results, and temporary selections are excluded.":
-            "Includes table names, column types, and saved SQL in plain text. Excludes dashboards, controls, drafts, source files, and results."),
+            "Includes table names, column types, and saved SQL in plain text. Excludes notebooks, dashboards, controls, drafts, source files, and results."),
           review(json));
         $("error").hidden=true;
         submit.disabled=false;
@@ -206,10 +209,10 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
       button(state.project.folder?"Manage folder":"Connect folder",()=>folder()),
       ...(state.project.folder?[button("Refresh folder",()=>folder(true))]:[]),
       button("Load cycling example",()=>{
-        modal("Replace this session?",note("This clears all current inputs, results, views, and drafts."));
+        modal("Replace this session?",note("This clears all current inputs, results, views, notebooks and drafts."));
         action("Load example",()=>install(examples(),{replace:true}),"accent");
       }),button("Clear workspace",()=>{
-        modal("Clear workspace?",note(window.localJobs?"Remove the current workspace and stop file autosave. The approved local job, history and saved files remain available.":"Remove files, views, pipelines, SQL drafts, and results from this tab. Source files and project files stay on disk. Clear stops both saving options. Delete browser copies separately under Recovery copies."));
+        modal("Clear workspace?",note(window.localJobs?"Remove the current workspace and stop file autosave. The approved local job, history and saved files remain available.":"Remove files, views, pipelines, notebooks, SQL drafts, and results from this tab. Source files and project files stay on disk. Clear stops both saving options. Delete browser copies separately under Recovery copies."));
         action("Clear workspace",()=>{dismiss();reset();},"accent");
       }));
     $("content").append(menu);

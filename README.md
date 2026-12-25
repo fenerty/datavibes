@@ -30,6 +30,14 @@ Start with **Build this pipeline → Prepare data → Save Silver & continue →
 
 Editing a step's SQL pauses its controls. Run with Ctrl+Enter or ⌘+Enter. Continue with the edited query or choose **Use controls** to return to generated SQL. The edited query remains a draft in **SQL editor**. Use **Catalog → Lineage** on a saved view to inspect its inputs and edit its definition.
 
+## Work in a SQL notebook
+
+Choose **New → Notebook**. Name it, press Enter and run `SELECT * FROM gold.weekly_miles` in the cycling example. Add SQL with **+ Code** or write a note with **+ Text**. [Compare the three ways of counting rides](https://apf.fyi/datavibes/guide/#notebook) in the visual guide.
+
+- **Ctrl+Enter** or **⌘+Enter** runs the current cell. **Shift+Enter** runs and advances. **Run all** runs nonempty SQL cells in order until the first error or **Stop**. A skipped previous result is marked stale.
+- The cell menu moves, inserts and deletes cells. Use **Save as view** to create a Silver or Gold definition from a query. The ordinary **Save** action keeps the notebook in your project.
+- Return with **Notebook**. Each project has one notebook with up to 100 cells of 16,000 characters each. Use one read-only SELECT or WITH statement per SQL cell. Every preview shows up to 200 rows. Large runs can clear earlier previews to limit memory. Run a cell again to see its results.
+
 ## Explore the catalog
 
 Select a table in the tree or open **Catalog**. In **Overview**, document what a row represents and add tags with **Edit details**. Use a column's pencil for a definition, unit, or identifier note. Search across descriptions and tags with Ctrl+K or the catalog filter. Tags never restrict access.
@@ -177,7 +185,7 @@ Folder CSV expects consistent line endings within each file. Quoted empty text a
 
 The full workspace includes saved view definitions, visual settings, active step or editor selection, and original and edited SQL, including inactive drafts. Editing an earlier step keeps the prior downstream workflow under **Other pipelines**. Each download is a separate snapshot. Both automatic saving options start off.
 
-Project files are plain text, limited to 2 MB. They omit source files, rows, and cached results. Names, patterns, filters, SQL, and catalog annotations can still contain private values. Saving only definitions keeps views, schemas, and any annotations, and leaves out dashboards, export settings, visual steps, and drafts. Projects with job history, job checks or the Jobs panel use version 8. Earlier versions 1 through 7 still open. Definitions-only saves omit jobs. Check the full workspace for private names, checks and run details before sharing.
+Project files are plain text, limited to 2 MB. They omit source files, rows, and cached results. Names, patterns, filters, SQL, and catalog annotations can still contain private values. Saving only definitions keeps views, schemas, and any annotations, and leaves out dashboards, export settings, visual steps, and drafts. A full workspace with a notebook uses version 9, including the notes, SQL and active cell. Projects without a notebook still use the earliest applicable version through 8. This build reads versions 1–9. Definitions-only saves omit notebooks and jobs. Opening or recovering a project never runs notebook cells. Check the full workspace for private names, checks and run details before sharing.
 
 ## Protect work as you edit
 
