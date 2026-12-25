@@ -1,8 +1,7 @@
 import {localRun} from "./local-run.js";
 import {createJobs} from "./jobs.js";
 import {openHistory} from "./job-history.js";
-import {executeTasks} from "./job-runner.js";
-import {startRun,addRun} from "./job-model.js";
+import {jobSession,checkEdges} from "./job-session.js";
 import { createSaving } from "./saving.js";
 import { recentWorkspaces } from "./recent.js";
 import { manifestKey } from "./connections.js";
@@ -77,7 +76,18 @@ const local=window.localJobs && localRun(window.localJobs,{install,
   lock(close){job={close};busy(true,"Running local job…");},
   unlock(){job=null;busy(false);jobs.show();}
 });
-const jobs=createJobs(state,{local,run:runJob,stop:()=>job?.close(),choose,openQuery,
+const attempts=jobSession(state,{local,runBatch,refresh(){
+  saving.changed();
+  drawCatalog();
+  jobs.show();
+}});
+async function taskInputs(sql,target) {
+  const {depends}=await runBatch((_,closed,worker)=>worker.request({op:"dependencies",sql}),"Checking dependencies…");
+  if (target) checkEdges(state.catalog,target,depends);
+  return depends;
+}
+const jobs=createJobs(state,{local,run:attempts.perform,taskInputs,install,changed:saving.changed,
+  stop(){attempts.stop();job?.close();},choose,openQuery,
   load:()=>openHistory(state,()=>{jobs.show();saving.changed();})});
 const titleCase = word => word[0].toUpperCase()+word.slice(1);
 
@@ -179,8 +189,13 @@ function showResult(data,sql,status) {
 
 // Rebuild in isolation. A broken file or view must never replace a working
 // catalog. Only the winning worker is kept after all definitions bind.
-async function install(project,{replace=false,focus,validate,expected,imported=false,guidedSave=false,workspace,preview=true,folderPlan,fileRefresh=false,recovery,fromCell=false,remembered}={}) {
+async function install(project,{replace=false,focus,validate,expected,imported=false,guidedSave=false,workspace,preview=true,folderPlan,fileRefresh=false,recovery,fromCell=false,fromJob=false,remembered}={}) {
   if (job) return;
+  if (!replace && !guidedSave && validate && focus && state.project.views.some(v=>keyOf(v)===focus)) {
+    const before=state.project;
+    await taskInputs(project.views.find(v=>keyOf(v)===focus).sql,focus);
+    if (job || before!==state.project) return;
+  }
   const candidate = new Session();
   job = candidate;
   busy(true,"Preparing tables…");
@@ -225,6 +240,7 @@ async function install(project,{replace=false,focus,validate,expected,imported=f
     // Preserve document identity for in-memory parameters. Rebind the
     // pipeline and discard old results, without serializing input values.
     if (sameProject) restored.drafts=state.drafts;
+    if (replace) attempts.reset();
     if (replace && !sameProject) {
       historyPanel.reset();
       inputs.show(null);
@@ -269,6 +285,10 @@ async function install(project,{replace=false,focus,validate,expected,imported=f
     resume(restored);
     if (restored.session) objects.resume(restored.session);
     if (remembered) recent.attach(remembered);
+  } else if (fromJob) {
+    dropResult("Catalog changed. Run to refresh results.");
+    drawCatalog();
+    showPanel("jobs");
   } else if (fromCell) {
     dropResult("Catalog changed. Run to refresh results.");
     drawCatalog();
@@ -291,40 +311,6 @@ async function install(project,{replace=false,focus,validate,expected,imported=f
   return true;
 }
 
-async function runJob() {
-  if (job || !state.catalog.length) return;
-  const old=state.project.jobs || {checks:[],runs:[]};
-  const attempt=startRun("sql","Run workspace","Workspace");
-  let active,issue;
-  try {
-    active=engine && !engine.closed ? engine : new Session();
-    job=active;
-    busy(true,"Running job…");
-    if (engine!==active) {
-      const info=await active.start(state.project);
-      state.version=info.version;
-      engine=active;
-    }
-    const result=await executeTasks({project:{...state.project,boards:state.boards,checks:old.checks},
-      catalog:state.catalog,request:message=>active.request(message),report:attempt.report,stopped:()=>active.closed});
-    if (job===active) state.quality=result.quality;
-  } catch {
-    if (!active) return problem(Error("Could not start the job worker."));
-    issue=active.closed?"Execution stopped before completion.":"Could not run the job. Review the inputs and SQL.";
-  } finally {
-    if (active && active!==engine) active.close();
-    if (active && job===active) {
-      const row=attempt.finish(issue);
-      local?.add(row);
-      state.project.jobs={...old,runs:addRun(old.runs,row)};
-      job=null;
-      busy(false);
-      drawCatalog();
-      jobs.show();
-    }
-  }
-}
-
 // Hold the single-flight worker for a whole notebook run or dashboard.
 // Callers decide whether a statement error ends their sequence.
 async function runBatch(task,message) {
@@ -339,7 +325,7 @@ async function runBatch(task,message) {
       engine=active;
     }
     if (job!==active) throw Error("Stopped.");
-    return await task((sql,parameters)=>active.request({op:"run",sql,parameters}),()=>active.closed);
+    return await task((sql,parameters)=>active.request({op:"run",sql,parameters}),()=>active.closed,active);
   } finally {
     if (active!==engine) active.close();
     if (job===active) {job=null;busy(false,active.closed?"Stopped · Run to reconnect":undefined);}
@@ -661,6 +647,7 @@ function reset(restart=true) {
   inputs.show(null);
   objects.restore();
   notebook.restore();
+  attempts.reset();
   jobs.reset();
   const retiring = job;
   job = null;

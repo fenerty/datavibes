@@ -1,6 +1,7 @@
 import {$,action,button,dismiss,modal,node,picker,problem} from "./ui.js";
 import {addRun,readHistory} from "./job-model.js";
 import {parseRecipe} from "./project.js";
+import {originalId} from "./job-session.js";
 
 // Present only in the launcher. The fixed job is independent of any project
 // or history the user may open in this workspace.
@@ -19,7 +20,8 @@ export function localRun(host,{install,lock,unlock}) {
   function add(row) {
     records=addRun(records,row);
     if (row.kind==="sql") {
-      message=row.status==="succeeded"?"Workspace checks passed.":"Workspace checks failed. Review the failed tasks below.";
+      message=row.status==="failed"?"Workspace checks failed. Review the failed tasks below.":
+        originalId(row)?"Partial repair succeeded. Choose Check workspace to verify all SQL.":"Workspace checks passed.";
       update();
     }
   }

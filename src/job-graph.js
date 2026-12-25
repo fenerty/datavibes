@@ -1,0 +1,198 @@
+import {button,node} from "./dom.js";
+import {reusedDetail} from "./job-repair.js";
+
+// A saved log can omit tasks or contain multiple tasks with the same output
+// (e.g. a Python step and the later Bronze scan). Never infer edges from the
+// order, task name or status. The inspector still lists the recorded inputs.
+export function taskLayers(tasks) {
+  if (tasks.length>200) return {layers:[],note:"Open List to inspect more than 200 tasks."};
+  const producers=new Map();
+  const items=tasks.map(task=>({task,inputs:[]}));
+  for (const item of items) {
+    const key=item.task.output;
+    if (key) producers.set(key,producers.has(key)?null:item);
+  }
+  let partial=false;
+  for (const item of items) {
+    const {dependsOn,moreDependencies}=item.task;
+    if (moreDependencies) partial=true;
+    for (const input of new Set(dependsOn)) {
+      const source=producers.get(input);
+      if (source) item.inputs.push(source);
+      else partial=true;
+    }
+  }
+  const layers=[];
+  let pending=items;
+  while (pending.length) {
+    const ready=pending.filter(item=>item.inputs.every(source=>source.placed));
+    if (!ready.length) {
+      // Cycles and their dependents cannot be placed in dependency order.
+      for (const item of pending) item.inputs=[];
+      layers.push(pending);
+      return {layers,note:"Circular dependencies. Links for affected tasks are hidden."};
+    }
+    layers.push(ready);
+    for (const item of ready) item.placed=true;
+    pending=pending.filter(item=>!item.placed);
+  }
+  return {layers,note:partial?"Some inputs are missing or have multiple matching tasks. Only unambiguous links are shown.":""};
+}
+
+const width=148,height=98,gapX=30,gapY=16,pad=18;
+const svgNode=tag=>document.createElementNS("http://www.w3.org/2000/svg",tag);
+
+export const types={
+  python:"Python", dbt:"dbt", sql:"SQL", test:"dbt test",
+  check:"SQL check", quality:"Quality", dashboard:"Dashboard"
+};
+export function duration(ms) {
+  if (ms<1000) return ms+" ms";
+  if (ms<60000) return +(ms/1000).toFixed(2)+" s";
+  return Math.floor(ms/60000)+" min "+Math.floor(ms/1000%60)+" s";
+}
+export function icon(path) {
+  const svg=svgNode("svg"),line=svgNode("path");
+  svg.setAttribute("viewBox","0 0 20 20");
+  svg.setAttribute("aria-hidden","true");
+  line.setAttribute("d",path);
+  svg.append(line);
+  return svg;
+}
+const statuses={succeeded:"Succeeded",failed:"Failed",skipped:"Skipped"};
+export function status(value,label=statuses[value]) {
+  const mark=node("span",label,"jobState "+value);
+  const path={succeeded:"M6 10l3 3 5-6",failed:"M7 7l6 6m0-6-6 6",skipped:"M7 10h6"};
+  const stroke=label==="Reused"?"M10 5v5l3 2":path[value];
+  mark.prepend(icon("M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0"+stroke));
+  return mark;
+}
+export function taskStatus(task) {
+  const reused=task.status==="skipped" && task.detail===reusedDetail;
+  return status(task.status,reused?"Reused":undefined);
+}
+const glyphs={
+  sql:"M2 3h16v14H2zM2 8h16M8 8v9",
+  source:"M3 5a7 3 0 1 0 14 0a7 3 0 1 0-14 0v10a7 3 0 1 0 14 0V5M3 10a7 3 0 1 0 14 0",
+  dashboard:"M3 3h14v14H3zM7 13v-2m3 2V7m3 6V9",
+  check:"M3 3h14v14H3zM6 10l3 3 5-6",
+  quality:"M10 2l7 3v5q0 5-7 8-7-3-7-8V5zM7 10l2 2 4-5",
+  python:"M2 3h16v14H2zM5 7l3 3-3 3m5 0h4",
+  dbt:"M2 3h5v5H2zM2 12h5v5H2zM13 8h5v5h-5zM7 5h3v10H7m3-5h3"
+};
+
+function taskCard(task,pick) {
+  const {name,kind,dependsOn=[],output}=task;
+  const card=button(null,pick,"jobNode");
+  const source=kind==="sql" && output?.startsWith("bronze.");
+  const type=node("span",types[kind],"jobNodeType");
+  type.prepend(icon(source?glyphs.source:glyphs[kind] || glyphs.check));
+  if (task.status && task.status!=="skipped") type.append(node("small",duration(task.durationMs)));
+  const count=dependsOn.length;
+  const footer=task.status?taskStatus(task)
+    :node("span",source?"Input table":count+(count===1?" input":" inputs"),"jobState");
+  const inputs=dependsOn.length?"Depends on "+dependsOn.join(", "):"";
+  const description=[types[kind],footer.textContent,inputs].filter(Boolean).join(". ");
+  card.setAttribute("aria-label",name);
+  card.setAttribute("aria-description",description);
+  card.title=name+" · "+description;
+  const title=node("strong");
+  for (const [i,word] of name.split("_").entries()) {
+    if (i) title.append("_",node("wbr"));
+    title.append(word);
+  }
+  card.append(type,title,footer);
+  return card;
+}
+
+function connector(source,target,lane) {
+  const x=source.x+width, y=source.y+height/2;
+  const end=target.x-3, mid=target.y+height/2;
+  // Longer edges take one of three tracks in the top margin instead of
+  // running through intermediate cards. Highlight the selected links last.
+  const route=lane===null
+    ? `C${x+gapX/2} ${y} ${end-gapX/2} ${mid} ${end-5} ${mid}`
+    : `h5q7 0 7 -7V${11+lane*5}q0 -7 7 -7H${end-17}q7 0 7 7V${mid-7}q0 7 7 7`;
+  const path=svgNode("path");
+  path.setAttribute("d",`M${x} ${y}${route}H${end}m-4 -4l4 4 -4 4`);
+  return path;
+}
+
+export function jobGraph(tasks,selected,select) {
+  const root=node("div",null,"jobGraph");
+  const {layers,note}=taskLayers(tasks);
+  if (note) root.append(node("p",note,"jobHint"));
+  if (!layers.length) return root;
+
+  const frame=node("div",null,"jobCanvas");
+  frame.setAttribute("role","region");
+  frame.setAttribute("aria-label","Task dependencies");
+  const stage=node("div",null,"jobStage");
+  const rows=Math.max(...layers.map(layer=>layer.length));
+  stage.style.width=2*pad+layers.length*(width+gapX)-gapX+"px";
+  stage.style.height=2*pad+rows*(height+gapY)-gapY+"px";
+  stage.style.setProperty("--nodeWidth",width+"px");
+  stage.style.setProperty("--nodeHeight",height+"px");
+  const links=svgNode("svg");
+  links.setAttribute("aria-hidden","true");
+  stage.append(links);
+  frame.append(stage);
+  root.append(frame);
+
+  // Mouse users can grab the empty canvas. Leave buttons, wheel events,
+  // scrollbars and native touch gestures to the browser.
+  stage.onpointerdown=event=>{
+    if (event.target!==stage || event.pointerType!=="mouse" || event.button!==0 || !stage.classList.contains("pan")) return;
+    const x=frame.scrollLeft+event.clientX, y=frame.scrollTop+event.clientY;
+    stage.setPointerCapture(event.pointerId);
+    stage.onpointermove=move=>frame.scrollTo(x-move.clientX,y-move.clientY);
+    stage.onlostpointercapture=()=>{stage.onpointermove=null;};
+  };
+
+  let current,longEdges=0;
+  function mark(item) {
+    current?.card.removeAttribute("aria-current");
+    for (const path of current?.links || []) path.classList.remove("active");
+    current=item;
+    item.card.setAttribute("aria-current","true");
+    for (const path of item.links) {
+      links.append(path);
+      path.classList.add("active");
+    }
+  }
+  for (const [i,layer] of layers.entries()) {
+    for (const [j,item] of layer.entries()) {
+      item.x=pad+i*(width+gapX);
+      item.y=pad+(j+(rows-layer.length)/2)*(height+gapY);
+      item.links=[];
+      for (const source of item.inputs) {
+        const adjacent=item.x-source.x===width+gapX;
+        const path=connector(source,item,adjacent?null:longEdges++%3);
+        links.append(path);
+        source.links.push(path);
+        item.links.push(path);
+      }
+      const card=taskCard(item.task,()=>{
+        mark(item);
+        select(item.task);
+      });
+      item.card=card;
+      card.style.left=item.x+"px";
+      card.style.top=item.y+"px";
+      stage.append(card);
+      if (item.task===selected) current=item;
+    }
+  }
+  if (current) {
+    mark(current);
+    // Reveal a failure deep in a large branch without scrolling Jobs itself.
+    const resize=new ResizeObserver(()=>{
+      if (!frame.isConnected) return resize.disconnect();
+      stage.classList.toggle("pan",frame.scrollWidth>frame.clientWidth || frame.scrollHeight>frame.clientHeight);
+      frame.scrollLeft=current.x+(width-frame.clientWidth)/2;
+      frame.scrollTop=current.y+(height-frame.clientHeight)/2;
+    });
+    resize.observe(frame);
+  }
+  return root;
+}

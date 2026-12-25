@@ -121,6 +121,29 @@ test("a real Jobs click builds the order workspace, opens all files and preserve
     await page.getByRole("button",{name:"Check workspace"}).click();
     await page.locator(".jobRuns tbody tr").nth(1).waitFor();
     assert.match(await page.locator(".jobRuns tbody tr").first().innerText(),/Succeeded/);
+    // A workspace repair in the privileged window must remain SQL-only.
+    const selectModel=()=>page.locator(".jobTasks").getByRole("button",{name:"gold.order_totals",exact:true}).click();
+    const edit=async transform=>{
+      await selectModel();
+      await page.locator(".jobInspector").getByRole("button",{name:"Edit task"}).click();
+      const sql=page.locator("#dialog textarea");
+      await sql.fill(transform(await sql.inputValue()));
+      await page.locator("#dialog").getByRole("button",{name:"Save task"}).click();
+      await page.locator("#dialog").waitFor({state:"hidden"});
+    };
+    let saved;
+    await edit(sql=>{saved=sql;return sql.replace(/sum\(quantity \* unit_price\)/i,"sum(unit_price)");});
+    await page.getByRole("button",{name:"Check workspace"}).click();
+    await page.locator(".jobInspector .failed").waitFor();
+    await edit(()=>saved);
+    await page.locator("#jobs").getByRole("button",{name:"Repair run"}).click();
+    await page.locator("#dialog").getByRole("button",{name:"Repair run"}).click();
+    await page.locator(".jobRuns tbody tr").nth(3).waitFor();
+    assert.match(await page.locator(".jobRuns tbody tr").first().innerText(),/Partial.*Succeeded/s);
+    assert.match(await page.locator("#jobs .jobHint").first().innerText(),/Partial repair/);
+    assert.equal(job.result().id,id);
+    assert.equal(fs.readFileSync(json,"utf8"),first);
+    assert.deepEqual(fs.readdirSync(file("runs")),[id]);
     fs.appendFileSync(file("models/order_totals.sql"),"\n-- requires a new review\n");
     await execute();
     await page.locator(".jobInspector .failed").waitFor();

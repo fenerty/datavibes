@@ -1,42 +1,18 @@
 import { $, action, button, dismiss, modal, node, select } from "./ui.js";
 import { keyOf, queryOf } from "./project.js";
 
-const types = {
-  python:"Python", dbt:"dbt", sql:"SQL", test:"dbt test",
-  check:"SQL check", quality:"Quality", dashboard:"Dashboard"
-};
-const statuses = {succeeded:"Succeeded",failed:"Failed",skipped:"Skipped"};
+import {jobGraph,types,duration,icon,status,taskStatus} from "./job-graph.js";
+import {reviewRepair,compareRuns,editTask} from "./job-actions.js";
+import {originalId} from "./job-session.js";
+
 const stamp = new Intl.DateTimeFormat(undefined,{
   month:"short",day:"numeric",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit"
 });
-
-function duration(ms) {
-  if (ms<1000) return ms+" ms";
-  if (ms<60000) return +(ms/1000).toFixed(2)+" s";
-  return Math.floor(ms/60000)+" min "+Math.floor(ms/1000%60)+" s";
-}
 
 function row(cls,...children) {
   const div=node("div",null,cls);
   div.append(...children);
   return div;
-}
-
-function icon(path) {
-  const create=tag=>document.createElementNS("http://www.w3.org/2000/svg",tag);
-  const svg=create("svg"), line=create("path");
-  svg.setAttribute("viewBox","0 0 20 20");
-  svg.setAttribute("aria-hidden","true");
-  line.setAttribute("d",path);
-  svg.append(line);
-  return svg;
-}
-
-function status(value) {
-  const mark=node("span",statuses[value],"jobState "+value);
-  const path={succeeded:"M6 10l3 3 5-6",failed:"M7 7l6 6m0-6-6 6",skipped:"M7 10h6"};
-  mark.prepend(icon("M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0"+path[value]));
-  return mark;
 }
 
 function copyId(id) {
@@ -63,7 +39,7 @@ function copyId(id) {
 
 // Buttons keep every table row keyboard-operable. Preserve focus on the
 // selected name while updating only the corresponding inspector.
-function table(cls,title,headings,items,selected,values,change) {
+function table(cls,title,headings,items,selected,values,change,label=t=>t.name) {
   const table=node("table");
   table.setAttribute("aria-label",title);
   const head=table.createTHead().insertRow();
@@ -76,7 +52,7 @@ function table(cls,title,headings,items,selected,values,change) {
   let current;
   for (const item of items) {
     const tr=body.insertRow();
-    const pick=button(item.name,()=>{
+    const pick=button(label(item),()=>{
       current?.removeAttribute("aria-current");
       current=pick;
       pick.setAttribute("aria-current","true");
@@ -119,12 +95,15 @@ function help() {
   action("Done",dismiss,"accent");
 }
 
-export function createJobs(state,{local,run,load,openQuery,choose,stop}) {
+export function createJobs(state,{local,run,load,openQuery,choose,stop,taskInputs,install,changed}) {
   const body=$("jobsBody");
   let selected,selectedTask,newest,filter="",result="",locked=false;
-  let start,controls,list,details;
+  let start,controls,list,details,graph=false;
+  const history=()=>local?.runs || state.project.jobs?.runs || [];
+  const runName=record=>originalId(record)?"Repair run · Partial":record.name;
 
   function reset() {
+    graph=false;
     selected=selectedTask=newest=undefined;
     filter=result="";
     body.replaceChildren();
@@ -143,7 +122,7 @@ export function createJobs(state,{local,run,load,openQuery,choose,stop}) {
     if (local && list.querySelector(".jobHint")) list.querySelector(".jobHint").hidden=active;
   }
 
-  function inspect(task,container) {
+  function inspect(task,container,items,jump) {
     const {output,kind,dependsOn=[]}=task;
     const catalog=new Map(state.catalog.map(t=>[keyOf(t),t]));
     const link=key=>catalog.has(key)
@@ -161,14 +140,17 @@ export function createJobs(state,{local,run,load,openQuery,choose,stop}) {
     const inputs=dependsOn.map(link);
     if (task.moreDependencies) inputs.push(node("span",task.moreDependencies+" more inputs omitted","jobHint"));
     if (inputs.length) field("Depends on",...inputs);
+    const downstream=output && items.filter(t=>t.output===output).length===1 &&
+      items.filter(t=>t.dependsOn?.includes(output));
+    if (downstream?.length) field("Downstream",...downstream.map(t=>button(t.name,()=>jump(t),"jobLink jobKey")));
     container.replaceChildren(node("h3",task.status?"Task details":"View details"),node("strong",task.name));
-    if (task.status) container.append(status(task.status));
+    if (task.status) container.append(taskStatus(task));
     container.append(fields);
     container.scrollTop=0;
     if (task.detail) container.append(node("p",task.detail,task.status==="failed"?"jobFailure":"jobHint"));
 
-    // A history file contains no SQL. Resolve links only against the current
-    // workspace and always open an editable draft, never an automatic query.
+    // History supplies labels only. Resolve actions against saved definitions
+    // and require an explicit user gesture before querying any current view.
     const check=["test","check"].includes(kind) && state.project.jobs?.checks.find(c=>c.name===task.name);
     const view=["sql","dbt","test"].includes(kind) && state.project.views.find(t=>keyOf(t)===output);
     const input=bronze && catalog.get(output);
@@ -179,6 +161,27 @@ export function createJobs(state,{local,run,load,openQuery,choose,stop}) {
     }
     if (local && output && !catalog.has(output)) container.append(node("p",
       "Open a successful result to inspect its tables and SQL.","jobHint"));
+    const actions=row("jobLine jobRowActions");
+    const exceptions=kind==="test"?output:kind==="check" && dependsOn.length===1 && !task.moreDependencies?dependsOn[0]:null;
+    if (exceptions?.endsWith("_exceptions") && catalog.has(exceptions)) {
+      const t=catalog.get(exceptions);
+      const show=button("View exceptions",()=>openQuery({title:"Query "+exceptions,target:exceptions,
+        sql:queryOf(t),layer:t.layer},true));
+      show.title="Query the current "+exceptions+" view";
+      actions.append(show);
+    }
+    if (view || check) actions.append(button("Edit task",()=>editTask(state,{view,check,taskInputs,install,
+      saved(){
+        changed();
+        show();
+        const selected=details.querySelector("[aria-current]");
+        selected?.focus({preventScroll:true});
+        const feedback=node("p","Task saved. Run to check the new SQL.","jobHint");
+        feedback.setAttribute("role","status");
+        details.querySelector(".jobRowActions")?.after(feedback);
+      }
+    })));
+    if (actions.childElementCount) container.append(actions);
     if (view || check || input) {
       const draft=view ? {target:output,title:"Edit "+output,name:view.name,layer:view.layer,sql:view.sql}
         : input ? {target:output,title:"Query "+output,layer:"silver",sql:queryOf(input)}
@@ -188,52 +191,81 @@ export function createJobs(state,{local,run,load,openQuery,choose,stop}) {
       const code=node("pre",draft.sql);
       code.tabIndex=0;
       container.append(row("jobLine jobSql",title,edit),code);
-    } else if (!bronze && (kind==="sql" || kind==="check" || kind==="test")) {
+    } else if (!bronze && (kind==="sql" && output || kind==="check" || kind==="test")) {
       container.append(node("p","This SQL definition is unavailable in the open workspace.","jobHint"));
     }
   }
 
-  function tasks(record) {
+  function renderTasks(record) {
     details.replaceChildren();
-    const tasks=record ? record.tasks : state.catalog.filter(t=>t.layer!=="bronze")
+    const tasks=record ? record.tasks : state.catalog
       .map(t=>({name:keyOf(t),kind:"sql",output:keyOf(t),dependsOn:t.depends}));
     if (!tasks.length) return;
-    const title=node("h3",record?"Tasks":"Saved views");
+    const title=node("h3",record?"Tasks":"Tables and views");
     title.append(node("span",tasks.length,"catalogCount"));
-    const caption=node("span",record ? record.name+" · "+stamp.format(record.startedAt) : "Current workspace","jobHint");
+    const caption=node("span",record ? runName(record)+" · "+stamp.format(record.startedAt) : "Current workspace","jobHint");
     const head=row("jobLine jobTaskHeading",title,caption);
     if (record) head.append(copyId(record.id));
+    const switches=row("jobLine jobSwitch");
+    switches.setAttribute("role","group");
+    switches.setAttribute("aria-label","Task display");
+    for (const mode of ["List","Graph"]) {
+      const item=button(mode,()=>{
+        graph=mode==="Graph";
+        renderTasks(record);
+        details.querySelector(".jobSwitch [aria-pressed=true]").focus({preventScroll:true});
+      });
+      item.prepend(icon(mode==="List"?"M3 5h1m3 0h10M3 10h1m3 0h10M3 15h1m3 0h10":"M2 8h5v4H2zM13 3h5v4h-5zM13 13h5v4h-5zM7 10h3V5h3m-3 5v5h3"));
+      item.setAttribute("aria-pressed",String(graph===(mode==="Graph")));
+      switches.append(item);
+    }
+    const toolbar=row("jobLine jobToolbar",switches);
+    const original=originalId(record) && history().find(r=>r.id===originalId(record) && r!==record);
+    if (original) toolbar.append(button("Compare runs",()=>compareRuns(original,record)));
+    if (record?.status==="failed" && record.kind==="sql" && record.trigger==="Workspace" && state.catalog.length)
+      toolbar.append(button("Repair run",()=>reviewRepair(run,record),"jobRepair"));
     const inspector=node("section",null,"jobInspector");
     inspector.setAttribute("aria-label",record?"Task details":"View details");
+    inspector.tabIndex=-1;
+    const jump=task=>{
+      selectedTask=task;
+      renderTasks(record);
+      details.querySelector("[aria-current]")?.focus();
+    };
     const pick=task=>{
       selectedTask=task;
-      inspect(task,inspector);
+      inspect(task,inspector,tasks,jump);
+      if (inspector.isConnected && inspector.getBoundingClientRect().top>window.innerHeight-90)
+        inspector.scrollIntoView({block:"nearest"});
     };
+    if (!record) selectedTask=tasks.find(t=>t.output===selectedTask?.output);
     if (!tasks.includes(selectedTask)) selectedTask=tasks.find(t=>t.status==="failed")
       || tasks.find(t=>t.kind==="dbt" && t.output)
       || tasks.find(t=>t.kind==="sql" && t.output && !t.output.startsWith("bronze.")) || tasks[0];
     const longest=Math.max(1,...tasks.map(t=>t.durationMs || 0));
     const headings=record?["Task name","Type","Status","Duration"]:["Name","Depends on"];
-    const grid=table("jobTasks",record?"Tasks":"Saved views",headings,tasks,selectedTask,t=>{
+    const grid=graph?jobGraph(tasks,selectedTask,pick):table("jobTasks",record?"Tasks":"Saved views",headings,tasks,selectedTask,t=>{
       if (!record) return [t.dependsOn?.join(", ") || "—"];
       const bar=node("span",null,"jobBar "+t.status);
       bar.style.width=t.durationMs/longest*100+"%";
       const track=row("jobTrack",bar);
       track.title="Relative to the longest task in this run";
       const time=t.status==="skipped"?"—":duration(t.durationMs);
-      return [types[t.kind],status(t.status),row("jobTime",track,time)];
+      return [types[t.kind],taskStatus(t),row("jobTime",track,time)];
     },pick);
     pick(selectedTask);
-    const breakdown=row("jobBreakdown",head,grid);
+    const breakdown=row("jobBreakdown",head,toolbar,grid);
+    if (originalId(record) || record?.name==="Stopped repair · Partial")
+      breakdown.append(node("p","Partial run · Reused tasks were skipped. Run all SQL to check the entire workspace.","jobHint"));
     if (record?.omitted) breakdown.append(node("p",record.omitted+" additional tasks omitted from history.","jobHint"));
     details.append(row("jobSplit",breakdown,inspector));
     const active=grid.querySelector("[aria-current]");
-    if (active && active.getBoundingClientRect().bottom>grid.getBoundingClientRect().bottom)
+    if (!graph && active && active.getBoundingClientRect().bottom>grid.getBoundingClientRect().bottom)
       grid.scrollTop=active.getBoundingClientRect().top-grid.getBoundingClientRect().top-grid.clientHeight/2;
   }
 
   function render() {
-    const runs=local?.runs || state.project.jobs?.runs || [];
+    const runs=history();
     const header=node("h3","Runs");
     if (!runs.length) {
       if (local) {
@@ -249,7 +281,7 @@ export function createJobs(state,{local,run,load,openQuery,choose,stop}) {
           "Import files to start a workspace or open the history of a local CLI project."),
         node("p","You can also review a datavibes.runs.json file from the local CLI.","jobHint"));
       list.replaceChildren(empty);
-      tasks();
+      renderTasks();
       return;
     }
     const search=node("input");
@@ -270,18 +302,18 @@ export function createJobs(state,{local,run,load,openQuery,choose,stop}) {
       const matches=value=>value?.toLowerCase().includes(query);
       const matchingTask=t=>matches(t.name) || matches(t.output) || t.dependsOn?.some(matches);
       const items=runs.filter(r=>(!result || r.status===result) &&
-        (matches(r.name) || matches(r.id) || matches(types[r.kind]) || r.tasks.some(matchingTask)));
+        (matches(runName(r)) || matches(r.name) || matches(r.id) || matches(types[r.kind]) || r.tasks.some(matchingTask)));
       count.textContent=items.length;
       if (!items.includes(selected)) selected=items[0];
       function inspectRun(record) {
         selected=record;
         if (query) selectedTask=record.tasks.find(matchingTask);
-        tasks(record);
+        renderTasks(record);
       }
       if (!items.length) rows.replaceChildren(node("p","No matching runs. Change your search or status filter.","jobHint"));
       else rows.replaceChildren(table("jobRuns","Runs",["Run name","Type","Start time","Duration","Trigger","Status","Tasks"],
         items,selected,r=>[r.kind==="dbt" && r.trigger==="Workspace"?"Local job":types[r.kind],stamp.format(r.startedAt),duration(r.durationMs),r.trigger,status(r.status),String(r.tasks.length+(r.omitted || 0))],
-        inspectRun));
+        inspectRun,runName));
       if (selected) inspectRun(selected);
       else details.replaceChildren();
     }
@@ -292,7 +324,8 @@ export function createJobs(state,{local,run,load,openQuery,choose,stop}) {
 
   function show() {
     const focused=document.activeElement?.id;
-    const latest=(local?.runs || state.project.jobs?.runs)?.[0]?.id;
+    const latest=history()[0]?.id;
+    const justRan=!!newest && latest!==newest && history()[0]?.trigger==="Workspace";
     if (latest!==newest) {
       newest=latest;
       selected=selectedTask=undefined;
@@ -307,7 +340,7 @@ export function createJobs(state,{local,run,load,openQuery,choose,stop}) {
     const name=local?.name || state.project.name || (state.project.demo?"Cycling example":"Local workspace");
     const title=row("jobLine jobTitle",node("h2","Jobs"),node("span",name));
     controls=local ? row("jobLine",local.open) : row("jobLine",button("Python and dbt",help,"jobLink"),open);
-    if (local && state.catalog.length) controls.prepend(button("Check workspace",run,"jobLink"));
+    if (local && state.catalog.length) controls.prepend(button("Check workspace",()=>run(),"jobLink"));
     const top=row("jobLine jobHead",title,controls,start);
     const note=node("p",(state.catalog.length?"Run now scans your tables, tests the data and validates dashboards.":
       "Import files to run checks in this workspace.")+" Python tasks and dbt imports run in your terminal.","jobHint");
@@ -317,6 +350,7 @@ export function createJobs(state,{local,run,load,openQuery,choose,stop}) {
     render();
     busy(locked);
     if (focused===start.id || focused===open.id) $(focused).focus({preventScroll:true});
+    else if (justRan) list.querySelector("[aria-current]")?.focus({preventScroll:true});
   }
   return {show,busy,reset};
 }
