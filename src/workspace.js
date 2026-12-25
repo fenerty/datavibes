@@ -1,4 +1,5 @@
 import { readBoards } from "./dashboard-model.js";
+import { validName } from "./parameters.js";
 
 // Only plain project fields cross the file boundary. Never spread objects
 // from disk into a live step, a draft, or a worker message.
@@ -61,6 +62,23 @@ export function notebookName(name) {
   return name.trim();
 }
 
+// Only types and names cross the project boundary, never widget values.
+function readParameters(source,target,key="parameters") {
+  if (source[key]===undefined) return;
+  const seen=new Set();
+  target[key]=list(source[key],32,1).map(item=>{
+    const {name,type}=record(item);
+    requireValue(typeof name==="string" && validName(name) && !seen.has(name));
+    seen.add(name);
+    return {name,type:choice(type,["text","number","date"])};
+  });
+}
+
+export function hasParameters(w) {
+  return Boolean(w && (w.drafts.some(d=>d.parameters || d.originalParameters) ||
+    w.notebook?.parameters || w.organizer?.notebooks.some(b=>b.parameters)));
+}
+
 function readNotebook(value) {
   const book=record(value);
   const cells=list(book.cells,maxNotebookCells,1).map(cell=>{
@@ -68,6 +86,7 @@ function readNotebook(value) {
     return {type:choice(cell.type,["sql","text"]),source:text(cell.source)};
   });
   const notebook={name:notebookName(book.name),cells,active:position(book.active,cells.length)};
+  readParameters(book,notebook);
   if (book.folder!==undefined && folderId(book.folder)!==0) notebook.folder=book.folder;
   return notebook;
 }
@@ -75,6 +94,8 @@ function readNotebook(value) {
 function readDraft(value) {
   const d = record(value);
   const draft = {title:text(d.title,256),sql:text(d.sql),original:text(d.original)};
+  readParameters(d,draft);
+  readParameters(d,draft,"originalParameters");
   // Unlike a notebook, a query at the root needs an explicit folder marker.
   if (d.folder!==undefined) {
     draft.title=objectName(d.title);

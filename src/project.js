@@ -1,11 +1,11 @@
 import {readJobs} from "./job-model.js";
 import { silverSQL } from "./transforms.js";
-import { projectName, readWorkspace } from "./workspace.js";
+import { hasParameters, projectName, readWorkspace } from "./workspace.js";
 import { validatePattern } from "./folder-files.js";
 import { readAnnotations, validateAnnotations } from "./catalog-model.js";
 
 export const maxProjectBytes = 2_000_000;
-export const maxProjectVersion = 10;
+export const maxProjectVersion = 11;
 export const keyOf = t => t.layer + "." + t.name;
 export const quoted = name => '"' + name.replaceAll('"', '""') + '"';
 export const queryOf = t => "SELECT " + (t.columns.length > 150
@@ -47,7 +47,7 @@ export function recipe(project, catalog, workspace) {
   if (annotations.length) base.annotations=annotations;
   if (saved && (project.jobs || saved.panel==="jobs"))
     base.jobs=readJobs(project.jobs || {runs:[],checks:[]});
-  const version=saved?.organizer?10:saved?.notebook?9:base.jobs?8:annotations.length || saved?.panel==="quality" ? catalogVersion(annotations) :
+  const version=hasParameters(saved)?11:saved?.organizer?10:saved?.notebook?9:base.jobs?8:annotations.length || saved?.panel==="quality" ? catalogVersion(annotations) :
     saved?.boards?dashboardVersion(saved.boards):inputs.some(t=>t.pattern)?3:saved?2:1;
   return saved?{version,name:projectName(project.name || "Workspace"),...base,workspace:saved}:
     {version,...base};
@@ -143,6 +143,8 @@ export function parseRecipe(text) {
   }
   if (data.version===1 || (data.version===3 && !("workspace" in data))) return base;
   const workspace=readWorkspace(data.workspace);
+  if (hasParameters(workspace)!==(data.version===11))
+    throw Error("Query and notebook parameter settings require project version 11.");
   if (data.version===10 && !workspace.organizer) throw Error("Version 10 requires workspace settings.");
   if (data.version<6 && workspace.boards && dashboardVersion(workspace.boards)!==data.version)
     throw Error("Version 5 requires a saved dashboard export. Older versions cannot include one.");

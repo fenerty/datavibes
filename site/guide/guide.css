@@ -65,7 +65,7 @@ nav a:hover,body:has(#build:target) a[href="#build"],body:has(#explore:target) a
 body:has(#cli:target) a[href="#cli"],body:has(#catalog:target) a[href="#catalog"],body:has(#evals:target) a[href="#evals"],
 body:has(#training:target) a[href="#training"],body:has(#jobs:target) a[href="#jobs"],
 body:has(#notebook:target) a[href="#notebook"],body:has(#objects:target) a[href="#objects"],
-body:has(#resume:target) a[href="#resume"],
+body:has(#resume:target) a[href="#resume"],body:has(#editor:target) a[href="#editor"],
 body:has(#share:target) a[href="#share"],body:has(#refresh:target) a[href="#refresh"] {
   background:var(--fog); color:var(--action)
 }
@@ -139,7 +139,7 @@ footer span {margin-right:auto}
   nav p.kicker {display:block; margin:0 8px 6px}
   aside {padding:14px}
   pre {white-space:normal}
-  #objects pre {white-space:pre-wrap}
+  #objects pre,#editor pre {white-space:pre-wrap}
   pre code {display:block}
   pre code+code {margin-top:10px}
   h2 {gap:10px}

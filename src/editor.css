@@ -1,0 +1,88 @@
+/* Parameters sit directly above the statement they affect. */
+.sql-marker {color:var(--purple);background:var(--wash);border-radius:3px}
+#editor .hint {justify-content:flex-start;gap:6px 18px;flex-wrap:wrap}
+#insertParameter {border:0;padding:0 3px;color:var(--blue);font-size:12px}
+#shortcut {margin-left:auto}
+.building :is(#insertParameter,#queryParameters) {display:none}
+.parameter-bar {display:flex;flex-wrap:wrap;gap:9px 14px;max-height:min(27dvh,220px);overflow:auto;padding:3px 3px 10px;margin:0 -3px}
+.param-field {width:215px;max-width:100%}
+.param-field label {font-weight:600;display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;padding-bottom:2px;color:var(--ink)}
+.param-controls {display:flex}
+.param-controls input {flex:1;width:100%;padding:5px 8px;border-radius:4px 0 0 4px}
+.param-controls input[aria-invalid=true] {border-color:var(--rust)}
+.param-controls select {padding:3px 2px 3px 5px;font-size:12px;max-width:44%;border-radius:0 4px 4px 0;margin-left:-1px;background:var(--fog)}
+.param-controls :focus {z-index:1}
+#nbParameters {margin:0;border-bottom:1px solid var(--rule);padding:8px var(--gutter-x) 11px;flex:none}
+#queryHistory {grid-column:2/-1;align-self:stretch;border:1px solid var(--rule);border-radius:9px;padding:18px;background:var(--surface);container:history / inline-size}
+#queryHistory h2 {font-size:19px;font-weight:650}
+#queryHistory h3 {font-size:15px;font-weight:650}
+#queryHistory h4 {margin:14px 0 6px;font-size:13px}
+#queryHistory p,#historyCount {color:var(--quiet);font-size:12px}
+#queryHistory>p {margin:3px 0 14px}
+.history-line {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.history-line :is(h2,h3) {margin-right:auto}
+#historyBody {display:flex;gap:16px;align-items:start}
+#historyMain {flex:1;container:runs / inline-size}
+.history-filters {margin-bottom:12px}
+.history-filters .search {margin:0;width:290px;max-width:100%;flex:0 1 290px}
+.history-filters #historyCount {margin-left:auto}
+#historyList {border:1px solid var(--rule);border-radius:6px;overflow:auto;max-height:max(320px,100dvh - 250px)}
+.history-empty {text-align:center;padding:70px 12px}
+.history-empty p {margin:6px 0}
+.history-empty button {margin-top:12px}
+#historyList table {border-collapse:collapse;table-layout:fixed;width:100%;text-align:left}
+#historyList :is(th,td) {font:13px/20px var(--ui);padding:9px 10px;border-bottom:1px solid var(--rule);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#historyList th {position:sticky;top:0;background:var(--fog);font-weight:600;z-index:1}
+#historyList td {background:transparent}
+#historyList tr:last-child td {border-bottom:0}
+#historyList tbody tr {cursor:pointer}
+#historyList tbody tr:hover {background:var(--hover)}
+#historyList tbody tr[aria-selected] {background:var(--wash);box-shadow:inset 3px 0 var(--action)}
+#historyList :is(th,td):nth-child(2) {width:108px}
+#historyList :is(th,td):nth-child(3) {width:173px}
+#historyList :is(th,td):nth-child(n+4) {width:96px;text-align:right}
+#historyList :is(th,td):last-child {width:69px}
+.history-link,#historyList small {display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%}
+.history-link {border:0;color:var(--blue);font:13px/21px var(--mono);padding:0;background:none;text-align:left}
+.history-link:hover {text-decoration:underline;background:none}
+#historyList small {font-size:12px;color:var(--quiet)}
+.query-state {color:var(--teal);font-weight:550}
+.query-state::before {display:inline-block;content:"";width:7px;height:7px;border-radius:50%;margin-right:6px;background:currentColor}
+.query-state[data-status=Failed] {color:var(--rust)}
+.query-state[data-status=Stopped] {color:var(--quiet)}
+#historyDetail {width:clamp(302px,32%,440px);padding-left:16px;border-left:1px solid var(--rule);overflow-wrap:anywhere}
+#historyDetail dl {display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 18px}
+#historyDetail dt {color:var(--quiet)}
+#historyDetail dd {margin:0}
+#historyDetail p {margin:10px 0}
+#historyDetail pre {font:13px/20px var(--mono);white-space:pre-wrap;max-height:28dvh;overflow:auto;border-radius:5px;background:var(--fog);padding:10px;margin-bottom:12px}
+#historyDetail .history-error {color:var(--rust);max-height:130px}
+@container history (max-width:880px) {
+ #historyBody {display:block}
+ #historyDetail {width:100%;padding:14px 0;border:0}
+ #historyBody:has(#historyDetail:not([hidden])) #historyList {max-height:192px}
+}
+@container runs (max-width:690px) {
+ #historyList :is(th,td):nth-child(3) {display:none}
+}
+@container runs (max-width:500px) {
+ #historyList :is(th,td):last-child {display:none}
+ #historyList :is(th,td) {padding-inline:6px}
+ #historyList :is(th,td):nth-child(2) {width:84px}
+ #historyList :is(th,td):nth-child(4) {width:75px}
+ .history-filters .search {flex:auto}
+}
+@media(max-width:1020px) {
+ #queryHistory {grid-column:1/-1;padding:12px}
+ #historyNav span {display:none}
+ #historyNav::after {content:"History"}
+}
+@media(max-width:660px) {
+ #editor .hint {gap:8px}
+ .param-field {flex:1 1 175px}
+ #queryHistory {padding:10px}
+}
+@media(max-width:565px) {
+ .workbench nav .workspaceViews {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px}
+ .workbench nav .workspaceViews button {width:100%;padding:0 2px;font-size:12px;height:30px;min-height:30px}
+}

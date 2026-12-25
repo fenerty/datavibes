@@ -1,5 +1,6 @@
 import { runTrial } from "./eval-trial.js";
 import { createColumnTracer } from "./column-lineage.js";
+import { prepareParameters } from "./parameters.js";
 
 // The build prepends DuckDB's blocking browser bindings. This worker owns one
 // immutable set of sources and views. A change or Stop creates a new worker.
@@ -93,7 +94,7 @@ import { createColumnTracer } from "./column-lineage.js";
   const queryNodes = new Set(["SELECT_NODE", "SET_OPERATION_NODE", "RECURSIVE_CTE_NODE", "CTE_NODE"]);
   const statementHint = "Run one read-only SELECT or WITH query.";
 
-  function validate(input, layer = "gold") {
+  function validate(input, layer = "gold", parameters) {
     if (typeof input !== "string" || input.includes("\0")) throw Error(statementHint);
     if (input.length > 16000) throw Error("Use up to 16,000 characters of SQL.");
 
@@ -107,16 +108,22 @@ import { createColumnTracer } from "./column-lineage.js";
       throw Error(statementHint);
     const end = offsets.at(-1);
     if (offsets.some(pos => pos !== end && bytes[pos] === 59)) throw Error(statementHint);
-    const sql = bytes[end] === 59 ? decode.decode(bytes.subarray(0, end)) : input;
+    const statement = bytes[end] === 59 ? decode.decode(bytes.subarray(0, end)) : input;
+    const {sql, slots, values} = prepareParameters(statement, parameters);
     const parsed = JSON.parse(scalar(parser.query(sql)));
     if (parsed.error) throw Error(parsed.error_message || statementHint);
     if (parsed.statements?.length !== 1) throw Error(statementHint);
     const root = parsed.statements[0].node;
     if (!queryNodes.has(root?.type)) throw Error(statementHint);
 
-    const depends = new Set();
+    const depends = new Set(), bound = new Set();
     function visit(node, scope) {
       if (node === null || typeof node !== "object") return;
+      if (node.class === "PARAMETER") {
+        if (slots.get(node.query_location) !== node.identifier)
+          throw Error("Use :name for parameters instead of ? or $ markers.");
+        bound.add(node.query_location);
+      }
       // A CTE is local to its query. It never creates an edge in the catalog.
       if (Array.isArray(node.cte_map?.map)) {
         scope = new Set(scope);
@@ -145,11 +152,19 @@ import { createColumnTracer } from "./column-lineage.js";
       for (const child of Object.values(node)) visit(child, scope);
     }
     visit(root, new Set());
-    return {sql, depends:[...depends], root};
+    if (bound.size !== slots.size) throw Error("Use parameters only as scalar values.");
+    return {sql, depends:[...depends], root, values};
   }
 
-  function describe(sql, limit, inputName) {
-    const meta = connection.query("DESCRIBE " + sql);
+  function queryWithValues(sql, values) {
+    if (!values?.length) return connection.query(sql);
+    const statement = connection.prepare(sql);
+    try { return statement.query(...values); }
+    finally { statement.close(); }
+  }
+
+  function describe(sql, limit, inputName, values) {
+    const meta = queryWithValues("DESCRIBE " + sql, values);
     if (meta.numRows > limit) {
       if (inputName) changed(inputName, "extra columns exceed the " + limit + " column limit");
       throw Error("Choose up to " + limit + " columns.");
@@ -158,10 +173,10 @@ import { createColumnTracer } from "./column-lineage.js";
     return Array.from({length:meta.numRows}, (_, i) => [names.get(i), types.get(i)]);
   }
 
-  function inspect(input, limit) {
-    const {sql, depends} = validate(input);
+  function inspect(input, limit, parameters) {
+    const {sql, depends, values} = validate(input, "gold", parameters);
     const from = " FROM (\n" + sql + "\n)";
-    return {sql, depends, from, allColumns:describe("SELECT *" + from, limit)};
+    return {sql, depends, from, values, allColumns:describe("SELECT *" + from, limit, undefined, values)};
   }
 
   function addRelation(layer, name, sql, depends, materialize = false) {
@@ -400,18 +415,19 @@ import { createColumnTracer } from "./column-lineage.js";
     };
   }
 
-  function run({sql:input, guided = false, status:filter, inspectChecks = false}) {
+  function run({sql:input, guided = false, status:filter, inspectChecks = false, parameters}) {
     const start = performance.now();
     if (filter !== undefined && (guided !== true || !statusNames.includes(filter)))
       throw Error("Choose a valid status for the guided preview.");
-    const {sql, depends, from, allColumns} = inspect(input, guided === true ? catalogWidth : previewWidth);
+    if (guided && parameters?.length) throw Error("Use parameters in the SQL editor or a SQL cell.");
+    const {sql, depends, from, allColumns, values} = inspect(input, guided === true ? catalogWidth : previewWidth, parameters);
     const preview = guided === true ? guidedPreview(from, allColumns, filter, inspectChecks===true) : null;
     const columns = preview?.columns ?? allColumns;
     const fields = columns.map(([name]) => name), types = columns.map(([, type]) => type);
     // Let DuckDB render exact decimals, timestamps, and nested types. Avoid
     // passing them through Arrow's JS numbers before the user sees them.
     const query = preview?.query ?? "SELECT left(COLUMNS(*)::VARCHAR, 100001)" + from;
-    const result = connection.query(query + " LIMIT " + (previewSize + 1));
+    const result = queryWithValues(query + " LIMIT " + (previewSize + 1), values);
     const vectors = fields.map((_, i) => result.getChildAt(i));
     let length = 0;
     const rows = Array.from({length:Math.min(previewSize, result.numRows)}, (_, row) =>
@@ -427,28 +443,29 @@ import { createColumnTracer } from "./column-lineage.js";
     return reply;
   }
 
-  function profile(input) {
-    const {sql} = validate(input);
+  function profile({sql:input, parameters}) {
+    const {sql, values} = validate(input, "gold", parameters);
     const start = performance.now();
-    const report = connection.query("EXPLAIN (ANALYZE, FORMAT JSON) SELECT * FROM (\n" +
-      sql + "\n) LIMIT " + (previewSize + 1));
+    const report = queryWithValues("EXPLAIN (ANALYZE, FORMAT JSON) SELECT * FROM (\n" +
+      sql + "\n) LIMIT " + (previewSize + 1), values);
     const raw = report.getChildAt(1)?.get(0);
     if (typeof raw !== "string" || raw.length > 2000000) throw Error("Plan unavailable or too large.");
     let plan = JSON.parse(raw).operator?.[0];
-    // 2.0 wraps the measured query in collection and profiling operators.
-    while (["RESULT_COLLECTOR","EXPLAIN_ANALYZE"].includes(plan?.name))
+    // Prepared statements add an EXECUTE wrapper around the measured query.
+    while (["RESULT_COLLECTOR","EXPLAIN_ANALYZE","EXECUTE"].includes(plan?.name?.trim()) &&
+           plan.children?.length===1)
       plan = plan.children?.[0];
     if (!plan?.name)
       throw Error("No operator profile returned.");
     return {plan,ms:Math.round(performance.now()-start)};
   }
 
-  function exportParquet(input) {
-    const {sql} = validate(input);
+  function exportParquet({sql:input, parameters}) {
+    const {sql, values} = validate(input, "gold", parameters);
     // Export the original, full, typed query. The display projection and
     // preview limit never enter COPY. Drop the write buffer even on failure.
     try {
-      connection.query("COPY (\n" + sql + "\n) TO '" + output + "' (FORMAT PARQUET)");
+      queryWithValues("COPY (\n" + sql + "\n) TO '" + output + "' (FORMAT PARQUET)", values);
       return {bytes:db.copyFileToBuffer(output)};
     } finally {
       db.dropFile(output);
@@ -475,9 +492,9 @@ import { createColumnTracer } from "./column-lineage.js";
         const {sql, allColumns} = inspect(data.sql, catalogWidth);
         postMessage({canonicalSql:sql, allColumns});
       } else if (status === "ready" && data.op === "profile") {
-        postMessage(profile(data.sql));
+        postMessage(profile(data));
       } else if (status === "ready" && data.op === "export") {
-        const result = exportParquet(data.sql);
+        const result = exportParquet(data);
         postMessage(result, [result.bytes.buffer]);
       } else {
         throw Error("The worker isn't ready for that operation.");

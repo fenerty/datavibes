@@ -6,13 +6,13 @@ const kinds=["Folder","Query","Notebook","Dashboard"];
 const icon=type=>$(["workspaceNav","newQuery","notebook","dashboards"][kinds.indexOf(type)]).querySelector("svg").cloneNode(true);
 const label=item=>item.title??item.name;
 const parent=item=>item.parent??item.folder??0;
-const dirty=item=>item.sql!==item.original;
+const dirty=item=>item.sql!==item.original || JSON.stringify(item.parameters)!==JSON.stringify(item.originalParameters);
 const named=item=>item.folder!==undefined;
 const sort=(a,b)=>label(a).localeCompare(label(b),undefined,{numeric:true});
 
 // The workspace is an index over the real editor documents. Never synchronize
 // a second copy of the SQL or look up a document by its display name.
-export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,changed,positions,rememberPosition}) {
+export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,changed,positions,rememberPosition,closeQuery}) {
   const find=$("objectFind"), typeFilter=$("objectType"), tabs=$("openTabs");
   let current=0, folders=[], inactive=[], opened=[], expanded=new Set(), panel, deferredQuery;
   const draft=()=>state.drafts[state.active];
@@ -139,6 +139,7 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
         source.title=title;
         source.folder=id;
         source.original=source.sql;
+        source.originalParameters=source.parameters;
         for (const key of ["note","target","layer","name"]) delete source[key];
         dismiss();
         show("editor");
@@ -148,6 +149,7 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
       if (state.drafts.length>=maxDrafts) throw Error("This workspace has reached its query limit.");
       const sql=source?.sql || "";
       const copy={folder:id,title,sql,original:sql};
+      if (source?.parameters) copy.originalParameters=copy.parameters=source.parameters;
       state.drafts.push(copy);
       dismiss();
       open("Query",copy);
@@ -358,6 +360,8 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     $("examples").value=state.active;
   }
   function closeTab(tab,active) {
+    if (tab.type==="Query") closeQuery(tab.item);
+    if (tab.type==="Notebook") notebook.closeTab(tab.item);
     const index=opened.indexOf(tab);
     opened.splice(index,1);
     if (tab.item!==active) {
@@ -429,6 +433,7 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     const item=draft();
     if (!named(item)) return createQuery(item);
     item.original=item.sql;
+    item.originalParameters=item.parameters;
     edit();
     changed();
   };
@@ -452,12 +457,15 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
         if (end) pre.append("\n"+lines.slice(last).join("\n"));
       }
       side.append(node("h3",heading),pre);
+      const definitions=lines===saved?item.originalParameters:item.parameters;
+      if (definitions) side.append(node("p",definitions.map(p=>p.name+" · "+p.type).join(", ")));
       box.append(side);
     }
     modal("Compare · "+item.title,box,node("p",dirty(item)?
       "Restoring replaces your working edits. Your data and catalog views stay unchanged.":"Working SQL matches the saved query."));
     if (dirty(item)) action("Restore saved SQL",()=>{
       item.sql=item.original;
+      item.parameters=item.originalParameters;
       dismiss();
       selectDraft(state.active);
       changed();

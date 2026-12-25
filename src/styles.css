@@ -107,7 +107,8 @@ p {color:var(--quiet)}
 #paint {scrollbar-color:transparent transparent}
 
 #sql {background:transparent; resize:none; color:transparent; caret-color:var(--ink); border:none; outline:none}
-#sql::selection {background:#a5cafd80; color:transparent}
+#sql::selection {background:#65a8f570; color:transparent}
+:root[data-theme="dark"] #sql::selection {background:#619ee759}
 .keyword {color:var(--blue)}
 .number {color:var(--number)}
 .literal {color:var(--teal)}
@@ -858,3 +859,5 @@ header button.theme-toggle svg {
 @@NOTEBOOK@@
 @@OBJECTS@@
 @@RECENT@@
+@@EDITOR@@
+@@COMPLETION@@

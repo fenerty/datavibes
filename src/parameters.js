@@ -1,0 +1,144 @@
+// Keep the interactive editor and the worker on the same lexical rules. The
+// worker also checks marker locations against DuckDB's parsed SQL and validates
+// the translated statement with its normal parsed-query policy.
+const word = /[A-Za-z0-9_$\u0080-\uffff]/;
+const identifier = /[a-z_][a-z_0-9]*/iy;
+const dollarTag = /\$(?:[a-z_\u0080-\uffff][a-z_0-9\u0080-\uffff]*)?\$/iy;
+
+export function validName(name) {
+  return typeof name === "string" && /^[a-z_][a-z_0-9]{0,62}$/i.test(name);
+}
+
+// UTF-16 half-open offsets, including the delimiters. Unfinished text is a
+// normal editor state. Do not offer parameters or completions inside it.
+export function sqlRanges(sql) {
+  const ranges = [];
+  for (let i = 0; i < sql.length;) {
+    const start = i, c = sql[i++];
+    if (c === "-" && sql[i] === "-") {
+      while (i < sql.length && sql[i] !== "\n" && sql[i] !== "\r") i++;
+      ranges.push({start, end:i, kind:"comment", closed:i < sql.length});
+    } else if (c === "/" && sql[i] === "*") {
+      let depth = 1;
+      i++;
+      while (i < sql.length && depth) {
+        if (sql.startsWith("/*", i)) { depth++; i += 2; }
+        else if (sql.startsWith("*/", i)) { depth--; i += 2; }
+        else i++;
+      }
+      ranges.push({start, end:i, kind:"comment", closed:!depth});
+    } else if (c === "'" || c === '"') {
+      const escape = c === "'" && /[eE]/.test(sql[start-1] || "") && !word.test(sql[start-2] || "");
+      let closed = false;
+      while (i < sql.length) {
+        const next = sql[i++];
+        if (escape && next === "\\" && i < sql.length) i++;
+        else if (next === c) {
+          if (sql[i] === c) i++;
+          else { closed = true; break; }
+        }
+      }
+      ranges.push({start:escape ? start-1 : start, end:i, kind:c === '"' ? "identifier" : "string", closed});
+    } else if (c === "$" && !word.test(sql[start-1] || "")) {
+      dollarTag.lastIndex = start;
+      const tag = dollarTag.exec(sql)?.[0];
+      if (!tag) continue;
+      const close = sql.indexOf(tag, start + tag.length);
+      i = close < 0 ? sql.length : close + tag.length;
+      ranges.push({start, end:i, kind:"string", closed:close >= 0});
+    }
+  }
+  return ranges;
+}
+
+export function markers(sql) {
+  const result = [];
+  const ranges = sqlRanges(sql);
+  let k = 0;
+  for (let i = 0; i < sql.length;) {
+    if (ranges[k]?.start <= i) {
+      i = ranges[k++].end;
+      continue;
+    }
+    const start = i++;
+    if (sql[start] !== ":") continue;
+    // Keep casts, struct fields and slices such as {'total':amount} and
+    // rides[:last] intact. A parameter starts a new scalar expression.
+    const before = sql[start-1] || "";
+    if (word.test(before) || /[:'")\]]/.test(before)) continue;
+    if (before === "[" && (word.test(sql[start-2] || "") || /['")\]]/.test(sql[start-2] || ""))) continue;
+    identifier.lastIndex = i;
+    const name = identifier.exec(sql)?.[0];
+    if (name && !word.test(sql[i + name.length] || "")) {
+      i += name.length;
+      result.push({start, end:i, name});
+    }
+  }
+  return result;
+}
+
+export function markerNames(sql) {
+  return [...new Set(markers(sql).map(m => m.name))];
+}
+
+export function validateValue(type, value) {
+  if (typeof value !== "string" || !value.length) throw Error("Enter a value.");
+  if (value.length > 16000 || value.includes("\0")) throw Error("Use up to 16,000 characters without null bytes.");
+  if (type === "text") return "VARCHAR";
+  if (type === "date") {
+    if (!/^\d{4}-\d\d-\d\d$/.test(value) || value.startsWith("0000") ||
+        !Number.isFinite(Date.parse(value)) || new Date(value).toISOString().slice(0, 10) !== value)
+      throw Error("Enter a valid date in YYYY-MM-DD format.");
+    return "DATE";
+  }
+  if (type !== "number") throw Error("Choose Text, Number or Date.");
+  const number = value.trim();
+  if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(number)) throw Error("Enter a number.");
+  if (/[eE]/.test(number)) {
+    if (!Number.isFinite(Number(number)) || (Number(number) === 0 && /[1-9]/.test(number.split(/[eE]/)[0])))
+      throw Error("Enter a number in range.");
+    return "DOUBLE";
+  }
+  // Send the original string to DuckDB. Never round cents or long identifiers
+  // through a JS number. Type widths come only from bounded digit counts.
+  const [whole, fraction = ""] = number.replace(/^[+-]?0*/, "").split(".");
+  const width = whole.length + fraction.length;
+  if (width > 38) throw Error("Use at most 38 digits for an exact number.");
+  if (!fraction.length && width <= 18) return "BIGINT";
+  return "DECIMAL(" + Math.max(18, width) + "," + fraction.length + ")";
+}
+
+// Generate numbered placeholders in first-use order. Only the validated cast
+// type and position enter SQL. Prepared statements receive strings separately.
+// Keep UTF-8 offsets so the worker can verify that each slot is a parameter
+// expression in the parsed statement, and no other placeholders are present.
+export function prepareParameters(input, parameters = []) {
+  if (!Array.isArray(parameters) || parameters.length > 32) throw Error("Use up to 32 named parameters.");
+  const slots = new Map(), values = [];
+  if (!parameters.length) return {sql:input, slots, values};
+  const definitions = new Map();
+  for (const item of parameters) {
+    if (!validName(item?.name) || definitions.has(item.name)) throw Error("Use distinct, valid parameter names.");
+    const {name, type, value} = item;
+    let cast;
+    try { cast = validateValue(type, value); }
+    catch (error) { throw Error(":" + name + " · " + error.message); }
+    definitions.set(name, {value, cast});
+  }
+  const encoder = new TextEncoder();
+  let sql = "", offset = 0, previous = 0;
+  for (const {start, end, name} of markers(input)) {
+    const binding = definitions.get(name);
+    if (!binding) throw Error("Enter a value for :" + name + ".");
+    binding.position ??= values.push(binding.value);
+    const prefix = input.slice(previous, start) + "(";
+    const expr = "$" + binding.position + "::" + binding.cast + ")";
+    sql += prefix + expr;
+    offset += encoder.encode(prefix).length;
+    slots.set(offset, String(binding.position));
+    offset += expr.length;
+    previous = end;
+  }
+  if (values.length !== definitions.size) throw Error("Supply values only for named parameters in this statement.");
+  return {sql:sql + input.slice(previous), slots, values};
+}

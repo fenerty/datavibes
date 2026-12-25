@@ -1,0 +1,18 @@
+.sql-measure {position:fixed;visibility:hidden;white-space:pre;font-variant-ligatures:none}
+.sql-complete {position:fixed;z-index:12;overflow:auto;overscroll-behavior:contain;
+ width:344px;padding:3px;background:var(--surface);color:var(--ink);
+ border:1px solid var(--edge);border-radius:5px;box-shadow:0 4px 14px #0002;scrollbar-width:thin}
+.sql-option {display:flex;align-items:center;gap:8px;padding:4px 8px;border-radius:3px;
+ font:13px/20px var(--mono);cursor:pointer;white-space:nowrap}
+.sql-option:hover {background:var(--wash)}
+.sql-option[aria-selected=true] {background:color-mix(in srgb,var(--blue) 13%,var(--surface));color:var(--blue)}
+.sql-option>span,.sql-option>small {overflow:hidden;text-overflow:ellipsis}
+.sql-option>small {flex:none;margin-left:auto;max-width:50%;color:var(--quiet);font:12px var(--ui)}
+.sql-option .sql-kind {flex:none;width:15px;display:grid;place-items:center;line-height:16px;color:var(--blue)}
+.sql-kind.field::before,.sql-kind.table::before {content:"";border:1px solid currentColor;border-radius:2px;width:12px;height:12px;
+ background:linear-gradient(90deg, transparent 34%, currentColor 34% 66%, transparent 66%)}
+.sql-kind.table::before {background:linear-gradient(90deg, transparent 46%,currentColor 46% 54%,transparent 54%),
+ linear-gradient(transparent 33%,currentColor 33% 42%,transparent 42% 68%,currentColor 68% 76%,transparent 76%)}
+.sql-kind.keyword::before {content:"{}";color:var(--purple);font-weight:500}
+.sql-kind.function::before {content:"ƒ";color:var(--teal);font:italic 600 16px var(--ui)}
+@media (forced-colors:active) {.sql-option[aria-selected=true] {outline:1px solid Highlight}}

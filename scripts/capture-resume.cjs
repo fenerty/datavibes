@@ -40,6 +40,8 @@ async function captureResume({page,shot,open}) {
   assert.equal(await editor.inputValue(),working);
   assert.equal(await editor.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),"15");
   assert.equal(await page.locator("#results td").count(),0);
+  // Collapse the restored selection before running the whole query.
+  await editor.press("ArrowRight");
   await page.click("#run");
   await page.locator("#results td").first().waitFor();
   assert.deepEqual(await page.locator("#results td").allTextContents(),["36"]);

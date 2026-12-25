@@ -54,6 +54,7 @@
         <a href="#notebook"><span>10</span> Use a SQL notebook</a>
         <a href="#objects"><span>11</span> Organize your work</a>
         <a href="#resume"><span>12</span> Resume a workspace</a>
+        <a href="#editor"><span>13</span> Use the SQL editor</a>
         <p>Open the workspace in a second tab. Select any screenshot to see it full size.</p>
       </nav>
       <div class="chapters">
@@ -549,7 +550,7 @@ WHERE dv_status = 'accepted'</code></pre>
           </div>
           <h3>Try an unfinished edit</h3>
           <p>Add <code>AND dv_value &lt; 15</code> on a new line. Select the number <strong>15</strong>. Skip <strong>Save query</strong> so you can compare the two versions later. At the bottom, wait for <strong>Workspace saving…</strong> to change to <strong>Workspace saved</strong> before reloading the page.</p>
-          <p>Look for the <strong>Short rides</strong> tab with <strong>15</strong> still selected. Results start empty. Choose <strong>Run</strong> to check for <strong>36 miles</strong>. Use <strong>Compare</strong> to see that the saved query still has the original rule.</p>
+          <p>Look for the <strong>Short rides</strong> tab with <strong>15</strong> still selected. Results start empty. Click at the end of the SQL to clear the selection, then choose <strong>Run</strong> to check for <strong>36 miles</strong>. Use <strong>Compare</strong> to see that the saved query still has the original rule.</p>
           <aside><strong>Use a trusted browser profile.</strong> The browser keeps your project, including SQL, notes, filters and edits. Source files and results stay out of the copy. Other users of this profile and pages on the same origin can access it. Clearing site data can erase it. Keep your inputs and a separate <a href="#share">project download</a>.</aside>
         </div>
         <div class="step">
@@ -573,6 +574,55 @@ WHERE dv_status = 'accepted'</code></pre>
             <li>If <strong>Reconnect workspace</strong> appears, review any changes. Allow access or select the missing inputs, then choose <strong>Open workspace</strong>. Check new files in <strong>Review folder changes</strong> before continuing.</li>
           </ol>
           <aside>Opening <code>datavibes.html</code> directly or leaving connections off means choosing your inputs again. The hosted site, launcher and downloaded file use separate browser storage. A project download lets you move between them.</aside>
+        </div>
+      </section>
+      <section id="editor">
+        <div class="step">
+          <h2><span>13</span> Use the SQL editor</h2>
+          <p class="lead">How much of your week came from rides under 15 miles? Start with the five rides, then try different distance limits without rewriting the query.</p>
+          <h3>Find the right column</h3>
+          <p>In the <a href="#build">cycling example</a>, choose <strong>New → SQL query</strong>. Paste the query below and choose <strong>Run</strong>. We’ve included a mistake so you can practice fixing it. Look for the error about <code>distance</code>.</p>
+          <pre><code>SELECT weekday, distance::INT AS miles
+FROM silver.rides
+WHERE dv_status = 'accepted'
+ORDER BY ride_id;</code></pre>
+          <p>On the first line, select just <code>distance</code> and type <code>dv_</code>. Press <strong>Ctrl+Space</strong> for suggestions. Use the arrow keys to highlight <strong>dv_value</strong> and press Enter.</p>
+          <figure>
+            <a href="images/editor-completion.png" target="_blank" rel="noopener"><img src="images/editor-completion.png" width="1360" height="630" loading="lazy" alt="The SQL editor suggests four fields starting with dv_ from silver.rides. The numeric field dv_value is highlighted."></a>
+            <figcaption>The editor fills in <code>"dv_value"</code> with double quotes. Keep the rest of the line, including <code>::INT</code> to display whole miles.</figcaption>
+          </figure>
+          <p>Choose <strong>Run</strong> again. You should see <strong>30, 25, 13, 10 and 13</strong> miles in ride order. Both 13-mile rides count because they have different ride IDs.</p>
+        </div>
+        <div class="step">
+          <h3>Change the distance limit</h3>
+          <p>Leave the first query in place. Paste this second query on a new line below it. The colon in <code>:max_miles</code> creates an input above the editor. This is a parameter, a value you can change between runs.</p>
+          <pre><code>SELECT sum(dv_value)::INT AS miles
+FROM silver.rides
+WHERE dv_status = 'accepted'
+  AND dv_value &lt; :max_miles;</code></pre>
+          <ol>
+            <li>Beside <strong>max_miles</strong>, change <strong>Text</strong> to <strong>Number</strong> and enter <strong>15</strong>. Choose <strong>Save query</strong>, name it <strong>Ride distances</strong> and choose <strong>Save</strong>.</li>
+            <li>Highlight the entire second statement, from <code>SELECT sum</code> through the final semicolon. Choose <strong>Run selection</strong>. The three short rides add up to <strong>36 miles</strong>.</li>
+          </ol>
+          <figure>
+            <a href="images/editor-parameter.png" target="_blank" rel="noopener"><img src="images/editor-parameter.png" width="1360" height="850" loading="lazy" alt="Ride distances contains two SQL statements. Only the second is selected. With max_miles set to Number and 15, the result is 36 miles."></a>
+            <figcaption>Highlight one statement at a time. Ctrl+Enter or ⌘+Enter also runs the selection.</figcaption>
+          </figure>
+          <p>Change <strong>15</strong> to <strong>31</strong>. The old result clears. Run the same selection again. All five rides now qualify, so you get <strong>91 miles</strong>.</p>
+        </div>
+        <div class="step">
+          <h3>Trace a run back to its SQL</h3>
+          <p>Open <strong>Query history</strong> and select the latest statement. Check the source, duration and rows returned. Both totals show <strong>1</strong> row because each query returned one sum. The earlier ride list returned five rows.</p>
+          <figure>
+            <a href="images/editor-history.png" target="_blank" rel="noopener"><img src="images/editor-history.png" width="1360" height="680" loading="lazy" alt="Query history shows one failed statement, a five-row ride list and two one-row totals. Query details shows the selected SQL and the max_miles parameter type."></a>
+            <figcaption>History keeps the SQL you ran. Opening a selection brings back just that statement, even when the saved query contains both.</figcaption>
+          </figure>
+          <ol>
+            <li>Choose <strong>Measure plan</strong>, enter <strong>15</strong> and confirm. History keeps the type but discards the value. Using 15 repeats the earlier short-ride filter on the current data. Select a step to see its measured time and rows out. <strong>Estimated Cardinality</strong>, when available, is DuckDB’s prediction.</li>
+            <li>Close the plan and choose <strong>Open in editor</strong>. The statement opens in a new tab with <strong>Number</strong> selected and the value blank. Your original <strong>Ride distances</strong> tab still holds both statements.</li>
+            <li>Back in <strong>Query history</strong>, change <strong>All statuses</strong> to <strong>Failed</strong>. Select the first attempt to see the error about <code>distance</code>. You can reopen it to try the fix again.</li>
+          </ol>
+          <aside><strong>Keep the query for next week.</strong> <a href="#share">Save the entire workspace</a> to keep the SQL and parameter types. Enter fresh values when you return. History keeps up to 100 runs in this session, including <a href="#notebook">notebook</a> SQL cells. <strong>Clear history</strong> removes the list and leaves your saved work intact.</aside>
         </div>
       </section>
       </div>
