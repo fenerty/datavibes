@@ -86,6 +86,10 @@ function readBoard(board) {
   const widgets = Array.from(board.widgets, readWidget);
   const filters = Array.from(board.filters, f => ({source:source(f?.source), column:column(f.column)}));
   const design = {name:label(board.name, 80), source:source(board.source), widgets, filters};
+  if (board.folder!==undefined) {
+    check(Number.isSafeInteger(board.folder) && board.folder>=0);
+    if (board.folder) design.folder=board.folder;
+  }
   if (board.exportSettings !== undefined) design.exportSettings = readExportSettings(board.exportSettings, widgets);
   return design;
 }

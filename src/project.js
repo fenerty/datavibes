@@ -5,7 +5,7 @@ import { validatePattern } from "./folder-files.js";
 import { readAnnotations, validateAnnotations } from "./catalog-model.js";
 
 export const maxProjectBytes = 2_000_000;
-export const maxProjectVersion = 9;
+export const maxProjectVersion = 10;
 export const keyOf = t => t.layer + "." + t.name;
 export const quoted = name => '"' + name.replaceAll('"', '""') + '"';
 export const queryOf = t => "SELECT " + (t.columns.length > 150
@@ -47,7 +47,7 @@ export function recipe(project, catalog, workspace) {
   if (annotations.length) base.annotations=annotations;
   if (saved && (project.jobs || saved.panel==="jobs"))
     base.jobs=readJobs(project.jobs || {runs:[],checks:[]});
-  const version=saved?.notebook?9:base.jobs?8:annotations.length || saved?.panel==="quality" ? catalogVersion(annotations) :
+  const version=saved?.organizer?10:saved?.notebook?9:base.jobs?8:annotations.length || saved?.panel==="quality" ? catalogVersion(annotations) :
     saved?.boards?dashboardVersion(saved.boards):inputs.some(t=>t.pattern)?3:saved?2:1;
   return saved?{version,name:projectName(project.name || "Workspace"),...base,workspace:saved}:
     {version,...base};
@@ -58,6 +58,8 @@ export function projectDocument(project,catalog,workspace) {
   const spec=recipe(project,catalog,workspace);
   const json=JSON.stringify(spec,null,2);
   if (new Blob([json]).size>maxProjectBytes) {
+    if (spec.workspace?.organizer)
+      throw Error("Project exceeds 2 MB. Shorten drafts or notebooks. Saving only definitions omits workspace folders, queries and notebooks.");
     if (spec.workspace?.notebook)
       throw Error("Project exceeds 2 MB. Shorten the notebook or other drafts. Saving only definitions omits all notebook cells.");
     throw Error(workspace ?
@@ -75,8 +77,13 @@ export function parseRecipe(text) {
   if (!Number.isInteger(data?.version) || data.version<1 || data.version>maxProjectVersion ||
       !Array.isArray(data.inputs) || !Array.isArray(data.views))
     throw Error("Choose a version 1 through "+maxProjectVersion+" datavibes project.");
-  if ((data.version===9)!==(data.workspace?.notebook!==undefined) ||
-      (data.version<9 && data.workspace?.panel==="notebook"))
+  const w=data.workspace;
+  const placed=items=>Array.isArray(items) && items.some(item=>item?.folder!==undefined);
+  if (data.version<10 && (w?.organizer!==undefined || w?.panel==="workspace" ||
+      w?.notebook?.folder!==undefined || placed(w?.boards?.items) || placed(w?.drafts)))
+    throw Error("Workspace folders and saved queries require a version 10 project.");
+  if ((data.version===9 && w?.notebook===undefined) ||
+      (data.version<9 && (w?.notebook!==undefined || w?.panel==="notebook")))
     throw Error("Version 9 requires a notebook. Earlier versions cannot include one.");
   const hasJobs="jobs" in data || data.workspace?.panel==="jobs";
   if (data.version<8 && hasJobs)
@@ -136,9 +143,10 @@ export function parseRecipe(text) {
   }
   if (data.version===1 || (data.version===3 && !("workspace" in data))) return base;
   const workspace=readWorkspace(data.workspace);
+  if (data.version===10 && !workspace.organizer) throw Error("Version 10 requires workspace settings.");
   if (data.version<6 && workspace.boards && dashboardVersion(workspace.boards)!==data.version)
     throw Error("Version 5 requires a saved dashboard export. Older versions cannot include one.");
-  if (workspace.selected ? !seen.has(workspace.selected) : seen.size>0 || !["editor","jobs","notebook"].includes(workspace.panel))
+  if (workspace.selected ? !seen.has(workspace.selected) : seen.size>0 || !["editor","jobs","notebook","workspace"].includes(workspace.panel))
     throw Error("The selected table is missing from this project.");
   for (const board of workspace.boards?.items || []) {
     for (const {source} of [board,...board.widgets,...board.filters])
