@@ -1,0 +1,134 @@
+import {$,button,field,node,select} from "./dom.js";
+import {keyOf} from "./project.js";
+import {catalogImpact} from "./catalog-impact.js";
+
+export function lineage({inspect,t,state,follow,showPanel,column,inspectChart,source},labels) {
+  const toolbar = node("div",null,"catalogRow");
+  const selected = t.columns.some(([key])=>key===column) ? column : "";
+  const picker = select([["","All columns"],...t.columns.map(([key])=>[key,key])],selected);
+  picker.onchange = () => {
+    showPanel("lineage",picker.value || null);
+    $("catalogTrace").focus();
+  };
+  picker.id = "catalogTrace";
+  toolbar.append(node("h3",selected ? "Column lineage" : "Table lineage"),field("Trace column",picker));
+  const graph = node("div",null,"flow catalogFlow");
+  const key = keyOf(t);
+  const trace=catalogImpact({catalog:state.catalog,annotations:state.project.annotations,boards:state.boards},
+    key,selected || undefined);
+  const {upstream:inputs,downstream:outputs}=trace;
+
+  function link({table,column,complete}, current) {
+    const card = current ? node("div",null,"node catalogTarget") :
+      button(null,()=>follow(table,column),"node");
+    card.classList.add(table.split(".")[0]);
+    card.append(node("span",table));
+    if (column !== undefined) card.append(node("strong",column));
+    if (complete === false) card.append(node("small","Partial trace"));
+    return card;
+  }
+
+  function cards(parent,entries) {
+    const groups=new Map();
+    for (const item of entries) {
+      if (!groups.has(item.table)) groups.set(item.table,[]);
+      groups.get(item.table).push(item);
+    }
+    for (const [table,columns] of groups) {
+      if (columns.length===1) {
+        parent.append(link(columns[0]));
+        continue;
+      }
+      const card=node("div",null,"node catalogGroup "+table.split(".")[0]);
+      card.setAttribute("role","group");
+      card.setAttribute("aria-label",table);
+      const head=button(null,()=>follow(table));
+      head.append(node("span",table));
+      card.append(head);
+      for (const {column,complete} of columns) {
+        const field=button(column,()=>follow(table,column));
+        if (!complete) field.append(node("small","Partial trace"));
+        card.append(field);
+      }
+      parent.append(card);
+    }
+  }
+
+  function branch(title, entries, none) {
+    const box = node("div");
+    box.append(node("h3",title));
+    if (!entries.length) box.append(node("p",none,"catalogHint"));
+    const direct = node("div",null,"catalogBranch");
+    const more = node("details",null,"projectReview");
+    const distant = entries.filter(e=>e.depth>1);
+    if (distant.length) more.append(node("summary",distant.length + " indirect"));
+    cards(direct,entries.filter(e=>e.depth===1));
+    cards(more,distant);
+    if (distant.length) direct.append(more);
+    box.append(direct);
+    graph.append(box);
+  }
+  const center = node("div");
+  center.append(node("h3",selected ? "This column" : "This table"),
+    link({table:key,column:selected || undefined},true));
+  branch(selected ? "Source columns" : "Inputs",inputs,
+    t.layer==="bronze" ? "Original data" : !trace.complete ? "Unresolved" : selected ? "No column inputs" : "No table inputs");
+  graph.append(center);
+  branch(selected ? "Downstream columns" : "Downstream views",outputs,selected ? "None traced in views" : "None");
+  inspect.append(toolbar,graph);
+  if (!trace.complete) inspect.append(node("p",
+    "Partial lineage. Some expressions could not be resolved. Check the SQL for other inputs.","catalogCaution"));
+  if (source) {
+    const original=source.renames?.find(([name])=>name===selected)?.[1];
+    inspect.append(node("p","File boundary · "+(original?"File column "+original+" supplies "+selected+". ":"")+
+      "Earlier transformations, including Python and materialized dbt steps, are unknown.","catalogHint"));
+  } else if (selected) {
+    inspect.append(node("p","Follows values in saved views. Filters and joins can change which rows contribute.","catalogHint"));
+  } else {
+    inspect.append(node("p","Select a table to explore its dependencies or choose a column to trace its values.","catalogHint"));
+  }
+  const areas=node("div",null,"catalogImpact");
+  function section(title,items,render) {
+    if (!items.length) return;
+    const block=node("section");
+    const heading=node("h3",title);
+    heading.append(node("span",items.length,"catalogCount"));
+    block.append(heading);
+    const list=node("div",null,"impactList");
+    for (const item of items) list.append(render(item));
+    block.append(list);
+    areas.append(block);
+  }
+  function entry(title,description,go) {
+    const item=button(null,go,"impactLink");
+    const label=node("span",title);
+    label.append(node("small",description));
+    item.append(label);
+    return item;
+  }
+  function detail(item) {
+    if (item.scope==="possible") return "Possible row impact · "+item.via;
+    return item.depth?"Via "+item.via:"Uses this "+(selected?"column":"table");
+  }
+  section("Quality checks",trace.checks,item=>{
+    const label=labels[item.type][0]+" · "+item.table+(item.column?"."+item.column:"");
+    const action=entry(label,detail(item),()=>follow(item.table,item.column,"quality",item.type));
+    const result=state.quality.find(q=>q.table===item.table && q.column===item.column && q.type===item.type);
+    if (result) action.append(node("span",result.passed?"Passed":"Failed","catalogStatus "+(result.passed?"pass":"fail")));
+    return action;
+  });
+  section("Dashboard items",trace.charts,item=>{
+    const kind={filter:"Filter",exportFilter:"Export filter",counter:"Counter",table:"Table",bar:"Bar",line:"Line"};
+    const suffix=item.exported?" · Included in export":"";
+    return entry(item.name+" / "+item.title,(kind[item.kind] || "Chart")+" · "+detail(item)+suffix,()=>inspectChart(item));
+  });
+  if (areas.childElementCount) inspect.append(areas);
+  if (trace.related.length) {
+    const more=node("details",null,"projectReview impactRelated");
+    more.append(node("summary","Other dependent views · "+trace.related.length),
+      node("p","These views depend on the table. A value path from this column is unconfirmed.","catalogHint"));
+    for (const item of trace.related) more.append(entry(item.table,
+      item.complete?"Check filters and joins":"Partial trace",()=>follow(item.table)));
+    inspect.append(more);
+  }
+}

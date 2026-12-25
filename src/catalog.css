@@ -49,7 +49,28 @@
 .catalogColumns td:nth-child(3) {white-space:pre-wrap}
 .catalogColumns th:first-child,.catalogColumns th:nth-child(2) {width:20%}
 .catalogColumns th:nth-child(4) {width:22%}
-.catalogColumns th:last-child {width:52px}
+.catalogColumns th:last-child {width:86px}
+.catalogColumns .catalogControls {gap:2px;flex-wrap:nowrap}
+.catalogMore {letter-spacing:1px;padding-inline:7px}
+.catalogHeading .catalogControls {margin-left:auto;justify-content:flex-end}
+.catalogMenu {position:relative}
+.catalogMenu > div {position:absolute;right:0;top:calc(100% + 4px);background:var(--surface);z-index:3;
+  padding:4px;border-radius:6px;border:1px solid var(--rule);box-shadow:0 3px 14px #0002}
+.catalogMenu > div button {display:block;width:100%;border:0;padding:7px 10px;white-space:nowrap;text-align:left}
+.catalogGrid tr.catalogSelected {background:color-mix(in srgb,var(--action) 7%,var(--surface));box-shadow:inset 2px 0 var(--action)}
+.catalogBack {margin:0 0 5px;padding-left:0;text-align:left;overflow-wrap:anywhere}
+#dashboard .catalogBack {margin:10px 16px 0}
+.catalogDestination:focus {outline:2px solid var(--focus);outline-offset:2px}
+#inspect .catalogImpact {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:14px;margin-top:18px}
+.impactList {max-height:320px;overflow:auto;border-block:1px solid var(--rule)}
+.impactLink {display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left;
+  font:500 13px/19px var(--ui);color:var(--blue);background:transparent;border:0;padding:8px 10px;border-radius:0;overflow-wrap:anywhere}
+.impactLink + .impactLink {border-top:1px solid var(--rule)}
+.impactLink small {display:block;color:var(--quiet);font:12px/18px var(--ui)}
+.impactLink:focus-visible {outline-offset:-2px}
+.impactLink:hover {background:var(--wash)}
+.impactRelated {margin-top:12px}
+#tree button small {font:12px/1.45 var(--ui);margin-top:3px}
 .catalogColumns td:last-child {padding-block:4px}
 .catalogMissing::before {content:"—";color:var(--quiet)}
 .catalogQuality .catalogControls {gap:4px}
@@ -83,6 +104,14 @@
   border-top:1px solid var(--rule);font-weight:400;white-space:pre-wrap}
 .catalogFlow .node small {display:block;font:12px var(--ui);color:var(--bronze);margin-top:6px}
 .catalogFlow button.node:hover {border-color:var(--action);color:var(--blue)}
+.catalogFlow .node.catalogGroup {padding:0;overflow:hidden}
+.catalogGroup button {display:block;width:100%;text-align:left;border:0;border-radius:0;background:none;
+  padding:7px 9px;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;color:inherit}
+.catalogGroup button:first-child {background:var(--fog);font-weight:600}
+.catalogGroup button+button {border-top:1px solid var(--rule)}
+.catalogGroup button:hover {color:var(--blue);background:var(--wash)}
+.catalogGroup button:focus-visible {outline-offset:-2px}
+#sample .catalogSelected {background:color-mix(in srgb,var(--action) 8%,var(--surface));color:var(--blue)}
 .catalogFlow .node.catalogTarget {background:color-mix(in srgb,var(--action) 7%,var(--surface));
   border-color:var(--action);color:var(--blue);width:calc(100% - 6px);margin:15px 3px 0}
 .catalogFlow .projectReview {text-align:left;margin:0}
@@ -112,7 +141,7 @@
 }
 @container catalog (max-width:640px) {
   .catalogGrid :is(th,td) {padding-inline:8px}
-  .catalogTabs {gap:12px}
+  .catalogTabs {gap:10px;flex-wrap:wrap}
   .catalogTabs button {font-size:13px}
   #inspect .catalogFlow {display:grid;grid-template-columns:1fr;gap:28px;padding:12px}
   .catalogFlow > div+div::before {content:"↓";top:-27px;left:48%}
@@ -137,8 +166,10 @@
 }
 @container catalog (max-width:410px) {
   .catalogRow input {width:145px}
-  .catalogTabs {gap:2px 12px;flex-wrap:wrap}
+  .catalogTabs {gap:6px;justify-content:space-between;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
   .catalogTabs button {font-size:12px;padding-inline:0}
+  .catalogTabs button:focus-visible {outline-offset:-2px}
+  .sampleSuffix {display:none}
   .catalogTabs .catalogCount {display:none}
   .catalogControls {gap:4px}
 }

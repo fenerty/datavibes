@@ -189,7 +189,7 @@ dialog form button {float:right; font-size:20px; padding:1px 10px}
   nav button {padding:7px 9px}
   nav .workspaceViews {flex:auto}
   nav .workspaceViews button {flex:auto}
-  #browse {display:block!important; border:1px solid var(--rule); border-bottom:none; min-height:40px;
+  #browse {display:block!important;overflow-wrap:anywhere;border:1px solid var(--rule);border-bottom:none;min-height:40px;
     width:100%; padding-inline:var(--gutter-x); text-align:left; color:var(--blue); border-radius:8px 8px 0 0; background:var(--surface)}
   #browse::before {content:"☰"; margin-right:8px}
   #browse[aria-expanded=false]~#sidebar {display:none}

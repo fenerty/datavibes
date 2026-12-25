@@ -86,15 +86,16 @@ Choose **New → Notebook**. Name it, press Enter and run `SELECT * FROM gold.we
 
 Select a table in the tree or open **Catalog**. In **Overview**, document what a row represents and add tags with **Edit details**. Use a column's pencil for a definition, unit, or identifier note. Search across descriptions and tags with Ctrl+K or the catalog filter. Tags never restrict access.
 
-- **Sample data** shows up to five records.
+- **Sample data** shows up to five records. Search for a field such as `gold.weekly_miles.by_ride_id` to highlight it in Overview and Sample data. Wide samples include the selected field and up to nine others.
+- **Profile** scans the selected column when you choose **Run profile**. Check the row count, nulls, distinct values, minimum, maximum and eight most frequent non-null values. The percentages use all rows. Text sorts as text, so an ID such as `003` keeps its leading zeros. A large scan can reach the browser worker's time or memory limit. You can stop a scan and run it again.
 - **Quality** checks all rows for missing, blank, duplicate, or out-of-range values. It also checks accepted values, relationships, balances, and sums by key. A table can be required to contain rows. Select **Run checks** to see failures, **View SQL** to inspect the generated rule, or **View failed rows** to query the records. A check flags issues without removing rows.
-- **Lineage** shows direct table references. Choose a column to trace value inputs and downstream uses through saved views. Expand indirect links to see earlier sources. Filters and join conditions also affect results. Check the SQL if a trace is partial.
+- **Lineage** shows direct references and expandable indirect links. Follow a value through saved views, jump to an affected expectation or dashboard item and return to the same field. A possible row impact means the table contributes records but the selected value has no confirmed path to that item. Inspect the SQL for filters, joins and partial traces. The trace stops at input files.
 
 ![A Silver mileage column traced to two Bronze exports and three Gold calculations](site/guide/images/catalog-lineage.png)
 
 Try the [illustrated catalog exercise](https://datavibes.apf.fyi/guide/#catalog). On the built-in `silver.rides` view, a **Unique** expectation on `ride_id` flags both entries with ID 003. The repeat rule in the pipeline still accepts one ride.
 
-**Open and run** and folder refreshes recalculate expectations. Review the affected tables before applying a refresh. The browser lets you inspect failed data. The [CLI](docs/CLI.md) can read and edit annotations, trace columns, and report failures as JSON. A failed expectation stops CLI validation, build, and Parquet export.
+**Open and run** and file or folder refreshes recalculate expectations. Review the affected tables before applying a refresh. **Back to Quality** returns from the failed records to their rule. The [CLI](docs/CLI.md) can read and edit annotations, profile columns, trace table and column dependencies, and report failures as JSON. A failed expectation stops CLI validation, build, and Parquet export.
 
 ## Build a dashboard
 

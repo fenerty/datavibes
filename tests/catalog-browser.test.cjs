@@ -222,3 +222,72 @@ test("people can configure and repair cross-table expectations without writing S
   for (const width of [1024,768,390,320]) await fits(width);
   assert.deepEqual(unexpected,[]);
 });
+
+test("search selects the exact column across tabs and navigation follows the graph out of filtered results",
+  {timeout:90000}, async t=>{
+  const {page,panel,dialog,unexpected,click,tab,field,command,fits}=await workspace(t);
+  await page.fill("#find","by_ride_id");
+  await page.locator("#tree .gold button").click();
+  assert.equal(await panel.locator("button:focus").textContent(),"by_ride_id");
+  await tab("Sample data").click();
+  const cell=panel.locator("#sample td.catalogSelected");
+  await cell.waitFor();
+  assert.equal(await cell.textContent(),"91");
+  await tab("Profile").click();
+  assert.equal(await page.inputValue("#catalogProfile"),"by_ride_id");
+  await tab("Lineage").click();
+  await panel.getByRole("group",{name:"silver.rides",exact:true}).getByRole("button",{name:"dv_value",exact:true}).click();
+  assert.equal(await page.inputValue("#find"),"");
+  assert.equal(await page.inputValue("#catalogTrace"),"dv_value");
+  assert.equal(await page.locator("#tree [aria-current]").innerText(),"rides");
+  await page.click("#catalogReturn");
+  assert.equal(await page.inputValue("#catalogTrace"),"by_ride_id");
+  await panel.getByLabel("Trace column").selectOption("");
+  assert.equal(await page.inputValue("#catalogTrace"),"");
+  await tab("Overview").click();
+  await click("Edit by_ride_id");
+  await field("Tag").fill("clean distance");
+  await command("Save changes");
+  await page.keyboard.press("Control+k");
+  await dialog.getByRole("searchbox").fill("clean distance");
+  await dialog.getByRole("searchbox").press("Enter");
+  assert.equal(await panel.locator(".catalogSelected button").first().textContent(),"by_ride_id");
+  await fits(320);
+  await click("Table actions");
+  assert.equal(await panel.getByRole("button",{name:"Remove view"}).isVisible(),true);
+  await page.keyboard.press("Escape");
+  assert.equal(await panel.locator("button:focus").getAttribute("aria-label"),"Table actions");
+  await click("Table actions");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  assert.equal(await panel.getByRole("button",{name:"Table actions"}).getAttribute("aria-expanded"),"false");
+  assert.deepEqual(unexpected,[]);
+});
+
+test("a late column stays visible in a bounded wide sample on a small screen",
+  {timeout:90000}, async t=>{
+  const {page,panel,dialog,unexpected,tab,command,fits}=await workspace(t);
+  const fields=Array.from({length:180},(_,i)=>"field"+i);
+  const csv=fields.join(",")+',last field\n'+fields.join(",")+',00077\n';
+  await page.click("#import");
+  await dialog.locator("input[type=file]").setInputFiles({name:"a".repeat(55)+".csv",mimeType:"text/csv",buffer:Buffer.from(csv)});
+  await command("Import to Bronze");
+  await page.locator("#next:visible:enabled").waitFor();
+  await page.keyboard.press("Control+k");
+  await dialog.getByRole("searchbox").fill("last field");
+  await dialog.getByRole("searchbox").press("Enter");
+  await fits(320);
+  await tab("Sample data").click();
+  await panel.locator("#sample td.catalogSelected").waitFor();
+  assert.equal(await panel.locator("#sample th").count(),10);
+  assert.equal(await panel.locator("#sample td.catalogSelected").textContent(),"00077");
+  await fits(320);
+  assert.deepEqual(unexpected,[]);
+});
+
+test("the catalog guide exposes a duplicate and confirms a genuine Gold repair offline",
+  {timeout:120000}, async t=>{
+  const {page,unexpected}=await workspace(t);
+  await require("../scripts/capture-catalog.cjs").captureCatalog({page,open:async()=>{},shot:async()=>{}});
+  assert.deepEqual(unexpected,[]);
+});

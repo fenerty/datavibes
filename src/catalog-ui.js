@@ -1,9 +1,11 @@
 import { $, action, button, dismiss, field, modal, node, problem, select, textbox } from "./ui.js";
 import { keyOf } from "./project.js";
 import { numeric } from "./dashboard-sql.js";
-import { compatibleAmount, lineageFor, qualitySQL } from "./catalog-model.js";
+import {lineage} from "./catalog-lineage.js";
+import {renderProfile} from "./catalog-profile.js";
+import { compatibleAmount, qualitySQL } from "./catalog-model.js";
 
-const panels = [["columns","Overview"],["sample","Sample data"],["quality","Quality"],["lineage","Lineage"]];
+const panels = [["columns","Overview"],["sample","Sample data"],["profile","Profile"],["quality","Quality"],["lineage","Lineage"]];
 const rules = {
   nonempty:["Has rows", "The table must contain at least one row."],
   not_null:["Not null", "Every row must have a value. Empty text is allowed."],
@@ -310,6 +312,7 @@ function overview(ctx, lookup, commit) {
   const matches = t.columns.map(([key,type])=>{
     const row = body.insertRow();
     const entry = lookup(key);
+    if (key===ctx.column) row.className="catalogSelected";
     const name = button(key,()=>showPanel("lineage",key),"catalogField");
     name.title = "Trace " + key;
     row.insertCell().append(name);
@@ -319,7 +322,13 @@ function overview(ctx, lookup, commit) {
     const cell = row.insertCell();
     if (entry.tags?.length) cell.append(tags(entry.tags));
     else cell.className = "catalogMissing";
-    row.insertCell().append(editButton("Edit " + key,()=>editDetails(entry,updated=>commit(updated,key))));
+    const profile=button(null,()=>showPanel("profile",key),"catalogEdit");
+    profile.title="Profile "+key;
+    profile.setAttribute("aria-label",profile.title);
+    profile.append(icon("M2 2v15h16M6 13V9m5 4V4m5 9V7"));
+    const tools=node("div",null,"catalogControls");
+    tools.append(profile,editButton("Edit " + key,()=>editDetails(entry,updated=>commit(updated,key))));
+    row.insertCell().append(tools);
     return {row,text:[key,type,entry.description,...(entry.tags || [])].join(" ").toLowerCase()};
   });
   filter.oninput = () => {
@@ -331,12 +340,12 @@ function overview(ctx, lookup, commit) {
 }
 
 function quality(ctx, entries, lookup, commit) {
-  const {inspect,state,t,openQuery,check,stop,showPanel} = ctx;
+  const {inspect,state,t,inspectQuery,check,stop,showPanel} = ctx;
   const toolbar = node("div",null,"catalogRow");
   const title = node("h3","Expectations");
   const controls = node("div",null,"catalogControls");
   const checks = entries.flatMap(entry=>(entry.expectations || []).map(rule=>({entry,rule})));
-  const add = button("Add expectation",()=>editRule(ctx,lookup,commit));
+  const add = button("Add expectation",()=>editRule(ctx,lookup,commit,ctx.column));
   const message = node("p",null,"catalogHint");
   message.setAttribute("role","status");
   async function run() {
@@ -348,12 +357,16 @@ function quality(ctx, entries, lookup, commit) {
       const halt = button("Stop",stop,"stop");
       halt.dataset.stop = "";
       controls.append(halt);
+      halt.focus();
       await pending;
       showPanel("quality");
       $("runExpectations")?.focus();
     } catch (error) {
       showPanel("quality");
-      problem(error);
+      if (error.message==="Stopped.") {
+        $("catalogContent").querySelector('[role="status"]').textContent="Stopped. Run checks to try again.";
+        $("runExpectations").focus();
+      } else problem(error);
     }
   }
   const runButton = button("Run checks",run,"primary");
@@ -365,32 +378,43 @@ function quality(ctx, entries, lookup, commit) {
   toolbar.append(title,controls);
   inspect.append(toolbar,message);
   if (!checks.length) {
-    message.textContent = "Check values, verify relationships, or reconcile totals against another table.";
+    message.textContent = "No expectations yet. Add one to check values, verify relationships or reconcile totals.";
     return;
   }
   const {wrap,body} = rowsGrid(["Column","Expectation","Failed rows","Result","Actions"],"Quality checks");
   wrap.classList.add("catalogQuality");
-  let total;
+  let total,passed=0,failed=0;
   for (const {entry,rule} of checks) {
     const row = body.insertRow();
     const result = state.quality?.find(r=>r.table===entry.table && r.column===entry.column && r.type===rule.type);
     const label = ruleText(rule), subject = entry.column ?? "Entire table";
-    row.insertCell().textContent = subject;
+    if (entry.column===ctx.column && rule.type===ctx.rule) row.className="catalogSelected";
+    if (entry.column) {
+      const trace=button(subject,()=>showPanel("lineage",entry.column),"catalogField");
+      trace.title="Trace "+subject;
+      row.insertCell().append(trace);
+    } else row.insertCell().textContent=subject;
     row.insertCell().textContent = label;
-    if (result) total = result.total;
+    if (result) {
+      total=result.total;
+      if (result.passed) passed++;
+      else failed++;
+    }
     row.insertCell().textContent = result && rule.type!=="nonempty" ? result.failed.toLocaleString() : "—";
     row.insertCell().append(node("span",result ? result.passed ? "Passed" : "Failed" : "Not run",
       "catalogStatus " + (result ? result.passed ? "pass" : "fail" : "")));
     const actions = node("div",null,"catalogControls");
-    const inspectQuery = (failed) => {
+    const seeSQL = (failed) => {
       try {
         const sql = qualitySQL(entry,rule,t,failed);
-        openQuery({title:"Check "+keyOf(t),target:keyOf(t),sql},failed);
+        const note=rules[rule.type][0]+" on "+subject+" · "+(failed?"Rows that failed this expectation.":"Review the check, then run it to count failed rows.");
+        inspectQuery({title:(failed?"Failed rows · ":"Check · ")+keyOf(t),target:keyOf(t),sql,note},failed,
+          {column:entry.column,type:rule.type});
       } catch (error) { problem(error); }
     };
-    actions.append(button("View SQL",()=>inspectQuery(false),"catalogText"));
+    actions.append(button("View SQL",()=>seeSQL(false),"catalogText"));
     if (result?.failed && rule.type !== "nonempty")
-      actions.append(button("View failed rows",()=>inspectQuery(true),"catalogText"));
+      actions.append(button("View failed rows",()=>seeSQL(true),"catalogText"));
     const desc = label + " on " + subject;
     actions.append(editButton("Edit " + desc,()=>editRule(ctx,lookup,commit,entry.column,rule)));
     const remove = button(null,()=>{
@@ -408,68 +432,17 @@ function quality(ctx, entries, lookup, commit) {
     actions.append(remove);
     row.insertCell().append(actions);
   }
+  const pending=checks.length-passed-failed;
+  const summary=[passed && passed+" passed",failed && failed+" failed",pending && pending+" not run"].filter(Boolean);
   message.textContent = total === undefined ?
     "Run checks against all rows. Expectations report issues without changing the table." :
-    total.toLocaleString() + (total===1 ? " row" : " rows") + " checked. A row can fail more than one expectation.";
+    summary.join(" · ")+" · "+
+    total.toLocaleString() + (total===1 ? " row" : " rows") + " checked."+
+    (failed>1?" A row can fail more than one expectation.":"");
   inspect.append(wrap);
 }
 
-function lineage({inspect, t, state, choose, showPanel, column}) {
-  const toolbar = node("div",null,"catalogRow");
-  const selected = t.columns.some(([key])=>key===column) ? column : "";
-  const picker = select([["","All columns"],...t.columns.map(([key])=>[key,key])],selected);
-  picker.onchange = () => {
-    showPanel("lineage",picker.value || undefined);
-    $("catalogTrace").focus();
-  };
-  picker.id = "catalogTrace";
-  toolbar.append(node("h3",selected ? "Column lineage" : "Table lineage"),field("Trace column",picker));
-  const graph = node("div",null,"flow catalogFlow");
-  const key = keyOf(t);
-  const trace = selected && lineageFor(state.catalog,key,selected);
-  const inputs = trace ? trace.upstream : t.depends.map(table=>({table,depth:1}));
-  const outputs = trace ? trace.downstream : state.catalog.filter(item=>item.depends.includes(key))
-    .map(item=>({table:keyOf(item),depth:1}));
-
-  function link({table,column,complete}, current) {
-    const card = current ? node("div",null,"node catalogTarget") :
-      button(null,()=>choose(table,column),"node");
-    card.classList.add(table.split(".")[0]);
-    card.append(node("span",table));
-    if (column !== undefined) card.append(node("strong",column));
-    if (complete === false) card.append(node("small","Partial trace"));
-    return card;
-  }
-
-  function branch(title, entries, none) {
-    const box = node("div");
-    box.append(node("h3",title));
-    if (!entries.length) box.append(node("p",none,"catalogHint"));
-    const direct = node("div",null,"catalogBranch");
-    const more = node("details",null,"projectReview");
-    const distant = entries.filter(e=>e.depth>1);
-    if (distant.length) more.append(node("summary",distant.length + " indirect"));
-    for (const item of entries) (item.depth>1 ? more : direct).append(link(item));
-    if (distant.length) direct.append(more);
-    box.append(direct);
-    graph.append(box);
-  }
-  const center = node("div");
-  center.append(node("h3",selected ? "This column" : "This table"),
-    link({table:key,column:selected || undefined},true));
-  branch(selected ? "Source columns" : "Inputs",inputs,
-    t.layer==="bronze" ? "Original data" : trace?.complete===false ? "Unresolved" : "No column inputs");
-  graph.append(center);
-  branch(selected ? "Downstream columns" : "Downstream views",outputs,selected ? "No known outputs" : "None");
-  inspect.append(toolbar,graph);
-  if (trace && !trace.complete) inspect.append(node("p",
-    "Partial lineage. Some expressions could not be resolved. Check the SQL for other inputs.","catalogCaution"));
-  inspect.append(node("p",selected ?
-    "Traces values in saved views. Filters and join conditions can change which rows contribute." :
-    "Select a table to follow its inputs, or trace a column to see where its values come from.","catalogHint"));
-}
-
-function header({state, t, inspect, view, source, createDashboard, openQuery}) {
+function header({state, t, inspect, view, source, createDashboard, openQuery, remove, back}) {
   const row = node("div",null,"catalogRow catalogHeading");
   const info = node("div");
   const title = node("h2",keyOf(t));
@@ -482,12 +455,43 @@ function header({state, t, inspect, view, source, createDashboard, openQuery}) {
     "Saved view · Recomputed from its inputs";
   info.append(node("p",fields + " · " + detail,"catalogHint"));
   row.append(info);
+  const controls = node("div",null,"catalogControls");
   if (view) {
-    const controls = node("div",null,"catalogControls");
     if (view.layer === "gold") controls.append(button("Create dashboard",createDashboard));
     controls.append(button("Edit definition",()=>openQuery({...view,title:"Edit "+state.selected,target:state.selected})));
-    row.append(controls);
   }
+  const removeTitle=source?.pattern ? "Remove table" : source ? "Remove file" : "Remove view";
+  const menu=node("div",null,"catalogMenu");
+  const options=node("div");
+  const more=button("•••",()=>toggle(options.hidden),"catalogMore");
+  function toggle(open) {
+    options.hidden=!open;
+    more.setAttribute("aria-expanded",String(open));
+    if (open) {
+      options.firstChild.textContent="Copy table name";
+      options.firstChild.focus();
+    }
+  }
+  options.append(button("Copy table name",async()=>{
+    try {
+      await navigator.clipboard.writeText(keyOf(t));
+      options.firstChild.textContent="Copied";
+    } catch {
+      if (options.hidden || !more.isConnected) return;
+      toggle(false);
+      more.focus();
+      modal("Copy table name",node("code",keyOf(t)));
+    }
+  }),button(removeTitle,()=>{toggle(false);more.focus();remove();},"remove"));
+  menu.addEventListener("focusout",event=>{if (!menu.contains(event.relatedTarget)) toggle(false);});
+  menu.onkeydown=event=>{if (event.key==="Escape") {toggle(false);more.focus();}};
+  toggle(false);
+  more.title="Table actions";
+  more.setAttribute("aria-label",more.title);
+  menu.append(more,options);
+  controls.append(menu);
+  row.append(controls);
+  if (back) inspect.append(back);
   inspect.append(row);
   if (source?.pattern) {
     const details = node("details",null,"projectReview");
@@ -507,6 +511,10 @@ function tabs({inspect, panel, showPanel}, count) {
       $("catalogTab-" + id)?.focus();
     });
     tab.id = "catalogTab-" + id;
+    if (id==="sample") {
+      tab.setAttribute("aria-label",label);
+      tab.replaceChildren("Sample",node("span"," data","sampleSuffix"));
+    }
     tab.setAttribute("role","tab");
     tab.setAttribute("aria-selected",String(panel===id));
     tab.setAttribute("aria-controls","catalogContent");
@@ -531,7 +539,7 @@ function tabs({inspect, panel, showPanel}, count) {
 }
 
 export function renderCatalog(ctx) {
-  const {state, t, inspect, panel, showPanel, save, source, view, remove, sample} = ctx;
+  const {state, t, inspect, panel, showPanel, save, view, sample} = ctx;
   const table = keyOf(t);
   const entries = (state.project.annotations ?? []).filter(a=>a.table===table);
   const notes = new Map(entries.map(item=>[item.column,item]));
@@ -555,14 +563,19 @@ export function renderCatalog(ctx) {
   const content = {...ctx, inspect:body};
   if (panel==="columns") overview(content,lookup,commit);
   else if (panel==="quality") quality(content,entries,lookup,commit);
-  else if (panel==="lineage") lineage(content);
+  else if (panel==="lineage") lineage(content,rules);
+  else if (panel==="profile") renderProfile({...content,addRule:column=>editRule(ctx,lookup,next=>{
+    save(next);
+    dismiss();
+    showPanel("quality",next.column ?? null,next.expectations.at(-1).type);
+  },column)});
   else if (panel==="sample") {
     const target = node("div","Reading sample…");
     target.id = "sample";
-    body.append(node("p","First five records"+(t.columns.length>150?" · First ten columns":"")),target);
+    body.append(node("p","Up to five rows"+(t.columns.length>150?" · Ten columns":"")+
+      (ctx.column?" · "+ctx.column+" highlighted":"")),target);
   }
   if (view && (panel==="lineage" || panel==="columns"))
     body.append(node("h3","View definition"),node("pre",view.sql,"readout"));
-  inspect.append(button(source?.pattern ? "Remove table" : source ? "Remove file" : "Remove view",remove,"remove"));
-  if (panel==="sample") sample();
+  if (panel==="sample") sample(ctx.column);
 }
