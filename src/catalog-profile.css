@@ -1,0 +1,35 @@
+.profileToolbar code {color:var(--teal); font:13px var(--mono); overflow-wrap:anywhere}
+.profileToolbar .catalogControls {max-width:100%}
+.profileStats {
+  display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); margin:14px 0 22px;
+  border-block:1px solid var(--rule); padding-block:14px; gap:14px;
+}
+.profileStats dt {color:var(--quiet); margin-bottom:4px}
+.profileStats dd,.profileDistribution code {
+  margin:0; font:13px/20px var(--mono); white-space:pre-wrap; overflow-wrap:anywhere;
+  max-height:80px; overflow:auto; scrollbar-width:thin;
+}
+.profileDistribution {border-block:1px solid var(--rule)}
+.profileDistribution > div {
+  display:grid; grid-template-columns:minmax(0,30%) 1fr minmax(5em,12%) 5em;
+  align-items:center; gap:12px; padding:8px;
+}
+.profileDistribution > div+div {border-top:1px solid var(--rule)}
+.profileDistribution > div:hover {background:var(--hover)}
+.profileDistribution span {text-align:right}
+.profileDistribution span:last-child {color:var(--quiet)}
+.profileDistribution span[aria-hidden] {height:8px; background:var(--wash); border-radius:2px}
+.profileDistribution i {display:block; height:100%; background:var(--action); border-radius:2px}
+@container catalog (max-width:630px) {
+  .profileStats {grid-template-columns:repeat(6,minmax(0,1fr)); gap:12px 8px}
+  .profileStats > div {grid-column:span 2}
+  .profileStats > div:nth-last-child(-n+2) {grid-column:span 3}
+  .profileDistribution > div {grid-template-columns:1fr auto auto; gap:4px 10px; padding-inline:0}
+  .profileDistribution span[aria-hidden] {grid-column:1/-1; grid-row:2}
+}
+@container catalog (max-width:380px) {
+  .profileToolbar .catalogControls {gap:6px}
+  .profileToolbar .catalogControls:last-child {display:grid;grid-template-columns:1fr 1fr;width:100%}
+  .profileToolbar button {padding-inline:5px}
+  .profileToolbar button:last-child {grid-column:1/-1}
+}

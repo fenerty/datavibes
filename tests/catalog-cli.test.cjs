@@ -26,7 +26,8 @@ test("annotations require an explicit target and never overwrite a changed manif
   await assert.rejects(run(args), /--file/);
   await assert.rejects(run([...args, "--file", "note.json", "--clear"]), /--clear/);
   await assert.rejects(run([...args, "--clear", "--replace"]), /--clear/);
-  await assert.rejects(run(["lineage",dir,"--table","gold.ride_log"]), /--column/);
+  await assert.rejects(run(["lineage",dir,"--column","miles"]), /--table/);
+  await assert.rejects(run(["lineage",dir,"--table","gold.ride_log","--column",""]), /nonempty/);
   const opts = {table:"gold.ride_log", dir, file:"note.json"};
   const catalog = [{layer:"gold", name:"ride_log", columns:[["miles","INTEGER"]]}];
   write("note.json", {description:"New description"});
@@ -45,6 +46,36 @@ test("annotations require an explicit target and never overwrite a changed manif
   assert.deepEqual(read("datavibes.json"), edited);
 });
 
+test("profiles require an exact target and reveal values only on request", {timeout:120000}, async t => {
+  const {dir,file,read,write} = await fixture(t);
+  const table = "gold.ride_log";
+  const args = ["profile",dir,"--table",table,"--column","miles"];
+  await assert.rejects(run(["profile",dir,"--column","miles"]),/--table/);
+  await assert.rejects(run(["profile",dir,"--table",table]),/--column/);
+  await assert.rejects(run(["catalog",dir,"--show-values"]),/Unexpected/);
+  await assert.rejects(run([...args,"--show-values","--show-values"]),/repeated/);
+  await assert.rejects(run(["profile",dir,"--table",table,"--column","Miles"]),/supported column/);
+  await assert.rejects(run(["profile",dir,"--table","gold.missing","--column","miles"]),/qualified table/);
+  // An unrelated view that fails at execution must not block profiling a good
+  // column. Inspecting the bad column must not echo the offending input.
+  const doc = read("datavibes.json");
+  doc.views.push({name:"gold.bad",file:"gold/bad.sql"});
+  fs.writeFileSync(file("gold/bad.sql"),"SELECT cast(weekday AS INTEGER) AS invalid FROM bronze.rides");
+  write("datavibes.json",doc);
+  const counts = {total:5,missing:0,distinct:4};
+  const report = await run(args);
+  assert.deepEqual(report,{version:report.version,table,column:"miles",profile:counts});
+  const values = await run([...args,"--show-values"]);
+  assert.deepEqual(values.profile,{...counts,minimum:"10",maximum:"30",values:[
+    {label:"13",count:2},{label:"10",count:1},{label:"25",count:1},{label:"30",count:1}
+  ]});
+  const failed = spawnSync(process.execPath, [path.resolve(__dirname,"../cli/datavibes.cjs"),
+    "profile",dir,"--table","gold.bad","--column","invalid","--json"],{encoding:"utf8",timeout:60000});
+  assert.equal(failed.status,1,failed.stderr);
+  assert.equal(JSON.parse(failed.stdout).ok,false);
+  assert.doesNotMatch(failed.stdout+failed.stderr,/Mon|Tue|Thu|Sat|Sun|Conversion Error/);
+});
+
 test("agents can read column origins, apply a rule beyond the preview, diagnose and repair it", {timeout:180000}, async t => {
   const {dir, file, read, write} = await fixture(t);
   const {catalog, annotations} = await run(["catalog",dir,"--table","gold.ride_log"]);
@@ -56,6 +87,15 @@ test("agents can read column origins, apply a rule beyond the preview, diagnose 
   assert.equal(lineage.complete, true);
   assert.deepEqual(lineage.upstream.map(({table,column,depth}) => [table,column,depth]),
     [["silver.rides","dv_value",1],["bronze.rides","miles",2]]);
+  assert.deepEqual(lineage.boundaries,["bronze.rides"]);
+  assert.deepEqual(lineage.checks.map(r=>r.type),["not_null","range"]);
+  assert.deepEqual(lineage.charts.map(w=>w.title),
+    ["Total miles","Miles per ride","Miles by riding day","Ride details"]);
+  const overview = await run(["lineage",dir,"--table","bronze.rides"]);
+  assert.deepEqual(overview.lineage.downstream.map(r=>[r.table,r.depth]),[["silver.rides",1],["gold.ride_log",2]]);
+  assert.equal(overview.lineage.checks.length,5);
+  assert.equal(overview.lineage.charts.length,8);
+  assert.ok(overview.lineage.charts.every(w=>w.scope==="table" && w.depth===2));
   const explained = await run(["quality",dir,"--show-sql"]);
   assert.ok(explained.quality.every(r => r.sql && !("rows" in r)));
   assert.match(explained.quality.find(r => r.type === "range").exceptionsSql, /"miles" < 0/);
@@ -65,6 +105,10 @@ test("agents can read column origins, apply a rule beyond the preview, diagnose 
   const snapshot = read("rides.datavibes.json");
   assert.equal(snapshot.version, 6);
   assert.deepEqual(snapshot.annotations, read("datavibes.json").annotations);
+  const {catalogImpact} = require("../src/catalog-impact.js");
+  const model = await run(["catalog",dir]);
+  assert.deepEqual(catalogImpact({...model,boards:snapshot.workspace.boards},"gold.ride_log","miles"),lineage);
+  assert.deepEqual(catalogImpact({...model,boards:snapshot.workspace.boards},"bronze.rides"),overview.lineage);
   assert.doesNotMatch(JSON.stringify(snapshot), /"lineage"|"failed"|"passed"/);
 
   const original = read("datavibes.json");

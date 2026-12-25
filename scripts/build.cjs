@@ -50,7 +50,7 @@ function notices(...builds) {
 function stylesheet(name) {
   return text("src/"+name+".css")
     .replace("@@BASE@@", () => text("src/base.css"))
-    .replace("@@CATALOG@@", () => text("src/catalog.css"))
+    .replace("@@CATALOG@@", () => [text("src/catalog.css"),text("src/catalog-profile.css")].join("\n"))
     .replace("@@JOBS@@", () => text("src/jobs.css"))
     .replace("@@NOTEBOOK@@", () => text("src/notebook.css"))
     .replace("@@OBJECTS@@", () => text("src/objects.css"))

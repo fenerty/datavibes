@@ -444,7 +444,7 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
       status.hidden=false;
       return;
     }
-    refresh();
+    return refresh();
   }
   return {open,create,restore,show,leave};
 }

@@ -284,24 +284,56 @@
           </figure>
         </div>
         <div class="step">
+          <h3>Spot a repeated identifier</h3>
+          <p>Use <strong>Ctrl+K</strong> or <strong>⌘+K</strong> to search for <code>identifier</code>. Choose <strong>silver.rides</strong>. Open <strong>Sample data</strong> to see the matching column highlighted. A sample shows up to five rows, so it can miss a repeat.</p>
+          <p>Choose <strong>Profile</strong>, check that <code>ride_id</code> is selected and click <strong>Run profile</strong>. This scan covers all six rows and preserves the leading zeros in each ID.</p>
+          <figure>
+            <a href="images/catalog-profile.png" target="_blank" rel="noopener"><img src="images/catalog-profile.png" width="1360" height="850" loading="lazy" alt="Six rows with five distinct IDs. ID 003 occurs twice and accounts for a third of the rows."></a>
+            <figcaption>Five distinct IDs and no nulls. The two rows with ID 003 need a closer look. Profile results stay out of saved projects.</figcaption>
+          </figure>
+        </div>
+        <div class="step">
           <h3>Follow miles from Bronze to Gold</h3>
-          <p>Select the <code>dv_value</code> column name to open <strong>Lineage</strong>. Each Bronze export supplied a <code>miles</code> field. The Silver query turns it into a number used in all three weekly totals.</p>
+          <p>Return to <strong>Overview</strong>. Select the <code>dv_value</code> column name to open <strong>Lineage</strong>. Each Bronze export supplied a <code>miles</code> field. The Silver query turns it into a number used in all three weekly totals.</p>
           <figure>
             <a href="images/catalog-lineage.png" target="_blank" rel="noopener"><img src="images/catalog-lineage.png" width="1360" height="850" loading="lazy" alt="Two Bronze miles columns feed Silver dv_value, which contributes to three different Gold calculations."></a>
             <figcaption>Choose a source or downstream column to follow it. Choose All columns to see table dependencies.</figcaption>
           </figure>
-          <p>Trace <code>by_ride_id</code> under Gold and read the SQL. It includes only accepted distances. Return to <strong>silver.rides</strong> before the next step.</p>
+          <p>Trace <code>by_ride_id</code> under Gold and read the SQL. It includes only accepted distances. Choose <strong>Back to Lineage · silver.rides</strong> before the next step.</p>
           <aside><strong>What the arrows mean.</strong> They follow projected values. A join or filter can change which records contribute. If a trace is partial, inspect the SQL before drawing conclusions.</aside>
         </div>
         <div class="step">
           <h3>Find both copies of the same ride</h3>
-          <p>Open <strong>Quality → Add expectation</strong>. Choose <code>ride_id</code> and <strong>Unique</strong>. Add a second rule for <strong>Not blank</strong> on the same field. On <code>dv_value</code> choose <strong>In range</strong> and set the minimum to 0. Select <strong>Run checks</strong>.</p>
+          <p>Open <strong>Quality → Add expectation</strong>. Choose <code>ride_id</code> and <strong>Not blank</strong>. Add a second rule for <strong>Unique</strong> on the same field. On <code>dv_value</code> choose <strong>In range</strong> and set the minimum to 0. Select <strong>Run checks</strong>.</p>
           <figure>
             <a href="images/catalog-quality.png" target="_blank" rel="noopener"><img src="images/catalog-quality.png" width="1360" height="850" loading="lazy" alt="Two rows fail the unique ID rule. Both the not blank and minimum distance checks pass."></a>
             <figcaption>Two records share ID 003. The uniqueness check flags both. The pipeline counts one ride.</figcaption>
           </figure>
-          <p>Choose <strong>View failed rows</strong> to inspect the two Thursday entries in the SQL editor. <strong>View SQL</strong> shows how the check works. The original records stay untouched.</p>
+          <p>Choose <strong>View failed rows</strong> to inspect the two Thursday entries in the SQL editor. Select <strong>Back to Quality</strong> to return to that rule. <strong>View SQL</strong> shows how the check works. The original records stay untouched.</p>
           <aside><strong>Keep your rules.</strong> Save the project to carry descriptions, tags, and expectations into another session. Open and run recalculates the checks against the reconnected data.</aside>
+        </div>
+        <div class="step">
+          <h3>See which charts depend on a field</h3>
+          <p>Open <strong>Dashboards</strong> in the built-in example to create <strong>Cycling overview</strong>. Search for <code>gold.ride_log.miles</code> with <strong>Ctrl+K</strong> or <strong>⌘+K</strong>. Unlike the Silver export log, this Gold view should have exactly one row per ride.</p>
+          <p>In <strong>Quality</strong>, add <strong>Unique</strong> on <code>ride_id</code> and <strong>Not null</strong> on <code>miles</code>. Run checks. Open <strong>Lineage</strong>, choose <code>miles</code> and expand <strong>2 indirect</strong> to see the original columns.</p>
+          <figure>
+            <a href="images/catalog-impact.png" target="_blank" rel="noopener"><img src="images/catalog-impact.png" width="1360" height="1000" loading="lazy" alt="Gold miles traces through Silver to both Bronze files. Its Not null rule and four dashboard items are linked below the graph."></a>
+            <figcaption>Choose Total miles to open the counter showing 91. Back to Lineage returns you to the same column. File boundaries mark where earlier transformations are unknown.</figcaption>
+          </figure>
+        </div>
+        <div class="step">
+          <h3>Break the Gold view and fix it</h3>
+          <p>Use only the cycling example for this practice edit. Leave the two checks in place.</p>
+          <ol>
+            <li>In <strong>gold.ride_log</strong>, choose <strong>Edit definition</strong>. Delete the line <code>WHERE dv_status = 'accepted'</code>. Choose <strong>Run → Save as view → Replace view</strong>.</li>
+            <li>Return to <strong>Catalog → Quality → Run checks</strong>. The unique ID check now fails on two rows. Choose <strong>View failed rows</strong> to find both copies of 003.</li>
+            <li>Choose <strong>Back to Quality → Edit definition</strong>. Put <code>WHERE dv_status = 'accepted'</code> on its own line immediately before <code>ORDER BY ride_day</code>. Run and replace the view again.</li>
+            <li>Rerun the checks in Catalog. Then open <strong>Dashboards</strong> to confirm five rides and 91 miles.</li>
+          </ol>
+          <figure>
+            <a href="images/catalog-repaired.png" target="_blank" rel="noopener"><img src="images/catalog-repaired.png" width="1360" height="850" loading="lazy" alt="Gold ride log quality shows both expectations passing across five rows after the filter is restored."></a>
+            <figcaption>Both Gold checks now pass. Silver still contains all six export rows for inspection.</figcaption>
+          </figure>
         </div>
       </section>
       <section id="evals">

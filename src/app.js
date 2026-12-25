@@ -14,13 +14,15 @@ import { createQueryPlan } from "./query-plan.js";
 import { attachCompletion } from "./completion.js";
 import { parameterBar } from "./parameter-bar.js";
 import { queryHistory } from "./query-history.js";
-import { keyOf, examples, demoQueries, queryOf, recipe, maxProjectBytes } from "./project.js";
+import { keyOf, examples, demoQueries, queryOf, recipe, maxProjectBytes, quoted } from "./project.js";
 import { $, button, node, grid, paint, measures, chart, modal, dismiss, download, clearDownloads, problem, dialogSignal } from "./ui.js";
 import { snapshotFolder, reviewFolder } from "./folder-review.js";
 import { dialogs } from "./dialogs.js";
 import { pipeline } from "./pipeline.js";
 import { refreshCounts, resumeProject } from "./resume.js";
 import { dashboards } from "./dashboards.js";
+import { catalogMatches, catalogNavigation } from "./catalog-navigation.js";
+import { runProfile } from "./catalog-profile.js";
 import { renderCatalog } from "./catalog-ui.js";
 import { validateAnnotations, runQuality } from "./catalog-model.js";
 import { validateBoards } from "./dashboard-model.js";
@@ -53,6 +55,7 @@ const notebook=createNotebook({runBatch,stop:()=>job?.close(),saveView:form.save
   rename:(book,name)=>objects.renameBook(book,name),changed:saving.changed});
 const boards=dashboards(state,{table,install,updateTabs:()=>objects.updateTabs(),queryBatch,openQuery,show:()=>showPanel("dashboard"),
   stop:()=>job?.close(),startPipeline:()=>$("pipeline").click(),saveProject:form.saveProject,snapshot});
+const explorer=catalogNavigation({state,drawCatalog,showPanel,openQuery,boards,busy:()=>!!job});
 const builder = pipeline(state,{execute,install,dropResult,enterEditor:()=>showPanel("editor"),
   openProject:form.saveProject,showLineage:key=>{state.selected=key;drawCatalog();showPanel("lineage");},
   importFiles:form.importFiles,createDashboard:boards.create});
@@ -80,7 +83,7 @@ const titleCase = word => word[0].toUpperCase()+word.slice(1);
 
 function snapshot() {
   const series=result && $("results").querySelector(".measure select");
-  return {...builder.snapshot(),boards:state.boards,panel:builder.active?"pipeline":panel==="history"?"editor":
+  return {...builder.snapshot(),boards:state.boards,panel:builder.active?"pipeline":panel==="history"?"editor":panel==="profile"?"columns":
     panel==="dashboard" && !state.boards?"editor":panel,
     selected:state.selected,drafts:state.drafts,active:state.active,notebook:notebook.snapshot(),organizer:objects.snapshot(),
     chart:series?result.fields[Number(series.value)]:null,status:result?.status??null};
@@ -251,6 +254,7 @@ async function install(project,{replace=false,focus,validate,expected,imported=f
     state.quality = quality;
     state.project = {...project,annotations,sources,folder:sources.some(s=>s.pattern)?project.folder:null};
     if (fingerprint) state.project.folder.fingerprint=fingerprint;
+    explorer.reset();
     state.catalog = catalog;
     state.version = version;
     state.selected = focus || (catalog.length?keyOf(catalog.at(-1)):"");
@@ -356,7 +360,7 @@ function queryBatch(queries) {
   },"Updating dashboard…");
 }
 
-async function execute(op="run",sql=editor.value,status,{parameters,record,selection=false}={}) {
+async function execute(op="run",sql=editor.value,status,{parameters,record,selection=false,sampleColumn}={}) {
   if (job) return;
   const guided = op==="run" && builder.active;
   if (guided) builder.invalidate();
@@ -386,7 +390,15 @@ async function execute(op="run",sql=editor.value,status,{parameters,record,selec
       download(data.bytes,"result.parquet");
       $("metrics").textContent = (result.selection?"Selection · ":"")+(result.more?"First 200 rows · ":"")+"Full Parquet download requested";
     } else if (op==="sample") {
-      $("sample").replaceChildren(grid(data.fields,data.rows,data.types));
+      const sample=grid(data.fields,data.rows,data.types);
+      $("sample").replaceChildren(sample);
+      if (!data.rows.length) $("sample").append(node("p","No rows to sample.","catalogHint"));
+      const index=data.fields.indexOf(sampleColumn);
+      if (index>=0) {
+        const cells=sample.querySelectorAll("tr > :nth-child("+(index+1)+")");
+        for (const cell of cells) cell.classList.add("catalogSelected");
+        sample.scrollLeft=Math.max(0,cells[0].getBoundingClientRect().left-sample.getBoundingClientRect().left-16);
+      }
     } else {
       showResult(data,sql,status);
       result.parameters=parameters;
@@ -417,13 +429,13 @@ async function execute(op="run",sql=editor.value,status,{parameters,record,selec
 
 function drawCatalog() {
   const find = $("find").value.trim().toLowerCase();
-  const entries = filterTables(find);
+  const entries = catalogMatches(state,find);
   const tree = $("tree");
   tree.replaceChildren();
   $("count").textContent = state.catalog.length+" table"+(state.catalog.length===1?"":"s");
   for (const layer of ["bronze","silver","gold"]) {
     const group = node("details",null,layer);
-    const matches = entries.filter(t=>t.layer===layer);
+    const matches = entries.filter(({t})=>t.layer===layer);
     const heading = node("summary",titleCase(layer));
     heading.append(node("span",matches.length));
     group.open = true;
@@ -432,8 +444,9 @@ function drawCatalog() {
       const empty = {bronze:"Import original files.",silver:"Save cleaned records.",gold:"Save a summary."};
       group.append(node("p",find?"No matches":empty[layer],"layerHint"));
     }
-    for (const item of matches) {
-      const b = button(item.name,()=>choose(keyOf(item)));
+    for (const {t:item,column,hint} of matches) {
+      const b = button(item.name,()=>choose(keyOf(item),column));
+      if (hint) b.append(node("small",hint));
       const failures=state.quality.filter(q=>q.table===keyOf(item) && !q.passed);
       if (failures.length) {
         const mark=node("span","!","qualityWarning");
@@ -460,22 +473,11 @@ function drawCatalog() {
   $("queryTable").disabled = !t || !!job;
   $("browse").textContent = t?"Catalog · "+state.selected:"Browse tables";
 }
-function filterTables(text) {
-  if (!text) return state.catalog;
-  const matching=new Set(state.project.annotations?.filter(a=>[a.description,...(a.tags || [])]
-    .some(value=>value?.toLowerCase().includes(text))).map(a=>a.table));
-  return state.catalog.filter(t=>matching.has(keyOf(t)) || keyOf(t).includes(text) ||
-    t.columns.some(([col])=>col.toLowerCase().includes(text)));
-}
 function choose(key,column) {
-  if (job) return;
-  state.selected = key;
-  $("browse").setAttribute("aria-expanded","false");
-  drawCatalog();
-  const target = ["editor","dashboard","jobs","notebook","workspace","history"].includes(panel) ? "columns" : panel;
-  showPanel(column!==undefined?"lineage":target,false,column);
+  const isTab=["sample","profile","quality","lineage"].includes(panel);
+  explorer.start(key,column===undefined && isTab?panel:"columns",column);
 }
-function showPanel(name,deferred=false,column) {
+function showPanel(name,deferred=false,column,rule) {
   if (job) return;
   const t = current();
   if (!["editor","dashboard","jobs","notebook","workspace","history"].includes(name) && !t) return form.importFiles();
@@ -487,6 +489,7 @@ function showPanel(name,deferred=false,column) {
     dropResult();
   }
   if (name==="notebook" && !notebook.snapshot()) return objects.newBook();
+  $("catalogReturn")?.remove();
   panel = name;
   objects.show(name);
   $("notebookPanel").hidden=name!=="notebook";
@@ -506,7 +509,7 @@ function showPanel(name,deferred=false,column) {
   }
   $("notice").hidden = true;
   for (const b of document.querySelectorAll("[data-panel]"))
-    b.setAttribute("aria-pressed",String(b.dataset.panel===(["sample","lineage","quality"].includes(name)?"columns":name)));
+    b.setAttribute("aria-pressed",String(b.dataset.panel===(["sample","profile","lineage","quality"].includes(name)?"columns":name)));
   const inspect = $("inspect");
   inspect.hidden = name==="editor" || name==="notebook";
   $("editor").hidden = name!=="editor";
@@ -525,14 +528,25 @@ function showPanel(name,deferred=false,column) {
   const source = state.project.sources.find(s=>t.layer==="bronze" && s.name===t.name);
   const view = selectedView();
   renderCatalog({
-    state,inspect,t,source,view,panel,column,choose,openQuery,
-    showPanel:(tab,field)=>showPanel(tab,false,field),
+    state,inspect,t,source,view,panel,openQuery,...explorer.context(panel,column,rule),
+    showPanel:(tab,field,check)=>{
+      showPanel(tab,false,field,check);
+      $("catalogTab-"+tab)?.focus();
+    },
+    profile:field=>runBatch(request=>runProfile(t,field,msg=>request(msg.sql)),"Profiling column…"),
     createDashboard:()=>boards.create(keyOf(view)),
     remove:()=>removeRelation(source,view),
     save:saveAnnotation,check:checkQuality,stop:()=>job?.close(),
-    sample:()=>{
+    sample:sampleColumn=>{
       if (deferred) $("sample").replaceChildren(button("Load sample",()=>showPanel("sample")));
-      else execute("sample",queryOf(t).slice(0,-1)+"\nLIMIT 5");
+      else {
+        let sql=queryOf(t).slice(0,-1);
+        if (t.columns.length>150 && t.columns.findIndex(([c])=>c===sampleColumn)>=10) {
+          const names=[sampleColumn,...t.columns.slice(0,9).map(([c])=>c)];
+          sql="SELECT "+names.map(quoted).join(", ")+" FROM "+t.layer+"."+quoted(t.name);
+        }
+        execute("sample",sql+"\nLIMIT 5",undefined,{sampleColumn});
+      }
     }
   });
 }
@@ -640,6 +654,7 @@ function queryTable() {
 }
 
 function reset(restart=true) {
+  explorer.reset();
   saving.disconnect({clear:restart});
   historyPanel.reset();
   dismissCompletion();
@@ -776,14 +791,18 @@ $("searchAll").onclick = () => {
   matches.id = "matches";
   input.oninput = () => {
     const find = input.value.toLowerCase();
-    matches.replaceChildren(...objects.search(find),...filterTables(find).map(t=>{
-      const b = button(keyOf(t),()=>{dismiss();$("find").value="";choose(keyOf(t));});
-      b.append(node("small",t.columns.map(c=>c[0]).filter(c=>c.toLowerCase().includes(find)).slice(0,5).join(", ")));
+    matches.replaceChildren(...objects.search(find),...catalogMatches(state,find).map(({t,column,hint})=>{
+      const b = button(keyOf(t),()=>{dismiss();$("find").value="";explorer.start(keyOf(t),"columns",column);});
+      b.append(node("small",hint || t.columns.slice(0,5).map(c=>c[0]).join(", ")));
       return b;
     }));
   };
   input.onkeydown = e => {
-    if (e.key==="Enter") matches.querySelector("button")?.click();
+    if (e.key==="Enter" && !e.isComposing) {
+      // The result may focus a column button. Do not activate it a second time.
+      e.preventDefault();
+      matches.querySelector("button")?.click();
+    }
     if (e.key==="ArrowDown" || e.key==="ArrowUp") {
       e.preventDefault();
       (e.key==="ArrowDown"?matches.firstElementChild:matches.lastElementChild)?.focus();
