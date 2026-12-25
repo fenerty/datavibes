@@ -6,7 +6,7 @@ For data engineering tasks, read [docs/CLI.md](docs/CLI.md). Use `node cli/datav
 
 For assignments, follow [docs/TRAINING.md](docs/TRAINING.md). A solver works only from the learner handout and returns one file. Do not look up solutions, private inputs, or grader files. In an instructor task, use a separate trusted reference project, inspect the handout, and grade an unchanged submission. Never commit generated exercise bundles or grade reports. Check the handout and guide chapter 8 when editing this flow.
 
-Keep user data local. Never include personal files, working recipes, tokens, or generated builds in commits. Use synthetic test data. Do not introduce remote requests, telemetry, automatic storage, or dynamic code execution in a user session. Use browser-level tests rather than desktop control whenever possible.
+Keep user data local. Never include personal files, working recipes, tokens, or generated builds in commits. Use synthetic test data. Do not introduce remote requests, telemetry, storage without explicit user opt-in, or dynamic code execution in a user session. Use browser-level tests rather than desktop control whenever possible.
 
 Use branches and focused commits. Document architecture changes first and update tests with each behavior change. Record uncertainties. Do not claim checks that did not run.
 
