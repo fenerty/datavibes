@@ -28,18 +28,23 @@ function tile(widget,i) {
   const heading=node("div",null,"dashHeading");
   const title=node("h3",widget.title);
   const foot=node("small",null,"dashFoot");
+  const scope=[];
+  if (widget.filtered!==undefined) scope.push(widget.filtered?"Filtered at export":"All rows at export");
+  if (widget.linked!==undefined && i!==driver) scope.push(widget.linked?"Linked":"Fixed");
+  const describe=(...parts)=>foot.textContent=[...scope,...parts].filter(Boolean).join(" · ");
   heading.append(title);
   card.append(heading);
   if (widget.kind==="counter") {
     const value=widget.rows[0][0];
     const count=node("strong",displayValue(value),"dashNumber");
     count.title=exact(value);
-    if (value===null || String(value)!==count.textContent.replaceAll(",","")) foot.textContent=exact(value);
+    describe(value===null || String(value)!==count.textContent.replaceAll(",","")?exact(value):"");
     card.append(count,foot);
     return card;
   }
   if (!widget.rows.length) {
-    card.append(node("p","No matching groups","dashMessage"));
+    describe();
+    card.append(node("p","No matching groups","dashMessage"),foot);
     return card;
   }
 
@@ -53,7 +58,7 @@ function tile(widget,i) {
     const linkedCount=choices.length+(choices.length===1?" linked group":" linked groups");
     const hint=i===driver?linkedCount:tables.has(i)?"":"Select a point to pin its value";
     const pinned=row<0?hint:category(widget.rows[row][0])+" · "+exact(widget.rows[row][1]);
-    foot.textContent=[i===driver?"Overview":"",groups(widget),pinned].filter(Boolean).join(" · ");
+    describe(i===driver?"Overview":"",groups(widget),pinned);
   }
   // Keep the controlling chart in place across view changes so the keyboard
   // focus and the overview's reference values are preserved.

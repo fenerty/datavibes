@@ -59,6 +59,7 @@ function stylesheet(name) {
     .replace("@@PIPELINEFLOW@@", () => text("src/pipeline-flow.css"))
     .replace("@@EDITOR@@", () => text("src/editor.css"))
     .replace("@@COMPLETION@@", () => text("src/completion.css"))
+    .replace("@@DASHBOARD@@", () => text("src/dashboard-pages.css"))
     .replace("@@SAVING@@", () => text("src/saving.css"))
     .replace("@@CARDS@@", () => text("src/cards.css"));
 }

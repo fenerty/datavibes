@@ -4,16 +4,36 @@ import { category } from "./dashboard-chart.js";
 import { readExportSettings } from "./dashboard-model.js";
 import { serializeSnapshot } from "./share-model.js";
 import { exact, groups, valueTable, viewName } from "./share-display.js";
-import { sameScope, scopeFor } from "./export-queries.js";
+import { differentLinks, sameScope, scopeFor } from "./export-queries.js";
 
 export const note=text=>node("p",text,"shareNote");
+
+// Disambiguate cloned cards only for the author. Page names stay out
+// of both the public title controls and the serialized snapshot.
+export function reviewTitle(board,items,item) {
+  const title=w=>(w.title ?? w.name.value).trim();
+  const label=title(item);
+  const duplicates=items.filter(w=>title(w)===label);
+  if (duplicates.length<2) return label;
+  const page=w=>board.widgets[w.index].page ?? 0;
+  const prefix=board.pages?.[page(item)];
+  const number=duplicates.some(w=>w!==item && page(w)===page(item))?" (#"+(item.index+1)+")":"";
+  return (prefix?prefix+" / ":"")+label+number;
+}
 
 export function scopeNote({board,values},settings) {
   const scope=node("div",null,"shareScope");
   const {filters,widgets}=settings;
-  const different=!sameScope(filters,scopeFor(board,widgets,values));
+  const different=!sameScope(filters,scopeFor(board,widgets,values)) || differentLinks(board,widgets,settings);
   scope.append(node("strong",filters.length?"Filters used for this export":"All rows · No export filters"));
-  for (const f of filters) scope.append(node("div",f.source+" · "+f.column+" = "+category(f.value)));
+  const titles=targets=>widgets.filter(w=>targets.includes(w.index))
+    .map(w=>reviewTitle(board,widgets,w)).join(", ");
+  for (const f of filters) scope.append(node("div",f.source+" · "+f.column+" = "+category(f.value)+
+    (f.targets?" · Applies only to "+titles(f.targets):"")));
+  if (settings.driverTargets)
+    scope.append(node("div","Linked groups update only "+titles(settings.driverTargets)+"."));
+  else if (different && settings.driver!=null)
+    scope.append(note("Linked groups update all other selected visualizations on the same Gold table."));
   if (different) {
     scope.classList.add("different");
     scope.append(note("Your dashboard has different filters. This export uses the selection shown here."));
@@ -21,18 +41,19 @@ export function scopeNote({board,values},settings) {
   return scope;
 }
 
-function inventory(view) {
+function inventory(view,board,items) {
   const list=node("div",null,"shareList");
-  for (const widget of view) {
+  for (const [i,widget] of view.entries()) {
+    const title=reviewTitle(board,items,items[i]);
     if (widget.kind==="counter") {
       const row=node("div",null,"shareTotal");
-      row.append(node("span",widget.title),node("strong",exact(widget.rows[0][0])));
+      row.append(node("span",title),node("strong",exact(widget.rows[0][0])));
       list.append(row);
     } else {
       const details=node("details");
       details.open=true;
       const summary=node("summary");
-      summary.append(node("span",widget.title),node("small",groups(widget)));
+      summary.append(node("span",title),node("small",groups(widget)));
       details.append(summary);
       if (widget.rows.length) details.append(valueTable(widget));
       list.append(details);
@@ -63,6 +84,8 @@ export function review(context,snapshot,settings,{back,regenerate,startNew}) {
   if (regenerate) status.append(node("strong","Using saved settings"),button("New export",startNew,"linkAction"));
   else status.append(note("Save settings to reuse these titles, charts, filter values, and linked group labels. They will appear in your private project in plain text."));
   const scope=scopeNote(context,settings);
+  if (context.board.pages?.length>1)
+    scope.append(note("Selected visualizations appear in one report. Page names stay private."));
   if (settings.filters.length) scope.append(note("The HTML omits these filter settings. Check the resulting labels and values below."));
   box.append(status,scope,
     node("p","Anyone with the HTML can read every included value. Check names, small groups, and differences between views for private information."),
@@ -70,7 +93,7 @@ export function review(context,snapshot,settings,{back,regenerate,startNew}) {
     note(snapshot.driver===null?"Check the exact values below.":"Review all "+snapshot.views.length+" views before downloading."));
   for (const [i,view] of snapshot.views.entries()) {
     if (snapshot.driver!==null) box.append(node("h3",i?view[snapshot.driver].title+" · "+viewName(snapshot,i):"Overview"));
-    box.append(inventory(view));
+    box.append(inventory(view,context.board,settings.widgets));
   }
   modal("Review export",box);
   action(regenerate?"Edit settings":"Back",back);

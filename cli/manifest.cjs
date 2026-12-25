@@ -18,9 +18,9 @@ function list(items, limit, label, min = 0) {
   return items;
 }
 
-function board({name, source, filters = [], widgets}) {
+function board({name, source, filters = [], widgets, pages, page}) {
   const design = list(widgets, 16, "widgets", 1).map(w => {
-    shape(w, ["title","source","kind","measure","group","op","sort","limit","width","color"], "widget");
+    shape(w, ["title","source","kind","measure","group","op","sort","limit","width","color","page"], "widget");
     const {kind} = w;
     if (kind !== "table" && !w.op) throw Error("Specify an op for " + w.title + ".");
     if (kind === "table" && (w.op !== undefined || w.measure !== undefined))
@@ -36,7 +36,7 @@ function board({name, source, filters = [], widgets}) {
   });
   const dropdowns = list(filters, 4, "filters").map(filter => {
     if (typeof filter === "string") return {source, column:filter};
-    shape(filter, ["source","column"], "filter");
+    shape(filter, ["source","column","targets"], "filter");
     return {source, ...filter};
   });
   const fields = new Set();
@@ -46,7 +46,7 @@ function board({name, source, filters = [], widgets}) {
     if (fields.has(key)) throw Error("Duplicate dashboard filter.");
     fields.add(key);
   }
-  return {name, source, widgets:design, filters:dropdowns};
+  return {name, source, widgets:design, filters:dropdowns, pages, page};
 }
 
 function source(dir) {
@@ -89,7 +89,7 @@ function read(dir, text = source(dir), {allowEmpty=false}={}) {
     return {name, sql:files.sql(dir, item.file)};
   });
   const items = list(dashboards, 12, "dashboards").map(item => {
-    shape(item, ["name","source","filters","widgets"], "dashboard");
+    shape(item, ["name","source","filters","widgets","pages","page"], "dashboard");
     unique("dashboard." + projectName(item.name));
     return board(item);
   });

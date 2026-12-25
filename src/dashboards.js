@@ -1,13 +1,15 @@
 import { $, action, button, dismiss, field, grid, modal, node, select, textbox } from "./ui.js";
 import { dashboardSQL, optionsSQL } from "./dashboard-sql.js";
-import { addFilter, addWidget, createBoard, inspector, manageBoard } from "./dashboard-editor.js";
+import { editFilter, addWidget, createBoard, inspector, manageBoard } from "./dashboard-editor.js";
 import { category, displayValue, plotArea } from "./dashboard-chart.js";
 import { describeMetric, labelOf, rideBoard, rideView } from "./dashboard-presets.js";
 import { keyOf, maxProjectBytes, recipe } from "./project.js";
 import { exportDashboard } from "./share-dialog.js";
 import { exportChangeNote, remapExport } from "./export-bindings.js";
 
-const matches=(a,b)=>a.source===b.source && a.column===b.column;
+import {activeFilters,clonePage,matches,onPage,pageOf,remapControls} from "./dashboard-layout.js";
+import {pageStrip} from "./dashboard-pages.js";
+
 const info=text=>node("p",text,"dashMessage");
 function iconButton(name,fn,path,cls="") {
   const b=button("",fn,"dashIcon "+cls);
@@ -23,14 +25,70 @@ function iconButton(name,fn,path,cls="") {
   return b;
 }
 
-export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch,openQuery,stop,startPipeline,saveProject,snapshot}) {
+export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch,openQuery,stop,startPipeline,saveProject,snapshot,changed}) {
   const root=$("dashboard"),head=$("dashHead"),filters=$("dashFilters"),canvas=$("dashGrid");
   const status=$("dashStatus"),panel=$("dashInspector");
   const plots=plotArea();
   const board=()=>state.boards?.items[state.boards.active];
   const names=()=>state.boards?.items.map(item=>item.name) || [];
   let editing=false,selected=0,values=[],results=[],generation=0,dragged;
-  const usedFilters=source=>values.filter(f=>f.source===source);
+  const pages=$("dashPages");
+  const card=index=>canvas.querySelector('[data-widget="'+index+'"]');
+  const selections=()=>activeFilters(board(),values);
+  const usedFilters=index=>selections().filter(f=>f.source===board().widgets[index].source &&
+    (!f.targets || f.targets.includes(index)));
+
+  function reveal(index) {
+    const current=board(),w=current.widgets[index];
+    if (!w) return;
+    if (current.pages) current.page=pageOf(w);
+    selected=index;
+  }
+  function redraw(startRename=false) {
+    if (!onPage(board()).includes(selected)) selected=onPage(board())[0] ?? -1;
+    renderPages(startRename);
+    renderFilters();
+    renderTiles();
+    renderPanel();
+    changed();
+  }
+  function renderPages(startRename=false) {
+    const current=board();
+    pageStrip(pages,current,editing,{
+      select(page,rename) {
+        if (current.pages) current.page=page;
+        selected=onPage(current)[0] ?? -1;
+        redraw(rename);
+      },
+      redraw,changed,
+      clone(){
+        clonePage(current);
+        selected=onPage(current)[0] ?? -1;
+        refresh({pageFocus:true});
+      },
+      remove(page){
+        replaceWidgets(current,current.widgets.filter(w=>pageOf(w)!==page));
+        for (const w of current.widgets) if (pageOf(w)>page) w.page--;
+        current.pages.splice(page,1);
+        current.page=Math.min(page,current.pages.length-1);
+        selected=onPage(current)[0] ?? -1;
+        refresh({pageFocus:true});
+      }
+    },startRename);
+    if (pages.hidden) {
+      canvas.removeAttribute("role");
+      canvas.removeAttribute("aria-labelledby");
+    } else {
+      canvas.setAttribute("role","tabpanel");
+      canvas.setAttribute("aria-labelledby","dashPage"+pageOf(current));
+    }
+  }
+  function configureFilter(current,old) {
+    editFilter(state.catalog,current,def=>{
+      if (old && !matches(def,old)) values=values.filter(v=>!matches(v,old));
+      refresh({filter:def});
+    },old);
+  }
 
   function leave() {
     generation++;
@@ -42,7 +100,7 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
     root.hidden=true;
     head.inert=$("dashBody").inert=false;
     root.removeAttribute("aria-busy");
-    for (const box of [head,status,canvas,filters,panel]) box.replaceChildren();
+    for (const box of [head,pages,status,canvas,filters,panel]) box.replaceChildren();
   }
   function restore(saved,keepSelections=false) {
     leave();
@@ -130,24 +188,23 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
     const toggle=button(editing?"Done":"Edit",()=>{
       editing=!editing;
       renderHeader();
-      renderTiles();
-      renderPanel();
-      renderFilters();
+      redraw();
       $("dashEdit").focus({preventScroll:true});
     },"dashPrimary");
     toggle.id="dashEdit";
     if (editing) {
       const add=button("Add visualization",()=>addWidget(state.catalog,current,item=>{
+        if (pageOf(current)) item.page=current.page;
         selected=current.widgets.push(item)-1;
         refresh({reveal:true});
       }),"dashAdd");
-      const filter=button("Add filter",()=>addFilter(state.catalog,current,()=>refresh()),"dashAdd");
+      const filter=button("Add filter",()=>configureFilter(current),"dashAdd");
       add.disabled=current.widgets.length>=16;
       filter.disabled=current.filters.length>=4 || !current.widgets.length;
       tools.append(add,filter);
     } else {
       const share=button("Export HTML",()=>exportDashboard({
-        board:current,results,values,table,queryBatch,stop,storeExport,saveProject
+        board:current,results,values:selections(),table,queryBatch,stop,storeExport,saveProject
       }));
       share.id="dashExport";
       if (current.exportSettings) {
@@ -197,6 +254,16 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
     wrap.append(field(title,pick));
     wrap.title="Applies to "+def.source+(answer?.more?" · First 200 choices":"");
     if (answer?.error) wrap.append(node("span",answer.error,"warning"));
+    if (def.targets) {
+      const n=def.targets.length;
+      const scope=node("small",n+(n===1?" widget":" widgets"),"dashScoped");
+      scope.title="Applies to "+def.targets.map(i=>board().widgets[i].title).join(", ");
+      pick.setAttribute("aria-description",scope.title);
+      wrap.firstChild.before(scope);
+      wrap.classList.add("scoped");
+    }
+    if (editing && used) wrap.append(iconButton("Edit filter "+title,()=>configureFilter(board(),def),
+      "M3 5h5m4 0h5M3 15h9m4 0h1M10 3a2 2 0 1 0 0 4 2 2 0 1 0 0-4M14 13a2 2 0 1 0 0 4 2 2 0 1 0 0-4","dashScopeButton"));
     if (editing) wrap.append(button("×",()=>{
       board().filters=board().filters.filter(f=>f!==def);
       setFilter(def,undefined);
@@ -228,7 +295,7 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
     content.append(info(w.source+" · "+(result.error || (result.more?"First 200 rows":result.rows.length+" rows"))),
       node("pre",sql,"readout"));
     if (result.rows) content.append(grid(result.fields,result.rows,result.types));
-    if (usedFilters(w.source).length)
+    if (usedFilters(index).length)
       content.append(info("Edit SQL copies the selected filter values into a draft. Saved projects include drafts."));
     modal(w.title,content);
     if (sql) action("Edit SQL",()=>{
@@ -239,11 +306,32 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
   function tile(w,index) {
     const result=results[board().filters.length+index];
     const card=node("article",null,"dashCard span-"+w.width+" tone-"+w.color);
+    card.dataset.widget=index;
     const heading=node("div",null,"dashRow dashHeading");
     const title=node("h3",w.title);
     const tool=iconButton("Inspect data and SQL for "+w.title,()=>inspect(index),
       "M7 6l-4 4 4 4m6-8 4 4-4 4m-2-10L9 16","dashInspect");
-    heading.append(title,tool);
+    heading.append(title);
+    const applied=usedFilters(index);
+    const ignored=selections().filter(f=>f.source===w.source && f.targets && !f.targets.includes(index));
+    if (applied.length || ignored.length) {
+      const details=[...applied.map(f=>labelOf(f.column)+" = "+category(f.value)),
+        ...ignored.map(f=>"Ignores "+labelOf(f.column))];
+      const badge=iconButton("Filters for "+w.title,()=>{
+        const lines=details.map(text=>node("p",text,"dashFilterLine"));
+        modal("Filters for "+w.title,...lines);
+        action("Done",dismiss,"accent");
+      },"M2.5 4h15L12 10v5l-4 2v-7z","dashIndicator");
+      badge.title=details.join(" · ");
+      badge.setAttribute("aria-description",badge.title);
+      if (applied.length) badge.append(String(applied.length));
+      else {
+        badge.classList.add("dashFixed");
+        badge.append("Fixed");
+      }
+      heading.append(badge);
+    }
+    heading.append(tool);
     card.append(heading);
     if (editing) {
       card.classList.toggle("selected",index===selected);
@@ -299,7 +387,10 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
       if (table(w.source).columns.length>150) parts.push("First 150 columns");
     } else {
       if (w.sort==="recent") rows.reverse();
-      card.append(plots.chart(w,rows,value=>editing?selectTile(index):
+      const choice=values.find(f=>f.source===w.source && f.column===w.group);
+      const selected=choice?rows.findIndex(row=>row[0]===choice.value):-1;
+      const chart={...w,selected,pointAction:()=>editing?"Edit "+w.title:"Filter "+w.source+" by "+w.group};
+      card.append(plots.chart(chart,rows,value=>editing?selectTile(index):
         setFilter({source:w.source,column:w.group},value,true)));
       parts.push(describeMetric(w)+" by "+w.group.replaceAll("_"," "));
       if (clipped) parts.push((w.sort==="recent"?"Last ":w.sort==="value"?"Top ":"First ")+rows.length+" groups");
@@ -314,12 +405,18 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
   function renderTiles() {
     plots.clear();
     const {widgets}=board();
-    canvas.replaceChildren(...widgets.map(tile));
-    if (!widgets.length) canvas.append(info("Add a visualization to start building this dashboard."));
+    const indices=onPage(board());
+    canvas.replaceChildren(...indices.map(index=>tile(widgets[index],index)));
+    if (!indices.length) {
+      const box=node("div",null,"dashPageEmpty");
+      box.append(node("strong","No visualizations on this page"),
+        info(editing?"Choose Add visualization or move a chart here from another page.":"Choose Edit to add a visualization."));
+      canvas.append(box);
+    }
   }
   function selectTile(index) {
     selected=index;
-    Array.from(canvas.children).forEach((item,i)=>item.classList.toggle("selected",i===selected));
+    Array.from(canvas.children).forEach(item=>item.classList.toggle("selected",Number(item.dataset.widget)===selected));
     renderPanel();
     focusInspector();
   }
@@ -328,7 +425,7 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
       panel.querySelector("h3")?.focus({preventScroll:true});
       panel.scrollIntoView({block:"start"});
     } else {
-      canvas.children[selected]?.scrollIntoView({block:"nearest"});
+      card(selected)?.scrollIntoView({block:"nearest"});
       panel.scrollTop=0;
       panel.querySelector("input")?.focus({preventScroll:true});
     }
@@ -339,6 +436,7 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
     const settings=remapExport(current,widgets);
     if (settings) current.exportSettings=settings;
     else delete current.exportSettings;
+    values=remapControls(current,widgets,values);
     current.widgets=widgets;
   }
   function move(from,to) {
@@ -348,10 +446,9 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
     replaceWidgets(board(),widgets);
     results.splice(filters.length+to,0,...results.splice(filters.length+from,1));
     selected=to;
-    renderTiles();
-    renderPanel();
-    canvas.children[to].querySelector(".tileEdit").focus({preventScroll:true});
-    canvas.children[to].scrollIntoView({block:"nearest"});
+    redraw();
+    card(to).querySelector(".tileEdit").focus({preventScroll:true});
+    card(to).scrollIntoView({block:"nearest"});
   }
   function renderPanel() {
     panel.hidden=!editing;
@@ -359,7 +456,24 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
     const current=board();
     const {widgets}=current;
     inspector(current,selected,state.catalog,{
+      card,
+      movePage(index,page) {
+        widgets[index].page=page;
+        current.page=page;
+        redraw();
+        focusInspector();
+      },
       update:setting=>{
+        if (setting==="title") {
+          // Keep the heading, chart labels and accessible actions in
+          // sync without rerunning queries or replacing the inspector.
+          const previous=card(selected);
+          plots.remove(previous.querySelector(".dashPlot"));
+          previous.replaceWith(tile(widgets[selected],selected));
+          if (current.filters.some(f=>f.targets?.includes(selected))) renderFilters();
+          return;
+        }
+        if (setting==="source") values=remapControls(current,widgets,values);
         if (["limit","width","color"].includes(setting)) renderTiles();
         else refresh({setting});
       },
@@ -370,21 +484,22 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
         action("Remove",()=>{
           dismiss();
           replaceWidgets(current,widgets.filter((_,i)=>i!==selected));
-          selected=Math.max(0,selected-1);
+          selected=onPage(current).filter(i=>i<selected).at(-1) ?? onPage(current)[0] ?? -1;
           refresh();
         },"accent");
       },
       inspect:()=>inspect(selected)
     });
   }
-  async function refresh({setting,filter,reveal}={}) {
+  async function refresh({setting,filter,reveal,pageFocus}={}) {
     const token=++generation;
     const current=board();
+    if (!onPage(current).includes(selected)) selected=onPage(current)[0] ?? -1;
     const jobs=[];
-    const plans=[...current.filters,...current.widgets].map(item=>{
+    const plans=[...current.filters,...current.widgets].map((item,i)=>{
       try {
         const source=table(item.source);
-        const sql=item.kind?dashboardSQL(source,item,usedFilters(item.source)):optionsSQL(source,item.column);
+        const sql=item.kind?dashboardSQL(source,item,usedFilters(i-current.filters.length)):optionsSQL(source,item.column);
         jobs.push(sql);
         return {sql};
       } catch(e) {return {error:e.message};}
@@ -403,6 +518,7 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
       results=plans.map(item=>({...item,...data.get(item.sql)}));
       status.hidden=true;
       renderHeader();
+      renderPages();
       renderFilters();
       renderTiles();
       renderPanel();
@@ -414,6 +530,7 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
       // would time out again on Retry. Never leave the old numbers visible.
       results=plans.map(plan=>({...plan,error:"Data unavailable"}));
       renderHeader();
+      renderPages();
       renderFilters();
       renderTiles();
       renderPanel();
@@ -431,6 +548,7 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
       filters.querySelectorAll("select")[i]?.focus({preventScroll:true});
     }
     if (reveal) focusInspector();
+    if (pageFocus) pages.querySelector("[aria-selected=true]")?.focus();
   }
   function show(deferred=false) {
     updateTabs();
@@ -446,5 +564,5 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
     }
     return refresh();
   }
-  return {open,create,restore,show,leave};
+  return {open,create,restore,show,leave,card,reveal};
 }

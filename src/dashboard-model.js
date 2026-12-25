@@ -21,7 +21,25 @@ function column(value) {
   return value;
 }
 
-function readWidget(widget) {
+function pageIndex(index, pages) {
+  check(Number.isInteger(index) && index >= 0 && index < pages.length);
+  return index;
+}
+
+// Positions always refer to the dashboard's complete widget list, even
+// when the export or currently visible page uses only some of the widgets.
+function targets(indices, widgets, key, included, driver) {
+  check(Array.isArray(indices) && indices.length && indices.length <= widgets.length);
+  const seen = new Set();
+  return Array.from(indices, index => {
+    check(Number.isInteger(index) && index >= 0 && index < widgets.length && index !== driver);
+    check(!seen.has(index) && widgets[index].source === key && (!included || included.has(index)));
+    seen.add(index);
+    return index;
+  });
+}
+
+function readWidget(widget, pages) {
   check(widget && typeof widget === "object" && !Array.isArray(widget));
   const {kind, op, sort, limit, width, color, measure, group} = widget;
   check(["counter","bar","line","table"].includes(kind));
@@ -34,7 +52,9 @@ function readWidget(widget) {
   if (group !== null) column(group);
   check(kind === "table" || op === "count" || measure !== null);
   check((kind !== "bar" && kind !== "line") || group !== null);
-  return {title:label(widget.title, 120), source:source(widget.source), kind, measure, group, op, sort, limit, width, color};
+  const item = {title:label(widget.title, 120), source:source(widget.source), kind, measure, group, op, sort, limit, width, color};
+  if (widget.page !== undefined) item.page = pageIndex(widget.page, pages);
+  return item;
 }
 
 // Strings are the worker's exact group labels, including empty text, spaces
@@ -62,7 +82,7 @@ export function readExportSettings(value, widgets) {
   });
   const groups = Array.from(value.groups, exactChoice);
   const driver = value.driver;
-  if (driver === null) check(!groups.length);
+  if (driver === null) check(!groups.length && value.driverTargets === undefined);
   else {
     check(included.has(driver) && widgets[driver].kind !== "counter");
     check(selected.some(({index}) => index !== driver && widgets[index].source === widgets[driver].source));
@@ -75,17 +95,41 @@ export function readExportSettings(value, widgets) {
     const field = key+"\0"+name;
     check(sources.has(key) && !fields.has(field));
     fields.add(field);
-    return {source:key, column:name, value:exactChoice(filter.value)};
+    const item = {source:key, column:name, value:exactChoice(filter.value)};
+    if (filter.targets !== undefined) item.targets = targets(filter.targets, widgets, key, included);
+    return item;
   });
-  return {title:label(value.title, 120), widgets:selected, driver, groups, filters};
+  const settings = {title:label(value.title, 120), widgets:selected, driver, groups, filters};
+  if (value.driverTargets !== undefined)
+    settings.driverTargets = targets(value.driverTargets, widgets, widgets[driver].source, included, driver);
+  return settings;
 }
 
 function readBoard(board) {
   check(Array.isArray(board?.widgets) && board.widgets.length <= 16);
   check(Array.isArray(board.filters) && board.filters.length <= 4);
-  const widgets = Array.from(board.widgets, readWidget);
-  const filters = Array.from(board.filters, f => ({source:source(f?.source), column:column(f.column)}));
+  let pages = [];
+  if (board.pages !== undefined) {
+    check(Array.isArray(board.pages) && board.pages.length >= 1 && board.pages.length <= 8);
+    pages = Array.from(board.pages, value => label(value, 60));
+    check(new Set(pages.map(name => name.normalize("NFC").toLowerCase())).size === pages.length);
+  } else check(board.page === undefined);
+  const widgets = Array.from(board.widgets, w => readWidget(w, pages));
+  const filters = Array.from(board.filters, f => {
+    const item = {source:source(f?.source), column:column(f.column)};
+    if (f.targets !== undefined) item.targets = targets(f.targets, widgets, item.source);
+    return item;
+  });
+  for (const f of filters) {
+    // A legacy board can repeat a global dropdown. A scoped dropdown
+    // must be the only control for its source and column.
+    if (f.targets) check(!filters.some(g => g !== f && g.source === f.source && g.column === f.column));
+  }
   const design = {name:label(board.name, 80), source:source(board.source), widgets, filters};
+  if (pages.length) {
+    design.pages = pages;
+    design.page = board.page === undefined ? 0 : pageIndex(board.page, pages);
+  }
   if (board.folder!==undefined) {
     check(Number.isSafeInteger(board.folder) && board.folder>=0);
     if (board.folder) design.folder=board.folder;

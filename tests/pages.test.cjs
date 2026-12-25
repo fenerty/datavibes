@@ -95,6 +95,7 @@ test("the project page has working local assets, keyboard demo, and distribution
   const samples=await page.locator("a[download]").evaluateAll(links=>
     Object.fromEntries(links.map(a=>[a.download,decodeURIComponent(a.href.split(",")[1])])));
   assert.deepEqual(samples,{
+    ...require("../scripts/capture-reports.cjs").samples,
     ...require("../scripts/capture-folder.cjs").practiceFiles,
     ...require("../scripts/capture-pipeline.cjs").samples
   });

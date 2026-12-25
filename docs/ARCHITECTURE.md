@@ -118,6 +118,14 @@ Version 4 adds dashboard definitions and active dashboard selection to full work
 
 Validate dashboard bindings before replacing a catalog. Keep existing designs on additive changes, require repair before removing required fields, and clear data on reset. On a successful refresh, recompute the visible board from the new worker. Inactive boards query that worker when selected. Never represent prior rows as current after a failed widget query. A cancelled candidate cannot change the displayed board.
 
+### Pages and filter scope
+
+Keep the ordered widget array as the single source for layout, CLI validation, catalog links and exports. A page is a named view of that array. Version 13 adds optional page names, the active page, widget page positions and explicit filter targets. Emit it only for designs or saved exports using those additions. Existing boards open as one page. Keep up to eight pages within the existing limit of sixteen widgets and four controls per dashboard.
+
+By default a filter follows its Gold source across pages. A custom scope binds a nonempty set of same-source widgets. Match a chart selection to the same field and scope as its control. Preserve bindings by widget identity through edits and reordering. A deleted target cannot turn a restricted control into an unrestricted one. Query each distinct SQL statement once per refresh across all pages. Switching pages and arranging cards reuse the current answers. Keep selections transient unless explicitly included in an export setup.
+
+For a new HTML export, start with the current page. Let authors include other visualizations deliberately in the reviewed report. Preserve exact restrictions and linked targets independently of later dashboard edits. Publish only approved aggregates and display labels. Never copy workspace page names, unselected pages, query text or scopes to the recipient. Keep the standalone file a snapshot.
+
 ## Command line and the browser
 
 A person or an agent with terminal access can build the same views and dashboards without an open workspace. Keep AI providers, prompt handoffs, and credentials out of the product. The browser stays self-contained. Existing saved designs are normal views, controls, and dashboards and remain readable. Retire the transient request and response formats.
@@ -132,7 +140,7 @@ The CLI is a local tool with the caller's file privileges. Its inputs, diagnosti
 
 ## Local jobs and task history
 
-[Local jobs](LOCAL-JOBS.md) separates trusted native execution from SQL replay. The CLI's explicit Python task has the same permissions as its caller. No script or shell command can be embedded in a browser project. The dbt importer accepts compiled artifacts as data, maps only supported relations and validates resulting SQL with the worker. Use a version 8 workspace for job checks and bounded task history. Keep earlier documents readable. Only explicit job runs may evaluate the new checks. History is descriptive, never an instruction to execute code.
+[Local jobs](LOCAL-JOBS.md) separates trusted native execution from SQL replay. The CLI's explicit Python task has the same permissions as its caller. No script or shell command can be embedded in a browser project. The dbt importer accepts compiled artifacts as data, maps only supported relations and validates resulting SQL with the worker. Job checks and bounded task history require at least version 8. Keep earlier documents readable. Only explicit job runs may evaluate the new checks. History is descriptive, never an instruction to execute code.
 
 ### SQL repair in Jobs
 
@@ -152,7 +160,7 @@ Treat a shareable HTML file as an explicit publication of everything inside it. 
 
 Start from the active dashboard's current filtered answers. Select only counters and grouped charts. Exclude detail tables, failed answers, filter menus and selections, identifiers for source views and fields, queries, previews beyond the display limit, other boards, and project settings. Rebuild each published object from allowed presentation fields, labels, and exact aggregate numbers. Preserve missing values and disclose clipped charts. Offer editable public titles separately from the workspace.
 
-Optional linked views must be explicitly chosen from visible groups on one included chart. Use the same validated queries and active restrictions to precompute the other selected summaries for each approved group. Keep other sources fixed. Never compute new data in the recipient's browser. A failed or interrupted preparation cannot silently widen the selection or publish partial answers. Before download, show the complete projected values for each included view. Download that exact payload. Group names, small groups, extreme values, and comparisons can disclose private facts. No anonymity or revocation guarantee is possible.
+Optional linked views must be explicitly chosen from visible groups on one included chart. Use the same validated queries and active restrictions to precompute the other selected summaries for each approved group. Keep other sources and out-of-scope widgets fixed. Reject contradictory linked groups when the same field already restricts a target. Never compute new data in the recipient's browser. A failed or interrupted preparation cannot silently widen the selection or publish partial answers. Before download, show the complete projected values for each included view. Download that exact payload. Group names, small groups, extreme values, and comparisons can disclose private facts. No anonymity or revocation guarantee is possible.
 
 ## Reusable dashboard exports
 

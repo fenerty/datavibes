@@ -1,0 +1,63 @@
+/* Canvas page tabs sit beneath the dashboard toolbar. The workspace tabs
+   above it continue to switch between different documents. */
+#dashCanvas,.dashTitle,.dashChoice .field {min-width:0}
+#dashPages {position:relative;display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--rule)}
+.dashPageTabs {display:flex;gap:6px;overflow:auto;scrollbar-width:thin;min-width:0}
+.dashPageTabs button,.dashPageOptions,.dashPageAdd {border:none;background:none;color:var(--quiet);flex:none}
+.dashPageTabs button {border-bottom:2px solid transparent;border-radius:0;max-width:min(220px,50cqw);padding:11px 10px 9px;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dashPageTab[aria-selected=true] {border-bottom-color:var(--action);color:var(--blue);font-weight:600}
+.dashPageTabs button:focus-visible {outline-offset:-3px}
+.dashPageTabs input.dashPageName {width:min(156px,48cqw);flex:none;margin:5px 2px;padding:4px 6px}
+.dashPageOptions,.dashPageAdd {width:28px;height:28px;padding:0;display:grid;place-items:center}
+.dashPageAdd {font:400 20px/1 var(--ui)}
+.dashPageOptions {letter-spacing:1px;font-size:11px}
+.dashPageMenu {position:absolute;top:calc(100% - 4px);display:grid;padding:5px;width:min(175px,100%);
+ background:var(--surface);border:1px solid var(--edge);border-radius:7px;box-shadow:0 5px 15px #132a451c;z-index:4}
+.dashPageMenu button {text-align:left;background:transparent;border:0;padding:7px 10px}
+.dashPageMenu button:hover,.dashPageTabs button:hover,.dashPageOptions[aria-expanded=true] {background:var(--wash)}
+.dashPageMenu .remove {color:var(--rust);border-top:1px solid var(--rule);border-radius:0;margin-top:4px}
+.dashPageEmpty {grid-column:1/-1;text-align:center;padding:65px 16px;border:1px dashed var(--edge);border-radius:8px}
+.dashChoice {position:relative}
+.dashChoice.scoped {align-self:flex-end}
+.dashScoped {position:absolute;top:0;right:0;color:var(--blue);font:500 11px/18px var(--ui)}
+.dashChoice.scoped>.field {padding-top:0;min-width:min(166px,100%)}
+.dashChoice.scoped>.field::before {content:"";width:66px;height:16px;float:right}
+.dashChoice .dashScopeButton {padding:8px 5px}
+.dashChoice .dashRemove {padding-inline:4px;color:var(--quiet)}
+.dashChoice .dashRemove:hover {color:var(--rust)}
+.dashHeading .dashIndicator {color:var(--blue);gap:2px;font-size:12px;line-height:18px}
+.dashIndicator svg {width:14px;height:14px}
+.dashIndicator.dashFixed {color:var(--quiet)}
+.dashFixed svg {display:none}
+.dashHeading .dashFixed {border:1px solid var(--edge);border-radius:4px;padding:0 5px;font-size:11px}
+.dashFilterLine {overflow-wrap:anywhere}
+#dashboard .dashPlot:has([aria-pressed=true]) [aria-pressed=false] :is(.plotBar,.plotDot) {opacity:.38}
+#dialog:has(.dashScope) {width:min(520px,95vw)}
+#content .dashScopeNote {font-size:13px;color:var(--quiet);margin-top:6px}
+.scopeList {margin-top:12px;max-height:min(330px,36vh);overflow:auto;border:1px solid var(--rule);border-radius:5px}
+.scopeGroup strong {display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--fog);
+ padding:7px 12px;overflow-wrap:anywhere;font-size:13px}
+.scopeGroup button {flex:none;padding:0;color:var(--blue);font-size:12px}
+.scopeGroup label {display:flex;gap:9px;padding:8px 12px;align-items:center;cursor:pointer;font-size:13px}
+.scopeGroup label:hover {background:var(--wash)}
+.scopeGroup input {width:15px;height:15px;flex:none;accent-color:var(--action)}
+.scopeGroup span {overflow-wrap:anywhere}
+.scopeGroup small {margin-left:auto;color:var(--quiet);font-size:12px}
+@container (max-width:760px) {
+ .dashEditing .dashCard:has(.dashNumber) .dashHeading {flex-wrap:wrap}
+ .dashEditing .dashCard:has(.dashNumber) .dashHeading h3 {flex-basis:70%}
+}
+@container (max-width:515px) {
+ .dashHeading {flex-wrap:wrap}
+ .dashHeading h3 {min-width:60px;overflow-wrap:anywhere}
+ .dashChoice {flex:1 1 160px}
+ .dashChoice .field {flex:1}
+ .dashChoice select {min-width:0;max-width:100%}
+}
+@media (max-width:650px) {
+ .dashTools {flex-wrap:wrap}
+ .dashTitle .dashName {min-width:0}
+ .dashChoice.scoped {flex-basis:190px}
+ .dashPageTabs button {font-size:13px}
+}

@@ -58,6 +58,11 @@ export function projectWidget(widget, result, title) {
 
 function readWidget(widget) {
   const style = presentation(widget, widget?.title, widget?.order);
+  for (const flag of ["filtered","linked"]) {
+    if (widget[flag]===undefined) continue;
+    check(typeof widget[flag]==="boolean");
+    style[flag]=widget[flag];
+  }
   const {rows, clipped} = widget;
   const counter = style.kind === "counter";
   check(Array.isArray(rows) && rows.length <= 100 && typeof clipped === "boolean");
@@ -67,7 +72,7 @@ function readWidget(widget) {
 
 function sameLayout(a, b) {
   return a.kind === b.kind && a.width === b.width && a.color === b.color &&
-    a.title === b.title && a.order === b.order;
+    a.title === b.title && a.order === b.order && a.filtered===b.filtered && a.linked===b.linked;
 }
 
 function freeze(value) {

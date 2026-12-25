@@ -105,7 +105,8 @@ export function catalogImpact({catalog, annotations = [], boards}, table, column
       const {source,title,kind} = widget;
       if (!depth.has(source)) continue;
       const hit = match([[source,widgetFields(widget,tables.get(source))]]);
-      if (hit) charts.push({board,name,index,title,kind,...hit,...(exported.has(index) ? {exported:true} : {})});
+      const page=layout.pages?.[widget.page ?? 0];
+      if (hit) charts.push({board,name,index,title,kind,...(page?{page}:{}),...hit,...(exported.has(index) ? {exported:true} : {})});
     }
     // Only the field binding belongs here. A stored choice can be sensitive.
     for (const [kind,list] of [["filter",layout.filters],["exportFilter",layout.exportSettings?.filters]]) {

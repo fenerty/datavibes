@@ -120,7 +120,8 @@ export function lineage({inspect,t,state,follow,showPanel,column,inspectChart,so
   section("Dashboard items",trace.charts,item=>{
     const kind={filter:"Filter",exportFilter:"Export filter",counter:"Counter",table:"Table",bar:"Bar",line:"Line"};
     const suffix=item.exported?" · Included in export":"";
-    return entry(item.name+" / "+item.title,(kind[item.kind] || "Chart")+" · "+detail(item)+suffix,()=>inspectChart(item));
+    const path=[item.name,item.page,item.title].filter(Boolean).join(" / ");
+    return entry(path,(kind[item.kind] || "Chart")+" · "+detail(item)+suffix,()=>inspectChart(item));
   });
   if (areas.childElementCount) inspect.append(areas);
   if (trace.related.length) {

@@ -104,14 +104,17 @@ Choose **Dashboards** in the cycling example. This adds a `gold.ride_log` view w
 ![Cycling overview filtered to three short rides and 36 miles](site/guide/images/dashboard.png)
 
 1. After **Save Gold**, choose **Create dashboard**. You can also start from **Dashboards** or the Gold view in the catalog. Pick a main metric and a grouping field for a suggested layout, or start with a blank canvas.
-2. Choose **Edit → Add visualization**. Use the settings panel to change the Gold table, chart type, calculation, and fields. Choose a width and color. Drag a handle or use **Earlier** and **Later** to rearrange widgets. **Done** returns to the viewer.
-3. Choose **Add filter** in Edit mode. In the viewer, use the dropdowns or select a bar or line point with a click or Enter. Use arrow keys to inspect nearby points. Each filter applies to every widget using the same Gold table. Multiple filters narrow the selection together.
-4. Use the **&lt;/&gt;** button on any widget to inspect the data and generated SQL. **Edit SQL** opens a separate query draft with the current filters. Save a new Gold view to use that query as a widget source.
-5. Choose **Save → Entire workspace** to keep the dashboards. Use the dashboard name to switch between layouts. The menu beside it lets you rename a dashboard, change its default table, or delete it.
+2. Choose **Edit → Add visualization**. Use the settings panel to change the Gold table, chart type, calculation, and fields. Choose a width and color. Drag a handle or use **Earlier** and **Later** to rearrange widgets. Use **+** beside the page tabs to add a page, then **Move to page** in the inspector to move a visualization. **Page options** lets you rename, clone, reorder or delete the active page.
+3. Choose **Add filter** or the sliders beside an existing filter. By default it applies across pages to all visualizations on the same Gold table. Choose **Selected visualizations** to keep a comparison fixed. **Only this page** checks the current widgets on that page. The selection follows them when moved. Cloning a page copies its filter links. Newly created charts start outside a custom selection.
+4. Choose **Done** and use the dropdowns or select a bar or line point with a click or Enter. Both use the same filter scope. Use arrow keys to inspect nearby points. A number in a widget header shows how many filters apply. **Fixed** means the widget ignores the current selections on its table. Select either indicator to see the details.
+5. Use the **&lt;/&gt;** button on any widget to inspect the data and generated SQL. **Edit SQL** opens a separate query draft with the current filters. Save a new Gold view to use that query as a widget source.
+6. Choose **Save → Entire workspace** to keep the dashboards and active pages. Live selections clear on reopen. Use the dashboard name to switch between layouts. The menu beside it lets you rename a dashboard, change its default table, or delete it.
 
 Check what one Gold row represents. If a row summarizes each month, **Count rows** counts months. To count rides, sum the monthly ride counts. Averaging monthly averages can misrepresent individual rides. A Gold view needs the field you want to chart or filter, so keep the relevant grouping when saving it.
 
-Calculations use the complete filtered Gold view. A widget can show up to 100 groups or records. Data inspection and filter suggestions show up to 200 rows. Type an exact value to filter beyond the suggestion list. Table previews include up to 150 columns. Projects support 12 dashboards, each with 16 visualizations and four filter controls.
+Calculations use the complete filtered Gold view. A widget can show up to 100 groups or records. Data inspection and filter suggestions show up to 200 rows. Type an exact value to filter beyond the suggestion list. Table previews include up to 150 columns. Projects support 12 dashboards, each with up to eight pages, 16 visualizations in total and four filter controls.
+
+Try the [two-page rides exercise](https://datavibes.apf.fyi/guide/#dashboard-pages) with downloadable practice files. The walkthrough checks both a filtered total and a fixed chart, then adds a new month.
 
 ## Build from the terminal
 
@@ -185,11 +188,11 @@ Open saved projects as usual. The separate agent request and reply dialogs have 
 
 ## Share a dashboard offline
 
-1. Open **Dashboards**, finish editing, and apply any filters you want to keep. Choose **Export HTML**. Uncheck unwanted charts or counters and edit titles for this copy.
+1. Open **Dashboards**, finish editing, and apply any filters you want to keep. Choose **Export HTML**. A new export starts with eligible widgets on the current page. Check any others you want from across the dashboard and edit titles for this copy. The file presents one report without the workspace page tabs.
 2. Leave **Overview only** to share the visible results. Readers can hover, pin a value, or switch a chart to **Values** for exact numbers. For a linked example, choose **Rides by distance** under **Interactive filter** and check **Under 15 mi**. Readers can switch between 91 miles overall and 36 miles in that group.
 3. Choose **Review export** and check the titles, group labels, and numbers in every view. Use **Back** to make changes. **Download HTML** saves `dashboard.html`. Share that file on its own. Recipients can open it offline in a browser with JavaScript enabled.
 
-The file is a dated snapshot. Refreshing the lakehouse leaves existing copies unchanged. You can include up to six linked groups from one chart. Each adds summaries for other selected widgets from the same Gold view, within the current filters. The controlling chart and other Gold views keep their overview values. Linked views can reveal additional groups in other charts. The published JSON is limited to 2 MiB.
+The file is a dated snapshot. Refreshing the lakehouse leaves existing copies unchanged. You can include up to six linked groups from one chart. Each updates eligible widgets from the same Gold view within the chosen filter scope. If a current filter conflicts with a linked group, reset that filter before exporting. The controlling chart and other Gold views keep their overview values. Linked views can reveal additional groups in other charts. The published JSON is limited to 2 MiB.
 
 **Everything in the file is readable.** The export excludes detail tables, project files, source queries, and filter menus. A title can contain a field name, and a group label or a total for one person can reveal individual data. Only include results you are comfortable sharing.
 
@@ -199,7 +202,7 @@ The file is a dated snapshot. Refreshing the lakehouse leaves existing copies un
 2. Choose **Save → Entire workspace → Download project** to keep the setup on disk. The private project includes the exact selected labels and filter values in plain text. Keep the project and the report separate.
 3. Reopen the project, reconnect the inputs, and refresh your lakehouse. **Export HTML** on that dashboard now opens a fresh review with the saved settings. Check all views, then choose **Download HTML**. Refreshing alone never creates or sends a file.
 
-The saved export keeps its own filters, including selections made by clicking chart points. If a filter says January, it still means January after a refresh. To change it, filter the dashboard, choose **Export HTML → Edit settings → Use dashboard filters**, then **Review export → Replace settings**. Save the project again after changes. For a rolling report, put the period rule in the Gold view.
+The saved export keeps its own filters and which charts they affect, including selections made by clicking chart points. If a filter says January, it still means January after a refresh. To change it, filter the dashboard, choose **Export HTML → Edit settings → Use dashboard filters**, then **Review export → Replace settings**. Save the project again after changes. For a rolling report, put the period rule in the Gold view.
 
 Linked groups follow their labels when rankings change. If a group vanishes or is outside the chart limit, review the available groups and choose a replacement or **Overview only**. A filter or linked label must match one distinct group in its source, even when two different values display the same way. You can save up to 64 filters with up to 4,096 characters per selected value or group.
 
@@ -240,7 +243,7 @@ Folder CSV expects consistent line endings within each file. Quoted empty text a
 
 The full workspace includes saved view definitions, visual settings, active step or editor selection, and original and edited SQL, including inactive drafts. Editing an earlier step keeps the prior downstream workflow under **Other pipelines**. Each download is a separate snapshot. All automatic saving options start off.
 
-Project files are plain text, limited to 2 MB. They omit source files, rows, and cached results. Names, patterns, filters, SQL, and catalog annotations can still contain private values. Saving only definitions keeps views, schemas, and any annotations, and leaves out dashboards, export settings, visual steps, and drafts. This build reads versions 1–12. Version 12 records renamed fields or a grouped join setting. Version 11 keeps query and notebook parameter definitions. Without those features, a full workspace with folders, named queries, multiple notebooks or the Workspace browser open uses version 10. Other saves keep the earliest applicable version, including version 9 for a single notebook. Definitions-only saves omit workspace items and jobs. Opening or recovering a project never runs named queries or notebook cells. Check the full workspace for private names, checks and run details before sharing.
+Project files are plain text, limited to 2 MB. They omit source files, rows, and cached results. Names, patterns, filters, SQL, and catalog annotations can still contain private values. Saving only definitions keeps views, schemas, and any annotations, and leaves out dashboards, export settings, visual steps, and drafts. This build reads versions 1–13. Version 13 records dashboard pages or explicit filter targets, including saved export targets. Version 12 records renamed fields or a grouped join setting. Version 11 keeps query and notebook parameter definitions. Without those features, a full workspace with folders, named queries, multiple notebooks or the Workspace browser open uses version 10. Other saves keep the earliest applicable version, including version 9 for a single notebook. Definitions-only saves omit workspace items and jobs. Opening or recovering a project never runs named queries or notebook cells. Check the full workspace for private names, checks and run details before sharing.
 
 ## Protect work as you edit
 

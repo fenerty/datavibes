@@ -1,7 +1,7 @@
 import { $, action, button, dialogSignal, dismiss, field, modal, node, problem, select, textbox } from "./ui.js";
 import { category } from "./dashboard-chart.js";
-import { buildSnapshot, groupPositions, projected, savedAnswers, sameScope, scopeFor } from "./export-queries.js";
-import { note, review, scopeNote } from "./export-review.js";
+import { buildSnapshot, conflicts, differentLinks, driverTargets, groupPositions, projected, savedAnswers, sameScope, scopeFor } from "./export-queries.js";
+import { note, review, reviewTitle, scopeNote } from "./export-review.js";
 
 function titleInput(title) {
   const input=textbox(title);
@@ -73,10 +73,15 @@ function edit(context,answers,values,saved) {
   let missing=[];
   let failed=0;
   const scopeBox=node("div");
+  const pages=new Map();
+  const split=board.pages?.length>1;
+  const scoped=values.some(f=>f.targets);
   if (saved) form.append(scopeBox);
   else form.append(node("p","Share an offline copy of the current results. The file excludes detail tables, SQL, and your lakehouse."));
   form.append(field("Dashboard title",title),node("h3","Included visualizations"),
     note("Titles and group labels are public in this copy. Rename titles here to remove private field names."));
+  if (split) form.append(note("Selected visualizations appear in one report. Page names stay private."+
+    (saved?"":" Only the current page starts selected.")));
   form.oninput=()=>{ $("error").hidden=true; };
 
   for (const [index,widget] of board.widgets.entries()) {
@@ -93,7 +98,8 @@ function edit(context,answers,values,saved) {
     const line=node("div",null,"shareChoice");
     const include=node("input");
     include.type="checkbox";
-    include.checked=!saved || !!prior;
+    const page=widget.page??0;
+    include.checked=saved ? !!prior : !split || page===(board.page??0);
     include.setAttribute("aria-label","Include "+widget.title);
     const name=titleInput(prior?.title??widget.title);
     name.disabled=!include.checked;
@@ -102,29 +108,44 @@ function edit(context,answers,values,saved) {
     const unavailable=node("small","Unavailable");
     unavailable.hidden=true;
     line.append(include,type,name,unavailable);
-    form.append(line);
+    if (split) {
+      if (!pages.has(page)) {
+        const section=node("div");
+        section.setAttribute("role","group");
+        section.setAttribute("aria-label",board.pages[page]);
+        section.append(node("h3",board.pages[page]));
+        pages.set(page,section);
+      }
+      pages.get(page).append(line);
+    } else form.append(line);
     entries.push({index,widget,include,name,rows,unavailable});
     include.onchange=()=>{
       name.disabled=!include.checked;
       updateDrivers();
+      if (driver.value) limitGroups();
       showScope();
     };
-    name.oninput=updateDrivers;
+    name.oninput=()=>{updateDrivers();showScope();};
   }
   if (!entries.length) {
     modal("Export dashboard",note("Add a counter or grouped chart with a valid result before exporting. Detail tables are excluded to keep individual rows private."));
     return;
   }
+  if (split) board.pages.forEach((_,i)=>{if (pages.has(i)) form.append(pages.get(i));});
   if (failed) form.append(note("Omitted "+failed+" unavailable "+(failed===1?"visualization.":"visualizations.")+" Check for dashboard errors."));
-  if (values.length && !saved) form.append(note("Active filters stay applied. Recipients cannot remove them."));
+  if (!saved && scoped) form.append(scopeBox);
+  else if (values.length && !saved) form.append(note("Active filters stay applied. Recipients cannot remove them."));
   form.append(linking);
 
   function showScope() {
-    if (!saved) return;
+    if (!saved && !scoped) return;
     const widgets=chosen();
-    const savedScope=scopeFor(board,widgets,saved.filters);
     const scope=scopeNote(context,{widgets,filters:scopeFor(board,widgets,values)});
-    if (!sameScope(scopeFor(board,widgets,context.values),savedScope)) {
+    if (!saved) return scopeBox.replaceChildren(scope);
+    const savedScope=scopeFor(board,widgets,saved.filters);
+    const linksDiffer=differentLinks(board,widgets,saved);
+    if (linksDiffer) scope.append(note("Saved and current filters link different visualizations."));
+    if (linksDiffer || !sameScope(scopeFor(board,widgets,context.values),savedScope)) {
       const usingSaved=values===saved.filters;
       scope.append(button(usingSaved?"Use dashboard filters":"Restore saved filters",
         ()=>switchScope(usingSaved?context.values:saved.filters),"linkAction"));
@@ -166,9 +187,21 @@ function edit(context,answers,values,saved) {
     }
   }
 
+  const conflictNote=note("Some groups conflict with the current filter. Reset dashboard filters and start a new export to include them.");
   function limitGroups() {
+    const item=entries[driver.value];
     const full=checks.filter(box=>box.checked).length>=6;
-    for (const box of checks) box.disabled=full && !box.checked;
+    const targets=targetsFor(item),items=chosen();
+    conflictNote.hidden=true;
+    for (const [i,box] of checks.entries()) {
+      const blocked=conflicts(board,item.index,targets,items,values,item.rows[i][0]);
+      if (blocked) conflictNote.hidden=false;
+      box.disabled=(full || blocked) && !box.checked;
+    }
+  }
+
+  function targetsFor(item) {
+    return driverTargets(board,item.index,chosen(),saved && values===saved.filters?saved:undefined);
   }
 
   function showGroups(previous=[]) {
@@ -190,7 +223,10 @@ function edit(context,answers,values,saved) {
         button("Remove unavailable groups",()=>{missing=[];alert.remove();$("error").hidden=true;}));
       options.append(alert);
     }
-    options.append(note("Choose up to 6 groups. Each adds results for other visualizations from the same Gold table. The selected chart keeps its overview values."));
+    options.append(note(targetsFor(item)?
+      "Choose up to 6 groups. Only the selected filter targets change. Check the affected titles in Review export.":
+      "Choose up to 6 groups. Each adds results for other visualizations from the same Gold table. The selected chart keeps its overview values."));
+    options.append(conflictNote);
     for (const [i,[value]] of item.rows.entries()) {
       const label=node("label",null,"shareGroup");
       const input=node("input");
@@ -211,7 +247,8 @@ function edit(context,answers,values,saved) {
     for (const item of items) {
       if (item.widget.kind==="counter" || (!item.rows.length && !saved)) continue;
       if (!items.some(other=>other!==item && other.widget.source===item.widget.source)) continue;
-      driver.add(new Option(item.name.value,entries.indexOf(item)));
+      if (targetsFor(item)?.length===0) continue;
+      driver.add(new Option(reviewTitle(board,items,item),entries.indexOf(item)));
     }
     linking.hidden=driver.length===1;
     driver.value=old;
@@ -225,12 +262,14 @@ function edit(context,answers,values,saved) {
     if (!selected.length) throw Error("Include at least one visualization.");
     if (missing.length) throw Error("Review the unavailable groups before continuing.");
     const control=entries[driver.value];
+    const targets=control && targetsFor(control);
     const groups=selectedGroups();
     if (control && !groups.length) throw Error("Choose at least one group or select Overview only.");
     const settings={
       title:title.value.trim(),
       widgets:selected.map(item=>({index:item.index,title:item.name.value.trim()})),
       driver:control?.index??null,groups,
+      ...(targets?{driverTargets:targets}:{}),
       filters:scopeFor(board,selected,values)
     };
     const snapshot=await buildSnapshot(context,settings,answers,queries=>run(context,queries));
