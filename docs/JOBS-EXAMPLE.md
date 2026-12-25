@@ -63,4 +63,12 @@ ORDER BY order_id
 
 There are 11 units and $78.00 in revenue. The exceptions view should be empty.
 
-To practice diagnosing a failure, change `sum(quantity * unit_price)` to `sum(unit_price)` in your local copy of the Gold view. Save the change and run the workspace job. Inspect the exceptions for orders 001, 002 and 004. Order 003 still matches because its two lines each sold one unit. Restore the multiplication and rerun. The browser edits leave the original dbt files unchanged.
+## Practice a SQL repair
+
+1. In Jobs, select the imported Gold model and choose **Edit task**. Change `sum(quantity * unit_price)` to `sum(unit_price)`. Choose **Save task → Run now**.
+2. Select **Graph** or **List** and inspect the failed check. Choose **View exceptions**. Orders 001, 002 and 004 disagree. Order 003 still matches because both lines sold one unit each.
+3. Return to Jobs and select `gold.order_totals`. Choose **Edit task**, restore the multiplication and **Check dependencies**. The input should be `bronze.orders`. Save the task. This leaves your original dbt files unchanged.
+4. Choose **Repair run**. Verify the three tasks to rerun and the one successful Bronze validation to reuse. Confirm and use **Compare runs** to see the failed check pass.
+5. Choose **Run now** to scan every table and run the check again. Verify the four orders, 11 units and $78.00 with the query above. Try **Stop run** on a longer job. A stopped run cannot supply a repair baseline.
+
+Refreshing or reconnecting inputs, changing the dependency graph or reopening a project requires a full SQL run. See [when validation can be reused](LOCAL-JOBS.md#repair-a-failed-sql-run).

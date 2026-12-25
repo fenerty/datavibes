@@ -1,0 +1,140 @@
+import {keyOf,maxProjectBytes} from "./project.js";
+
+// Plans live only in this module's session. Never read a plan from history or
+// turn its signatures into SQL. Execution uses the current workspace below.
+const plans=new WeakSet(), baselines=new WeakSet(), repairs=new WeakMap();
+export const reusedDetail="Reused successful validation from the original run.";
+const unique=values=>[...new Set(values)];
+const sourceTask=t=>t.output?.startsWith("bronze.");
+const complete=(project,catalog)=>catalog.length===(project.sources?.length||0)+(project.views?.length||0);
+
+// Keep one task order and one dependency model for full and selective runs.
+function definitions(project,catalog) {
+  const sources=new Map(project.sources?.map(s=>["bronze."+s.name,s]));
+  const views=new Map(project.views?.map(v=>[keyOf(v),v.sql]));
+  const records=catalog.map(t=>{
+    const key=keyOf(t), source=sources.get(key);
+    const definition=source ? {format:source.format,pattern:source.pattern,recordKey:source.recordKey,
+      groupSize:source.files?.length,renames:source.renames,columns:t.columns} : views.get(key);
+    return {name:key,kind:"sql",output:key,dependsOn:t.depends,definition};
+  });
+  for (const a of project.annotations || []) {
+    if (!a.expectations?.length) continue;
+    const dependsOn=unique([a.table,...a.expectations.map(r=>r.source).filter(Boolean)]);
+    const label=a.table+(a.column===undefined?"":"."+a.column.replace(/[\x00-\x1f]/g," "));
+    records.push({name:label.slice(0,160),kind:"quality",dependsOn,definition:a});
+  }
+  for (const check of project.checks || [])
+    records.push({name:check.name,kind:"check",definition:check});
+  for (const board of project.boards?.items || []) {
+    const dependsOn=unique([board.source,...board.widgets.map(w=>w.source),...board.filters.map(f=>f.source)]);
+    records.push({name:board.name,kind:"dashboard",dependsOn,definition:board});
+  }
+  return records;
+}
+
+export async function checkInputs(check,request) {
+  try {
+    const {depends}=await request({op:"dependencies",sql:check.sql});
+    return Array.isArray(depends) ? depends : undefined;
+  }
+  catch { return undefined; } // Full runs still report the check itself.
+}
+
+function signature({kind,definition}) {
+  if (kind==="quality") {
+    const {table,column,expectations}=definition;
+    return JSON.stringify({table,column,expectations});
+  }
+  if (kind==="check") return definition.sql;
+  return typeof definition==="string" ? definition : JSON.stringify(definition);
+}
+
+export async function planTasks({project,catalog,request,stopped=()=>false}) {
+  const records=definitions(project,catalog);
+  const ids=new Set(), outputs=new Set(), tasks=[];
+  // Job history reserves a slot for the first failure. Bound the additional
+  // in-memory copy of definitions to the project file limit.
+  let valid=records.length<200 && complete(project,catalog);
+  const encoder=new TextEncoder();
+  let remaining=maxProjectBytes;
+  for (const record of records) {
+    if (stopped()) throw Error("Job stopped.");
+    const {kind,name,output,definition}=record;
+    const id=kind+":"+name;
+    const inputs=kind==="check" ? await checkInputs(definition,request) : record.dependsOn;
+    if (stopped()) throw Error("Job stopped.");
+    const dependsOn=Array.isArray(inputs) ? [...inputs] : [];
+    const sql=kind==="check" ? definition.sql : kind==="sql" && !sourceTask(record) ? definition : null;
+    if (!Array.isArray(inputs) || dependsOn.length>32 || dependsOn.some(k=>!outputs.has(k)) ||
+        unique(dependsOn).length!==dependsOn.length || ids.has(id) || !definition ||
+        (sql!==null && (typeof sql!=="string" || !sql.trim()))) valid=false;
+    // A shortened or sanitized column label is not a reliable history key.
+    if (kind==="quality" && definition.column!==undefined && name!==definition.table+"."+definition.column)
+      valid=false;
+    ids.add(id);
+    if (output) outputs.add(output);
+    const value=remaining>0 ? signature(record) : undefined;
+    if (typeof value==="string") remaining-=encoder.encode(value).length;
+    if (typeof value!=="string" || remaining<0) valid=false;
+    const task={id,kind,name,...(output?{output}:{}),dependsOn:Object.freeze(dependsOn)};
+    // Signatures may contain SQL and filter values. Keep them out of copies,
+    // reports and JSON even if a caller serializes a whole task by mistake.
+    if (remaining>=0) Object.defineProperty(task,"signature",{value});
+    tasks.push(Object.freeze(task));
+  }
+  if (valid) plans.add(tasks);
+  return Object.freeze(tasks);
+}
+
+export function failedBaseline(tasks,outcomes) {
+  if (!plans.has(tasks) || outcomes.length!==tasks.length || !outcomes.includes("failed")) return null;
+  const baseline=Object.freeze({tasks,outcomes:Object.freeze(outcomes)});
+  baselines.add(baseline);
+  return baseline;
+}
+
+const sameEdges=(a,b)=>Array.isArray(a) && a.length===b.length && b.every(key=>a.includes(key));
+const unavailable=reason=>({eligible:false,reason,rerun:[],reuse:[]});
+
+export function planRepair(baseline,tasks) {
+  if (!baselines.has(baseline) || !plans.has(tasks))
+    return unavailable("The original run or current dependencies could not be verified.");
+  if (tasks.length!==baseline.tasks.length || tasks.some((t,i)=>
+    t.id!==baseline.tasks[i].id || !sameEdges(t.dependsOn,baseline.tasks[i].dependsOn)))
+    return unavailable("The tasks or their dependencies have changed.");
+  if (tasks.some((t,i)=>sourceTask(t) && t.signature!==baseline.tasks[i].signature))
+    return unavailable("The Bronze inputs or their schemas have changed.");
+  const rerun=[], reuse=[], affected=new Set();
+  for (const [i,t] of tasks.entries()) {
+    // Even with identical files, a clock or sample can give different results.
+    // Err on the side of rerunning, including matches in comments or strings.
+    const variable=(t.kind==="check" || t.kind==="sql" && !sourceTask(t)) &&
+      /\b(current_date|current_timestamp|now|today|tomorrow|yesterday|sample|tablesample)\b/i.test(t.signature);
+    if (baseline.outcomes[i]!=="succeeded" || variable || t.signature!==baseline.tasks[i].signature ||
+        t.dependsOn.some(k=>affected.has(k))) {
+      rerun.push(t.id);
+      if (t.output) affected.add(t.output);
+    } else reuse.push(t.id);
+  }
+  const repair=Object.freeze({eligible:true,rerun:Object.freeze(rerun),reuse:Object.freeze(reuse)});
+  repairs.set(repair,tasks);
+  return repair;
+}
+
+// Check for edits between planning and starting a run. If a full job is too
+// large to plan, retain the ordinary worker checks and never issue a baseline.
+export function prepareExecution({project,catalog,tasks,repair}) {
+  const records=definitions(project,catalog);
+  if (repair!==undefined && (!plans.has(tasks) || repairs.get(repair)!==tasks))
+    throw Error("This repair is unavailable. Run the full job.");
+  if (plans.has(tasks)) {
+    if (!complete(project,catalog) || tasks.length!==records.length || records.some((item,i)=>{
+      const t=tasks[i];
+      if (item.kind==="check") item.dependsOn=t.dependsOn;
+      return item.kind!==t.kind || item.name!==t.name || !sameEdges(item.dependsOn,t.dependsOn) ||
+        signature(item)!==t.signature;
+    })) throw Error("Tasks changed after planning. Run the full job.");
+  }
+  return records;
+}

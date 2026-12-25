@@ -134,6 +134,14 @@ The CLI is a local tool with the caller's file privileges. Its inputs, diagnosti
 
 [Local jobs](LOCAL-JOBS.md) separates trusted native execution from SQL replay. The CLI's explicit Python task has the same permissions as its caller. No script or shell command can be embedded in a browser project. The dbt importer accepts compiled artifacts as data, maps only supported relations and validates resulting SQL with the worker. Use a version 8 workspace for job checks and bounded task history. Keep earlier documents readable. Only explicit job runs may evaluate the new checks. History is descriptive, never an instruction to execute code.
 
+### SQL repair in Jobs
+
+Use the existing saved SQL views as the task graph. A saved view or Boolean check depends on the relations its SQL actually reads. Get those inputs from the restricted worker. Reject cycles and missing dependencies before switching the catalog. Keep the keyboard list and graph on the same task selection.
+
+Only an ordinary failed full SQL run in this open workspace can establish a repair plan. Keep one short-lived baseline of task identities, inputs and outcomes. Verify the same file objects and contents, schema and folder rules before reuse. Invalidate on a replacement or refresh. Compare current saved definitions and edges. Rerun failed, blocked and changed tasks and their downstream dependents. Fall back to a full SQL run when the graph changes, records are incomplete or evidence is unavailable. Reuse only successful validation outcomes. No cached tables, SQL from logs or copied quality results.
+
+Keep the original and record a separate, visibly partial attempt with skipped tasks and its original run ID. A stopped run cannot certify a baseline. Save bounded history using the existing job format. Historical records, including ones loaded from disk, confer no execution rights. Repair only uses the local SQL session. Python and dbt still require an independent, confirmed launcher run.
+
 ## Visual guide
 
 The visual guide lives beside the landing page. Capture only synthetic workflows in an isolated browser. Stage only reviewed guide files. Use the contribution checklist and local capture scripts to keep it current without a separate CI workflow.

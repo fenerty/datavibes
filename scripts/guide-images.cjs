@@ -5,7 +5,7 @@ module.exports = {
   resume: ["remember-workspace","recent-workspaces"],
   objects: ["workspace-objects","compare-query"],
   notebook: ["notebook","notebook-error"],
-  jobs: ["jobs-python","jobs-dbt","jobs-failure","jobs-confirm","jobs-result"],
+  jobs: ["jobs-python","jobs-dbt","jobs-failure","jobs-repair","jobs-compare","jobs-confirm","jobs-result"],
   workspace: ["workspace", "prepare", "gold", "dashboard", "edit", "export", "project"],
   protection: ["saving-settings", "recovery-review"],
   folder: ["import", "folder", "refresh", "reopen"],

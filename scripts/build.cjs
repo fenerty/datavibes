@@ -51,7 +51,7 @@ function stylesheet(name) {
   return text("src/"+name+".css")
     .replace("@@BASE@@", () => text("src/base.css"))
     .replace("@@CATALOG@@", () => [text("src/catalog.css"),text("src/catalog-profile.css")].join("\n"))
-    .replace("@@JOBS@@", () => text("src/jobs.css"))
+    .replace("@@JOBS@@", () => ["jobs","job-graph","job-actions"].map(name=>text("src/"+name+".css")).join("\n"))
     .replace("@@NOTEBOOK@@", () => text("src/notebook.css"))
     .replace("@@OBJECTS@@", () => text("src/objects.css"))
     .replace("@@RECENT@@", () => text("src/recent.css"))
