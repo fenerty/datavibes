@@ -40,9 +40,9 @@ DuckDB-Wasm executes the local SQL in a single worker. You can test join cardina
 
 ## Can I use dbt or Python?
 
-Yes, in a local workflow alongside datavibes. Run trusted Python and [dbt with the DuckDB adapter](https://github.com/duckdb/dbt-duckdb) in a separate environment. Let them read the source files, run models and tests, and write approved outputs to a dedicated Parquet folder. Import that folder or use it as Bronze for the [CLI](CLI.md). Keep the transforms you want to edit visually in datavibes. A materialized Parquet input starts a new lineage boundary. It carries the result and schema without the upstream Python or dbt graph.
+Yes. Try the [four-order lab](JOBS-EXAMPLE.md) with [dbt and the DuckDB adapter](https://github.com/duckdb/dbt-duckdb). An agent can invoke [one reviewed Python script](PYTHON.md), import [compiled dbt SQL and compatible tests](DBT.md), run the job and publish an editable workspace. In **Jobs**, follow task dependencies, select a failing assertion, inspect current SQL and try a change. Each CLI job updates a local history file. There is no hosted orchestrator.
 
-The workspace and CLI run constrained DuckDB-Wasm SQL. They have no Python runtime, package installer, Jinja compiler, dbt project runner or credentials for a warehouse. A coding agent with local process access can run both tools and coordinate the handoff. That agent has its own access to files. Review scripts, macros, dependencies and permissions before running them.
+Python runs in your own interpreter. It can access files, credentials and the network with your privileges. dbt compilation, Jinja, project hooks and package installation remain outside datavibes. A materialized output starts a new column lineage boundary. Job records can show the declared inputs to a Python task but cannot determine what arbitrary Python did with each column. The browser runs local SQL only.
 
 A [dbt data test](https://docs.getdbt.com/docs/build/data-tests) typically returns failing records. For example, to find missing ride IDs in the editor, run `SELECT * FROM silver.rides WHERE ride_id IS NULL` against a table with that column. To make the same rule a [CLI check](CLI.md), return a single Boolean.
 

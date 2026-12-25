@@ -14,7 +14,7 @@ pnpm build
 node cli/datavibes.cjs --help
 ```
 
-The first install and build require internet access. Rebuild after pulling changes. Each data command starts a sandboxed headless browser and opens the local runner offline. The CLI tries Playwright Chromium, installed Chrome, then Edge. Set `DV_BROWSER` to a trusted browser executable to select one, or use `pnpm exec playwright install chromium` if needed. The extra runner stays in `dist/`. The browser app and offline HTML work without Node.
+The first install and build require internet access. Rebuild after pulling changes. SQL execution starts a sandboxed headless browser and opens the local runner offline. The CLI tries Playwright Chromium, installed Chrome, then Edge. Set `DV_BROWSER` to a trusted browser executable to select one, or use `pnpm exec playwright install chromium` if needed. The extra runner stays in `dist/`. The browser app and offline HTML work without Node.
 
 ## A complete project in two commands
 
@@ -51,6 +51,11 @@ Use `node cli/datavibes.cjs COMMAND DIRECTORY` or `pnpm dv COMMAND DIRECTORY`. F
 | `grade DIR --submission PATH` | Compare a returned JSON file or CLI directory against instructor results. Add `--json` for scores. See [assign and grade](TRAINING.md). |
 | `eval DIR --init` | Create a new `evals.json` with a replay case. Optionally select `--table gold.summary` and add `--input bronze.events` for a reverse-order case. |
 | `eval DIR` | Validate the baseline and run all cases. Use `--list`, `--case "Exact name"`, or `--file another.json`. See the [evaluation cookbook](EVALS.md). |
+| `init DIR --example jobs` | Create the [four-order lab](JOBS-EXAMPLE.md) with a Python script and a dbt project. Run neither automatically. |
+| `python DIR --file prepare.py --table bronze.orders --format parquet --trust` | [Run one trusted script](PYTHON.md). The optional `--python` selects an absolute interpreter path and `--input` lists ordered Bronze aliases. Native code runs with your permissions. |
+| `dbt DIR --target target --file dbt.json` | [Import compatible compiled DuckDB models, tests and documentation](DBT.md). The mapping file is optional. |
+| `run DIR` | Scan tables and run checks and dashboards, log outcomes and publish a version 8 workspace on success. Supports `--out NAME.datavibes.json` and `--replace`. |
+| `runs DIR` | [Inspect recent runs](LOCAL-JOBS.md), including failures. Use `--id RUN_ID` for one. |
 | `catalog DIR` | Return columns, types, table dependencies, direct column inputs, and annotations. Optionally restrict to `--table gold.ride_log`. |
 | `annotate DIR --table gold.ride_log --file note.json` | Write one table annotation to `datavibes.json`. Add `--column miles` for a column annotation. Use `--replace` to replace an existing annotation, or `--clear` instead of a file to remove one. |
 | `lineage DIR --table gold.ride_log --column miles` | Follow upstream and downstream value dependencies across saved views. |
@@ -175,7 +180,7 @@ The following smaller manifest works with the files from the rides exercise.
 - **Files** use paths relative to DIR with forward slashes. Use ordinary files, never links, URL or parent paths. SQL and JSON use UTF-8. Keep the directory stable during a run.
 - **Views** are optional. List up to 1,024 qualified names. Each file is one SELECT or WITH query, up to 16,000 characters. Omit CREATE VIEW. Silver can read Bronze and earlier Silver views. Gold can also read earlier Gold views. The worker blocks external readers and unsupported statements.
 - **Annotations** are optional. Use one entry per table or column, up to 1,024 entries and 64 expectations per project. Each target accepts a description of up to 2,000 characters, up to 12 case-insensitively unique tags of up to 60 characters, and one expectation of each applicable type.
-- **Checks** are optional. Each of up to 64 named queries must return exactly one Boolean cell. Only true passes. Test complete results with aggregates such as `SELECT count(*) = 5 AND sum(miles) = 91 FROM gold.ride_log`. For an exception table, assert the expected count even when it should be zero. These checks belong to the CLI directory and do not run in a browser project.
+- **Checks** are optional. Each of up to 64 named queries must return exactly one Boolean cell. Only true passes. Test complete results with aggregates such as `SELECT count(*) = 5 AND sum(miles) = 91 FROM gold.ride_log`. For an exception table, assert the expected count even when it should be zero. A normal build omits these checks. Use `run` to include them in the workspace and **Jobs → Run now** to rerun them.
 - **Dashboards** are optional. The first dashboard opens by default. Without one, the SQL editor opens on the last view or input. Each dashboard needs a name, default Gold source, and at least one widget. Use up to 12 dashboards, 16 widgets each, and four dropdowns per dashboard.
 
 ### Widget fields
@@ -199,9 +204,9 @@ If a CSV stops loading after an append, check the header, separator, quoting, nu
 
 Keep the manifest, SQL, exact input versions, and the datavibes revision. Use fixed dates and explicit ordering where order matters. Checks run separately from previews and exports, so volatile expressions may produce different answers. To try a new month, replace the inputs in a copy of the directory and build again. The CLI binds the current files each time. Opening the old browser project against new files also checks their schemas.
 
-The CLI manifest and browser project are different documents. Browser projects with annotations use version 6, or version 7 for any of the four extended rules. They include schemas, saved SQL, dashboard layouts, and catalog annotations. They exclude file paths, CLI SQL checks, evaluation cases, quality results, inferred lineage, and source records. To carry edited metadata back from the browser, review and copy the relevant `annotations` entries into the manifest. Run `validate` against the corresponding SQL and inputs. Keep both JSON files and SQL private when they contain sensitive names or literals.
+The CLI manifest and browser project are different documents. Ordinary builds with annotations use version 6, or version 7 for any of the four extended rules. They include schemas, saved SQL, dashboard layouts, and catalog annotations. Ordinary builds exclude file paths, CLI SQL checks, evaluation cases, quality results, inferred lineage, and source records. The explicit `run` command includes the checks and bounded history. Review the SQL and names for private details before sharing any full project. To carry edited metadata back from the browser, review and copy the relevant `annotations` entries into the manifest. Run `validate` against the corresponding SQL and inputs. Keep both JSON files and SQL private when they contain sensitive names or literals.
 
-For [dbt tests and Python models](PLATFORM.md#can-i-use-dbt-or-python), run trusted code separately and bring over the reviewed outputs. A local SQL check can reuse a compatible failing-row query after adapting its table references.
+For [dbt tests and Python models](PLATFORM.md#can-i-use-dbt-or-python), use the explicit import and task commands. A local SQL check can reuse a compatible failing-row query after adapting its table references.
 
 Neither document is a historical copy of the data. The project size limit is 2 MB. The engine runs on one thread with a 256 MB managed memory setting, no disk spill, and a 60-second timeout per worker request. Previews show up to 200 rows and 150 columns. Use Parquet for full results.
 
