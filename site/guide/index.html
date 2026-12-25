@@ -50,6 +50,7 @@
         <a href="#catalog"><span>06</span> Inspect the catalog</a>
         <a href="#evals"><span>07</span> Test a lakehouse</a>
         <a href="#training"><span>08</span> Assign and grade</a>
+        <a href="#jobs"><span>09</span> Run local jobs</a>
         <p>Open the workspace in a second tab. Select any screenshot to see it full size.</p>
       </nav>
       <div class="chapters">
@@ -415,6 +416,39 @@ LIMIT 8</code></pre>
             <figcaption>Which readings fall exactly on the boundaries in schedule.csv?</figcaption>
           </figure>
           <aside><strong>Review together.</strong> Check that the coverage figures account for all 1,440 minutes of each scheduled day. A gap in the readings alone cannot tell you that a home lost power.</aside>
+        </div>
+      </section>
+
+      <section id="jobs">
+        <div class="step">
+          <h2><span>09</span> Run local jobs</h2>
+          <p class="lead">How can a register show four orders when the export contains six rows? Follow each line from a Python task through a dbt model to a check against the register.</p>
+          <p>For a quick look, select <strong>Jobs → Run now</strong> in the cycling example. For this exercise, follow the <a href="https://github.com/fenerty/datavibes/blob/main/docs/JOBS-EXAMPLE.md">order lab setup</a> to create a project with Python and dbt. You can also find the commands under <strong>Jobs → Python and dbt</strong>.</p>
+          <p>Choose <strong>Project → Open project</strong>. Review <code>order-lab.datavibes.json</code>, reconnect <code>data/python/orders.parquet</code> and choose <strong>Open without preview</strong>. Under <strong>Jobs</strong>, select <strong>Prepare bronze.orders</strong>.</p>
+          <figure>
+            <a href="images/jobs-python.png" target="_blank" rel="noopener"><img src="images/jobs-python.png" width="1360" height="850" loading="lazy" alt="Jobs shows the Python task that produced bronze.orders and its link to the current input."></a>
+            <figcaption>Python created a Parquet file with six item lines. The output link opens the table in the catalog.</figcaption>
+          </figure>
+          <aside><strong>Review scripts first.</strong> Python and dbt run in a terminal with your permissions. Run now in the browser uses the connected data and saved SQL.</aside>
+        </div>
+        <div class="step">
+          <h3>Trace the order totals</h3>
+          <p>Select <strong>Import dbt project</strong>, then <strong>gold.order_totals</strong>. The input, output and current model SQL appear under <strong>Task details</strong>. Choose <strong>Open in SQL editor → Run</strong>.</p>
+          <figure>
+            <a href="images/jobs-dbt.png" target="_blank" rel="noopener"><img src="images/jobs-dbt.png" width="1360" height="850" loading="lazy" alt="The dbt import lists the Bronze scan, Gold model and passing dbt test. Task details show the input table and editable aggregation SQL."></a>
+            <figcaption>Each receipt combines its item lines. Four orders account for 11 units and $78.00. The test compares the units and total for each order.</figcaption>
+          </figure>
+          <p>Try a common mistake. Change <code>sum(quantity * unit_price)</code> to <code>sum(unit_price)</code>. Select <strong>Save as view → Replace view</strong>. Return to <strong>Jobs</strong> and choose <strong>Run now</strong>.</p>
+        </div>
+        <div class="step">
+          <h3>Investigate a failed check</h3>
+          <p>Choose the failed run. The task list highlights <strong>order_totals_match</strong>. The model still produced four rows. The check caught a change in what those rows mean.</p>
+          <figure>
+            <a href="images/jobs-failure.png" target="_blank" rel="noopener"><img src="images/jobs-failure.png" width="1360" height="850" loading="lazy" alt="A failed workspace run highlights the SQL check and links to the exceptions view after three successful scans."></a>
+            <figcaption>Open the dependency <code>gold.order_totals_match_exceptions</code> and inspect <strong>Sample data</strong>. Orders 001, 002 and 004 disagree with the register. Each line of order 003 had a quantity of one.</figcaption>
+          </figure>
+          <p>Restore the multiplication in <code>gold.order_totals</code>, replace the view and choose <strong>Run now</strong> again. The latest run should succeed. Older results stay in the list. Task links show current SQL.</p>
+          <aside>Use <strong>Open history</strong> to review a newer <code>datavibes.runs.json</code> from the CLI, including a failure that prevented a new project download. A full project save keeps recent runs and SQL checks.</aside>
         </div>
       </section>
       </div>

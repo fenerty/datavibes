@@ -1,3 +1,4 @@
+import {readJobs} from "./job-model.js";
 import { silverSQL } from "./transforms.js";
 import { projectName, readWorkspace } from "./workspace.js";
 import { validatePattern } from "./folder-files.js";
@@ -43,7 +44,9 @@ export function recipe(project, catalog, workspace) {
   const saved=workspace?readWorkspace(workspace):null;
   const annotations=validateAnnotations(project.annotations,catalog);
   if (annotations.length) base.annotations=annotations;
-  const version=annotations.length || saved?.panel==="quality" ? catalogVersion(annotations) :
+  if (saved && (project.jobs || saved.panel==="jobs"))
+    base.jobs=readJobs(project.jobs || {runs:[],checks:[]});
+  const version=base.jobs?8:annotations.length || saved?.panel==="quality" ? catalogVersion(annotations) :
     saved?.boards?dashboardVersion(saved.boards):inputs.some(t=>t.pattern)?3:saved?2:1;
   return saved?{version,name:projectName(project.name || "Workspace"),...base,workspace:saved}:
     {version,...base};
@@ -64,8 +67,10 @@ export function parseRecipe(text) {
   if (new Blob([text]).size>maxProjectBytes) throw Error("Choose a project up to 2 MB.");
   let data;
   try { data = JSON.parse(text); } catch { throw Error("Choose a datavibes project JSON file."); }
-  if (![1,2,3,4,5,6,7].includes(data?.version) || !Array.isArray(data.inputs) || !Array.isArray(data.views))
-    throw Error("Choose a version 1 through 7 datavibes project.");
+  if (![1,2,3,4,5,6,7,8].includes(data?.version) || !Array.isArray(data.inputs) || !Array.isArray(data.views))
+    throw Error("Choose a version 1 through 8 datavibes project.");
+  if (data.version!==8 && ("jobs" in data || data.workspace?.panel==="jobs"))
+    throw Error("Job settings require a version 8 workspace.");
   if (data.version<6 && (data.version>=4)!==(data.workspace?.boards!==undefined))
     throw Error("Dashboard settings require a version 4 or later workspace.");
   if (data.version<6 && ("annotations" in data || data.workspace?.panel==="quality"))
@@ -107,22 +112,23 @@ export function parseRecipe(text) {
     return {layer,name,sql};
   });
   const base = {version:data.version,sample:data.sample,inputs,views};
+  if (data.version===8) base.jobs=readJobs(data.jobs);
   if (data.version>=6) {
     const annotations=readAnnotations(data.annotations);
-    if (!annotations.length && data.workspace?.panel!=="quality")
+    if (data.version<8 && !annotations.length && data.workspace?.panel!=="quality")
       throw Error("Expected catalog settings.");
-    if (data.version !== catalogVersion(annotations))
+    if (data.version<8 && data.version !== catalogVersion(annotations))
       throw Error("These catalog settings require project version " + catalogVersion(annotations) + ".");
     if (annotations.some(a=>!seen.has(a.table) || a.expectations?.some(r=>r.source && !seen.has(r.source))))
       throw Error("A table referenced by the catalog is missing from this project.");
     if (annotations.length) base.annotations=annotations;
-    if (!("workspace" in data)) return base;
+    if (data.version<8 && !("workspace" in data)) return base;
   }
   if (data.version===1 || (data.version===3 && !("workspace" in data))) return base;
   const workspace=readWorkspace(data.workspace);
   if (data.version<6 && workspace.boards && dashboardVersion(workspace.boards)!==data.version)
     throw Error("Version 5 requires a saved dashboard export. Older versions cannot include one.");
-  if (workspace.selected ? !seen.has(workspace.selected) : seen.size>0 || workspace.panel!=="editor")
+  if (workspace.selected ? !seen.has(workspace.selected) : seen.size>0 || !["editor","jobs"].includes(workspace.panel))
     throw Error("The selected table is missing from this project.");
   for (const board of workspace.boards?.items || []) {
     for (const {source} of [board,...board.widgets,...board.filters])

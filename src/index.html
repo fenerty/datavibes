@@ -48,10 +48,12 @@
           <button data-panel="columns" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><ellipse cx="10" cy="4.5" rx="7" ry="2.5"/><path d="M3 4.5v11c0 3.3 14 3.3 14 0v-11M3 10c0 3.3 14 3.3 14 0"/></svg>Catalog</button>
           <button id="pipeline" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="2" width="6" height="5" rx="1"/><rect x="12" y="13" width="6" height="5" rx="1"/><path d="M8 4.5h7V10m-3-3 3 3 3-3M5 7v5m-3 0h6v5H2z"/></svg>Pipeline</button>
           <button id="dashboards" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="2" width="16" height="16" rx="2"/><path d="M2 8h16M9 8v10M5 5h2m5 0h2M12 15v-2m3 2v-4"/></svg>Dashboards</button>
+          <button id="jobsNav" data-panel="jobs" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="m6 7 4 3-4 3zM13 8h2m-2 4h2"/></svg>Jobs</button>
           <button id="project"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 6h16v10H2zM2 6V3h6l3 3"/></svg>Project</button>
         </div>
       </nav>
       <button id="browse" class="mobile" aria-expanded="false" aria-controls="sidebar">Browse tables</button>
+      <section id="jobs" aria-label="Jobs workspace" hidden><div id="jobsBody"></div></section>
       <section id="dashboard" aria-label="Dashboard workspace" hidden>
         <div id="dashHead" class="dashRow"></div>
         <div id="dashStatus" class="dashRow" role="status" hidden></div>

@@ -1,0 +1,120 @@
+// Shared, declarative records. History never supplies commands or SQL.
+const maxRuns=25, maxTasks=200, maxDependencies=32;
+export const maxHistoryBytes=500000;
+const size=value=>new TextEncoder().encode(JSON.stringify(value)).length;
+const tableKey=/^(?:bronze|silver|gold)\.[a-z_][a-z0-9_]{0,62}$/;
+const taskKinds=["sql","dbt","python","check","test","dashboard","quality"];
+
+function requireValue(value) {
+  if (!value) throw Error("Invalid local job history or SQL checks.");
+}
+function shape(value,keys) {
+  requireValue(value && typeof value==="object" && !Array.isArray(value) &&
+    Object.keys(value).every(key=>keys.includes(key)));
+}
+function text(value,max) {
+  requireValue(typeof value==="string" && value.trim() && value.length<=max && !/[\x00-\x1f]/.test(value));
+  return value;
+}
+function count(value) {
+  requireValue(Number.isSafeInteger(value) && value>=0);
+  return value;
+}
+function table(key) {
+  requireValue(typeof key==="string" && tableKey.test(key));
+  return key;
+}
+function taskRecord(t) {
+  shape(t,["name","kind","status","durationMs","output","dependsOn","detail","moreDependencies"]);
+  requireValue(taskKinds.includes(t.kind) && ["succeeded","failed","skipped"].includes(t.status));
+  const item={name:text(t.name,160),kind:t.kind,status:t.status,durationMs:count(t.durationMs)};
+  if (t.detail!==undefined) item.detail=text(t.detail,256);
+  if (t.output!==undefined) item.output=table(t.output);
+  if (t.dependsOn!==undefined) {
+    requireValue(Array.isArray(t.dependsOn) && t.dependsOn.length<=maxDependencies);
+    item.dependsOn=t.dependsOn.map(table);
+  }
+  if (t.moreDependencies!==undefined) item.moreDependencies=count(t.moreDependencies);
+  return item;
+}
+function runRecord(row) {
+  shape(row,["id","name","kind","trigger","startedAt","durationMs","status","tasks","omitted"]);
+  requireValue(/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(text(row.id,36)));
+  requireValue(["sql","dbt","python"].includes(row.kind) && ["CLI","Workspace"].includes(row.trigger));
+  requireValue(["succeeded","failed"].includes(row.status) && count(row.startedAt)>0 && row.startedAt<=8640000000000000);
+  requireValue(Array.isArray(row.tasks) && row.tasks.length>0 && row.tasks.length<=maxTasks);
+  const tasks=row.tasks.map(taskRecord);
+  requireValue((row.status==="failed")===tasks.some(t=>t.status==="failed"));
+  return {id:row.id,name:text(row.name,100),kind:row.kind,trigger:row.trigger,
+    startedAt:row.startedAt,durationMs:count(row.durationMs),status:row.status,tasks,
+    ...(row.omitted!==undefined?{omitted:count(row.omitted)}:{})};
+}
+
+export function readHistory(doc) {
+  shape(doc,["version","runs"]);
+  requireValue(doc.version===1 && Array.isArray(doc.runs) && doc.runs.length<=maxRuns);
+  const runs=doc.runs.map(runRecord);
+  requireValue(new Set(runs.map(r=>r.id)).size===runs.length && size(doc)<=maxHistoryBytes);
+  return runs;
+}
+
+export function readJobs(config) {
+  shape(config,["checks","runs"]);
+  const runs=readHistory({version:1,runs:config.runs});
+  requireValue(Array.isArray(config.checks) && config.checks.length<=64);
+  const checks=config.checks.map(check=>{
+    shape(check,["name","sql"]);
+    const {sql}=check;
+    requireValue(typeof sql==="string" && sql.trim() && sql.length<=16000 && !sql.includes("\0"));
+    return {name:text(check.name,80),sql};
+  });
+  requireValue(new Set(checks.map(c=>c.name)).size===checks.length);
+  return {runs,checks};
+}
+
+export function mergeRuns(existing,added) {
+  // Never replace a local record silently on duplicate IDs.
+  const records=new Map();
+  for (const row of [...existing,...added]) if (!records.has(row.id)) records.set(row.id,row);
+  return limitRuns([...records.values()].sort((a,b)=>b.startedAt-a.startedAt));
+}
+
+export function addRun(existing,record) {
+  // An imported clock can be ahead of this machine. A job just executed
+  // here must still be visible, even when timestamps tie or go backwards.
+  return limitRuns([record,...existing.filter(run=>run.id!==record.id)]);
+}
+
+function limitRuns(records) {
+  const runs=records.slice(0,maxRuns);
+  while (runs.length && size({version:1,runs})>maxHistoryBytes) runs.pop();
+  return runs;
+}
+
+export function startRun(kind,name,trigger) {
+  const startedAt=Date.now(),id=crypto.randomUUID();
+  let failed=false, total=0, bytes=0;
+  const tasks=[];
+  function report(raw) {
+    const item={...raw};
+    if (raw.dependsOn?.length>maxDependencies) {
+      item.moreDependencies=raw.dependsOn.length-maxDependencies;
+      item.dependsOn=raw.dependsOn.slice(0,maxDependencies);
+    }
+    const t=taskRecord(item);
+    total++;
+    const firstFailure=!failed && t.status==="failed";
+    if (firstFailure) failed=true;
+    // Reserve a slot and space for the first failure even on a large graph.
+    if (firstFailure || (tasks.length<maxTasks-1 && bytes<maxHistoryBytes/3)) {
+      tasks.push(t);
+      bytes+=size(t);
+    }
+  }
+  function finish(error) {
+    if (error && !failed) report({name,kind,status:"failed",detail:error,durationMs:0});
+    return runRecord({id,name,kind,trigger,startedAt,durationMs:Math.max(0,Date.now()-startedAt),
+      status:failed?"failed":"succeeded",tasks,...(total>tasks.length?{omitted:total-tasks.length}:{})});
+  }
+  return {report,finish};
+}

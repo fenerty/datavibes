@@ -45,15 +45,16 @@ async function rides(project, write) {
 }
 
 async function init(dir, example) {
-  if (example !== undefined && !["rides","high-street"].includes(example))
-    throw Error("Available examples include rides and high-street.");
+  if (example !== undefined && !["rides","high-street","jobs"].includes(example))
+    throw Error("Available examples include rides, high-street and jobs.");
   const project = {version:1, name:projectName(path.basename(dir)), inputs:[], views:[], annotations:[], checks:[], dashboards:[]};
   if (fs.existsSync(dir)) throw Error("Choose a new directory for init.");
   fs.mkdirSync(path.dirname(dir), {recursive:true});
   fs.mkdirSync(dir);
   const write = (name, value) => fs.writeFileSync(path.join(dir, name), value, {flag:"wx"});
   for (const folder of ["data","silver","gold","checks"]) fs.mkdirSync(path.join(dir, folder));
-  write(".gitignore", "data/\n*.datavibes.json\n*.parquet\n*.csv\n");
+  write(".gitignore", "data/\n*.datavibes.json\n*.parquet\n*.csv\ndatavibes.runs.json\n.datavibes-job.lock\ntarget/\ndbt_packages/\nlogs/\n.user.yml\n");
+  if (example === "jobs") await require("./jobs-example.cjs").jobsExample(dir,project,write);
   if (example === "high-street") {
     fs.mkdirSync(path.join(dir, "queries"));
     highStreet(write);
@@ -61,7 +62,7 @@ async function init(dir, example) {
   }
   if (example === "rides") await rides(project, write);
   write("datavibes.json", JSON.stringify(project, null, 2) + "\n");
-  return {manifest:path.join(dir, "datavibes.json"), next:example ? "build" : "Add inputs to datavibes.json."};
+  return {manifest:path.join(dir, "datavibes.json"), next:example==="jobs" ? "Review docs/JOBS-EXAMPLE.md and the local script." : example ? "build" : "Add inputs to datavibes.json."};
 }
 
 module.exports = {init};
