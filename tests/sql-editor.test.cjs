@@ -47,19 +47,20 @@ async function session(t) {
   return {page,editor,dialog,cmd,type,value,result,save,reopen};
 }
 
-test("canceling Search or Save project keeps SQL and notebook selections ready for typing",async t=>{
+test("returning from search or a project download keeps SQL and notebook selections ready for typing",async t=>{
   const {page,editor,dialog,cmd}=await session(t);
   const first="SELECT 5 AS first_query;\n", sql=first+"SELECT 6 AS second_query;";
   const key=k=>page.keyboard.press(k);
   const selection=input=>input.evaluate(e=>[e===document.activeElement,e.selectionStart,e.selectionEnd,e.selectionDirection]);
   async function check(input) {
-    for (const shortcut of ["Control+k","Control+s"]) {
+    for (const [shortcut,download] of [["Control+k"],["Control+s"],["Control+s",true]]) {
       await input.fill(sql);
       await key("Control+End");
       await key("Shift+Home");
       await key(shortcut);
       await dialog.waitFor();
-      await key("Escape");
+      if (download) await Promise.all([page.waitForEvent("download"),cmd("Download project")]);
+      else await key("Escape");
       await dialog.waitFor({state:"hidden"});
       assert.deepEqual(await selection(input),[true,first.length,sql.length,"backward"]);
       if (input===editor) assert.equal(await page.innerText("#run"),"Run selection");

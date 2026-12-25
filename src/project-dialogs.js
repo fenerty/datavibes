@@ -63,6 +63,7 @@ export function filename(name) {
 export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reopen,folder,saving,home,remember}) {
   const replaceFiles=()=>refreshFiles(state.project,install,snapshot);
   function saveProject() {
+    const opener=document.activeElement;
     const name=textbox(state.project.name || (state.project.demo?"Cycling":"Workspace"));
     name.maxLength=80;
     const kind=select([["workspace","Entire workspace"],["recipe",state.project.annotations?.length?"Views, schemas, and catalog annotations":"Saved views and schemas only"]]);
@@ -80,7 +81,12 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
       state.project.name=name.value.trim();
       download(json,filename(state.project.name));
       saving.changed();
+      // Edge may briefly report a collapsed selection when a pointer-initiated
+      // download returns focus, even though typing still replaces the range.
+      const range=opener instanceof HTMLTextAreaElement &&
+        [opener.selectionStart,opener.selectionEnd,opener.selectionDirection];
       dismiss();
+      if (range && document.activeElement===opener) opener.setSelectionRange(...range);
     },"accent");
     function refresh() {
       try {

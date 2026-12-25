@@ -178,6 +178,7 @@ function dropResult(message="Run to see the results.") {
   $("lesson").hidden = true;
   $("results").replaceChildren(node("p",message));
   $("resultTools").hidden = $("details").hidden = $("queryPlan").hidden = true;
+  $("resultLineage").removeAttribute("title");
   $("metrics").textContent = "";
 }
 function renderResult(asChart=false) {

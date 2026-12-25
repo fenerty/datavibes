@@ -44,6 +44,7 @@ test("a saved preview opens its lineage and a failed job opens the current quali
   await dialog.getByLabel("View name").fill("ride_log");
   await cmd("Save view");
   await lineage.waitFor();
+  assert.equal(await lineage.getAttribute("title"),"View lineage for gold.ride_log");
   assert.equal(await page.locator("#results tbody tr").count(),6);
   // Change the sidebar selection without replacing the result. Following
   // the link must also clear a catalog search that would hide the target.
@@ -82,4 +83,5 @@ test("a saved preview opens its lineage and a failed job opens the current quali
   await page.click("#run");
   await page.locator("#results td").waitFor();
   assert.equal(await lineage.count(),0);
+  assert.equal(await page.locator("#resultLineage").getAttribute("title"),null);
 });
