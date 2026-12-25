@@ -42,6 +42,10 @@ Start with a named project and a dedicated input directory. Declare read-only Br
 
 Build a normal project that opens in the workspace. A person can follow lineage, change SQL, edit charts, refresh the data, and save their own copy. Previous projects must keep their visual steps, drafts, dashboards, and export settings. Retire both request and reply dialogs. Document CLI and UI changes together and keep a separate visual guide with real synthetic examples.
 
+## Jobs
+
+A person or their agent can prepare an input with trusted local Python, import supported dbt SQL and tests, then run and inspect the project. Bring the same task names, outcomes and dependencies into Jobs. Distinguish the local SQL a person can run in this browser from upstream work performed through the CLI. Keep historical outcomes separate from the current SQL and make both inspectable.
+
 ## Catalog
 
 Select a relation and see what one row represents, its columns, their descriptions and tags, quality expectations, and upstream and downstream dependencies. A learner should be able to explain a metric, find unexpected records, follow a renamed field through a join, and inspect the defining SQL. Keep the same metadata and checks accessible from a terminal. Search descriptions and tags alongside names.

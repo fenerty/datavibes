@@ -80,6 +80,10 @@ Use the regular project serializer and reader. Open directly to a dashboard or S
 
 The CLI is a local tool with the caller's file privileges. Its inputs, diagnostics, and results can reach an external agent. An isolated exercise needs a separate trusted runner and withheld inputs outside the agent's access. User-authored checks help debug work and cannot independently grade a submission. See [security boundaries](../SECURITY.md).
 
+## Local jobs and task history
+
+[Local jobs](LOCAL-JOBS.md) separates trusted native execution from SQL replay. The CLI's explicit Python task has the same permissions as its caller. No script or shell command can be embedded in a browser project. The dbt importer accepts compiled artifacts as data, maps only supported relations and validates resulting SQL with the worker. Use a version 8 workspace for job checks and bounded task history. Keep earlier documents readable. Only explicit job runs may evaluate the new checks. History is descriptive, never an instruction to execute code.
+
 ## Visual guide
 
 The visual guide lives beside the landing page. Capture only synthetic workflows in an isolated browser. Stage only reviewed guide files. Use the contribution checklist and local capture scripts to keep it current without a separate CI workflow.
