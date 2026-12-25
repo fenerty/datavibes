@@ -14,7 +14,8 @@ async function capture(browser, group) {
   });
   const page = await context.newPage();
   page.setDefaultTimeout(20000);
-  await page.clock.setFixedTime(new Date("2026-03-31T15:00:00Z"));
+  // Keep real elapsed durations for task timelines.
+  if (group!=="jobs") await page.clock.setFixedTime(new Date("2026-03-31T15:00:00Z"));
   const issues = [];
   page.on("pageerror",e=>issues.push(e.message));
   context.on("request",req=>{
@@ -50,7 +51,8 @@ async function capture(browser, group) {
 
 (async()=>{
   const selected=process.argv.slice(2);
-  if (!selected.length) selected.push(...Object.keys(groups));
+  // Native Python/dbt example requires an explicit command and interpreter paths.
+  if (!selected.length) selected.push(...Object.keys(groups).filter(name=>name!=="jobs"));
   if (selected.some(group=>!Object.hasOwn(groups,group))) throw Error("Choose a capture group from "+Object.keys(groups).join(", "));
   const browser=await chromium.launch({headless:true,chromiumSandbox:true,executablePath:process.env.DV_BROWSER||undefined});
   try {

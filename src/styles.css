@@ -838,3 +838,20 @@ header button.theme-toggle svg {
  #dialog:has(.shareForm) #actions button {font-size:12px;padding-inline:6px}
 }
 @@SAVING@@
+@@JOBS@@
+@media(max-width:1020px) {
+ .workbench nav .workspaceViews button {padding-inline:6px}
+}
+@media(max-width:860px) {
+ .workbench nav .workspaceViews button svg {display:none}
+}
+@media(max-width:520px) {
+ .workbench nav .workspaceViews {flex-wrap:wrap;gap:0}
+ .workbench nav .workspaceViews button {padding-inline:3px;font-size:12px}
+}
+@media(max-width:405px) {
+ .workbench nav {flex-wrap:nowrap;gap:4px}
+ .workbench nav .workspaceViews {flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px}
+ .workbench nav .workspaceViews button {width:100%;padding-inline:1px;font-size:12px}
+ .workbench nav #newQuery {height:64px}
+}

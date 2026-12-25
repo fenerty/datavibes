@@ -1,0 +1,128 @@
+/* Jobs shares the dashboard canvas, the catalog's compact tables and the
+   editor's blue action. Time bars compare tasks within the selected run. */
+#jobs {
+  grid-column:2/-1; border:1px solid var(--rule); border-radius:9px; background:var(--surface);
+  container:jobs / inline-size; overflow-wrap:anywhere; --jobPad:18px;
+}
+#jobsBody {padding:14px var(--jobPad) 22px}
+#jobs :is(h2,h3) {font-family:var(--ui);font-weight:650}
+#jobs h2 {font-size:19px;line-height:26px}
+#jobs h3 {font-size:15px}
+#jobs .jobLine,#jobs button,.jobState,.jobTime {display:flex;align-items:center;gap:8px}
+#jobs .jobLine {flex-wrap:wrap}
+#jobs button {max-width:100%;justify-content:center}
+#jobs svg {width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#jobs .jobLink {color:var(--blue);border:none;text-align:left;background:none;padding:0;display:inline-block}
+#jobs .jobLink:hover {text-decoration:underline;text-underline-offset:3px}
+.jobHead {margin-bottom:5px}
+#jobs .jobTitle {margin-right:auto;gap:12px}
+.jobTitle span {border-left:1px solid var(--edge);padding-left:12px;color:var(--quiet);font-size:14px}
+#jobs .jobHead .jobLink {padding:5px 7px}
+.jobHint,.jobMissing {color:var(--quiet)}
+#jobs .jobPrimary {background:var(--action);color:var(--on-action);border-color:var(--action);padding-inline:14px}
+#jobs .jobPrimary:hover {background:var(--action-hover);border-color:var(--action-hover)}
+#jobs .jobStop {color:var(--rust);border-color:currentColor;background:var(--surface)}
+#jobs .jobStop:hover {background:var(--fog);border-color:currentColor}
+#jobs .jobPrimary svg {fill:currentColor}
+.jobList {padding-top:19px}
+.jobFilters {margin-bottom:10px}
+.jobFilters h3 {margin-right:auto}
+.jobSearch {position:relative;width:225px}
+.jobSearch svg {position:absolute;top:8px;left:9px;color:var(--quiet)}
+.jobSearch input {padding-left:31px}
+.jobGrid {border:1px solid var(--rule);border-radius:6px;overflow:auto;scrollbar-width:thin}
+/* Leave room for the selected task and its SQL below the recent runs. */
+.jobRuns {max-height:224px}
+.jobTasks {max-height:298px}
+@media(min-height:960px) {
+  .jobRuns {max-height:298px}
+  .jobTasks {max-height:409px}
+}
+.jobGrid table {font-size:13px}
+.jobGrid :is(th,td) {padding:8px 11px;vertical-align:middle;border-left:none;white-space:nowrap}
+.jobGrid th {font:600 13px/20px var(--ui)}
+.jobGrid tr:has([aria-current=true]) {background:color-mix(in srgb,var(--action) 9%,var(--surface));box-shadow:inset 2px 0 var(--action)}
+.jobGrid tbody tr {cursor:pointer}
+.jobGrid td:first-child {white-space:normal;width:37%;min-width:125px}
+.jobTasks td:nth-child(2):last-child {white-space:normal;font:12px/20px var(--mono);color:var(--quiet)}
+.jobGrid button {scroll-margin-top:42px}
+.jobGrid tbody tr:not(:has([aria-current=true])):hover {background:var(--wash)}
+.jobState {gap:5px;white-space:nowrap;font-weight:550;color:var(--quiet)}
+.jobState.succeeded {color:var(--teal)}
+.jobState.failed,.jobFailure {color:var(--rust)}
+.jobSplit {display:grid;grid-template-columns:minmax(0,1fr) minmax(315px,33%);margin-top:22px}
+.jobBreakdown {padding-right:var(--jobPad)}
+.jobBreakdown>p {margin-top:6px}
+.jobTaskHeading {margin:3px 0 10px}
+.jobTaskHeading h3 {margin-right:auto}
+#jobs .jobTaskHeading .jobLink {padding-left:9px;border-left:1px solid var(--edge);border-radius:0}
+.jobTime {justify-content:space-between;min-width:132px}
+.jobTrack {height:6px;width:52%;border-radius:2px;background:var(--wash);overflow:hidden}
+.jobBar {display:block;height:100%;background:var(--action);border-radius:2px}
+.jobBar.failed {background:var(--rust)}
+.jobInspector {border-left:1px solid var(--rule);padding-left:var(--jobPad);overflow:auto;max-height:clamp(285px,52vh,560px);scrollbar-width:thin}
+.jobInspector h3 {margin:3px 0 12px}
+.jobInspector>strong {display:block;font-size:14px;margin-bottom:4px}
+.jobInspector dl {display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 12px;margin:13px 0}
+.jobInspector dt {color:var(--quiet)}
+.jobInspector dd {min-width:0;margin:0;display:flex;align-items:start;flex-direction:column;gap:4px}
+#jobs .jobInspector .jobKey,.jobMissing {font:12px/20px var(--mono);overflow-wrap:anywhere}
+.jobSql {justify-content:space-between;margin:15px 0 8px;border-top:1px solid var(--rule);padding-top:13px}
+.jobInspector pre {padding:10px 12px;background:var(--fog);border-radius:5px;max-height:204px;overflow:auto;
+  font:12px/19px var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;scrollbar-width:thin}
+.jobInspector pre:focus-visible {outline:2px solid var(--focus);outline-offset:-2px}
+.jobEmpty {border-top:1px solid var(--rule);padding-top:24px}
+.jobEmpty h3,.jobEmpty p {margin-bottom:6px}
+#dialog:has(.jobHelp) {width:min(656px,94vw)}
+#content .jobHelp h3 {margin:12px 0 4px}
+#content .jobHelp .readout {margin-top:7px;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:1020px) {
+  #jobs {grid-column:1/-1}
+  #jobs :focus {scroll-margin-top:68px}
+}
+@container jobs (max-width:975px) {
+  .jobSplit {grid-template-columns:minmax(0,1fr);gap:18px}
+  .jobBreakdown {padding:0}
+  .jobInspector {padding:12px 0 0;border:0;border-top:1px solid var(--rule);max-height:none}
+}
+@container jobs (max-width:750px) {
+  #jobsBody {--jobPad:12px;padding-top:12px}
+  #jobs .jobTitle {width:100%}
+  #jobs .jobHead {justify-content:flex-end}
+  #jobs .jobHead>.jobLine:not(.jobTitle) {margin-right:auto}
+  #jobs .jobHead .jobLink {padding-left:0}
+  .jobRuns thead {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .jobRuns :is(table,tbody) {display:block}
+  .jobRuns tr {display:flex;flex-wrap:wrap;padding:9px 11px;gap:2px 15px}
+  .jobRuns tr+tr {border-top:1px solid var(--rule)}
+  .jobRuns tbody td {border:0;padding:0;white-space:normal}
+  .jobRuns td:first-child {width:100%;min-width:0}
+  .jobRuns td:last-child::before {content:"Tasks ";color:var(--quiet)}
+  .jobRuns td:nth-child(3) {color:var(--quiet)}
+  .jobRuns {max-height:245px}
+}
+@container jobs (max-width:565px) {
+  .jobFilters h3 {width:100%}
+  .jobSearch {width:auto;flex:1}
+  .jobFilters select {max-width:43%;padding-inline:6px}
+  .jobTasks {max-height:280px}
+  .jobTasks thead {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .jobTasks :is(table,tbody) {display:block}
+  .jobTasks tr {display:flex;flex-wrap:wrap;gap:4px 14px;padding:9px 11px}
+  .jobTasks tr+tr {border-top:1px solid var(--rule)}
+  .jobTasks tbody td {border:0;padding:0}
+  .jobTasks td:first-child {width:100%;min-width:0}
+  .jobTasks td:last-child {flex:auto}
+  .jobTime {min-width:85px}
+  .jobTrack {max-width:100%;flex:auto;width:auto}
+  .jobRuns tr,.jobTasks tr {font-size:12px}
+}
+@container jobs (max-width:390px) {
+  #jobs .jobHead {gap:6px}
+  #jobs .jobHead button {font-size:12px;padding-inline:6px;gap:5px}
+  #jobs .jobHead .jobLink {padding:4px 0}
+  #jobs .jobHead svg {display:none}
+  .jobFilters {font-size:12px}
+  .jobSearch input {padding-inline:8px}
+  .jobSearch svg {display:none}
+}

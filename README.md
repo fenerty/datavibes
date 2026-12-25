@@ -75,6 +75,14 @@ For your own project, start with `init` in a new directory. Edit the generated m
 
 **Agent access matters.** Files, results, and errors visible to a coding agent can reach its provider. For private work, use synthetic inputs and run the reviewed solution in a separate environment. See [privacy and limits](SECURITY.md#command-line-and-coding-agents).
 
+## Run local jobs
+
+Open **Jobs → Run now** in the cycling example to scan every table, run saved checks and verify dashboards. Select a run to inspect its tasks, timings, dependencies and failures. Open the current SQL or follow a table link into the catalog. See the [visual guide](https://apf.fyi/datavibes/guide/#jobs).
+
+Two optional CLI steps extend this workflow. Run a [trusted local Python script](docs/PYTHON.md) to produce CSV or Parquet, or [import compiled dbt models and tests](docs/DBT.md) as editable views, checks and catalog metadata. Only the explicit Python command with `--trust` launches an interpreter. Review code before running it. It has your operating system permissions. The browser remains a standalone SQL workspace.
+
+For a complete example, try the [four-order lab](docs/JOBS-EXAMPLE.md). For any existing CLI project, use `node cli/datavibes.cjs run DIR --json` to publish a workspace with SQL checks and [recent runs](docs/LOCAL-JOBS.md). If validation fails, keep using the last good project and open `datavibes.runs.json` under **Jobs → Open history**. Ordinary `build` still produces a project without job records.
+
 ## Test your lakehouse
 
 Does a repeated receipt count once? Does a second purchase for the same price count twice? After a build, try both against a fictional retail project.
@@ -167,7 +175,7 @@ Folder CSV expects consistent line endings within each file. Quoted empty text a
 
 The full workspace includes saved view definitions, visual settings, active step or editor selection, and original and edited SQL, including inactive drafts. Editing an earlier step keeps the prior downstream workflow under **Other pipelines**. Each download is a separate snapshot. Both automatic saving options start off.
 
-Project files are plain text, limited to 2 MB. They omit source files, rows, and cached results. Names, patterns, filters, SQL, and catalog annotations can still contain private values. Saving only definitions keeps views, schemas, and any annotations, and leaves out dashboards, export settings, visual steps, and drafts. Projects with accepted values, relationship, balance, or reconciliation rules use version 7. Other annotated projects use version 6. Versions 1 through 6 still open.
+Project files are plain text, limited to 2 MB. They omit source files, rows, and cached results. Names, patterns, filters, SQL, and catalog annotations can still contain private values. Saving only definitions keeps views, schemas, and any annotations, and leaves out dashboards, export settings, visual steps, and drafts. Projects with job history, job checks or the Jobs panel use version 8. Earlier versions 1 through 7 still open. Definitions-only saves omit jobs. Check the full workspace for private names, checks and run details before sharing.
 
 ## Protect work as you edit
 

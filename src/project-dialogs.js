@@ -18,12 +18,15 @@ function inventory(spec) {
   }
   if (w?.boards) counts.push(count(w.boards.items.length,"dashboard"));
   const exports=w?.boards?.items.filter(b=>b.exportSettings).length;
+  if (spec.jobs?.runs.length) counts.push(count(spec.jobs.runs.length,"job run"));
+  if (spec.jobs?.checks.length) counts.push(count(spec.jobs.checks.length,"SQL check"));
   if (exports) counts.push(count(exports,"saved export"));
   info.append(node("span",counts.join(" · ")));
+  if (spec.jobs) info.append(note("Review job history and SQL checks before sharing. Checks run only when you choose Run now in Jobs."));
   if (spec.annotations) info.append(note("Descriptions, tags, and expectations are plain text. Review them before sharing."));
   if (w) {
     const step=w.pipeline?.steps[w.pipeline.index];
-    const where=w.panel==="dashboard"?"Dashboard · "+w.boards.items[w.boards.active].name:
+    const where=w.panel==="jobs"?"Jobs":w.panel==="dashboard"?"Dashboard · "+w.boards.items[w.boards.active].name:
       w.panel==="pipeline" ? stages[w.pipeline.index]+(step.customSql!==null?" · Custom SQL":""):
       w.panel==="editor"?"SQL editor · "+w.drafts[w.active].title:({columns:"Overview",quality:"Quality",lineage:"Lineage",sample:"Sample data"})[w.panel]+" · "+w.selected;
     info.append(node("strong","Resume in "+where));
@@ -168,7 +171,7 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
       });
       try {
         const folderPlan=selection && {files:selection.files,confirm:"Open project"};
-        await install({name:spec.name,sources,views:spec.views,annotations:spec.annotations,demo:spec.sample,folder:selection?.binding},
+        await install({name:spec.name,sources,views:spec.views,annotations:spec.annotations,jobs:spec.jobs,demo:spec.sample,folder:selection?.binding},
           {replace:true,expected:spec.inputs,workspace:spec.workspace,preview,folderPlan,
             recovery:resume.checked?recovery:null});
       } catch(e) {

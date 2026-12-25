@@ -1,3 +1,7 @@
+import {createJobs} from "./jobs.js";
+import {openHistory} from "./job-history.js";
+import {executeTasks} from "./job-runner.js";
+import {startRun,addRun} from "./job-model.js";
 import { createSaving } from "./saving.js";
 import { Session } from "./engine.js";
 import { createQueryPlan } from "./query-plan.js";
@@ -27,6 +31,8 @@ const boards=dashboards(state,{table,install,queryBatch,openQuery,show:()=>showP
 const builder = pipeline(state,{execute,install,dropResult,enterEditor:()=>showPanel("editor"),
   openProject:form.saveProject,showLineage:key=>{state.selected=key;drawCatalog();showPanel("lineage");},
   importFiles:form.importFiles,createDashboard:boards.create});
+const jobs=createJobs(state,{run:runJob,stop:()=>job?.close(),choose,openQuery,
+  load:()=>openHistory(state,()=>{jobs.show();saving.changed();})});
 const titleCase = word => word[0].toUpperCase()+word.slice(1);
 
 function snapshot() {
@@ -82,6 +88,7 @@ function busy(active, message) {
   $("run").disabled = active && panel !== "editor";
   $("buildExample").disabled = $("trace").disabled = active;
   builder.busy(active);
+  jobs.busy(active);
   if (!active) {
     saving.changed();
     $("queryTable").disabled = !current();
@@ -161,6 +168,7 @@ async function install(project,{replace=false,focus,validate,expected,imported=f
     if (replace && !(folderPlan && workspace && !expected)) {
       const firstImport=imported && state.project.demo && saving.recovering;
       saving.disconnect();
+      jobs.reset();
       if (firstImport) recovery=true;
     }
     engine?.close();
@@ -206,6 +214,39 @@ async function install(project,{replace=false,focus,validate,expected,imported=f
   }
   if (recovery) saving.protect(recovery===true?null:recovery);
   saving.changed();
+}
+
+async function runJob() {
+  if (job || !state.catalog.length) return;
+  const old=state.project.jobs || {checks:[],runs:[]};
+  const attempt=startRun("sql","Run workspace","Workspace");
+  let active,issue;
+  try {
+    active=engine && !engine.closed ? engine : new Session();
+    job=active;
+    busy(true,"Running job…");
+    if (engine!==active) {
+      const info=await active.start(state.project);
+      state.version=info.version;
+      engine=active;
+    }
+    const result=await executeTasks({project:{...state.project,boards:state.boards,checks:old.checks},
+      catalog:state.catalog,request:message=>active.request(message),report:attempt.report,stopped:()=>active.closed});
+    if (job===active) state.quality=result.quality;
+  } catch {
+    if (!active) return problem(Error("Could not start the job worker."));
+    issue=active.closed?"Execution stopped before completion.":"Could not run the job. Review the inputs and SQL.";
+  } finally {
+    if (active && active!==engine) active.close();
+    if (active && job===active) {
+      const row=attempt.finish(issue);
+      state.project.jobs={...old,runs:addRun(old.runs,row)};
+      job=null;
+      busy(false);
+      drawCatalog();
+      jobs.show();
+    }
+  }
 }
 
 // A dashboard refresh owns the worker until every widget settles. Keep
@@ -337,13 +378,13 @@ function choose(key,column) {
   state.selected = key;
   $("browse").setAttribute("aria-expanded","false");
   drawCatalog();
-  const target = panel==="editor" || panel==="dashboard" ? "columns" : panel;
+  const target = ["editor","dashboard","jobs"].includes(panel) ? "columns" : panel;
   showPanel(column!==undefined?"lineage":target,false,column);
 }
 function showPanel(name,deferred=false,column) {
   if (job) return;
   const t = current();
-  if (name!=="editor" && name!=="dashboard" && !t) return form.importFiles();
+  if (!["editor","dashboard","jobs"].includes(name) && !t) return form.importFiles();
   if (builder.active) {
     builder.leave();
     if (name==="editor") return selectDraft(state.active);
@@ -354,10 +395,11 @@ function showPanel(name,deferred=false,column) {
   const dashboard=name==="dashboard";
   $("dashboards").setAttribute("aria-pressed",String(dashboard));
   $("dashboard").hidden=!dashboard;
-  document.querySelector(".workbench").classList.toggle("dashboarding",dashboard);
+  $("jobs").hidden=name!=="jobs";
+  document.querySelector(".workbench").classList.toggle("dashboarding",dashboard || name==="jobs");
   if (dashboard) $("dashStatus").after($("notice"));
   else {
-    $("editor").before($("notice"));
+    $(name==="jobs"?"jobsBody":"editor").before($("notice"));
     boards.leave();
   }
   $("notice").hidden = true;
@@ -368,6 +410,7 @@ function showPanel(name,deferred=false,column) {
   $("editor").hidden = !inspect.hidden;
   inspect.replaceChildren();
   if (dashboard) return boards.show(deferred);
+  if (name==="jobs") return jobs.show();
   if (inspect.hidden) {paint();return;}
   const source = state.project.sources.find(s=>t.layer==="bronze" && s.name===t.name);
   const view = selectedView();
@@ -472,6 +515,7 @@ function queryTable() {
 
 function reset(restart=true) {
   saving.disconnect({clear:restart});
+  jobs.reset();
   const retiring = job;
   job = null;
   retiring?.close();
