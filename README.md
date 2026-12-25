@@ -46,10 +46,10 @@ Home lists up to ten workspaces. **Workspace preferences** changes your choices.
 
 ## Organize your workspace
 
-Open **Workspace → Create → Folder**. Use **Create** inside the folder for a query, notebook or dashboard. Dashboard creation needs a saved Gold view. Use **Ctrl+K** or **⌘+K** to find items by name or search the catalog. Each item's **⋯** menu lets you rename, move or delete it. Empty a folder before deleting it. The [workspace walkthrough](https://datavibes.apf.fyi/guide/#objects) starts with the cycling example.
+Open **Workspace → Create → Folder**. Use **Create** inside the folder for a query, notebook or dashboard. Dashboard creation needs a saved Gold view. Use **Ctrl+K** or **⌘+K** to find named items, open query tabs and catalog entries. Exact names come first. If two saved queries have the same name, the one in the current folder appears first. Each item's **⋯** menu lets you rename, move or delete it. Empty a folder before deleting it. The [workspace walkthrough](https://datavibes.apf.fyi/guide/#objects) starts with the cycling example.
 
 - **Save query** names a draft in the current workspace folder. On later saves it replaces the saved SQL. **Compare** shows that text beside your working edits. **Restore saved SQL** discards the edits without running anything. Changing SQL documents, restoring saved SQL or returning to generated controls clears the editor’s Undo history. **Duplicate** starts an independent query from the current working text.
-- **Save as view** creates or replaces a Silver or Gold catalog definition. Subsequent edits to your named query leave that view alone.
+- **Save as view** creates or replaces a Silver or Gold catalog definition. Choose **Lineage** in the saved view preview to trace its inputs. Subsequent edits to your named query leave that view alone.
 - **Save** or **Ctrl+S** / **⌘+S** saves the project. Choose the entire workspace to keep folders, saved SQL and unfinished edits. Closing a tab leaves the item in the workspace. Only a remembered workspace can restore open tabs and selections. Previews expire with the session.
 - For Git review, use **⋯ → Download saved SQL**. Check the SQL for private values before committing it. This exports one plain-text query. The comparison covers a single saved version of the SQL and cannot restore past data.
 
@@ -103,7 +103,7 @@ Choose **Dashboards** in the cycling example. This adds a `gold.ride_log` view w
 
 ![Cycling overview filtered to three short rides and 36 miles](site/guide/images/dashboard.png)
 
-1. After **Save Gold**, choose **Create dashboard**. You can also start from **Dashboards** or the Gold view in the catalog. Pick a main metric and a grouping field for a suggested layout, or start with a blank canvas.
+1. After **Save Gold**, choose **Create dashboard**. You can also start from **Dashboards** or the Gold view in the catalog. Check **Destination** to keep the current workspace folder or choose another. Pick a main metric and a grouping field for a suggested layout, or start with a blank canvas.
 2. Choose **Edit → Add visualization**. Use the settings panel to change the Gold table, chart type, calculation, and fields. Choose a width and color. Drag a handle or use **Earlier** and **Later** to rearrange widgets. Use **+** beside the page tabs to add a page, then **Move to page** in the inspector to move a visualization. **Page options** lets you rename, clone, reorder or delete the active page.
 3. Choose **Add filter** or the sliders beside an existing filter. By default it applies across pages to all visualizations on the same Gold table. Choose **Selected visualizations** to keep a comparison fixed. **Only this page** checks the current widgets on that page. The selection follows them when moved. Cloning a page copies its filter links. Newly created charts start outside a custom selection.
 4. Choose **Done** and use the dropdowns or select a bar or line point with a click or Enter. Both use the same filter scope. Use arrow keys to inspect nearby points. A number in a widget header shows how many filters apply. **Fixed** means the widget ignores the current selections on its table. Select either indicator to see the details.
@@ -111,6 +111,8 @@ Choose **Dashboards** in the cycling example. This adds a `gold.ride_log` view w
 6. Choose **Save → Entire workspace** to keep the dashboards and active pages. Live selections clear on reopen. Use the dashboard name to switch between layouts. The menu beside it lets you rename a dashboard, change its default table, or delete it.
 
 Check what one Gold row represents. If a row summarizes each month, **Count rows** counts months. To count rides, sum the monthly ride counts. Averaging monthly averages can misrepresent individual rides. A Gold view needs the field you want to chart or filter, so keep the relevant grouping when saving it.
+
+When an expectation on a visible Gold table fails or hasn’t run, choose **View quality** beside the filters. The dashboard still shows the data. Check the affected rows before sharing. The export review shows warnings for the charts you selected. These notices stay out of the downloaded report.
 
 Calculations use the complete filtered Gold view. A widget can show up to 100 groups or records. Data inspection and filter suggestions show up to 200 rows. Type an exact value to filter beyond the suggestion list. Table previews include up to 150 columns. Projects support 12 dashboards, each with up to eight pages, 16 visualizations in total and four filter controls.
 
@@ -135,7 +137,7 @@ For your own project, start with `init` in a new directory. Edit the generated m
 
 Open **Jobs → Run now** in the cycling example to scan every table, run saved checks and verify dashboards. Select a run to inspect its tasks, timings, dependencies and failures. Open the current SQL or follow a table link into the catalog. See the [visual guide](https://datavibes.apf.fyi/guide/#jobs).
 
-Switch between **Graph** and **List** to trace a failure. Use **Edit task** to fix a saved view or check, then **Repair run** to review what needs to run again. Compare the partial attempt with the original and select **Run now** to verify every task. [SQL repair](docs/LOCAL-JOBS.md#repair-a-failed-sql-run) requires verified inputs from the same open session.
+Switch between **Graph** and **List** to trace a failure. For a failed catalog expectation, **View quality** opens the current check if it can still be identified. Use **Edit task** to fix a saved view or check, then **Repair run** to review what needs to run again. Compare the partial attempt with the original and select **Run now** to verify every task. [SQL repair](docs/LOCAL-JOBS.md#repair-a-failed-sql-run) requires verified inputs from the same open session.
 
 To include Python and a **real dbt build**, set up the optional [local Jobs window](docs/LAUNCHER.md) once. Double-click its shortcut and select **Run job**. Review the steps, confirm and open the latest result with its Bronze tables connected. Each success writes a separate project and data copies. Only trusted native code belongs in this workflow. The ordinary web and offline versions run SQL only.
 

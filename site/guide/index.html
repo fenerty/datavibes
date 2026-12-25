@@ -119,7 +119,7 @@
           </aside>
           <ol>
             <li>Choose <strong>Project → Open project</strong>. Select the starter, review it and choose the folder. Choose <strong>Open and run → Open project</strong>.</li>
-            <li>Choose <strong>Dashboards → Create dashboard</strong>. Name it <strong>Monthly rides</strong>, use <strong>Sum of miles</strong>, group by <code>distance_band</code> and create the dashboard.</li>
+            <li>Choose <strong>Dashboards → Create dashboard</strong>. Name it <strong>Monthly rides</strong>. Check the <strong>Destination</strong> folder, use <strong>Sum of miles</strong>, group by <code>distance_band</code> and create the dashboard.</li>
             <li>Choose <strong>Edit</strong>. Edit <strong>Distinct distance band</strong>, change Calculation to <strong>Count rows</strong> and name this counter <strong>Rides</strong>. There are two distance groups and five rides.</li>
             <li>Select <strong>+</strong> beside the page tabs. Type <strong>Ride details</strong> and press Enter. Return to <strong>Overview</strong>. Edit <strong>Average of miles</strong> and choose <strong>Move to page → Ride details</strong>. Repeat for <strong>Ride log records</strong>. Return to <strong>Overview</strong> after each move.</li>
             <li>On Overview, edit <strong>Rides</strong> and choose <strong>Earlier</strong>. Set the width of both remaining counters to <strong>Half</strong>.</li>
@@ -240,7 +240,7 @@
               <li>Choose <strong>Review files</strong>. Look for five kept rides. Choose <strong>Connect folder</strong>.</li>
             </ol>
             <h3>Build a route summary</h3>
-            <p>Choose <strong>Prepare data</strong>, name Silver <code>clean_rides</code>, and choose <strong>Save Silver &amp; continue</strong>. Name Gold <code>route_totals</code>. Set <strong>Sum</strong> of <code>miles</code> grouped by <code>route</code>. Choose <strong>Run → Save Gold → Create dashboard</strong>.</p>
+            <p>Choose <strong>Prepare data</strong>, name Silver <code>clean_rides</code>, and choose <strong>Save Silver &amp; continue</strong>. Name Gold <code>route_totals</code>. Set <strong>Sum</strong> of <code>miles</code> grouped by <code>route</code>. Choose <strong>Run → Save Gold → Create dashboard</strong>. Check <strong>Destination</strong> before creating the dashboard. It starts in the folder you last browsed in Workspace.</p>
             <p>Name it <strong>Miles by route</strong> and accept the suggested charts. Check for 91 miles.</p>
           </div>
           <figure>
@@ -368,9 +368,16 @@
           <p>Use only the cycling example for this practice edit. Leave the two checks in place.</p>
           <ol>
             <li>In <strong>gold.ride_log</strong>, choose <strong>Edit definition</strong>. Delete the line <code>WHERE dv_status = 'accepted'</code>. Choose <strong>Run → Save as view → Replace view</strong>.</li>
-            <li>Return to <strong>Catalog → Quality → Run checks</strong>. The unique ID check now fails on two rows. Choose <strong>View failed rows</strong> to find both copies of 003.</li>
+            <li>Return to <strong>Catalog → Quality → Run checks</strong>. The unique ID check now fails on two rows. Open <strong>Dashboards</strong>. The total jumps to 104.</li>
+          </ol>
+          <figure>
+            <a href="images/catalog-warning.png" target="_blank" rel="noopener"><img src="images/catalog-warning.png" width="1360" height="850" loading="lazy" alt="The Cycling overview shows 104 miles and six rides. A failed check beside Distance band links to Quality."></a>
+            <figcaption>One extra ride adds 13 miles. Review export also warns you about checks on the Gold tables behind the selected charts. The warning stays in your workspace.</figcaption>
+          </figure>
+          <ol start="3">
+            <li>Choose <strong>1 failed check · View quality → View failed rows</strong> to find both copies of 003.</li>
             <li>Choose <strong>Back to Quality → Edit definition</strong>. Put <code>WHERE dv_status = 'accepted'</code> on its own line immediately before <code>ORDER BY ride_day</code>. Run and replace the view again.</li>
-            <li>Rerun the checks in Catalog. Then open <strong>Dashboards</strong> to confirm five rides and 91 miles.</li>
+            <li>Choose <strong>Lineage</strong> in the saved view’s results to trace its inputs. Open <strong>Quality → Run checks</strong>. Then open <strong>Dashboards</strong> to confirm five rides and 91 miles.</li>
           </ol>
           <figure>
             <a href="images/catalog-repaired.png" target="_blank" rel="noopener"><img src="images/catalog-repaired.png" width="1360" height="850" loading="lazy" alt="Gold ride log quality shows both expectations passing across five rows after the filter is restored."></a>
@@ -536,7 +543,7 @@ LIMIT 8</code></pre>
             <a href="images/jobs-repair.png" target="_blank" rel="noopener"><img src="images/jobs-repair.png" width="1360" height="850" loading="lazy" alt="Repair run proposes running the edited Gold view, exceptions view and check again while reusing the Bronze validation."></a>
             <figcaption>The original scan of the order lines passed. Datavibes verifies the same files are still connected before it can reuse that result.</figcaption>
           </figure>
-          <p>Confirm <strong>Repair run</strong>. Select the new partial run and choose <strong>Compare runs</strong>. If a catalog expectation fails, follow the table link to <strong>Quality</strong>. Check the failing rows and the rule before repairing the run.</p>
+          <p>Confirm <strong>Repair run</strong>. Select the new partial run and choose <strong>Compare runs</strong>. In Graph, the colored strip matches the task status. If a catalog expectation fails, select that task and choose <strong>View quality</strong> to inspect the current rule. Check the failing rows and the rule before repairing the run.</p>
           <figure>
             <a href="images/jobs-compare.png" target="_blank" rel="noopener"><img src="images/jobs-compare.png" width="1360" height="850" loading="lazy" alt="Original and repair outcomes shown together. The check changed from Failed to Succeeded. The Bronze task says Reused."></a>
             <figcaption>One task skipped a fresh validation. Choose <strong>Done → Run now</strong> to verify all four tasks. The Gold view should have four orders, 11 units and $78.00.</figcaption>
@@ -602,14 +609,16 @@ WHERE dv_status = 'accepted'</code></pre>
           <p>Return to <strong>Workspace</strong> to put two more items in Cycling.</p>
           <ol>
             <li>Choose <strong>Create → Notebook</strong>. Name it <strong>Ride notes</strong>, press Enter and change the first cell to <strong>Text</strong>. Write down why Thursday should count just once.</li>
-            <li>Back in <strong>Workspace</strong>, choose <strong>Create → Dashboard</strong>. Select <code>gold.weekly_miles</code>, name it <strong>Weekly overview</strong> and set <strong>Main metric</strong> to <strong>Sum of by_ride_id</strong>. Choose <strong>Create dashboard</strong>. Look for 91, then return to <strong>Workspace</strong>.</li>
+            <li>Back in <strong>Workspace</strong>, choose <strong>Create → Dashboard</strong>. Select <code>gold.weekly_miles</code>, name it <strong>Weekly overview</strong>, confirm <strong>Workspace / Cycling</strong> under <strong>Destination</strong> and set <strong>Main metric</strong> to <strong>Sum of by_ride_id</strong>. Choose <strong>Create dashboard</strong>. Look for 91, then return to <strong>Workspace</strong>.</li>
           </ol>
           <figure>
             <a href="images/workspace-objects.png" target="_blank" rel="noopener"><img src="images/workspace-objects.png" width="1360" height="850" loading="lazy" alt="The Cycling workspace folder contains Monthly reviews, the Weekly miles query, the Ride notes notebook and the Weekly overview dashboard."></a>
-            <figcaption>Search by name across folders or filter by type. Workspace folders group your work inside the project. Moving an item leaves the original CSVs and catalog tables in place.</figcaption>
+            <figcaption>Search by name across folders or filter by type. Moving an item leaves the original files and catalog tables in place.</figcaption>
           </figure>
         </div>
         <div class="step">
+          <h3>Find the right item</h3>
+          <p>Press <strong>Ctrl+K</strong> or <strong>⌘+K</strong> and type <code>rides</code>. Exact matches such as <strong>silver.rides</strong> appear before longer names. When two saved queries share a name, the current folder comes first. Search also finds open drafts by tab title. Close search to return to your work.</p>
           <h3>Compare a change without losing the original</h3>
           <p>Beside <strong>Weekly miles</strong>, choose <strong>⋯ → Duplicate</strong> and name the copy <strong>Short rides</strong>. At the end of the query, add this condition on a new line.</p>
           <pre><code>  AND dv_value &lt; 15</code></pre>
@@ -671,6 +680,7 @@ WHERE dv_status = 'accepted'</code></pre>
           <p class="lead">How much of your week came from rides under 15 miles? Start with the five rides, then try different distance limits without rewriting the query.</p>
           <h3>Find the right column</h3>
           <p>In the <a href="#build">cycling example</a>, choose <strong>New → SQL query</strong>. Paste the query below and choose <strong>Run</strong>. Running a blank editor prompts you to enter SQL and leaves history unchanged. We’ve included a mistake so you can practice fixing it. Look for the error about <code>distance</code>.</p>
+          <p>If you choose <strong>Reset</strong> on an edited draft, <strong>Cancel</strong> keeps your changes. <strong>Reset query</strong> discards them.</p>
           <pre><code>SELECT weekday, distance::INT AS miles
 FROM silver.rides
 WHERE dv_status = 'accepted'
