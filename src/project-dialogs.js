@@ -2,7 +2,7 @@ import { $, action, button, dismiss, download, field, modal, node, picker, probl
 import { examples, maxProjectBytes, parseRecipe, projectDocument } from "./project.js";
 import { projectName } from "./workspace.js";
 import { folderPicker, matchSummary } from "./folder-picker.js";
-import {refreshFiles} from "./refresh-files.js";
+import {refreshFiles,reviewHeaders} from "./refresh-files.js";
 
 const note = text=>node("p",text);
 const count = (n,label,plural=label+"s")=>n+" "+(n===1?label:plural);
@@ -129,7 +129,7 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
           directory.root,matches);
       }
       if (spec.inputs.length>rules.length) mapping.append(
-        note("Use the original or a replacement for each table. Filenames and column order may change. Keep column names and types. Check files with identical columns carefully."));
+        note("Choose a file for each table. Column order can change. If a header changed, match it when opening. Check files with identical columns carefully."));
       for (const t of spec.inputs.filter(t=>!t.pattern)) {
         const input=picker("."+t.format);
         const status=node("small",count(t.columns.length,"column")+" expected");
@@ -140,17 +140,20 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
         const mapped=new Map(t.renames);
         schema.append(node("summary","Expected columns"),node("pre",t.columns.map(([key,type])=>
           (mapped.has(key)?mapped.get(key)+" → ":"")+key+"  "+type).join("\n"),"readout"));
-        if (t.renames) label.append(node("small","File → Bronze · "+t.renames.map(([k,v])=>v+" → "+k).join(", ")));
+        if (t.renames) label.append(node("small","Saved mapping · "+t.renames.map(([k,v])=>v+" → "+k).join(", ")));
         row.append(label,status,schema);
         mapping.append(row);
+        const item={t,input,row};
         input.onchange=()=>{
           const file=input.files[0];
+          item.review?.fields.remove();
+          item.review=undefined;
           row.classList.remove("mismatch");
           input.removeAttribute("aria-invalid");
           status.textContent=file?"Selected · "+count(t.columns.length,"column")+" expected":"Choose a file";
           $("error").hidden=true;
         };
-        rows.push({t,input,row,status});
+        rows.push(item);
       }
     }
     const label=spec.name || "Saved definitions";
@@ -166,11 +169,11 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
       label.append(resume,"Continue crash recovery for this copy in this browser");
       $("content").append(label);
     }
-    function markInput(item) {
+    function markInput(item,focus=item.input) {
       item.row.classList.add("mismatch");
       item.row.append($("error"));
       item.input.setAttribute("aria-invalid","true");
-      item.input.focus({preventScroll:true});
+      focus.focus({preventScroll:true});
       requestAnimationFrame(()=>item.row.scrollIntoView({block:"center"}));
     }
     async function connect(preview) {
@@ -191,14 +194,30 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
           markInput(item);
           throw Error("Choose a "+t.format.toUpperCase()+" file for bronze."+t.name+".");
         }
-        return {...t,file};
+        return {...t,file,renames:item.review?item.review.read():t.renames};
       });
       try {
         const folderPlan=selection && {files:selection.files,confirm:"Open project"};
         await install({name:spec.name,sources,views:spec.views,annotations:spec.annotations,jobs:spec.jobs,demo:spec.sample,folder:selection?.binding},
-          {replace:true,expected:spec.inputs,workspace:spec.workspace,preview,folderPlan,
+          {replace:true,expected:spec.inputs,reviewHeaders:true,workspace:spec.workspace,preview,folderPlan,
             recovery:resume.checked?recovery:null});
       } catch(e) {
+        const item=rows.find(({t})=>t.name===e.mismatch?.name);
+        if (item) {
+          const review=reviewHeaders(item.t,e.mismatch.columns);
+          item.review?.fields.remove();
+          item.review=review.read?review:undefined;
+          if (review.read) {
+            review.fields.onchange=()=>{
+              if (item.row.contains($("error"))) $("error").hidden=true;
+              item.row.classList.remove("mismatch");
+              item.input.removeAttribute("aria-invalid");
+            };
+            item.row.append(review.fields);
+          }
+          markInput(item,review.fields.querySelector("select") || item.input);
+          throw Error(review.read?review.message:e.message+" "+review.message);
+        }
         const match=rows.find(({t})=>e.message.startsWith("Input changed for bronze."+t.name+":"));
         if (match) markInput(match);
         else requestAnimationFrame(()=>$("error").scrollIntoView({block:"center"}));

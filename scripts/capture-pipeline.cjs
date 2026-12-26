@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict");
+const {readFile} = require("node:fs/promises");
 const {practiceFiles} = require("./capture-folder.cjs");
 
 const changed = "rides-02-updated.csv";
@@ -15,8 +16,15 @@ async function capturePipeline({page,shot,open}) {
   const setting=name=>page.locator("#settings").getByLabel(name);
   const ready=()=>page.locator("#next:enabled").waitFor();
   const rows=page.locator("#results tbody tr");
-  async function choose(names) {
+  async function choose(names,folder) {
     await open();
+    if (folder) {
+      await page.click("#workspaceNav");
+      await page.click("#createObject");
+      await page.locator("#objectBrowser").getByRole("button",{name:"Folder",exact:true}).click();
+      await dialog.getByLabel("Name",{exact:true}).fill(folder);
+      await command("Create");
+    }
     await page.click("#newMenu");
     await page.click("#newData");
     await dialog.locator('input[type=file]').setInputFiles(names.map(file));
@@ -27,7 +35,8 @@ async function capturePipeline({page,shot,open}) {
     await ready();
   }
 
-  await choose(["rides-01.csv","rides-02.csv"]);
+  await choose(["rides-01.csv","rides-02.csv"],"Field rides");
+  assert.ok(await dialog.getByLabel("Keep workspace folders (1)").isChecked());
   await dialog.getByRole("button",{name:"rides-02.csv",exact:true}).click();
   await command("Schema");
   const schema=dialog.locator(".import-preview tbody");
@@ -64,6 +73,27 @@ async function capturePipeline({page,shot,open}) {
   const total=page.locator("#answer",{hasText:"91 miles"});
   await total.waitFor();
   await shot("pipeline-total");
+
+  // Reopen with a renamed field even when the earlier export is gone.
+  await page.setViewportSize({width:1360,height:1320});
+  await page.click("#saveProject");
+  const [download]=await Promise.all([page.waitForEvent("download"),command("Download project")]);
+  await page.click("#project");
+  await command("Open project");
+  await dialog.locator("input[type=file]").setInputFiles({
+    name:"rides.json",mimeType:"application/json",buffer:await readFile(await download.path())
+  });
+  await command("Review project");
+  await dialog.getByLabel(/bronze\.rides_01/).setInputFiles(file("rides-01.csv"));
+  await dialog.getByLabel(/bronze\.rides_02/).setInputFiles(file(changed));
+  await command("Open and run");
+  const match=dialog.getByLabel(/File field for miles/);
+  await match.selectOption("distance");
+  await shot("pipeline-reconnect",dialog);
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({state:"hidden"});
+  await page.setViewportSize({width:1360,height:940});
+  await total.waitFor();
 
   // Refresh the same standalone file twice. Only the first pass needs
   // a manual choice. Neither pass should append rows to the existing file.

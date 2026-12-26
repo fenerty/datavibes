@@ -47,7 +47,7 @@ const table = key => state.catalog.find(t=>keyOf(t)===key);
 const current = () => table(state.selected);
 const selectedView = () => state.project.views.find(t=>keyOf(t)===state.selected);
 const saving=createSaving(state,snapshot,(spec,meta)=>form.confirmOpen(spec,meta));
-const form = dialogs(state,{install,reset,snapshot,saving,home:()=>recent.home(),remember:()=>recent.settings(),otherPipelines:()=>builder.list(),reopen:i=>builder.reopen(i)});
+const form = dialogs(state,{install,reset,snapshot,organizer:()=>objects.snapshot(),saving,home:()=>recent.home(),remember:()=>recent.settings(),otherPipelines:()=>builder.list(),reopen:i=>builder.reopen(i)});
 let engine, job, result, panel = "editor";
 const dismissCompletion=attachCompletion(editor,()=>state.catalog);
 const inputs=parameterBar($("queryParameters"),(key,edit)=>{
@@ -212,7 +212,11 @@ function showResult(data,sql,status) {
 
 // Rebuild in isolation. A broken file or view must never replace a working
 // catalog. Only the winning worker is kept after all definitions bind.
-async function install(project,{replace=false,focus,validate,expected,imported=false,guidedSave=false,workspace,preview=true,folderPlan,fileRefresh=false,recovery,fromCell=false,fromJob=false,remembered}={}) {
+async function install(project,{
+  replace=false,focus,validate,expected,reviewHeaders=false,imported=false,initialFolders,
+  guidedSave=false,workspace,preview=true,folderPlan,fileRefresh=false,recovery,
+  fromCell=false,fromJob=false,definition,remembered
+}={}) {
   if (job) return;
   if (!replace && !guidedSave && validate && focus && state.project.views.some(v=>keyOf(v)===focus)) {
     const before=state.project;
@@ -236,7 +240,7 @@ async function install(project,{replace=false,focus,validate,expected,imported=f
   try {
     if (folderPlan) project=await snapshotFolder(project,folderPlan,AbortSignal.any([scan.signal,dialogSignal()]));
     const fingerprint=folderPlan?await manifestKey(project.sources):null;
-    const {catalog,version,folderStats=[]} = await candidate.start(project,expected,!!folderPlan || fileRefresh);
+    const {catalog,version,folderStats=[]} = await candidate.start(project,expected,!!folderPlan || fileRefresh,reviewHeaders);
     if (fileRefresh) for (const source of project.sources) {
       if (!state.project.sources.includes(source)) await candidate.request({op:"scan",key:"bronze."+source.name});
     }
@@ -280,7 +284,7 @@ async function install(project,{replace=false,focus,validate,expected,imported=f
     else if (commitChanges) commitChanges();
     else if (!guidedSave) builder.extend(catalog,imported);
     if (replace) {
-      objects.restore(sameProject?objects.snapshot():workspace?.organizer);
+      objects.restore(sameProject?objects.snapshot():workspace?.organizer ?? initialFolders);
       notebook.restore(sameProject?notebook.snapshot():workspace?.notebook);
       boards.restore(workspace?.boards,!!sameProject);
       state.tutorial = project.demo && !expected ? project.views : null;
@@ -297,6 +301,7 @@ async function install(project,{replace=false,focus,validate,expected,imported=f
     state.catalog = catalog;
     state.version = version;
     state.selected = focus || (catalog.length?keyOf(catalog.at(-1)):"");
+    if (definition) definition.original=selectedView().sql;
     $("find").value = "";
     successful = true;
   } finally {
