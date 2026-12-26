@@ -47,6 +47,11 @@ export async function rebind(saved,project,catalog,session,demo) {
   check(!input.rightKey || source.right?.columns.some(([c])=>c===input.rightKey));
   source.leftKey=input.leftKey;
   source.rightKey=input.rightKey;
+  if (input.leftKey2!==undefined) {
+    check(!input.leftKey2 || source.first.columns.some(([c])=>c===input.leftKey2));
+    check(!input.rightKey2 || source.right?.columns.some(([c])=>c===input.rightKey2));
+    Object.assign(source,{leftKey2:input.leftKey2,rightKey2:input.rightKey2});
+  }
   if (input.rightSum) {
     check(source.right?.columns.some(([c])=>c===input.rightSum));
     source.rightSum=input.rightSum;
@@ -63,6 +68,10 @@ export async function rebind(saved,project,catalog,session,demo) {
       Object.assign(prepare.columns[i],column);
     }
     check(prepare.columns.some(c=>c.name===clean.filter.name));
+    if (clean.filter2) {
+      check(prepare.columns.some(c=>c.name===clean.filter2.name));
+      Object.assign(prepare,{filter2:clean.filter2,logic:clean.logic});
+    }
     check(!clean.checking || prepare.originals.length>=2);
     for (const key of [clean.dedup.key,clean.dedup.measure]) check(!key || prepare.originals.includes(key));
     const {name,expanded,selected,filtering,filter,checking,dedup}=clean;
@@ -72,18 +81,23 @@ export async function rebind(saved,project,catalog,session,demo) {
       check(prepare.saved && prepare.name===prepare.saved.name && prepare.sql===prepare.saved.sql);
       const table=catalog.find(t=>keyOf(t)===clean.saved);
       const has=name=>table.columns.some(([c])=>c===name);
-      check(has(aggregate.measure) && (!aggregate.group || has(aggregate.group)));
+      // Count rows does not reference the hidden measure selector. A parent
+      // may safely remove its old default while keeping both grouping keys.
+      check(aggregate.operation==="count" || has(aggregate.measure));
+      check(!aggregate.group || has(aggregate.group));
+      check(!aggregate.group2 || has(aggregate.group2));
       check(aggregate.period==="none" || aggregate.group);
       check(!aggregate.checked || markers.every(has));
       const measure=checking && !prepare.custom?dedup.measure:null;
       check(!measure || aggregate.checked);
       const summary=summaryStep(table,{},measure);
+      if (aggregate.group2) summary.group2=aggregate.group2;
       const {name,operation,group,period,checked}=aggregate;
-      Object.assign(summary,{name,operation,group,period,checked,measure:aggregate.measure,saved:view(aggregate.saved,"gold")});
+      Object.assign(summary,{name,operation,group,period,checked,measure:has(aggregate.measure)?aggregate.measure:summary.measure,saved:view(aggregate.saved,"gold")});
       steps.push(applyEdit(summary,aggregate,2));
     }
   }
-  return {steps,index:saved.index,expanded:saved.expanded};
+  return {steps,index:saved.index,expanded:saved.expanded,...(saved.graph?{graph:true}:{})};
 }
 
 // No rows, counts, or historical preview flags come from the file. Everything
@@ -119,7 +133,10 @@ export async function resumeProject(workspace,project,catalog,session,preview) {
       sql=draft.sql;
   }
   restored.status=inspectChecks?workspace.status??undefined:undefined;
-  if (sql) restored.preview=await session.request({op:"run",sql,guided,inspectChecks,status:restored.status});
+  const summary=guided && pipeline.index===2 && pipeline.steps[2];
+  if(sql && summary?.saved?.reuse && sql===summary.saved.sql && summary.name===summary.saved.name)
+    restored.preview=await session.request({op:"goldPreview",key:keyOf(summary.saved)});
+  else if(sql) restored.preview=await session.request({op:"run",sql,guided,inspectChecks,status:restored.status});
   if (sql && guided) restored.preview.join=await checkJoin(pipeline.steps,pipeline.index,session);
   return restored;
 }

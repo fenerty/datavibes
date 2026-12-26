@@ -149,6 +149,7 @@
           <h2 id="setupTitle"></h2>
           <p id="instruction"></p>
           <div id="outputName"></div>
+          <div id="flowActions" hidden></div>
           <fieldset id="settings" aria-labelledby="setupTitle"></fieldset>
             <div id="pipelineInputs" hidden></div>
           <p id="controlNote"></p>
@@ -212,6 +213,10 @@
             <button id="buildExample">Build this pipeline</button>
           </div>
           <div class="compute">
+            <div id="flowView" aria-label="Pipeline view" role="group" hidden>
+              <button id="flowSql" aria-pressed="true">SQL</button>
+              <button id="flowMap" aria-pressed="false">Graph</button>
+            </div>
             <button id="run" class="primary" aria-keyshortcuts="Control+Enter Meta+Enter">Run</button>
             <button type="button" id="queryPlan" aria-haspopup="dialog" aria-controls="planGuide" hidden>
               <svg viewBox="0 0 18 18" aria-hidden="true"><rect x="6" y="1.5" width="6" height="4" rx="1"/><path d="M9 5.5V9M4 12.5V9h10v3.5"/><rect x="1" y="12.5" width="6" height="4" rx="1"/><rect x="11" y="12.5" width="6" height="4" rx="1"/></svg>
@@ -222,6 +227,7 @@
             <button id="details" hidden></button>
           </div>
           <div id="queryParameters" class="parameter-bar" role="group" aria-label="Query parameters" hidden></div>
+          <div id="flowGraph" hidden></div>
           <div class="codebox">
             <pre id="lines" aria-hidden="true"></pre>
             <div class="code">
@@ -230,6 +236,8 @@
             </div>
           </div>
           <div class="hint"><button id="insertParameter" aria-haspopup="dialog">+ Parameter</button><span id="completeHint">Ctrl + Space to complete</span><span id="shortcut">Ctrl + Enter to run</span></div>
+          <div id="flowPreview" role="group" aria-label="Step preview" hidden></div>
+          <div id="flowInput" hidden></div>
           <div class="resultsbar">
             <h2>Results</h2><span role="status" id="metrics"></span>
             <div class="buttons" id="resultTools" hidden>

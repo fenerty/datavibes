@@ -1,4 +1,4 @@
-import { $, action, button, dialogSignal, dismiss, grid, modal, node, picker, textbox } from "./ui.js";
+import { $, action, button, dialogSignal, dismiss, field, grid, modal, node, picker, select as choose, textbox } from "./ui.js";
 import { Session } from "./engine.js";
 import { queryOf, suggest, validateName } from "./project.js";
 
@@ -8,18 +8,89 @@ function formatOf(file) {
   return format;
 }
 
+const asType=[["","Text"],["integer","Whole number"],["decimal","Decimal (6 places)"],
+  ["ymd","Date · YYYY-MM-DD"],["dmy","Date · DD/MM/YYYY"],["mdy","Date · MM/DD/YYYY"]];
+
+export function separators(folder=false){
+  return [[folder?",":"",folder?"Comma":"Automatic"],...(folder?[]:[[",","Comma"]]),[";","Semicolon"],["\t","Tab"],["|","Pipe"]];
+}
+
+function options(item){
+  const types=[...item.types];
+  return item.delimiter || types.length?{csv:{
+    ...(item.delimiter?{delimiter:item.delimiter}:{}),...(types.length?{types}:{})
+  }}:{};
+}
+
+// Re-reading the preview is explicit per choice. Keep the controls mounted
+// so a failed conversion can be undone without reselecting the file.
+function csvControls(box,item,reload){
+  const separator=choose(separators(),item.delimiter);
+  const column=node("select");
+  const type=choose(asType);
+  const row=node("div",null,"csvSettings");
+  const applied=node("div",null,"csvApplied");
+  const tip=node("small");
+  row.append(field("Separator",separator),field("Column",column),field("Read as",type));
+  box.replaceChildren(row,applied,tip);
+  function sync(){
+    type.value=item.types.get(column.value) || "";
+    type.disabled=column.disabled=!column.options.length;
+    tip.textContent=item.types.size?"All other fields stay as text. Invalid values block import.":
+      "Text preserves leading zeros. Choose a column to convert numbers or dates.";
+    applied.replaceChildren();
+    for(const [name,kind] of item.types){
+      const badge=button(name+" · "+asType.find(([k])=>k===kind)[1]+" ×",()=>{
+        item.types.delete(name);
+        sync();
+        separator.focus();
+        reload();
+      });
+      badge.setAttribute("aria-label","Remove type for "+name);
+      applied.append(badge);
+    }
+  }
+  column.onchange=sync;
+  type.onchange=()=>{
+    if(type.value) item.types.set(column.value,type.value);
+    else item.types.delete(column.value);
+    sync();
+    reload();
+  };
+  separator.onchange=()=>{
+    item.delimiter=separator.value;
+    item.columns=null;
+    fields([]);
+    reload();
+  };
+  function fields(columns){
+    const old=column.value;
+    column.replaceChildren(...columns.map(([name])=>new Option(name,name)));
+    if(columns.some(([name])=>name===old)) column.value=old;
+    sync();
+  }
+  fields(item.columns || []);
+  return fields;
+}
+
 // Only the selected file is read. A preview has no access to the workspace
 // catalog, and no worker or cached rows survive a change of selection.
-function filePreview(root) {
+function filePreview(root,validityChanged) {
   const bar=node("div",null,"import-tabs");
   const caption=node("span");
   caption.setAttribute("role","status");
   const output=node("div");
   const sample=button("Sample data",()=>show(false));
   const schema=button("Schema",()=>show(true));
-  bar.append(sample,schema,caption);
-  root.append(bar,output);
-  let current,session,columns,rows,warning;
+  const box=node("div",null,"csvOptions");
+  const settings=button("CSV options",()=>{
+    box.hidden=!box.hidden;
+    current.expanded=!box.hidden;
+    settings.setAttribute("aria-expanded",String(!box.hidden));
+  });
+  bar.append(sample,schema,settings,caption);
+  root.append(bar,box,output);
+  let current,session,columns,rows,warning,fields;
   let showSchema=false;
 
   function show(asSchema) {
@@ -44,6 +115,7 @@ function filePreview(root) {
       const status=node("div",warning || "Reading file…",warning?"warning":"");
       status.setAttribute("role","status");
       output.replaceChildren(status);
+      if(warning) status.scrollIntoView({block:"nearest"});
     }
   }
 
@@ -51,16 +123,29 @@ function filePreview(root) {
     session?.close();
     session=null;
     current=columns=rows=warning=null;
+    box.replaceChildren();
+    fields=null;
     output.replaceChildren();
     caption.textContent="";
   }
   dialogSignal().addEventListener("abort",clear,{once:true});
 
-  async function select(item) {
-    if (current===item && !warning) return;
-    current?.pick.setAttribute("aria-pressed","false");
-    clear();
-    current=item;
+  async function select(item,reload=false) {
+    if (current===item && !warning && !reload) return;
+    if (!reload) {
+      current?.pick.setAttribute("aria-pressed","false");
+      clear();
+      current=item;
+      settings.hidden=!/\.csv$/i.test(item.file.name);
+      box.hidden=settings.hidden || !item.expanded;
+      settings.setAttribute("aria-expanded",String(!box.hidden));
+      if(!settings.hidden) fields=csvControls(box,item,()=>select(item,true));
+    } else {
+      session?.close();
+      session=null;
+      columns=rows=warning=null;
+      $("error").hidden=true;
+    }
     item.pick.setAttribute("aria-pressed","true");
     show(showSchema);
     let reader;
@@ -68,9 +153,11 @@ function filePreview(root) {
       const file=item.file,format=formatOf(file);
       const name=item.name;
       session=reader=new Session();
-      const {catalog}=await reader.start({sources:[{name,file,format}],views:[]});
+      const {catalog}=await reader.start({sources:[{name,file,format,...options(item)}],views:[]});
       if (session!==reader) return;
       columns=catalog[0].columns;
+      item.columns=columns;
+      fields?.(columns);
       if (showSchema) show(true);
       // One extra row distinguishes a complete file from a sample.
       const sql=queryOf(catalog[0]).slice(0,-1)+" LIMIT 11";
@@ -82,6 +169,12 @@ function filePreview(root) {
       reader?.close();
       if (!reader || session===reader) {
         session=null;
+        // A bad explicit conversion must not be hidden by previewing a
+        // different file. Leave ordinary preview failures retryable.
+        item.invalid=!!warning && !!options(item).csv;
+        item.pick.classList.toggle("invalidFile",item.invalid);
+        item.pick.title=item.invalid?warning:"Preview "+item.file.name;
+        validityChanged();
         show(showSchema);
       }
     }
@@ -114,14 +207,15 @@ export function folderChoice(form,project,organizer,keep=!project.name) {
 }
 
 export function importDialog(state,{install,saving,organizer},folder,initial=[]) {
-  const replacing=state.project.demo;
-  const base=replacing?{sources:[],views:[],demo:false}:state.project;
+  let replacing=state.project.demo;
+  const base=()=>replacing?{sources:[],views:[],demo:false}:state.project;
   const form=node("div",null,"local-import");
   const fileInput=picker(".csv,.parquet",true);
   const choose=node("label","Choose CSV or Parquet files","import-choose");
   choose.append(fileInput);
   const controls=node("div",null,"import-controls");
-  controls.append(choose,button(base.folder?"Manage folder":"Choose folder",()=>folder(false,choice?.input.checked)));
+  const folderButton=button(base().folder?"Manage folder":"Choose folder",()=>folder(false,choice?.input.checked,replacing));
+  controls.append(choose,folderButton);
   const details=node("div",null,"import-details");
   const header=node("div",null,"import-files-head");
   const total=node("strong");
@@ -132,18 +226,46 @@ export function importDialog(state,{install,saving,organizer},folder,initial=[])
   details.append(header,list,summary,preview);
   const help=node("p","Each file creates a read-only table. CSV needs a header and loads as text. Choose a folder for monthly refreshes.");
   const drop=node("div","Drop CSV or Parquet files here","import-drop");
+  if (!replacing && state.project.sources.length) {
+    const scope=node("fieldset",null,"importScope");
+    scope.append(node("legend","Destination"));
+    const notice=node("p");
+    function update(){
+      const n=state.project.sources.length;
+      folderButton.textContent=base().folder?"Manage folder":"Choose folder";
+      notice.textContent=replacing?"Save your work first. Importing closes the current project and disconnects autosave.":
+        "Keep the current project and its "+n+" Bronze "+(n===1?"table.":"tables.");
+      notice.classList.toggle("loss",replacing);
+      submit.textContent=replacing?"Start new and import":"Import to Bronze";
+      $("error").hidden=true;
+    }
+    for(const [title,replace] of [["Add to workspace",false],["Start new workspace",true]]){
+      const input=node("input"),label=node("label");
+      input.type="radio";input.name="importScope";input.checked=!replace;
+      input.onchange=()=>{replacing=replace;update();};
+      label.append(input,title);
+      scope.append(label);
+    }
+    form.append(scope,notice);
+    notice.textContent="Keep the current project and its Bronze tables.";
+  }
   form.append(controls,drop,help);
   if (replacing) form.append(node("p","Importing replaces the cycling example. Save your changes first."+saving.importNotice()));
   const choice=folderChoice(form,state.project,organizer);
   form.append(details,node("small","Use public or synthetic data while testing. Files are read locally. Cloud folders may sync separately."));
   modal("Import local files",form);
   list.after($("error"));
-  const viewer=filePreview(preview);
+  const viewer=filePreview(preview,()=>{
+    submit.disabled=rows.some(item=>item.invalid);
+    const invalid=rows.find(item=>item.invalid);
+    if(invalid) submit.title="Review CSV options for "+invalid.file.name+".";
+    else submit.removeAttribute("title");
+  });
   let rows=[];
   function load(files) {
     viewer.clear();
     $("error").hidden=true;
-    const used=new Set(base.sources.map(t=>t.name));
+    const used=new Set(base().sources.map(t=>t.name));
     rows=[];
     list.replaceChildren();
     for (const file of files) {
@@ -156,17 +278,18 @@ export function importDialog(state,{install,saving,organizer},folder,initial=[])
       const pick=button(file.name,()=>viewer.select(item));
       pick.title="Preview "+file.name;
       pick.setAttribute("aria-pressed","false");
-      const item={file,name,input,pick};
+      const item={file,name,input,pick,delimiter:"",types:new Map()};
       input.onfocus=()=>viewer.select(item);
       row.append(pick,destination);
       list.append(row);
       rows.push(item);
     }
+    submit.removeAttribute("title");
     submit.disabled=details.hidden=!rows.length;
     help.hidden=drop.hidden=!!rows.length;
     if (!rows.length) return;
     total.textContent=rows.length===1?"Source file":rows.length+" source files";
-    summary.textContent=rows.length===1?"CSV fields load as text. Parquet types are preserved.":
+    summary.textContent=rows.length===1?"CSV defaults to text. Parquet types are preserved.":
       "Each file creates a separate table. Pipeline starts with the first table. Choose Append rows or a join to combine them.";
     viewer.select(rows[0]);
   }
@@ -182,8 +305,9 @@ export function importDialog(state,{install,saving,organizer},folder,initial=[])
   };
   action("Cancel",dismiss);
   const submit=action("Import to Bronze",async()=>{
-    const used=new Set(base.sources.map(t=>t.name));
-    const added=rows.map(({file,input})=>{
+    const used=new Set(base().sources.map(t=>t.name));
+    const added=rows.map(item=>{
+      const {file,input}=item;
       const name=input.value.trim();
       try {
         validateName(name);
@@ -194,11 +318,11 @@ export function importDialog(state,{install,saving,organizer},folder,initial=[])
         throw error;
       }
       used.add(name);
-      return {name,file,format:formatOf(file)};
+      return {name,file,format:formatOf(file),...options(item)};
     });
     const resume=viewer.pause();
     try {
-      await install({...base,sources:[...base.sources,...added]},{
+      await install({...base(),sources:[...base().sources,...added]},{
         replace:replacing,imported:true,focus:"bronze."+added[0].name,
         initialFolders:choice?.input.checked?choice.tree:undefined
       });
@@ -207,5 +331,5 @@ export function importDialog(state,{install,saving,organizer},folder,initial=[])
     }
   },"accent");
   load(initial);
-  fileInput.focus();
+  (form.querySelector(".importScope input:checked") || fileInput).focus();
 }

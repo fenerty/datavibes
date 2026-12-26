@@ -56,7 +56,7 @@ function stylesheet(name) {
     .replace("@@OBJECTS@@", () => text("src/objects.css")+"\n"+text("src/versions.css"))
     .replace("@@RECENT@@", () => text("src/recent.css"))
     .replace("@@IMPORTFILES@@", () => text("src/import-files.css"))
-    .replace("@@PIPELINEFLOW@@", () => text("src/pipeline-flow.css"))
+    .replace("@@PIPELINEFLOW@@", () => text("src/pipeline-flow.css")+"\n"+text("src/pipeline-branches.css"))
     .replace("@@EDITOR@@", () => text("src/editor.css"))
     .replace("@@COMPLETION@@", () => text("src/completion.css"))
     .replace("@@DASHBOARD@@", () => text("src/dashboard-pages.css"))

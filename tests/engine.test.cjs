@@ -470,3 +470,63 @@ test("dashboard tables reuse full typed Gold rows and fall back without truncati
   assert.deepEqual(out.live.rows, [["45150.00"]]);
   assert.equal(out.rebuilt.materialization.mode, "built");
 });
+
+test("named Gold reuse reads full saved definitions, shares only eligible results and releases slots", {timeout:60000}, async t => {
+  const page = await workerPage(t);
+  const out = await page.evaluate(async () => {
+    const binary = id => Uint8Array.from(atob(document.getElementById(id).textContent), c => c.charCodeAt(0));
+    const url = URL.createObjectURL(new Blob([binary("worker")], {type:"text/javascript"}));
+    const worker = new Worker(url);
+    const request = message => new Promise((resolve,reject) => {
+      worker.onmessage = e => resolve(e.data);
+      worker.onerror = e => reject(new Error(e.message));
+      worker.postMessage(message);
+    });
+    const view = (name, sql, layer="gold") => ({name, sql, layer});
+    const dash = (table, fields="count(*)", where="") =>
+      request({op:"dashboard",sql:'SELECT ' + fields + '\nFROM "gold"."' + table + '" AS g' + where});
+    const preview=(name,sample=false)=>request({op:"goldPreview",key:"gold."+name,sample});
+    const toggle=(name,enabled)=>request({op:"reuse",key:"gold."+name,enabled});
+    try{
+      const start=await request({op:"start",core:binary("core"),parquet:binary("parquet"),json:binary("json"),
+        sources:[],views:[
+          view("daily","SELECT i AS id, i*2 AS n FROM range(301) t(i)"),
+          view("other","SELECT 17 AS n"),
+          view("big","SELECT * FROM range(16385)"),
+          view("timed","SELECT current_timestamp AS observed")
+        ].map(v=>({...v,reuse:true}))});
+      if(start.error) throw Error(start.error);
+      const first=await preview("daily");
+      const other=await preview("other");
+      await request({op:"dependencies",sql:"SELECT * FROM gold.daily"});
+      const sample=await preview("daily",true);
+      const sum=await dash("daily","sum(g.n)");
+      await toggle("daily",false);
+      const disabled=await preview("daily");
+      await toggle("daily",true);
+      const rebuild=await preview("daily");
+      const kept=await preview("other");
+      const big=await preview("big");
+      const timed=await preview("timed");
+      const live=await request({op:"run",sql:"SELECT sum(n) FROM gold.daily",interactive:true});
+      const cleared=await preview("daily");
+      const unknown=await toggle("missing",true);
+      return {first,other,sample,sum,disabled,rebuild,kept,big,timed,live,cleared,unknown};
+    }finally{worker.terminate();URL.revokeObjectURL(url);}
+  });
+  for(const key of ["first","other","sample","sum","rebuild","kept","big","timed","live","cleared"])
+    assert.equal(out[key].error,undefined,key+" "+out[key].error);
+  assert.equal(out.first.stats.total,301);
+  assert.equal(out.first.rows.length,200);
+  assert.deepEqual(out.sample.rows,out.first.rows.slice(0,5));
+  assert.deepEqual(out.sum.rows,out.live.rows);
+  assert.equal(Number(out.sum.rows[0][0]),90300);
+  assert.match(out.disabled.error,/Enable reuse/);
+  assert.match(out.unknown.error,/saved Gold/);
+  assert.deepEqual(out.kept.rows,[[17]]);
+  assert.deepEqual(out.cleared.rows,out.first.rows);
+  for(const key of ["first","other","rebuild","cleared"]) assert.equal(out[key].materialization.mode,"built",key);
+  for(const key of ["sample","sum","kept"]) assert.equal(out[key].materialization.mode,"reused",key);
+  for(const key of ["big","timed"]) assert.equal(out[key].materialization.mode,"live",key);
+  assert.equal(out.big.stats.total,16385);
+});

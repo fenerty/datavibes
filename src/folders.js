@@ -3,7 +3,7 @@ import { folderPicker, matchSummary } from "./folder-picker.js";
 import { matchFiles } from "./folder-files.js";
 import { suggest } from "./project.js";
 import { readWorkspace } from "./workspace.js";
-import { folderChoice } from "./import-files.js";
+import { folderChoice,separators } from "./import-files.js";
 
 function defaultRule(files,used) {
   const first=files.find(f=>/^[^.~].*\.csv$/i.test(f.name)) || files.find(f=>/\.parquet$/i.test(f.name));
@@ -29,7 +29,17 @@ function ruleRow(rule,fixed,singles,onChange,remove) {
   const id=node("div");
   box.append(line,id);
   let key;
-  function setKey({columns,recordKey}) {
+  const delimiter=select(separators(true));
+  const csv=field("CSV separator",delimiter);
+  delimiter.onchange=onChange;
+  box.append(csv);
+  function showFormat(){
+    const format=(fixed?rule.format:singles.find(s=>s.name===target.value)?.format);
+    csv.hidden=format?format!=="csv":/\.parquet$/i.test(pattern.value.trim());
+  }
+  function setKey({columns,recordKey,csv:settings}) {
+    delimiter.value=settings?.delimiter || ",";
+    showFormat();
     id.replaceChildren();
     key=null;
     if (!columns) return;
@@ -44,7 +54,8 @@ function ruleRow(rule,fixed,singles,onChange,remove) {
     setKey(singles.find(s=>s.name===target.value) || rule);
     onChange();
   };
-  name.oninput=pattern.oninput=onChange;
+  name.oninput=onChange;
+  pattern.oninput=()=>{ showFormat(); onChange(); };
   return {box,setKey,read(){
     const replacing=singles.find(s=>s.name===target.value);
     const alias=name.value.trim();
@@ -52,12 +63,20 @@ function ruleRow(rule,fixed,singles,onChange,remove) {
       throw Error("Choose Replace bronze."+alias+" under Destination to switch this table to a folder.");
     const value=pattern.value.trim();
     const format=(fixed?rule.format:replacing?.format) || (/\.parquet$/i.test(value)?"parquet":"csv");
-    return {name:alias,pattern:value,format,recordKey:key?.value||null,columns:fixed?rule.columns:replacing?.columns};
+    const origin=fixed?rule:replacing;
+    const options={};
+    if(format==="csv"){
+      if(delimiter.value!==",") options.delimiter=delimiter.value;
+      if(origin?.csv?.types) options.types=origin.csv.types;
+    }
+    return {name:alias,pattern:value,format,recordKey:key?.value||null,columns:origin?.columns,
+      ...(Object.keys(options).length?{csv:options}:{}),
+      ...(origin?.ignoredColumns?{ignoredColumns:origin.ignoredColumns}:{})};
   }};
 }
 
-export function folderDialog(state,{install,snapshot,saving,organizer},refresh,keep) {
-  const base=state.project.demo?{sources:[],views:[],demo:false}:state.project;
+export function folderDialog(state,{install,snapshot,saving,organizer},refresh,keep,replace=state.project.demo) {
+  const base=replace?{sources:[],views:[],demo:false}:state.project;
   const existing=base.sources.filter(s=>s.pattern);
   const singles=base.sources.filter(s=>!s.pattern);
   const rows=[],rules=node("div"),matches=node("div",null,"matchList");
@@ -96,6 +115,7 @@ export function folderDialog(state,{install,snapshot,saving,organizer},refresh,k
   const form=node("div",null,"folderForm");
   form.append(node("p","Keep monthly CSV or Parquet exports together. Only files directly in this folder are included."),picker.root);
   if (state.project.demo) form.append(node("p","Connecting replaces the cycling example. Save any changes first."+saving.importNotice()));
+  else if(replace) form.append(node("p","Save your work first. Connecting this folder closes the current project and disconnects autosave.","loss"));
   const choice=folderChoice(form,state.project,organizer,keep);
   if (refresh && !base.folder.handle) form.append(node("p","Select the folder once to refresh all its tables."));
   form.append(rules,add,matches,node("p","Use * for changing text, like rides-*.csv. Each file can feed one folder table. Copies and overlaps are checked separately for each table.","folderTip"));
@@ -121,12 +141,12 @@ export function folderDialog(state,{install,snapshot,saving,organizer},refresh,k
         for (const pipeline of [workspace.pipeline,...workspace.others])
           if (pipeline) pipeline.steps[0].right="bronze."+added[0].name;
       }
-      const plan={files,previous:base.sources,confirm:existing.length?"Apply refresh":"Connect folder"};
+      const plan={files,previous:base.sources,confirm:existing.length?"Apply refresh":replace && !state.project.demo?"Start new and connect":"Connect folder"};
       if (!refresh) plan.editKeys=keys=>{
         rows.forEach((row,i)=>row.setKey(keys.find(k=>k.name===next[i].name)));
         recheck=true;
       };
-      await install({...base,sources,folder:binding},{folderPlan:plan,workspace,replace:resume || state.project.demo,
+      await install({...base,sources,folder:binding},{folderPlan:plan,workspace,replace:resume || replace,
         imported:!resume,focus:"bronze."+next[0].name,
         initialFolders:choice?.input.checked?choice.tree:undefined});
     } while (recheck);

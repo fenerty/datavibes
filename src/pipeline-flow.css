@@ -24,6 +24,10 @@
   column-gap:8px;font:12px/21px var(--mono);overflow-wrap:anywhere;background:var(--fog)}
 .input-details dd {margin:0;color:var(--quiet);max-width:105px}
 #appendAll {margin:9px 0 3px;color:var(--blue)}
+#settings .joinPair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#settings .joinPair .field {min-width:0}
+#settings .stepLink {padding:4px 0;margin:-5px 0 9px;border:0;color:var(--blue);font-weight:500}
+#settings .stepLink:hover {text-decoration:underline;background:none}
 #joinImpact {margin:0 0 9px;padding:7px 10px;font-size:13px;line-height:20px;background:var(--fog);
   border-left:3px solid var(--action);overflow-wrap:anywhere}
 #joinImpact.expanded-join {background:var(--highlight);border-color:var(--gold)}

@@ -63,7 +63,7 @@ export function filename(name) {
   return (base || "Workspace")+".datavibes.json";
 }
 
-export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reopen,folder,saving,home,remember,checkpoint,openVersions}) {
+export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reopen,removePath,folder,saving,home,remember,checkpoint,openVersions}) {
   const replaceFiles=()=>refreshFiles(state.project,install,snapshot);
   function saveProject() {
     const opener=document.activeElement;
@@ -268,7 +268,27 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
     if (others.length) {
       const list=node("div",null,"pipelineList");
       others.forEach((name,i)=>list.append(button(name,()=>{dismiss();reopen(i);})));
-      $("content").append(node("h3","Other pipelines"),list);
+      const remove=button("Remove path",()=>{
+        const path=select([["","Choose a pipeline"],...others.map((name,i)=>[i,name])]);
+        const chosen=node("strong",null,"projectName");
+        chosen.hidden=true;
+        modal("Remove path?",field("Other pipeline",path),chosen,
+          note("This removes its visual steps and unsaved edits from this workspace. Saved views, dashboards and files stay intact."));
+        action("Cancel",project);
+        const confirm=action("Remove path",()=>{
+          removePath(Number(path.value));
+          saving.changed();
+          project();
+        });
+        confirm.disabled=true;
+        path.onchange=()=>{
+          chosen.hidden=confirm.disabled=path.value==="";
+          chosen.textContent=chosen.hidden?"":others[Number(path.value)];
+        };
+      },"stepLink");
+      const header=node("div",null,"pipelineHeader");
+      header.append(node("h3","Other pipelines"),remove);
+      $("content").append(header,list);
     }
   }
   return {saveProject,openProject,project,confirmOpen,replaceFiles};

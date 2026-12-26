@@ -1,4 +1,6 @@
 import { $, button, dialogSignal, field, node, select } from "./ui.js";
+import { catalogImpact } from "./catalog-impact.js";
+import { inputOptions } from "./input-options.js";
 import { scanFiles } from "./folder-files.js";
 
 export async function snapshotFolder(project,plan,signal) {
@@ -7,7 +9,7 @@ export async function snapshotFolder(project,plan,signal) {
   const sources=project.sources.map(s=>{
     if (!s.pattern) return s;
     const source=scanned.find(t=>t.name===s.name);
-    return {...source,columns:s.columns};
+    return {...source,columns:s.columns,csv:s.csv,ignoredColumns:s.ignoredColumns};
   });
   return {...project,sources};
 }
@@ -49,11 +51,11 @@ function counts(source,old) {
 
 // Keep the old controls (including file inputs) intact until the staged
 // snapshot is accepted. Back releases the candidate and returns to the form.
-export function reviewFolder(project,{previous=[],confirm,editKeys},quality=[]) {
+export function reviewFolder(project,{previous=[],confirm,editKeys},quality=[],catalog,boards) {
   const content=$("content"),actions=$("actions"),title=$("title");
   const saved={content:[...content.childNodes],actions:[...actions.childNodes],title:title.textContent};
   const view=node("div",null,"folderReview");
-  const keys=[];
+  const keys=[],approvals=[];
   const tables=project.sources.filter(s=>s.pattern);
   const n=project.views.length;
   view.append(node("p",project.folder.name+" · "+tables.length+" Bronze "+(tables.length===1?"table":"tables")+
@@ -74,6 +76,30 @@ export function reviewFolder(project,{previous=[],confirm,editKeys},quality=[]) 
     section.append(node("h3","bronze."+source.name),node("code",source.pattern));
     if (old?.file) section.append(node("p","Replaces the single file "+old.file.name+".","loss"));
     section.append(counts(source,old),changes(source,old));
+    const additions=source.stats.additions;
+    if(source.ignoredColumns?.length)
+      section.append(node("p","Already excluded · "+source.ignoredColumns.map(([key])=>key).join(", ")));
+    if(additions?.length){
+      const {ignoredColumns}=inputOptions({...source,ignoredColumns:[...(source.ignoredColumns||[]),...additions]});
+      const impact=catalogImpact({catalog,annotations:project.annotations,boards},"bronze."+source.name);
+      const downstream=impact.downstream.map(t=>t.table);
+      const dashboards=[...new Map(impact.charts.map(c=>[c.board,c.name])).values()];
+      const refs=[...downstream,...dashboards];
+      const count=(n,label)=>n+" "+label+(n===1?"":"s");
+      const review=node("div",null,"schemaImpact");
+      const input=node("input");
+      input.type="checkbox";
+      const label=node("label",null,"check");
+      label.append(input,"Exclude "+(additions.length===1?"this field":"these fields")+" from bronze."+source.name);
+      review.append(node("strong",count(additions.length,"new field")),
+        node("p",additions.map(([key,type])=>key+" · "+type).join(", ")),
+        node("p","Downstream · "+[count(downstream.length,"view"),count(impact.checks.length,"check"),
+          count(dashboards.length,"dashboard")].join(" · ")));
+      if(refs.length) review.append(node("code",refs.slice(0,6).join(", ")+(refs.length>6?" and "+(refs.length-6)+" more":"")));
+      review.append(node("p","These totals use only the saved columns. Rows that differ only in excluded fields may count as repeats. The rule carries forward on refresh and save."),label);
+      section.append(review);
+      approvals.push({input,source,ignoredColumns});
+    }
     if (editKeys) {
       const key=select([["",allColumns],...source.columns.map(([name])=>[name,name])],source.recordKey??"");
       keys.push({source,key});
@@ -98,17 +124,23 @@ export function reviewFolder(project,{previous=[],confirm,editKeys},quality=[]) 
     }
     const changed=()=>keys.some(({source,key})=>key.value!==(source.recordKey??""));
     const apply=button(confirm,()=>{
-      if (!changed()) return finish(true);
-      editKeys(keys.map(({source,key})=>({name:source.name,recordKey:key.value||null,columns:source.columns})));
+      if (!changed()) {
+        if (approvals.some(a=>!a.input.checked)) return;
+        for(const {source,ignoredColumns} of approvals) source.ignoredColumns=ignoredColumns;
+        return finish(true);
+      }
+      editKeys(keys.map(({source,key})=>({name:source.name,recordKey:key.value||null,columns:source.columns,csv:source.csv})));
       finish(false);
     },"accent");
     function update() {
+      apply.disabled=!changed() && approvals.some(a=>!a.input.checked);
       apply.textContent=changed()?"Recheck rows":confirm;
       note.textContent=changed()?"Recheck totals with the new matching rule before applying.":
         (tables.some(t=>!t.recordKey)?"When all columns match, we keep the highest count of that row in any one file. ":"")+
         (editKeys || tables.some(t=>t.recordKey)?"A unique ID keeps one row per exact ID, including spaces. Blank IDs and conflicts stop the refresh.":"");
     }
     for (const {key} of keys) key.onchange=update;
+    for (const {input} of approvals) input.onchange=update;
     update();
     signal.addEventListener("abort",cancelled,{once:true});
     title.textContent="Review folder changes";

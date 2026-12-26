@@ -13,30 +13,41 @@ export function checkJoin(steps,index,session) {
   return measureJoin(source,sql=>session.request({op:"run",sql}));
 }
 
+export function getJoinCount(source,{left,unmatched,extra}) {
+  return left+(source.rightSum?0:extra)-(source.mode==="left"?0:unmatched);
+}
+
 export function showImpact(source,stats) {
   const root=$("joinImpact");
   root.replaceChildren();
   root.hidden=!stats;
   if (!stats) return;
-  const {left,unmatched,multiple,extra}=stats;
+  const {left,unmatched,multiple,extra,repeated,many}=stats;
   const kept=source.mode==="left";
-  const out=left+(source.rightSum?0:extra)-(kept?0:unmatched);
-  root.classList.toggle("expanded-join",!!multiple && !source.rightSum);
-  root.append(node("strong",(kept?"Left":"Inner")+" join"),
+  const out=getJoinCount(source,stats);
+  const keys=source.rightKey2?source.rightKey+" and "+source.rightKey2:source.rightKey;
+  const available=source.right.columns.length>(source.rightKey2?2:1);
+  root.classList.toggle("expanded-join",!!(source.rightSum?repeated:multiple));
+  root.append(node("strong",(kept?"Left":"Inner")+" join"+(source.rightKey2?" · 2 keys":"")),
     node("span",count(left,"left row")+" → "+count(out,"output row")+" · "+
       unmatched.toLocaleString()+" unmatched "+(kept?"kept":"excluded")));
-  if (source.rightSum) root.append(node("div","Summed "+source.rightSum+" per "+source.rightKey+
+  if (source.rightSum) root.append(node("div","Summed "+source.rightSum+" per "+keys+
     " before joining. Check the invalid amount count for incomplete totals."));
   else if (multiple) root.append(node("div",count(multiple,"left row")+" matched more than once, adding "+
     count(extra,"row")+". Totals from "+source.first.name+" can repeat. "+
-    (source.right.columns.length>1?"Use Sum before join in Source to total a field per "+source.rightKey+".":
-      "Check that the right table has one row per "+source.rightKey+".")));
+    (available?"Use Sum before join in Source to total a field per "+keys+".":
+      "Check that the right table has one row per "+keys+".")));
+  if (repeated) root.append(node("div",many && !source.rightSum?
+    "Many-to-many · "+count(many,"key pair")+" repeated on both sides.":
+    count(repeated,"matched key pair")+" repeated on the left. Right-side amounts can repeat."));
 }
 
 export function inputHint(s) {
   if (s.mode==="append" && !s.others.size) return "Select another table to append its rows.";
   if (["left","inner"].includes(s.mode) && (!s.leftKey || !s.rightKey))
     return "Choose a matching column on each side of the join.";
+  if (s.leftKey2!==undefined && (!s.leftKey2 || !s.rightKey2))
+    return "Choose both columns for the second key or remove it.";
   return "";
 }
 

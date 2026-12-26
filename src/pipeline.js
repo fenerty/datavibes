@@ -1,7 +1,8 @@
-import { $, button, field, node, paint, problem, textbox } from "./ui.js";
+import {committed,copyParent,siblings,pipelineGraph,stepPreview,inputChoices} from "./pipeline-branches.js";
+import { action, modal, dismiss, $, button, field, node, paint, problem, textbox } from "./ui.js";
 import { keyOf, suggest, validateName } from "./project.js";
 import { describeStep, generate, prepareStep, renderControls, sourceStep, summaryStep } from "./pipeline-controls.js";
-import { snapshotPipeline } from "./workspace.js";
+import { snapshotPipeline, maxOtherPipelines, maxDrafts } from "./workspace.js";
 import { rebind } from "./resume.js";
 import { checkJoin, inputHint, renderInputs, showImpact, stepLabels } from "./pipeline-flow.js";
 
@@ -16,22 +17,35 @@ const explanations = [
 const labels = {accepted:"accepted",repeat:"repeat",conflict:"conflict",missing_key:"missing key",
   invalid_measure:"invalid number",other:"other"};
 
-export function pipeline(state,{execute,install,dropResult,showSQL,enterEditor,openProject,showLineage,importFiles,createDashboard}) {
+export function pipeline(state,{execute,install,runBatch,dropResult,showSQL,enterEditor,openProject,showLineage,importFiles,createDashboard}) {
   const bench = document.querySelector(".workbench");
   const editor = $("sql");
   const tabs = [...$("steps").querySelectorAll("button")].slice(0,3);
   const steps = [], others = [];
+  const full=()=>others.length>=maxOtherPipelines;
+  const limit="This workspace has "+maxOtherPipelines+" other pipelines. Use Project → Remove path to make room.";
+  let graph=false,afterRun;
+  function restoreFocus(selector){
+    if(busy) afterRun=selector;
+    else document.querySelector(selector)?.focus({preventScroll:true});
+  }
+  const comparison=stepPreview(runBatch,()=>{
+    drawGraph();
+    if(comparison.selected===undefined && active && !preview && !step().custom && editor.value && !busy) execute();
+  });
   let index = 0, active = false, busy = false, preview, downstream;
   const step = () => steps[index];
   const layer = () => index===1?"silver":"gold";
   const catalog = key => state.catalog.find(t=>keyOf(t)===key);
   const saved = () => step().saved?.sql===editor.value && step().saved.name===step().name;
-  const unused = name => suggest(name,new Set(state.catalog.filter(t=>t.layer===layer()).map(t=>t.name)));
+  const unused = name => suggest(name,new Set([...state.catalog.filter(t=>t.layer===layer()).map(t=>t.name),
+    ...others.map(item=>item.steps[index]?.name).filter(Boolean)]));
 
   // A step is a one-way generator. Preserve hand-written SQL as a regular
   // draft before returning to generated SQL or rebuilding dependent steps.
-  function archive(s,i) {
-    if (!s.sql?.trim() || s.sql===s.saved?.sql || state.drafts.some(d=>d.sql===s.sql)) return;
+  function archive(s,i,{keepSaved=false}={}) {
+    if (!s.sql?.trim() || (!keepSaved && s.sql===s.saved?.sql) || state.drafts.some(d=>d.sql===s.sql)) return;
+    if(state.drafts.length>=maxDrafts) return;
     const title = (s.custom?"Custom ":"Pipeline ")+titles[i];
     state.drafts.push({title,name:s.name,sql:s.sql,original:s.sql,layer:i===2?"gold":"silver"});
   }
@@ -44,6 +58,8 @@ export function pipeline(state,{execute,install,dropResult,showSQL,enterEditor,o
   }
   function visible(on) {
     active = on;
+    $("flowView").hidden=!on;
+    if(!on){$("flowGraph").hidden=true;comparison.reset();}
     bench.classList.toggle("building",on);
     $("run").textContent="Run";
     $("run").setAttribute("aria-label","Run");
@@ -52,6 +68,7 @@ export function pipeline(state,{execute,install,dropResult,showSQL,enterEditor,o
     editor.setAttribute("aria-describedby",on?"mode":"context");
     if (on) document.querySelector('[data-panel="editor"]').setAttribute("aria-pressed","false");
     else {
+      editor.readOnly=busy;
       showImpact(null,null);
       $("useControls").hidden = true;
       $("answer").hidden = $("statuses").hidden = $("finish").hidden = true;
@@ -65,6 +82,7 @@ export function pipeline(state,{execute,install,dropResult,showSQL,enterEditor,o
     downstream=null;
     steps.length=0;
     others.length=0;
+    graph=false;
     index=0;
     preview=null;
     for (const id of ["settings","outputName","mode","controlNote","instruction","statuses","finish","toggleSettings","answer","pipelineInputs"])
@@ -72,7 +90,7 @@ export function pipeline(state,{execute,install,dropResult,showSQL,enterEditor,o
   }
 
   function bundle() {
-    return {steps:steps.slice(),index,expanded:$("toggleSettings").getAttribute("aria-expanded")==="true"};
+    return {steps:steps.slice(),index,graph,expanded:$("toggleSettings").getAttribute("aria-expanded")==="true"};
   }
   function snapshot() {
     const current=bundle();
@@ -91,6 +109,7 @@ export function pipeline(state,{execute,install,dropResult,showSQL,enterEditor,o
     if (!current) return;
     steps.push(...current.steps);
     index=current.index;
+    graph=!!current.graph;
     expand(current.expanded);
   }
   function restore(workspace) {
@@ -108,6 +127,12 @@ export function pipeline(state,{execute,install,dropResult,showSQL,enterEditor,o
     load(item);
     start();
     expand(item.expanded);
+  }
+  function removePath(position) {
+    if(busy || !others[position]) throw Error("Select an existing pipeline.");
+    others.splice(position,1);
+    update();
+    drawGraph();
   }
   function list() {
     return others.map(({steps,index},i)=>{
@@ -132,7 +157,7 @@ export function pipeline(state,{execute,install,dropResult,showSQL,enterEditor,o
 
   // Stage catalog edits before retiring the old session. An editor revision
   // becomes the linked step's custom SQL, keeping its controls available.
-  async function reconcile(project,catalog,session) {
+  async function reconcile(project,catalog,session,edit) {
     const removed=project.views.length<state.project.views.length || project.sources.length<state.project.sources.length;
     const drafts=[];
     async function adapt(item) {
@@ -141,7 +166,14 @@ export function pipeline(state,{execute,install,dropResult,showSQL,enterEditor,o
       for (const [i,s] of item.steps.entries()) {
         if (!s.saved || project.views.includes(s.saved)) continue;
         const revised=project.views.find(v=>keyOf(v)===keyOf(s.saved));
-        if (!revised) raw.steps[i].saved=null;
+        if(edit && edit.view===revised && (s===step() || i===1 && committed(s))){
+          // Propagate the validated controls, not just SQL, to every linked
+          // summary. Never replace a sibling's unfinished customization.
+          const replacement=snapshotPipeline(bundle()).steps;
+          if(i===1) raw.steps[0]=replacement[0];
+          raw.steps[i]={...replacement[i],name:revised.name,saved:keyOf(revised)};
+        }
+        else if (!revised) raw.steps[i].saved=null;
         else if (s.sql===s.saved.sql && s.name===s.saved.name && s.sql!==revised.sql)
           raw.steps[i].customSql=revised.sql;
       }
@@ -154,6 +186,8 @@ export function pipeline(state,{execute,install,dropResult,showSQL,enterEditor,o
         source.right=other?keyOf(other):null;
         source.rightKey="";
         delete source.rightSum;
+        delete source.leftKey2;
+        delete source.rightKey2;
       }
       try {
         return await rebind(raw,project,catalog,session,project.demo && project.sources.length===2);
@@ -177,7 +211,7 @@ export function pipeline(state,{execute,install,dropResult,showSQL,enterEditor,o
     };
   }
 
-  function start() {
+  function start(afterEdit=false) {
     if (!steps.length) {
       const tables = state.catalog.filter(t=>t.layer==="bronze");
       if (!tables.length) return importFiles();
@@ -191,17 +225,116 @@ export function pipeline(state,{execute,install,dropResult,showSQL,enterEditor,o
     const resumed=steps[index].sql!==undefined;
     display(index);
     if (resumed) expand(expanded);
+    if(afterEdit===true) restoreFocus(graph?"#flowGraph [aria-current]":"#sql");
   }
+
+  function drawGraph(){
+    const host=$("flowGraph");
+    $("flowSql").setAttribute("aria-pressed",String(!graph));
+    $("flowMap").setAttribute("aria-pressed",String(graph));
+    host.hidden=!active || !graph;
+    if(host.hidden){host.replaceChildren();return;}
+    const focused=host.contains(document.activeElement);
+    host.replaceChildren(pipelineGraph(steps,index,others,state.catalog,pick,comparison.selected));
+    if(focused) host.querySelector("[aria-current]")?.focus({preventScroll:true});
+  }
+  function pick(target){
+    if(busy) return;
+    if(target.path){
+      const i=others.indexOf(target.path);
+      if(i<0) return;
+      others.splice(i,1);
+      if(steps[2]) others.push({...bundle(),index:2});
+      steps.length=0;
+      load(target.path);
+      graph=true;
+    }
+    if(target.input!==undefined){
+      if(index!==0) display(0,false);
+      comparison.select(target.input);
+    }else if(target.path || target.index!==index) display(target.index);
+    else comparison.select(-1);
+    if($("toggleSettings").offsetWidth) expand(false);
+    restoreFocus("#flowGraph [aria-current]");
+  }
+  function branch(){
+    if(busy || !committed(steps[1])) return;
+    if(steps[2]){
+      if(full()) return problem(Error(limit));
+      const copy=copyParent(steps);
+      others.push({...bundle(),index:2});
+      steps.splice(0,steps.length,...copy);
+    }
+    const p=steps[1];
+    steps.push(summaryStep(catalog(keyOf(p.saved)),{},p.checking && !p.custom?p.dedup.measure:null));
+    graph=true;
+    display(2);
+    expand(true);
+    if(busy) afterRun="#outputName input";
+    else $("outputName").querySelector("input").select();
+  }
+  function reviewUpdate(){
+    const s=step(),focus=keyOf(s.saved);
+    const view={...s.saved,sql:s.sql};
+    const views=state.project.views.map(v=>keyOf(v)===focus?view:v);
+    const consumers=state.catalog.filter(t=>t.depends?.includes(focus));
+    modal("Update "+focus+"?",node("p","Replace the saved SQL for "+focus+". This updates the existing view and refreshes its dependents."),
+      node("p",consumers.length?"Dependent views · "+consumers.map(keyOf).join(", "):
+        "Dashboards and queries that use this view will read its new results."),
+      node("pre",view.sql,"readout"));
+    action("Cancel",dismiss);
+    action("Update view",()=>install({...state.project,views},{focus,validate:true,pipelineEdit:{view}}),"accent");
+  }
+  function actionsForStep(){
+    const host=$("flowActions");
+    host.replaceChildren();
+    if(step().custom) host.append(node("p","Custom SQL sets the inputs and output. Visual controls are paused.","explain"));
+    if(index>0 && committed(steps[1]) && (steps[2] || siblings(steps,others).length)) host.append(button("+ Branch",branch));
+    if(index>0 && step().saved && step().saved.sql!==step().sql){
+      const change=button("Update "+keyOf(step().saved),reviewUpdate);
+      change.disabled=!preview;
+      host.append(change);
+    }
+    if(index===2 && committed(step())){
+      const view=state.project.views.find(v=>keyOf(v)===keyOf(step().saved));
+      const line=node("label",null,"check"),toggle=node("input");
+      toggle.type="checkbox";
+      toggle.checked=!!view?.reuse;
+      toggle.onchange=async()=>{
+        try{
+          await runBatch(async(_request,_closed,worker)=>{
+            await worker.request({op:"reuse",key:keyOf(view),enabled:toggle.checked});
+            if(toggle.checked) view.reuse=true;
+            else delete view.reuse;
+            step().saved=view;
+          },"Updating reuse…");
+          await execute();
+        }catch(e){problem(e);}
+        if(active && document.activeElement===document.body) host.querySelector("input")?.focus({preventScroll:true});
+      };
+      line.append(toggle,"Reuse result in memory");
+      host.append(line,node("p","For eligible small results in pipeline previews, catalog samples and dashboards. Refresh or Stop clears the copy.","explain"));
+    }
+    host.inert=busy;
+    host.hidden=!host.childElementCount;
+  }
+  $("flowSql").onclick=()=>{graph=false;drawGraph();paint();};
+  $("flowMap").onclick=()=>{graph=true;drawGraph();};
 
   function update() {
     if (!active) return;
     const s = step(), done = index===2 && saved();
+    $("flowGraph").inert=$("flowPreview").inert=$("flowView").inert=busy;
+    actionsForStep();
     $("toggleSettings").replaceChildren(titles[index]+" settings",node("span",describeStep(index,s)));
-    $("settings").disabled = s.custom || busy;
-    $("pipelineInputs").inert=busy;
-    $("outputName").querySelector("input")?.toggleAttribute("disabled",busy);
+    // An edit upstream parks the old path before replacing its steps.
+    const locked=full() && index+1<steps.length;
+    editor.readOnly=busy || locked;
+    $("settings").disabled = s.custom || busy || locked;
+    $("pipelineInputs").inert=busy || locked;
+    $("outputName").querySelector("input")?.toggleAttribute("disabled",busy || locked);
     $("useControls").hidden = !s.custom;
-    $("useControls").disabled = busy;
+    $("useControls").disabled = busy || locked;
     $("mode").textContent = s.custom?"Custom SQL":"Generated SQL";
     $("mode").append(node("span",s.custom?"Controls paused · Returning saves a draft in SQL editor":"Editable"));
     $("next").textContent = done?"Save project":actions[index];
@@ -211,11 +344,12 @@ export function pipeline(state,{execute,install,dropResult,showSQL,enterEditor,o
     $("finish").hidden = !done;
     if (done) {
       const b = button("View lineage",()=>showLineage(keyOf(s.saved)));
-        const dashboard = button("Create dashboard",()=>createDashboard(keyOf(s.saved)));
-      const again = button("New pipeline",()=>{park();start();});
-        b.disabled = again.disabled = dashboard.disabled = busy;
+      const dashboard = button("Create dashboard",()=>createDashboard(keyOf(s.saved)));
+      const again = button("New pipeline",()=>{if(full()) return problem(Error(limit));park();start();});
+      const fork=button("Add summary branch",branch);
+      b.disabled = again.disabled = dashboard.disabled = fork.disabled = busy;
       $("finish").replaceChildren(node("strong",keyOf(s.saved)+" saved in this tab"),
-          node("span","Save the project to keep your work."),dashboard,b,again);
+          node("span","Save the project to keep your work."),dashboard,fork,b,again);
     }
     stepLabels(tabs,steps,index);
     for (const [i,b] of tabs.entries()) {
@@ -223,7 +357,7 @@ export function pipeline(state,{execute,install,dropResult,showSQL,enterEditor,o
       b.classList.toggle("complete",i+1<steps.length || !!steps[i]?.saved && steps[i].saved.sql===steps[i].sql && steps[i].saved.name===steps[i].name);
     }
     for (const b of $("statuses").querySelectorAll("button")) b.disabled = busy;
-    $("controlNote").textContent = !index && !s.custom && inputHint(s) ||
+    $("controlNote").textContent = locked?limit:!index && !s.custom && inputHint(s) ||
       (!preview && !busy && editor.value.trim()?"Run to preview your changes before continuing.":"");
   }
   function inputs() {
@@ -240,8 +374,9 @@ export function pipeline(state,{execute,install,dropResult,showSQL,enterEditor,o
       }
     });
   }
-  function invalidate() {
+  function invalidateOutput() {
     preview=null;
+    comparison.reset();
     showImpact(null,null);
     $("notice").hidden=true;
     $("statuses").hidden=true;
@@ -257,8 +392,11 @@ export function pipeline(state,{execute,install,dropResult,showSQL,enterEditor,o
       s.name=unused(s.name);
       $("outputName").querySelector("input").value=s.name;
     }
-    invalidate();
+    invalidateOutput();
     s.sql=editor.value;
+    delete s.observed;
+    comparison.show(inputChoices(steps,index,state.catalog));
+    drawGraph();
     paint();
     update();
     inputs();
@@ -277,7 +415,7 @@ export function pipeline(state,{execute,install,dropResult,showSQL,enterEditor,o
       if (editor.value.length>editor.maxLength) throw Error("Choose fewer columns or a shorter query to fit 16,000 characters.");
     } catch (e) {showSQL(s,"");error=e;}
     editor.scrollTop=editor.scrollLeft=0;
-    if (editor.value!==s.sql) changed();
+    if (editor.value!==s.sql || error) changed();
     else {update();inputs();}
     if (error) {
       expand(true);
@@ -292,9 +430,9 @@ export function pipeline(state,{execute,install,dropResult,showSQL,enterEditor,o
 
   function display(i,auto=true) {
     index=i;
-    downstream=i+1<steps.length ? {steps:structuredClone(steps),index:steps.length-1,expanded:false}:null;
+    downstream=i+1<steps.length ? {graph,steps:structuredClone(steps),index:steps.length-1,expanded:false}:null;
     const s = step();
-    invalidate();
+    invalidateOutput();
     $("setupTitle").textContent=headings[i];
     expand(!s.demo && (i===0 || (i===1 && s.provenance && !s.sql)));
     $("instruction").textContent = i===0 && s.demo?
@@ -307,6 +445,7 @@ export function pipeline(state,{execute,install,dropResult,showSQL,enterEditor,o
       name.oninput=()=>{
         s.name=name.value.trim();
         truncate(i+1);
+        drawGraph();
         $("notice").hidden=true;
         update();
       };
@@ -321,15 +460,20 @@ export function pipeline(state,{execute,install,dropResult,showSQL,enterEditor,o
       update();
       inputs();
     }
+    drawGraph();
+    comparison.show(inputChoices(steps,i,state.catalog));
     window.scrollTo(0,0);
     $("builder").scrollTop=0;
     $("setup").scrollTop=0;
     if (auto && editor.value && !s.custom && !(i===1 && steps[0].custom && s.restored)) execute();
-    else if (s.custom) editor.focus({preventScroll:true});
+    else if (s.custom && !graph) editor.focus({preventScroll:true});
   }
 
   function show(data,status) {
     preview=data;
+    if(step().custom) step().observed=data.depends;
+    comparison.show(inputChoices(steps,index,state.catalog),data);
+    drawGraph();
     showImpact(steps[0],data.join);
     if (steps.slice(0,index+1).some(s=>s.custom)) inputs();
     const {total,statuses} = data.stats;
@@ -395,7 +539,9 @@ export function pipeline(state,{execute,install,dropResult,showSQL,enterEditor,o
       display(2);
     } else {
       update();
-      $("finish").scrollIntoView({block:"nearest"});
+      drawGraph();
+      if(graph && $("toggleSettings").offsetWidth) expand(false);
+      $("finish").querySelector("button")?.focus({preventScroll:true});
     }
   }
   function expand(open) {
@@ -404,12 +550,16 @@ export function pipeline(state,{execute,install,dropResult,showSQL,enterEditor,o
   $("toggleSettings").onclick=()=>expand($("toggleSettings").getAttribute("aria-expanded")!=="true");
   $("pipeline").onclick=start;
   $("buildExample").onclick=()=>{
+    if (steps.length && full()) return problem(Error(limit));
     if (steps.length) park();
     start();
   };
   $("next").onclick=()=>advance().catch(e=>{expand(true);problem(e);});
   $("useControls").onclick=()=>{
-    archive(step(),index);
+    // The user can now replace the saved view with the generated SQL.
+    if(state.drafts.length>=maxDrafts && !state.drafts.some(d=>d.sql===step().sql))
+      return problem(Error("Close an unused SQL draft before returning to controls."));
+    archive(step(),index,{keepSaved:true});
     truncate(index+1);
     step().custom=false;
     $("notice").hidden=true;
@@ -419,9 +569,29 @@ export function pipeline(state,{execute,install,dropResult,showSQL,enterEditor,o
   tabs.forEach((b,i)=>b.onclick=()=>display(i));
   return {get active(){return active;},
     get inspectChecks(){return active && index===1 && step().checking && !step().custom;},
-    start,edit,show,clear,invalidate,snapshot,restore,extend,list,reopen,reconcile,
+    start,edit,show,clear,snapshot,restore,extend,list,reopen,reconcile,removePath,
+    checkImport(){if(steps.length && full()) throw Error(limit);},
+    invalidate(){
+      invalidateOutput();
+      // The output may fail or be stopped. Keep valid inputs inspectable.
+      comparison.show(inputChoices(steps,index,state.catalog));
+      drawGraph();
+    },
     measure:session=>checkJoin(steps,index,session),
+    get reuseKey(){return active && index===2 && saved() && catalog("gold."+step().name) &&
+      state.project.views.find(v=>keyOf(v)==="gold."+step().name)?.reuse ? "gold."+step().name:null;},
     get summary(){return active && index===2 ? step():null;},
     refreshSummary(){renderControls(index,step(),generateSQL);},
-    leave(){visible(false);preview=null;},busy(on){busy=on;update();}};
+    leave(){visible(false);preview=null;},busy(on){
+      busy=on;
+      update();
+      if(!on && afterRun){
+        if(active && document.activeElement===document.body){
+          const el=document.querySelector(afterRun);
+          el?.focus({preventScroll:true});
+          if(afterRun==="#outputName input") el?.select();
+        }
+        afterRun=null;
+      }
+    }};
 }

@@ -122,6 +122,17 @@ test("SQL with clock or sampling inputs is rechecked even without an edit",async
   assert.ok(repair.rerun.includes("check:Four orders"));
 });
 
+test("changing a reader setting or reviewed folder exclusion invalidates repair even with unchanged headers",async()=>{
+  const job=workspace();
+  const {baseline}=await execute(job);
+  for(const options of [{csv:{delimiter:";"}},{ignoredColumns:[["region","VARCHAR"]]}]){
+    const source=job.project.sources[0];
+    job.project.sources[0]={...source,...options};
+    assert.equal(planRepair(baseline,await planTasks(job)).eligible,false);
+    job.project.sources[0]=source;
+  }
+});
+
 test("new, missing, ambiguous, changed, unresolved or oversized graphs require a full run",async()=>{
   const {baseline}=await execute(workspace());
   for (const edit of [

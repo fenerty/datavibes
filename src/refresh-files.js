@@ -7,6 +7,12 @@ import {relation} from "./transforms.js";
 // Never apply a positional match, even for a single missing field. Only an
 // extra column of exactly the original type can supply a missing column.
 function fieldMapping(section,source,columns) {
+  // Verify and map the physical text fields first. The staged install
+  // then checks the original conversions against every replacement row.
+  if (source.csv?.types) {
+    source={...source,columns:source.columns.map(([name])=>[name,"VARCHAR"])};
+    section.append(node("p","Saved CSV types will be checked before replacing this table."));
+  }
   const expected=new Map(source.columns), found=new Map(columns);
   const extra=columns.filter(([k])=>!expected.has(k));
   const missing=source.columns.filter(([k])=>!found.has(k));
@@ -96,7 +102,8 @@ export function refreshFiles(project,install,snapshot) {
       const file=input.files[0];
       if (!file.size || !file.name.toLowerCase().endsWith("."+source.format))
         throw Error("Choose a nonempty "+source.format.toUpperCase()+" for bronze."+source.name+".");
-      return {name:source.name,format:source.format,file};
+      return {name:source.name,format:source.format,file,
+        ...(source.csv?.delimiter?{csv:{delimiter:source.csv.delimiter}}:{})};
     });
     const session=new Session();
     const stop=()=>session.close();
@@ -132,7 +139,7 @@ export function refreshFiles(project,install,snapshot) {
   const apply=action("Apply refresh",async()=>{
     const sources=project.sources.map(source=>{
       const item=updates.find(u=>u.source===source);
-      return item?{...source,...item.file,renames:item.read()}:source;
+      return item?{...source,file:item.file.file,renames:item.read()}:source;
     });
     await install({...project,sources},{replace:true,fileRefresh:true,workspace:readWorkspace(snapshot())});
   },"accent");

@@ -92,9 +92,12 @@ test("the project page has working local assets, keyboard demo, and distribution
     return image.getAttribute("src");
   })));
   assert.deepEqual(shots.sort(),images.slice().sort());
-  const samples=await page.locator("a[download]").evaluateAll(links=>
+  const files=selector=>page.locator(selector).evaluateAll(links=>
     Object.fromEntries(links.map(a=>[a.download,decodeURIComponent(a.href.split(",")[1])])));
-  assert.deepEqual(samples,{
+  const {january,february}=require("../scripts/capture-parsing.cjs");
+  assert.deepEqual(await files("#branch-files a[download]"),require("../scripts/capture-branches.cjs").samples);
+  assert.deepEqual(await files("#reader-files a[download]"),{"rides-01.csv":january,"rides-02.csv":february});
+  assert.deepEqual(await files("a[download]:not(#branch-files a,#reader-files a)"),{
     ...require("../scripts/capture-reports.cjs").samples,
     ...require("../scripts/capture-folder.cjs").practiceFiles,
     ...require("../scripts/capture-pipeline.cjs").samples

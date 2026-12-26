@@ -24,18 +24,32 @@ FROM ${relation(table)}`;
   }).join("\nUNION ALL BY NAME\n");
 }
 
-// Use identical comparison expressions in the editable join and its counts.
-export function joinKeys(left, right, leftKey, rightKey) {
+function pair(left, right, leftKey, rightKey, name) {
   if (!left.has(leftKey) || !right.has(rightKey)) throw Error("Choose a matching column in each table.");
   // Avoid an implicit numeric cast that would equate a text code 001 with 1.
   const cast = left.get(leftKey) === right.get(rightKey) ? "" : "::VARCHAR";
-  return [`l.${quote(leftKey)}${cast}`, `r.${quote(rightKey)}${cast}`];
+  return {lhs:`l.${quote(leftKey)}${cast}`, rhs:`r.${quote(rightKey)}${cast}`, name};
 }
 
-function join(tables, [left, right], mode, leftKey, rightKey, rightSum) {
-  const [lhs, rhs] = joinKeys(left, right, leftKey, rightKey);
+// Keep each equality separate. Combining keys into strings or structs
+// changes how delimiters and missing values match.
+export function joinKeys(left, right, {leftKey,rightKey,leftKey2,rightKey2}) {
+  const keys=[pair(left,right,leftKey,rightKey,"match_key")];
+  if (leftKey2!==undefined || rightKey2!==undefined) {
+    if (leftKey===leftKey2 || rightKey===rightKey2) throw Error("Choose different columns for the second key.");
+    keys.push(pair(left,right,leftKey2,rightKey2,"match_key_2"));
+  }
+  return keys;
+}
+
+function join(tables, [left, right], options) {
+  const {mode,rightKey,rightKey2,rightSum}=options;
+  const keys=joinKeys(left,right,options);
   if (rightSum) {
-    if (!right.has(rightSum) || rightSum===rightKey) throw Error("Choose a measure from the right table.");
+    if (!right.has(rightSum) || rightSum===rightKey || rightSum===rightKey2) throw Error("Choose a measure from the right table.");
+    const groups=keys.map(k=>k.name).join(", ");
+    const fields=keys.map(k=>k.rhs+" AS "+k.name).join(",\n      ");
+    const on=keys.map(k=>k.lhs+" = g."+k.name).join("\n  AND ");
     const names=new Set([...left.keys()].map(k=>k.toLowerCase()));
     function alias(base) {
       let name=base;
@@ -51,15 +65,15 @@ function join(tables, [left, right], mode, leftKey, rightKey, rightSum) {
   coalesce(g.invalid, 0) AS ${alias("invalid_amounts")}
 FROM ${relation(tables[0])} AS l
 ${mode.toUpperCase()} JOIN (
-  SELECT match_key, count(*) AS matches, count(*) - count(amount) AS invalid,
+  SELECT ${groups}, count(*) AS matches, count(*) - count(amount) AS invalid,
     CASE WHEN count(*) = count(amount) THEN sum(amount) END AS total
   FROM (
-    SELECT ${rhs} AS match_key,
+    SELECT ${fields},
       ${decimal(rightSum,right.get(rightSum))} AS amount
     FROM ${relation(tables[1])} AS r
   ) AS amounts
-  GROUP BY match_key
-) AS g ON ${lhs} = g.match_key`;
+  GROUP BY ${groups}
+) AS g ON ${on}`;
   }
   // Reserve both sides before naming conflicts, including existing right_* names.
   const taken = new Set([...left.keys(), ...right.keys()].map(name => name.toLowerCase()));
@@ -77,14 +91,14 @@ ${mode.toUpperCase()} JOIN (
   return `SELECT l.*, r.*${rename}
 FROM ${relation(tables[0])} AS l
 ${mode.toUpperCase()} JOIN ${relation(tables[1])} AS r
-  ON ${lhs} = ${rhs}`;
+  ON ${keys.map(k=>k.lhs+" = "+k.rhs).join("\n  AND ")}`;
 }
 
 /** Append preserves every row. A join preserves every matching pair. */
-export function sourceSQL(tables, {mode, leftKey, rightKey, rightSum} = {}) {
+export function sourceSQL(tables, options = {}) {
   if (!Array.isArray(tables) || !tables.length) throw Error("Choose a source table.");
   const schemas = tables.map(schema);
-  switch (mode) {
+  switch (options.mode) {
     case "single":
       if (tables.length !== 1) throw Error("Choose one table.");
       return "SELECT *\nFROM " + relation(tables[0]);
@@ -94,30 +108,29 @@ export function sourceSQL(tables, {mode, leftKey, rightKey, rightSum} = {}) {
     case "left":
     case "inner":
       if (tables.length !== 2) throw Error("Choose two tables to join.");
-      return join(tables, schemas, mode, leftKey, rightKey, rightSum);
+      return join(tables, schemas, options);
     default:
       throw Error("Choose how to combine the input tables.");
   }
 }
 
-function filterSQL(filter, source, legacyBlank) {
-  if (filter === null) return "";
+function predicate(filter, source, legacyBlank) {
   const {name, op, value} = filter;
   if (!source.has(name)) throw Error("Choose a source column to filter.");
   const text = quote(name) + "::VARCHAR";
   if (op === "blank" || op === "present") {
     const blank = `coalesce(regexp_full_match(${text}, '${blankPattern(legacyBlank)}'), true)`;
-    return "WHERE " + (op === "present" ? "NOT " : "") + blank;
+    return (op === "present" ? "NOT " : "") + blank;
   }
   const raw = typeof value === "number" && Number.isFinite(value) ? String(value) : value;
   const target = literal(raw);
-  if (op === "eq" || op === "neq") return `WHERE ${text} ${op === "eq" ? "=" : "<>"} ${target}`;
-  if (op === "contains") return `WHERE contains(${text}, ${target})`;
+  if (op === "eq" || op === "neq") return `${text} ${op === "eq" ? "=" : "<>"} ${target}`;
+  if (op === "contains") return `contains(${text}, ${target})`;
   if (!["gt", "gte", "lt", "lte"].includes(op)) throw Error("Choose a filter comparison.");
   if (!/^[+-]?(?:0*[0-9]{1,18}(?:\.[0-9]{0,6}0*)?|\.[0-9]{1,6}0*)$/.test(raw.trim()))
     throw Error("Filter by a plain decimal with up to 18 whole and six fractional digits.");
   const operator = {gt:">", gte:">=", lt:"<", lte:"<="}[op];
-  return `WHERE ${decimal(name, source.get(name))} ${operator} CAST(${target} AS DECIMAL(24,6))`;
+  return `${decimal(name, source.get(name))} ${operator} CAST(${target} AS DECIMAL(24,6))`;
 }
 
 function convert(name, type, originalType) {
@@ -164,7 +177,7 @@ function projection(columns, source, checked) {
  * rows before projecting, renaming, or changing types. Set provenance only
  * when the caller still has the unchanged result of the generated append.
  */
-export function prepareSQL(sourceSql, sourceColumns, {columns, filter = null, dedup = null, provenance = false,
+export function prepareSQL(sourceSql, sourceColumns, {columns, filter = null, filter2, logic, dedup = null, provenance = false,
   legacyBlank = false} = {}) {
   const source = columnMap(sourceColumns);
   if (typeof sourceSql !== "string" || !sourceSql.trim() || sourceSql.includes("\0"))
@@ -172,7 +185,12 @@ export function prepareSQL(sourceSql, sourceColumns, {columns, filter = null, de
   if (typeof provenance !== "boolean" || (provenance && source.get("dv_input") !== "VARCHAR"))
     throw Error("Use the original append query to keep source names.");
   const sql = sourceSql.trim().replace(/;$/, "");
-  const where = filterSQL(filter, source, legacyBlank);
+  let where = filter===null ? "" : "WHERE "+predicate(filter,source,legacyBlank);
+  if (filter2!==undefined || logic!==undefined) {
+    if (!filter || !filter2 || !["and","or"].includes(logic))
+      throw Error("Choose both conditions and how they should match.");
+    where += (logic==="and"?"\n  AND ":"\n  OR ")+predicate(filter2,source,legacyBlank);
+  }
   // A generated append only contains validated table aliases. Leave custom
   // SQL untouched because leading spaces may belong to a multiline literal.
   const pad = dedup ? "  " : "";

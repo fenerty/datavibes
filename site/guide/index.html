@@ -259,7 +259,7 @@
             <p>Name it <strong>Miles by route</strong> and accept the suggested charts. Check for 91 miles.</p>
           </div>
           <figure>
-          <a href="images/folder.png" target="_blank" rel="noopener"><img src="images/folder.png" width="637" height="722" loading="lazy" alt="Connect a folder with the pattern rides-*.csv, match records by ride_id, and two matching files."></a>
+          <a href="images/folder.png" target="_blank" rel="noopener"><img src="images/folder.png" width="637" height="766" loading="lazy" alt="Connect a folder with the pattern rides-*.csv, match records by ride_id, and two matching files."></a>
           <figcaption>Use an ID that uniquely identifies a ride. A blank ID or conflicting rows with the same ID stop the refresh.</figcaption>
         </figure>
         </div>
@@ -593,7 +593,7 @@ WHERE dv_status = 'accepted' GROUP BY weekday</code></pre>
           </ol>
           <figure>
             <a href="images/jobs-design.png" target="_blank" rel="noopener"><img src="images/jobs-design.png" width="1440" height="990" loading="lazy" alt="The task graph branches after Filter distance. Its inspector shows saved SQL, dependencies, retry policy and delay."></a>
-            <figcaption>Select a task to inspect its revision. After changing the saved SQL, review and accept the new revision in Tasks before running again. The job checks each source independently. Arrows control execution order.</figcaption>
+            <figcaption>Select a task to inspect its revision. After changing the saved SQL, review and accept the new revision in Tasks before running again. The job checks each source independently. The arrows show execution order. Use the arrow keys to move between tasks and Enter to inspect one.</figcaption>
           </figure>
           <p>Choose <strong>Run now</strong>, enter <code>5</code> and select <strong>Run job</strong>. Repeat with <code>10</code>, <code>15</code>, <code>20</code> and finally <code>ten</code>. Under <strong>Runs → Matrix</strong>, select the failed cell in the last column.</p>
           <figure>
@@ -875,6 +875,7 @@ SELECT count(*) AS rides FROM silver.rides WHERE dv_status = 'accepted';</code><
           <h2><span>14</span> Combine local files</h2>
           <p class="lead">Build the 91-mile answer from two separate CSV files. Then refresh one file after a column changes name. You can do both without writing SQL.</p>
           <h3>Check the columns before importing</h3>
+          <p>In your own project, <strong>Add to workspace</strong> keeps your other tables. To replace the project, save your work first and choose <strong>Start new workspace</strong> before selecting files. The cycling demo opens directly in replacement mode.</p>
           <p>Download <code>rides-01.csv</code> and <code>rides-02.csv</code> from the <a href="#refresh">practice files in chapter 4</a>. Keep the filenames as shown. Save any open work and start from the <a href="#build">cycling example</a>.</p>
           <ol>
             <li>Choose <strong>Workspace → Create → Folder</strong> and name it <strong>Field rides</strong>. Then choose <strong>New → Add data → Choose CSV or Parquet files</strong>. Select both files together.</li>
@@ -930,7 +931,7 @@ SELECT count(*) AS rides FROM silver.rides WHERE dv_status = 'accepted';</code><
             <div>
               <h3>Only have the revised export?</h3>
               <p>Open a project saved before the header changed. Reconnect January and the revised February file in <strong>Review project</strong>. Choose <strong>Open and run</strong>. Under <code>bronze.rides_02</code>, select <code>distance</code> for <code>miles</code> and choose <strong>Open and run</strong> again. Confirm the 91-mile total and save the updated project.</p>
-              <p>Remembered workspaces offer the same choice under <strong>Reconnect workspace</strong>. The file needs the same number and types of fields. Monthly folder exports still need matching headers.</p>
+              <p>Remembered workspaces offer the same choice under <strong>Reconnect workspace</strong>. The file needs the same number and types of fields. For monthly folders, <a href="#reader-options">review new fields</a> before refreshing.</p>
             </div>
             <figure>
               <a href="images/pipeline-reconnect.png" target="_blank" rel="noopener"><img src="images/pipeline-reconnect.png" width="601" height="940" loading="lazy" alt="Review project with the revised February file and distance selected for the saved miles column."></a>
@@ -969,6 +970,83 @@ SELECT count(*) AS rides FROM silver.rides WHERE dv_status = 'accepted';</code><
             <li>Set <strong>Calculation</strong> to <strong>Sum</strong> and <strong>Measure</strong> to <code>sale_amount</code>. Choose <strong>Run</strong> and check for <strong>$18 in sales</strong>. Choose <strong>Save Gold</strong>.</li>
           </ol>
           <p><a href="#share">Save the entire workspace</a> to keep the join settings and both views for your next refresh.</p>
+        </div>
+        <div class="step" id="pipeline-branches">
+          <h3>Build two reports from one Silver view</h3>
+          <p>Order numbers repeat across stores. We want monthly sales and a count of qualifying lines for each store. Both reports should use the same filter. Each row in sales is one order line. <code>cost</code> is its sales amount. Stores E and W are East and West.</p>
+          <p>On a narrow screen, open the current step’s settings to change a field, add a branch or turn on reuse.</p>
+          <aside class="samples" id="branch-files">
+            <strong>Practice files · Two stores</strong>
+            <p>Use a fresh folder. These files share names with the previous example and have different columns.</p>
+            <a download="sales.csv" href="data:text/csv;charset=utf-8,order_id%2Cstore%2Cday%2Ccost%0A01%2CE%2C2026-01-01%2C12%0A01%2CE%2C2026-01-03%2C6%0A01%2CW%2C2026-01-05%2C3%0A02%2CE%2C2026-02-05%2C10%0A02%2CW%2C2026-02-06%2C20%0A03%2CE%2C2026-02-07%2C4%0A">sales.csv ↓</a>
+            <a download="refunds.csv" href="data:text/csv;charset=utf-8,order_id%2Cstore%2Crefund%0A01%2CE%2C2%0A01%2CE%2C3%0A01%2CW%2C1%0A02%2CW%2C2%0A">refunds.csv ↓</a>
+          </aside>
+          <ol>
+            <li>From the cycling example, choose <strong>New → Add data</strong>. Import both files to Bronze. Set <strong>Source table</strong> to <code>bronze.sales</code>, <strong>Combine tables</strong> to <strong>Left join</strong> and <strong>Right table</strong> to <code>bronze.refunds</code>.</li>
+            <li>Select <code>order_id</code> on both sides. Choose <strong>+ Add join key</strong> and select <code>store</code> on both sides. Run the join.</li>
+          </ol>
+          <figure>
+            <a href="images/pipeline-pairs.png" target="_blank" rel="noopener"><img src="images/pipeline-pairs.png" width="1440" height="990" loading="lazy" alt="A left join on order_id and store turns six sales lines into eight rows. Two unmatched lines are retained."></a>
+            <figcaption>Two East lines for order 01 each match two refunds. Those two lines now occupy four rows. Summing sales at this point would overstate revenue.</figcaption>
+          </figure>
+          <ol>
+            <li>Set <strong>Sum before join</strong> to <code>refund</code>. Run again. The six original sales lines are back. The East refund total still appears on both East lines for order 01, so only sum <code>cost</code> here.</li>
+            <li>Choose <strong>Prepare data</strong>. Name the view <code>sales_lines</code>. Check <strong>Filter rows</strong>. Set <code>cost</code> to <strong>Greater than or equal</strong> to <code>6</code>.</li>
+            <li>Choose <strong>+ Add condition</strong>. Keep <strong>All conditions (AND)</strong> and select <code>day</code> and <strong>Is not blank</strong>. Run and check for four lines.</li>
+          </ol>
+          <figure>
+            <a href="images/pipeline-conditions.png" target="_blank" rel="noopener"><img src="images/pipeline-conditions.png" width="1440" height="990" loading="lazy" alt="The Silver settings require a cost of at least 6 and a nonblank day. Four lines qualify."></a>
+            <figcaption>Use Any condition (OR) if either test is enough. Here every line needs a date and a cost of at least $6.</figcaption>
+          </figure>
+          <p>Choose <strong>Save Silver &amp; continue</strong>. Name the Gold view <code>sales_by_store</code>. Sum <code>cost</code>, group by <code>day</code>, choose <strong>Month</strong> and set <strong>Then by</strong> to <code>store</code>. Run and save Gold.</p>
+          <figure>
+            <a href="images/pipeline-dimensions.png" target="_blank" rel="noopener"><img src="images/pipeline-dimensions.png" width="1440" height="990" loading="lazy" alt="The monthly sales report shows January East 18, February East 10 and February West 20."></a>
+            <figcaption>East sold $18 in January. In February, East sold $10 and West sold $20.</figcaption>
+          </figure>
+          <p>Choose <strong>+ Branch</strong>. Name this Gold view <code>lines_by_store</code>. Keep <strong>Count rows</strong>, group by <code>store</code>, run and save Gold. Check <strong>Reuse result in memory</strong> and run again.</p>
+          <figure>
+            <a href="images/pipeline-branches.png" target="_blank" rel="noopener"><img src="images/pipeline-branches.png" width="1440" height="990" loading="lazy" alt="The graph connects sales and refunds to sales_lines, then splits into sales_by_store and lines_by_store. Reused in memory appears over East 3 and West 1."></a>
+            <figcaption>Select either Gold card to edit that report. The highlighted path shows where its rows come from. Both reports share the same four Silver lines.</figcaption>
+          </figure>
+          <p>The first eligible run builds a temporary copy. The pipeline, catalog sample and dashboard can read it. Large or changing results run live. Refresh, Stop or a saved change clears the copy. Saving the project keeps the setting and the editable branches. The temporary rows stay out of the file.</p>
+          <p>Choose <strong>Graph</strong> and select <strong>Left join</strong>. Use the arrow keys and Enter, or click a card. Choose <strong>Right input</strong> to inspect the refunds and <strong>Output</strong> to return to the join.</p>
+          <figure>
+            <a href="images/pipeline-compare.png" target="_blank" rel="noopener"><img src="images/pipeline-compare.png" width="1440" height="990" loading="lazy" alt="Right input shows four refund rows before grouping. The selected branch leads from bronze.refunds into the join."></a>
+            <figcaption>The refund file has four rows. The join returns six sales lines, including two with no matching refund.</figcaption>
+          </figure>
+          <p>Try changing the shared filter. Select <strong>sales_lines</strong>, raise the minimum cost to <code>10</code> and run. Choose <strong>Update silver.sales_lines → Update view</strong> to apply it to both reports. Select <strong>lines_by_store</strong>. East now has two lines and West still has one. To keep the original reports intact, save under a new name instead.</p>
+          <p>Choose <strong>SQL</strong> to edit a step directly. Handwritten SQL pauses the visual controls. Run to verify its actual inputs. Only confirmed links appear for custom queries. <strong>Use controls</strong> keeps the edited SQL as a draft in SQL editor. Save the entire workspace when you finish.</p>
+          <h3>Find a previous path</h3>
+          <p>Open <strong>Project → Other pipelines</strong>. Choose a path to continue editing it. Each entry includes the first table and the step where you left off.</p>
+          <p>If you need to clear an unused path, choose <strong>Remove path</strong> and select it by name. The active path stays open. You can keep up to 100 other paths. For this exercise, choose <strong>Cancel</strong> to keep both reports editable.</p>
+          <figure>
+            <a href="images/pipeline-path.png" target="_blank" rel="noopener"><img src="images/pipeline-path.png" width="581" height="278" loading="lazy" alt="Remove path shows the selected sales_by_store pipeline, the first input and the Summarize step."></a>
+            <figcaption>Removing a path discards its visual steps and any unsaved edits. Saved views and dashboards remain available.</figcaption>
+          </figure>
+        </div>
+        <div class="step" id="reader-options">
+          <h3>Read dates and review a changed folder</h3>
+          <aside class="samples" id="reader-files">
+            <strong>Practice files · Semicolon-separated rides</strong>
+            <p>Start with January alone in a new folder. Keep February outside that folder until the dashboard shows 68 miles.</p>
+            <a download="rides-01.csv" href="data:text/csv;charset=utf-8,ride_id%3Bride_date%3Broute%3Bmiles%0A001%3B03%2F01%2F2026%3BRoad%3B30%0A002%3B08%2F01%2F2026%3BTrail%3B25%0A003%3B24%2F01%2F2026%3BRoad%3B13%0A">rides-01.csv ↓</a>
+            <a download="rides-02.csv" href="data:text/csv;charset=utf-8,ride_id%3Bride_date%3Broute%3Bmiles%3Belevation%0A003%3B24%2F01%2F2026%3BRoad%3B13%3B140%0A004%3B02%2F02%2F2026%3BTrail%3B10%3B80%0A005%3B11%2F02%2F2026%3BRoad%3B13%3B100%0A">rides-02.csv ↓</a>
+          </aside>
+          <p>In a fresh cycling example, choose <strong>Import files</strong>. Select January, name the table <code>rides</code> and open <strong>CSV options</strong>. Set <strong>Separator</strong> to <strong>Semicolon</strong>. Choose <code>ride_date</code> under <strong>Column</strong> and set <strong>Read as</strong> to <strong>Date · DD/MM/YYYY</strong>. Read <code>miles</code> as <strong>Whole number</strong>.</p>
+          <figure>
+            <a href="images/import-options.png" target="_blank" rel="noopener"><img src="images/import-options.png" width="1360" height="850" loading="lazy" alt="The semicolon-separated preview preserves ride ID 001, reads 24/01/2026 as January 24 and shows miles as a whole number."></a>
+            <figcaption>Leave the ID as text to keep leading zeros. Check the last date and import to Bronze.</figcaption>
+          </figure>
+          <ol>
+            <li>Choose <strong>Project → Connect folder → Choose folder</strong>. Select the January folder. Replace <code>bronze.rides</code>, use <code>rides-*.csv</code>, leave all columns as the repeat key, review the files and connect.</li>
+            <li>Prepare the data and save Silver as <code>clean_rides</code>. Sum <code>miles</code> by <code>route</code> and save Gold as <code>route_totals</code>. Create a dashboard called <strong>Miles by route</strong>. Check for <strong>68</strong>.</li>
+            <li>Move February into the folder. Choose <strong>Refresh</strong>. February adds an elevation column. Review the affected reports before deciding whether to exclude it.</li>
+          </ol>
+          <figure>
+            <a href="images/folder-fields.png" target="_blank" rel="noopener"><img src="images/folder-fields.png" width="1360" height="850" loading="lazy" alt="Refresh waits for approval to exclude elevation. The review lists two views, one dashboard and five retained rides."></a>
+            <figcaption>Ride 003 repeats across files. Without elevation the two copies agree, so six rows become five rides.</figcaption>
+          </figure>
+          <p>If elevation does not identify a distinct ride, check <strong>Exclude this field from bronze.rides</strong> and apply the refresh. The dashboard now shows <strong>91 miles</strong>. To keep elevation, cancel and import a consistent set of files separately. Missing or incompatible required fields block the refresh.</p>
         </div>
       </section>
       </div>

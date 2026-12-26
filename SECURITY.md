@@ -4,7 +4,9 @@ Use public or synthetic data while evaluating this project. There has been no in
 
 ## What the design protects
 
-On first dashboard use the worker may evaluate every column of a small Gold view, including fields omitted from charts. It holds temporary tables in memory for repeated dashboard queries. A committed data or definition change replaces the worker. The tables stay out of browser storage, project files and shared HTML. As before, exported charts contain the results you choose to share.
+On first dashboard use the worker may evaluate every column of a small Gold view, including fields omitted from charts. Enabling **Reuse result in memory** on a saved Gold view also permits this for its pipeline preview and catalog sample. A full scan can read far more than the rows shown. The worker resolves the saved definition by name and holds temporary tables in local memory. A committed data or definition change replaces the worker. The tables stay out of browser storage, project files and shared HTML. Exported charts contain the results you choose to share.
+
+Review CSV conversions and field exclusions before applying them. Converting IDs can remove leading zeros. Folder exclusions affect repeat detection across files. Names of excluded fields and conversion settings are saved in the project. They do not grant file access. Even a preview or a saved branch update may scan all records to detect bad values.
 
 The browser workspace and offline download run entirely from a single document. Neither should send filenames, schemas, SQL, rows, results, errors, or usage events to a service. There is no data account or hosted query processor. Files enter through user selection. Queries run in a dedicated worker. By default, project state belongs to the tab. Downloads, copying SQL, and turning on any saving destination require an explicit action.
 

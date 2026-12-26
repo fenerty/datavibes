@@ -158,3 +158,69 @@ test("reject invalid modes, key choices, output names, and ambiguous append meta
   assert.throws(() => summarySQL(a, {period:"year", operation:"count"}), /date column/);
   assert.throws(() => summarySQL(a, {period:"other", group:"id", operation:"count"}), /period/);
 });
+
+test("two join keys, filters and grouping match independent SQL for every row beyond the preview",()=>{
+  const sales=view("lines",`SELECT i AS line, (i % 9)::VARCHAR AS code,
+    IF(i%13=0,NULL,IF(i%2=0,'E','W')) AS "s""ite",
+    IF(i%3=0,'2026-01-10','2026-02-03') AS opened, (i%20)::VARCHAR AS price
+    FROM range(260) AS t(i)
+    UNION ALL SELECT 260,'01','E','2026-02-02','10'`);
+  const returns=view("returns",`SELECT * FROM (VALUES
+    (1,'E','3'),(1,'E','4'),(1,'W','1'),(2,'W','bad'),(0,NULL,'3')
+    ) t(ref,site,refund)`);
+  const keys={leftKey:"code",rightKey:"ref",leftKey2:'s"ite',rightKey2:"site"};
+  for(const mode of ["left","inner"]) {
+    const comparison='l.code = r.ref::VARCHAR AND l."s""ite" = r.site';
+    const pairs=sourceSQL([sales,returns],{mode,...keys});
+    const truth=`SELECT l.*,r.* FROM bronze.lines l ${mode} JOIN bronze.returns r ON ${comparison}`;
+    const full=sql=>records(sql+" ORDER BY line, refund");
+    assert.deepEqual(full(pairs),full(truth));
+    const totals=sourceSQL([sales,returns],{mode,...keys,rightSum:"refund"});
+    const baseline=`SELECT l.*, r.total AS refund_total, coalesce(r.n,0) AS right_matches,
+        coalesce(r.invalid,0) AS invalid_amounts
+      FROM bronze.lines l ${mode} JOIN (
+        SELECT ref,site,sum(try_cast(refund AS DECIMAL(24,6))) AS total, count(*) AS n,
+          count(*) FILTER (WHERE refund='bad') AS invalid
+        FROM bronze.returns GROUP BY ref,site
+      ) r ON ${comparison}`;
+    assert.deepEqual(records(totals+" ORDER BY line"),records(baseline+" ORDER BY line"));
+    if(mode==="inner") continue;
+    for(const logic of ["and","or"]) {
+      const options={filter:{name:"price",op:"gte",value:"7"},logic,
+        filter2:{name:'s"ite',op:"eq",value:"E"},columns:[{name:"opened"},{name:'s"ite',as:"store"},{name:"price",as:"cost"}]};
+      const prepared=prepareSQL(totals,columns(totals),options);
+      const table=view("by_"+logic,prepared,"silver");
+      const expected=`SELECT opened,"s""ite" AS store,price AS cost FROM bronze.lines
+        WHERE price::INTEGER >= 7 ${logic} "s""ite" = 'E'`;
+      assert.deepEqual(records(prepared+" ORDER BY 1, 2, 3"),records(expected+" ORDER BY 1, 2, 3"));
+      const group={group:"opened",period:"month",group2:"store"};
+      const counts=`SELECT date_trunc('month', opened::DATE)::DATE AS opened, store, count(*) AS row_count
+        FROM (${expected}) GROUP BY 1,2 ORDER BY 1,2`;
+      assert.deepEqual(records(summarySQL(table,{...group,operation:"count"})),records(counts));
+      const sums=`SELECT date_trunc('month', opened::DATE)::DATE AS opened, store,
+        sum(cost::DECIMAL(24,6)) AS total, count(*) AS valid_count, 0 AS invalid_count
+        FROM (${expected}) GROUP BY 1,2 ORDER BY 1,2`;
+      assert.deepEqual(records(summarySQL(table,{...group,operation:"sum",measure:"cost"})),records(sums));
+    }
+  }
+});
+
+test("secondary settings validate names, avoid aggregate collisions and keep filter values literal",()=>{
+  const table=view("aliases",`SELECT 'A' AS total,'B' AS group_value,'C' AS row_count, 'O''Brien' AS value`);
+  const settings={operation:"count",group:"total",group2:"group_value"};
+  assert.deepEqual(records(summarySQL(table,settings)),[{group_value_2:"A",group_value:"B",row_count:"1"}]);
+  assert.deepEqual(records(summarySQL(table,{...settings,group2:"row_count"})),
+    [{group_value:"A",group_value_2:"C",row_count:"1"}]);
+  for(const edit of [{group:""},{group2:"bad"},{group2:"total"}])
+    assert.throws(()=>summarySQL(table,{...settings,...edit}),/second group/);
+  const join={mode:"left",leftKey:"total",rightKey:"total",leftKey2:"value",rightKey2:"value"};
+  for(const edit of [{leftKey2:undefined},{rightKey2:"x"},{leftKey2:"total"},{rightSum:"value"}])
+    assert.throws(()=>sourceSQL([table,table],{...join,...edit}),/Choose/);
+  const filter={name:"total",op:"present"};
+  const filter2={name:"value",op:"eq",value:"O'Brien"};
+  const prepare=opts=>prepareSQL("SELECT * FROM bronze.aliases",table.columns,{filter,filter2,logic:"and",...opts});
+  assert.equal(records(prepare({})).length,1);
+  assert.equal(records(prepare({filter2:{...filter2,value:"' OR true --"}})).length,0);
+  for(const edit of [{logic:"AND TRUE --"},{filter:null},{filter2:null},{filter2:{...filter2,name:"no"}}])
+    assert.throws(()=>prepare(edit),/Choose/);
+});
