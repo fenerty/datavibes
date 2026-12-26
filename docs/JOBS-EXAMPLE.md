@@ -2,6 +2,8 @@
 
 A shop wants totals per order. Six item lines represent four receipts. Pricing only one line per order understates revenue. Adding prices without multiplying by quantity does too.
 
+For independent stages, the [standalone starters](LAUNCHER.md#run-one-native-stage) use the same order lines and reconcile the same four receipts.
+
 In this exercise a reviewed Python script creates a typed Bronze table. A local dbt build calculates order totals and checks them against four register receipts. Import the compiled SQL into datavibes, verify the same rule in the browser's SQL engine, then open the editable project and its task history.
 
 **Prefer using Jobs?** Follow the [launcher setup](LAUNCHER.md) to run all three stages in a dedicated window with the same example. The manual steps below show how each stage works separately.

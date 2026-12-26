@@ -51,6 +51,8 @@ Use `node cli/datavibes.cjs COMMAND DIRECTORY` or `pnpm dv COMMAND DIRECTORY`. F
 | `grade DIR --submission PATH` | Compare a returned JSON file or CLI directory against instructor results. Add `--json` for scores. See [assign and grade](TRAINING.md). |
 | `eval DIR --init` | Create a new `evals.json` with a replay case. Optionally select `--table gold.summary` and add `--input bronze.events` for a reverse-order case. |
 | `eval DIR` | Validate the baseline and run all cases. Use `--list`, `--case "Exact name"`, or `--file another.json`. See the [evaluation cookbook](EVALS.md). |
+| `init DIR --example python-job` | Create a [Python-only plan](LAUNCHER.md#run-one-native-stage) that prepares a typed Parquet file. |
+| `init DIR --example dbt-job` | Create a standalone dbt plan. Supply the order lab’s `data/orders.parquet` separately. |
 | `init DIR --example jobs` | Create the [four-order lab](JOBS-EXAMPLE.md) with a Python script and a dbt project. Run neither automatically. |
 | `shortcut DIR --trust --out Orders.cmd` | Create a [double-click shortcut](LAUNCHER.md) in dist/ for one reviewed job. Use .command on POSIX. Optionally specify an absolute interpreter with `--python`. |
 | `launch DIR --trust` | Open the dedicated Jobs window for one reviewed plan. The optional `--pin` checks its definition digest. Native work requires confirmation in Jobs. |

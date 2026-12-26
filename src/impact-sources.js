@@ -121,7 +121,7 @@ export function runUses(runs,table) {
     if(run.omitted) partial=true;
     run.tasks.forEach((task,index)=>{
       if(task.status==="skipped") return;
-      const native=["dbt","python","test"].includes(task.kind);
+      const native=["dbt","python","test","nativeTest"].includes(task.kind);
       if(task.moreReads || (native && task.moreDependencies)) partial=true;
       let role;
       if(native){

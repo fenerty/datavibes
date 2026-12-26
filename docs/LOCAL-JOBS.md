@@ -4,12 +4,12 @@ A job answers a practical question. After replacing last month’s files, which 
 
 ## Execution boundaries
 
-- **Native execution** is available only in the [dedicated Jobs window](LAUNCHER.md). It runs one reviewed Python and dbt plan on disk, checks the resulting SQL and saves each successful result separately. Use **Check workspace** for your open SQL edits. A shortcut can reopen the same job with updated data.
+- **Native execution** is available only in the [dedicated Jobs window](LAUNCHER.md). It runs one reviewed plan on disk with Python, dbt or both, checks the resulting SQL and saves each successful result separately. Use **Check workspace** for your open SQL edits. A shortcut can reopen the same job with updated data.
 
 - The standalone Python command can run **one explicitly selected Python script** and register its output as a Bronze input. See [Python](PYTHON.md). Scripts run with the caller's permissions. No project can request execution on open, run or refresh.
 - The **dbt importer** reads already compiled local artifacts. Map external reads to declared Bronze tables, compile supported models into editable local SQL views and expose compatible data tests as failing-row views and Boolean checks. See [dbt](DBT.md). Fail if the translation is unsafe or ambiguous.
 - **Run now** and the CLI **run** command use the existing DuckDB-Wasm worker. Scan each saved view, run catalog expectations and SQL assertions, then validate dashboard queries. Surface failures and skip a downstream task on a failed dependency. Report only work actually performed. Opening an existing project never runs job checks automatically.
-- **Jobs** shows history and links tasks to current definitions. Current SQL and the last recorded outcome can diverge. Opening a history file alone never imports executable definitions. No scheduler, notebook kernel, remote service, additional runtime download, hosted secrets or new browser permission.
+- **Jobs** shows history and links tasks to current definitions. Current SQL and the last recorded outcome can diverge. Opening a history file alone never imports executable definitions. No scheduler, access to a notebook kernel, remote service, additional runtime download, hosted secrets or new browser permission.
 
 ## Design a job in the workspace
 
@@ -21,7 +21,14 @@ Use **Runs → Matrix** to compare tasks by stable ID, even after a rename. Sele
 
 After a failure, **Repair run** rechecks eligibility against the live session, including file identity and content, settings, source revisions and the original parameter values. Changed or failed tasks and affected descendants run again. Reused tasks are marked and a successful repair is partial. Use **Run now** for a complete pass, after a refresh or reopen, or whenever the inputs cannot be verified. Saved history cannot authorize reuse.
 
+## Fresh tests and replay
+
+A **Fresh dbt test** comes from the staged build’s own result artifact. Select its row to inspect the outcome and plan revision. **SQL replay** evaluates a translated exception query in DuckDB-Wasm. It has a local exception view. A CLI import or **Check workspace** alone does not run dbt. Warnings and skipped tests cannot count as fresh passes. Treat all imported records as claims from their author. See [standalone and combined jobs](LAUNCHER.md#run-one-native-stage).
+
 ## Storage and sharing
+
+When saving would exceed the 2 MB project limit, the workspace keeps editable definitions first and includes the newest complete run records that fit. The Save dialog reports omitted runs. These remain in this tab until ordinary history limits apply. Opening the saved copy restores only the included history.
+
 
 Confirmed launcher runs and explicit CLI job commands (`python`, `dbt`, `run`) write `datavibes.runs.json` in the chosen project directory. Record successful and failed attempts. Guard against links, malformed history and overlapping writers. The separate `runs` command reads history. Ordinary validation, project builds, evaluation and grading retain their existing behavior.
 

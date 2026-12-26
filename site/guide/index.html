@@ -130,6 +130,11 @@
           </figure>
         </div>
         <div class="step">
+          <h3>Return to a saved job</h3>
+          <p>Open the full project and choose <strong>Jobs</strong>. Switch from <strong>Workspace validation</strong> to <strong>Weekly ride report</strong>. Inspect the earlier attempts in <strong>Runs</strong> or review sources in <strong>Tasks</strong>. Enter a fresh value with <strong>Run now</strong>. Reopening clears permission to reuse earlier successes.</p>
+          <p>Run history keeps up to 25 recent runs across the project. Near the 2 MB file limit, <strong>Save project</strong> tells you how many older runs the copy will omit. Your job definitions take priority.</p>
+        </div>
+        <div class="step">
           <h3>Keep the comparison in view</h3>
           <p>Choose the sliders beside <strong>Distance band</strong>. In the Overview group, select <strong>Only this page</strong>, then uncheck <strong>Sum of miles by distance band</strong>. Leave just the two counters checked. Choose <strong>Apply → Done</strong>.</p>
           <figure>
@@ -542,7 +547,7 @@ LIMIT 8</code></pre>
           <h3>Trace the order totals</h3>
           <p>Select <strong>Import dbt project</strong>, then <strong>gold.order_totals</strong>. The input, output and current model SQL appear under <strong>Task details</strong>. Choose <strong>Open in SQL editor → Run</strong>.</p>
           <figure>
-            <a href="images/jobs-dbt.png" target="_blank" rel="noopener"><img src="images/jobs-dbt.png" width="1360" height="850" loading="lazy" alt="The dbt import lists the Bronze scan, Gold model and passing dbt test. Task details show the input table and editable aggregation SQL."></a>
+            <a href="images/jobs-dbt.png" target="_blank" rel="noopener"><img src="images/jobs-dbt.png" width="1360" height="850" loading="lazy" alt="The dbt import lists the Bronze scan, Gold model and passing SQL replay. Task details show the input table and editable aggregation SQL."></a>
             <figcaption>Each receipt combines its item lines. Four orders account for 11 units and $78.00. The test compares the units and total for each order.</figcaption>
           </figure>
           <p>Try a common mistake. Change <code>sum(quantity * unit_price)</code> to <code>sum(unit_price)</code>. Select <strong>Save as view → Replace view</strong>. Return to <strong>Jobs</strong> and choose <strong>Run now</strong>.</p>
@@ -607,12 +612,32 @@ WHERE dv_status = 'accepted' GROUP BY weekday</code></pre>
         </div>
         <div class="step">
           <h3>Open the completed result</h3>
-          <p>Follow the run through the dbt build, model and test. Choose <strong>Open latest result → Open result</strong> to load the last success from this session. Its Bronze files connect automatically. Check for four orders in the SQL editor.</p>
+          <p>Select <strong>order_totals_match</strong> on the <strong>Fresh dbt test</strong> row. The native build ran that test. A second row named <strong>order_totals_match</strong> shows the separate <strong>SQL replay</strong> against the local tables. Choose <strong>Open latest result → Open result</strong> to load the last success from this session. Its Bronze files connect automatically. Check for four orders in the SQL editor.</p>
           <figure>
-            <a href="images/jobs-result.png" target="_blank" rel="noopener"><img src="images/jobs-result.png" width="1360" height="850" loading="lazy" alt="Jobs lists five successful tasks from the Python step through the order totals check, with Open latest result available."></a>
+            <a href="images/jobs-result.png" target="_blank" rel="noopener"><img src="images/jobs-result.png" width="1360" height="850" loading="lazy" alt="Jobs lists six successful tasks. The selected Fresh dbt test and the SQL replay have the same test name."></a>
             <figcaption>Each success gets its own folder under <code>runs/</code>. A failure leaves earlier results in place. Select the failed task for details.</figcaption>
           </figure>
           <p>Use <strong>Check workspace</strong> to test your edits. <strong>Run job</strong> always uses the reviewed files on disk. Save edits to a file before closing this temporary window.</p>
+        </div>
+        <div class="step" id="standalone-tasks">
+          <h3>Run Python and dbt independently</h3>
+          <p>Use two new folders and the same <a href="https://github.com/fenerty/datavibes/blob/main/docs/LAUNCHER.md#run-one-native-stage">trusted environment</a>. Create the Python starter first.</p>
+          <pre><code>node cli/datavibes.cjs init .work/prepare-orders --example python-job</code></pre>
+          <p>Review <code>prepare.py</code>, <code>datavibes.json</code> and <code>datavibes.job.json</code>. Only after review, launch the job.</p>
+          <pre><code>node cli/datavibes.cjs launch .work/prepare-orders --trust</code></pre>
+          <p>Choose <strong>Jobs → Tasks</strong>. Select <strong>prepare.py</strong> to see the script, output table and plan revision. Choose <strong>Run job</strong> and confirm. The Python starter uses DuckDB for Python and needs no dbt installation.</p>
+          <figure>
+            <a href="images/jobs-python-plan.png" target="_blank" rel="noopener"><img src="images/jobs-python-plan.png" width="1360" height="850" loading="lazy" alt="The Python-only Tasks tab connects prepare.py to Validate workspace. The inspector identifies the bronze.orders Parquet output."></a>
+            <figcaption>After success, find <code>orders.parquet</code> under <code>.work/prepare-orders/runs/</code> in the folder for this run. It contains six order lines. Close the window.</figcaption>
+          </figure>
+          <p>Now start with those lines already on disk. Create the dbt starter.</p>
+          <pre><code>node cli/datavibes.cjs init .work/build-orders --example dbt-job</code></pre>
+          <p>Copy <code>orders.parquet</code> into <code>.work/build-orders/data/</code>. Review the manifests, mappings, dbt configuration, model and test. Launch the new job, then choose <strong>Run job</strong> and confirm.</p>
+          <pre><code>node cli/datavibes.cjs launch .work/build-orders --trust</code></pre>
+          <figure>
+            <a href="images/jobs-dbt-replay.png" target="_blank" rel="noopener"><img src="images/jobs-dbt-replay.png" width="1360" height="850" loading="lazy" alt="The dbt-only run shows an earlier fresh test and the selected SQL replay with its local exception table."></a>
+            <figcaption>Select <strong>SQL replay</strong> to inspect the local check. This job reads the Parquet file directly. It never calls <code>prepare.py</code>. Update the data for next month at the same path. Changes to code or mappings require a new review and launch.</figcaption>
+          </figure>
         </div>
       </section>
       <section id="notebook">

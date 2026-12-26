@@ -4,7 +4,7 @@ const maxRuns=25, maxTasks=200, maxDependencies=32;
 export const maxHistoryBytes=500000;
 const size=value=>new TextEncoder().encode(JSON.stringify(value)).length;
 const tableKey=/^(?:bronze|silver|gold)\.[a-z_][a-z0-9_]{0,62}$/;
-const taskKinds=["sql","dbt","python","query","notebook","check","test","dashboard","quality"];
+const taskKinds=["sql","dbt","python","nativeTest","query","notebook","check","test","dashboard","quality"];
 
 function requireValue(value) {
   if (!value) throw Error("Invalid local job history or SQL checks.");
@@ -62,7 +62,7 @@ function taskRecord(t) {
 export function extendedJobs(jobs){
   return !!jobs && (!!jobs.workflows?.length || jobs.runs.some(r=>r.workflowId || r.repairOf ||
     r.tasks.some(t=>t.reads || t.revision || t.taskId || t.target || t.after || t.attempts!==undefined || t.moreReads!==undefined ||
-      ["query","notebook"].includes(t.kind))));
+      ["query","notebook","nativeTest"].includes(t.kind))));
 }
 function runRecord(row) {
   shape(row,["id","name","kind","trigger","startedAt","durationMs","status","tasks","omitted","workflowId","repairOf"]);

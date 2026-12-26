@@ -94,8 +94,9 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
     },"accent");
     function refresh() {
       try {
-        const {spec,json}=build();
+        const {spec,json,omittedRuns}=build();
         content.replaceChildren(inventory(spec),
+          ...(omittedRuns?[note("The oldest "+(omittedRuns===1?"run is":omittedRuns+" runs are")+" omitted from this copy to stay within 2 MB. All job definitions are included.")]:[]),
           note(spec.sample?"The cycling files reconnect automatically.":spec.inputs.some(t=>t.pattern)?
             "Includes filename patterns and matching rules. Reconnect the folder once on open. Any separate files still need individual selection.":spec.inputs.length?
             "Keep your files separately. Reconnect them or choose new exports next time.":"You can reopen this project without source files."),

@@ -22,7 +22,41 @@ node cli/datavibes.cjs shortcut .work/orders --trust --out Orders.cmd
 
 5. Open the resulting file in `dist/`. On Linux choose to run it as a program. A terminal may stay open behind the Jobs window. Leave it open until you close the workspace. For a single session without a shortcut, run `node cli/datavibes.cjs launch .work/orders --trust` instead.
 
-See the [illustrated walkthrough](https://datavibes.apf.fyi/guide/#local-job). The first run has five tasks including Python, a real dbt build, a Bronze scan, the model and a data test in DuckDB-Wasm. Select **Open latest result → Open result**. The files connect automatically. Expect four orders, 11 units and $78 in sales.
+See the [illustrated walkthrough](https://datavibes.apf.fyi/guide/#local-job). The first run has six entries. Python prepares the file. The native build runs the model and reports a **Fresh dbt test**. The SQL engine scans Bronze, runs the translated model and checks the same rule with **SQL replay**. The native test duration is included in the dbt build. Do not sum the rows to estimate elapsed time. Select **Open latest result → Open result**. The files connect automatically. Expect four orders, 11 units and $78 in sales.
+
+## Run one native stage
+
+Version 2 of `datavibes.job.json` lets you omit either `python` or `dbt`. Keep at least one. Version 1 continues to require both. The version refers to the trusted disk plan, separate from the editable project format. See the [illustrated example](https://datavibes.apf.fyi/guide/#standalone-tasks).
+
+1. For **Python only**, use a trusted Python environment with the DuckDB package for this example. No dbt installation is needed. Generate the starter in a new folder.
+
+   ```sh
+   node cli/datavibes.cjs init .work/prepare-orders --example python-job
+   ```
+
+   Review both JSON files and `prepare.py`. The plan has one script and one output. The launcher validates the resulting tables and any workspace rules before publishing.
+
+   ```json
+   {
+     "version": 2,
+     "name": "Prepare orders",
+     "python": [{"file":"prepare.py","table":"bronze.orders","format":"parquet"}]
+   }
+   ```
+
+   After review, run `node cli/datavibes.cjs launch .work/prepare-orders --trust`. Inspect **Jobs → Tasks**, confirm **Run job** and check for six lines in `runs/<ID>/orders.parquet`.
+
+2. For **dbt only**, install the order lab’s dbt environment separately. This uses its Python interpreter for dbt but never starts a preparation script.
+
+   ```sh
+   node cli/datavibes.cjs init .work/build-orders --example dbt-job
+   ```
+
+   Copy that Parquet file to `.work/build-orders/data/orders.parquet`. Review the manifests, dbt project, mappings, tests and SQL. For your own project, omit the Python array, keep the dbt block below and declare existing Bronze inputs in `datavibes.json`. Use matching source names and map literal Parquet paths exactly in `dbt.json`.
+
+   After review, run `node cli/datavibes.cjs launch .work/build-orders --trust`. Confirm **Run job**. Look for four orders, 11 units and $78. Inspect both test rows. A failed build can have a fresh failure and no SQL replay.
+
+**Tasks** displays the reviewed order and plan revision. Select a node to see its inputs or execution settings. The plan is read-only here. A script, configuration or model change requires reviewing the files and relaunching. There are no automatic native retries. Project data, SQL jobs and history files carry no permission to run these stages.
 
 ## What to click next month
 
@@ -51,7 +85,7 @@ Use a dedicated CLI project. Start with a normal [manifest](CLI.md#author-a-proj
 }
 ```
 
-Python steps run in order. Use one to sixteen scripts. Add `"inputs": ["bronze.orders"]` to a later step to pass a mapped table or a previous output. Up to 32 distinct inputs are allowed per step. The [script](PYTHON.md) receives its output filename first, then input filenames in order. Outputs are available to dbt under `data/python/NAME.parquet` or `data/python/NAME.csv`. The source manifest can omit these generated mappings. Existing mappings must match.
+If present, Python steps run in order. Use one to sixteen scripts. Add `"inputs": ["bronze.orders"]` to a later step to pass a mapped table or a previous output. Up to 32 distinct inputs are allowed per step. The [script](PYTHON.md) receives its output filename first, then input filenames in order. Outputs are available to dbt under `data/python/NAME.parquet` or `data/python/NAME.csv`. The source manifest can omit these generated mappings. Existing mappings must match.
 
 Declare any extra CSV or Parquet files read by the scripts with a top-level array such as `"data": ["raw/orders.csv"]`. Paths are relative to the job directory. Ordinary nongenerated manifest inputs are already included. Replace their contents between runs. New filenames or changed schemas may require updated definitions. The launcher never searches for new files. Use up to 128 extra inputs. The limit is 256 MB total for staged data and 256 MB total for published Bronze snapshots.
 

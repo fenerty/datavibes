@@ -114,6 +114,8 @@ The [launcher](docs/LAUNCHER.md) grants one dedicated window access to a fixed n
 
 Review the job definition, included SQL and Python, dbt project and macros, interpreter, browser and checkout before using `--trust`. A shortcut is executable code containing local paths. Create it yourself in a trusted directory. Its digest detects edits to listed definitions, including between sessions. It does not authenticate the publisher, freeze input data, protect dependencies or prevent concurrent changes. Do not use a folder other people can write to.
 
+The plan can include Python scripts, a dbt build or both. Each native run requires confirmation. Opening a workspace, SQL repair, automatic refresh and notebook state cannot authorize it. Review any changed definitions and relaunch. Treat task revisions and test results in imported history as unverified labels.
+
 The runner stages copies, uses a temporary DuckDB profile, suppresses dbt telemetry and discards subprocess logs. **Native execution is unsandboxed.** The code can read other paths, alter files, start processes and access the network. The offline browser and restricted SQL policy do not constrain it. Stop and closing the window attempt to interrupt the current process. They cannot roll back side effects or guarantee that child processes stop. Use separate OS isolation and network controls where appropriate.
 
 Every successful run retains a new project and copies of all Bronze tables under `runs/`. History persists separately. Protect those files as carefully as the originals. Review backups, sync settings and disk usage. Clean up old results yourself. Temporary copies may remain after a crash or interrupted cleanup.

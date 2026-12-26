@@ -188,9 +188,11 @@ Before changing a field, use **Catalog → Lineage → Find workspace uses** to 
 
 Switch between **Graph** and **List** to trace a failure. For a failed catalog expectation, **View quality** opens the current check if it can still be identified. Use **Edit task** to fix a saved view or check, then **Repair run** to review what needs to run again. Compare the partial attempt with the original and select **Run now** to verify every task. [SQL repair](docs/LOCAL-JOBS.md#repair-a-failed-sql-run) requires verified inputs from the same open session.
 
-To include Python and a **real dbt build**, set up the optional [local Jobs window](docs/LAUNCHER.md) once. Double-click its shortcut and select **Run job**. Review the steps, confirm and open the latest result with its Bronze tables connected. Each success writes a separate project and data copies. Only trusted native code belongs in this workflow. The ordinary web and offline versions run SQL only.
+To run Python, a **real dbt build** or both, set up the optional [local Jobs window](docs/LAUNCHER.md) once. Double-click its shortcut and select **Run job**. Review the steps, confirm and open the latest result with its Bronze tables connected. Each success writes a separate project and data copies. Only trusted native code belongs in this workflow. The ordinary web and offline versions run SQL only.
 
 You can also run the steps from a terminal. Run a [trusted local Python script](docs/PYTHON.md) to produce CSV or Parquet, or [import compiled dbt models and tests](docs/DBT.md) as editable views, checks and catalog metadata. The Python command and local launcher require explicit trust. Review code before running it. It has your operating system permissions. The browser remains a standalone SQL workspace.
+
+To run just one stage, use the [Python and dbt starters](docs/LAUNCHER.md#run-one-native-stage). **Tasks** shows the plan revision. **Runs** distinguishes a fresh dbt test from replay of its translated SQL.
 
 For a complete example, try the [four-order lab](docs/JOBS-EXAMPLE.md). For any existing CLI project, use `node cli/datavibes.cjs run DIR --json` to publish a workspace with SQL checks and [recent runs](docs/LOCAL-JOBS.md). If validation fails, keep using the last good project and open `datavibes.runs.json` under **Jobs → Open history**. Ordinary `build` still produces a project without job records.
 

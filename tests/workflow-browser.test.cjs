@@ -76,6 +76,10 @@ test("two local jobs preserve task identity, reject stale pins and never reopen 
   await field(inspector,"Type").selectOption("query");
   assert.equal(await button(inspector,"Open source").isDisabled(),true);
   assert.equal(await page.locator("#runNow").isDisabled(),true);
+  await page.click("#workspaceNav");
+  await page.click("#jobsNav");
+  assert.equal(await field(inspector,"Type").inputValue(),"query");
+  assert.equal(await page.locator("#runNow").isDisabled(),true);
   await button(inspector,"Cancel").click();
   await page.click("#runNow:enabled");
   const input=dialog.locator(".wfRun input");

@@ -51,9 +51,15 @@ const width=148,height=98,gapX=30,gapY=16,pad=18;
 const svgNode=tag=>document.createElementNS("http://www.w3.org/2000/svg",tag);
 
 export const types={
-  query:"SQL query", notebook:"SQL notebook", python:"Python", dbt:"dbt", sql:"SQL", test:"dbt test",
+  query:"SQL query", notebook:"SQL notebook", python:"Python", dbt:"dbt", sql:"SQL", test:"dbt test", nativeTest:"Fresh dbt test",
   check:"SQL check", quality:"Quality", dashboard:"Dashboard"
 };
+export function taskType(t){
+  if(t.kind==="test" && t.output) return "SQL replay";
+  if(t.kind==="dbt" && t.output) return "Model SQL";
+  if(t.kind==="sql" && t.taskId && !t.stage) return "Table scan";
+  return types[t.kind];
+}
 export function duration(ms) {
   if (ms<1000) return ms+" ms";
   if (ms<60000) return +(ms/1000).toFixed(2)+" s";
@@ -97,14 +103,14 @@ function taskCard(task,pick) {
   const {name,kind,dependsOn=[],output}=task;
   const card=button(null,pick,"jobNode");
   const source=kind==="sql" && output?.startsWith("bronze.");
-  const type=node("span",task.taskId && kind==="sql"?"Table scan":types[kind],"jobNodeType");
+  const type=node("span",kind==="nativeTest"?"dbt test":taskType(task),"jobNodeType");
   type.prepend(icon(source?glyphs.source:glyphs[kind] || glyphs.check));
   if (task.status && task.status!=="skipped") type.append(node("small",duration(task.durationMs)));
   const count=task.after?.length??dependsOn.length;
   const footer=task.status?taskStatus(task)
-    :node("span",task.condition?(!count?"No dependencies":{success:"All succeeded",done:"All done",failed:"On failure"}[task.condition]):source?"Input table":count+(count===1?" input":" inputs"),"jobState");
+    :node("span",task.stage || (task.condition?(!count?"No dependencies":{success:"All succeeded",done:"All done",failed:"On failure"}[task.condition]):source?"Input table":count+(count===1?" input":" inputs")),"jobState");
   const inputs=task.after?count+" upstream tasks":dependsOn.length?"Depends on "+dependsOn.join(", "):"";
-  const description=[types[kind],footer.textContent,inputs].filter(Boolean).join(". ");
+  const description=[taskType(task),footer.textContent,inputs].filter(Boolean).join(". ");
   card.setAttribute("aria-label",name);
   card.setAttribute("aria-description",description);
   card.title=name+" · "+description;

@@ -35,10 +35,13 @@ function parse(bytes, file) {
 
 function settings(doc) {
   shape(doc, ["version","name","python","dbt","data"]);
-  if (doc.version !== 1) throw Error("Expected local job version 1.");
+  if (![1,2].includes(doc.version)) throw Error("Expected local job version 1 or 2.");
+  if (doc.python === undefined && doc.dbt === undefined)
+    throw Error("Declare at least one Python step or a dbt build.");
   const name = projectName(doc.name);
   const outputs = new Map();
-  const python = list(doc.python, 1, 16, "Python steps").map(task => {
+  const steps = doc.version === 2 && doc.python === undefined ? [] : list(doc.python, 1, 16, "Python steps");
+  const python = steps.map(task => {
     shape(task, ["file","table","format","inputs"]);
     const {file, table, format, inputs=[]} = task;
     if (typeof table !== "string" || !table.startsWith("bronze.") ||
@@ -53,17 +56,35 @@ function settings(doc) {
     list(inputs, 0, 32, "Python inputs");
     return Object.freeze({file,table,format,inputs:Object.freeze(inputs)});
   });
-  shape(doc.dbt, ["profile","files"]);
-  const {profile,files:dbtFiles} = doc.dbt;
+  const dbt = doc.version === 2 && doc.dbt === undefined ? undefined : dbtSettings(doc.dbt);
+  const data = list(doc.data === undefined ? [] : doc.data, 0, 128, "extra data files");
+  return {version:doc.version, name, python:Object.freeze(python), dbt, data:Object.freeze(data), outputs};
+}
+
+function dbtSettings(config) {
+  shape(config, ["profile","files"]);
+  const {profile,files:dbtFiles} = config;
   if (!validProfile(profile)) throw Error("Invalid local dbt profile name.");
   list(dbtFiles, 2, 256, "dbt files");
   if (!dbtFiles.includes("dbt_project.yml") || !dbtFiles.includes("dbt.json"))
     throw Error("Include dbt_project.yml and dbt.json in dbt.files.");
   for (const file of dbtFiles)
     safe(file, /^(?:dbt_project\.yml|dbt\.json|(?:models|tests|macros)\/.+\.(?:sql|ya?ml))$/);
-  const dbt = Object.freeze({profile, files:Object.freeze(dbtFiles)});
-  const data = list(doc.data === undefined ? [] : doc.data, 0, 128, "extra data files");
-  return {name, python:Object.freeze(python), dbt, data:Object.freeze(data), outputs};
+  return Object.freeze({profile, files:Object.freeze(dbtFiles)});
+}
+
+// For new plans the native build and SQL replay must agree on the file
+// behind a literal read_parquet call. A separate data file isn't a binding.
+function checkMappings(doc, inputs) {
+  shape(doc, ["sources","models","parquet"]);
+  const bronze = new Map(inputs.map(({name,file})=>["bronze."+name,file]));
+  const {sources={},parquet={}} = doc;
+  if (!sources || typeof sources !== "object" || Array.isArray(sources) ||
+      !parquet || typeof parquet !== "object" || Array.isArray(parquet) ||
+      !(Object.keys(sources).length || Object.keys(parquet).length) ||
+      Object.values(sources).some(name=>!bronze.has(name)) ||
+      Object.entries(parquet).some(([file,name])=>!/\.parquet$/i.test(file) || bronze.get(name)!==file))
+    throw Error("Map dbt sources and literal Parquet paths to their declared Bronze inputs.");
 }
 
 // Python validates its candidate manifest after every task. Give it just
@@ -172,13 +193,17 @@ function prepareJob(directory) {
   const doc = parse(pin("datavibes.json",maxProjectBytes),"datavibes.json");
   const {initial,expected,complete} = bindings(doc,job.outputs,job.python);
   // Validate the ordinary manifest without depending on stale outputs.
-  manifest.read(root, JSON.stringify({...doc,inputs:initial.inputs}), {allowEmpty:true});
+  manifest.read(root, JSON.stringify({...doc,inputs:initial.inputs}), {allowEmpty:job.python.length>0});
   for (const {file} of job.python) pin(file);
-  for (const file of job.dbt.files) pin(file);
+  if (job.dbt) {
+    for (const file of job.dbt.files) pin(file);
+    if (job.version === 2)
+      checkMappings(parse(pinned.get("dbt.json"),"dbt.json"),expected.inputs);
+  }
   for (const {file} of [...(doc.views ?? []), ...(doc.checks ?? [])]) {
     // A manifest path alone must never introduce an extra model or macro
     // into dbt's standard discovery directories.
-    if (/^(models|tests|macros|snapshots|analyses)\//i.test(file) && !job.dbt.files.includes(file))
+    if (job.dbt && /^(models|tests|macros|snapshots|analyses)\//i.test(file) && !job.dbt.files.includes(file))
       throw Error("List dbt SQL in dbt.files or move workspace SQL to its own directory.");
     pin(safe(file,/\.sql$/i),64000);
   }

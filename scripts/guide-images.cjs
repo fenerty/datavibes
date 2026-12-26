@@ -9,7 +9,7 @@ module.exports = {
   python: ["notebook-python"],
   impact: ["catalog-uses"],
   workflows: ["jobs-design","jobs-matrix"],
-  jobs: ["jobs-python","jobs-dbt","jobs-failure","jobs-repair","jobs-compare","jobs-confirm","jobs-result"],
+  jobs: ["jobs-python","jobs-dbt","jobs-failure","jobs-repair","jobs-compare","jobs-confirm","jobs-result","jobs-python-plan","jobs-dbt-replay"],
   workspace: ["workspace", "prepare", "gold", "dashboard", "edit", "export", "project"],
   reports: ["report-pages","report-scope","report-filtered","report-gold","report-refresh"],
   protection: ["saving-settings", "recovery-review"],

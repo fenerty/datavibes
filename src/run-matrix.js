@@ -1,7 +1,8 @@
 import {node,button} from "./dom.js";
-import {duration,taskStatus,wasReused} from "./job-graph.js";
+import {duration,taskType,taskStatus,wasReused} from "./job-graph.js";
 
 const shortTime=new Intl.DateTimeFormat(undefined,{hour:"2-digit",minute:"2-digit",second:"2-digit"});
+const labelOf=t=>["test","nativeTest"].includes(t.kind)?taskType(t)+" · "+t.name:t.name;
 const keyOf=t=>t.taskId || t.kind+":"+t.name;
 
 // Each column is one immutable attempt. Missing tasks are empty, never a pass.
@@ -19,7 +20,7 @@ export function runMatrix(records,selected,selectedTask,runStatus,pick){
       counts.set(key,ordinal+1);
       const id=JSON.stringify([key,ordinal]);
       map.set(id,task);
-      labels.set(id,task.name);
+      labels.set(id,labelOf(task));
     }
     return map;
   });
@@ -58,7 +59,7 @@ export function runMatrix(records,selected,selectedTask,runStatus,pick){
       const bar=node("span",null,"wfDuration");
       bar.style.height=4+Math.round(19*task.durationMs/largest)+"px";
       el.append(bar,status.firstChild,node("small",wasReused(task)?"Reused":task.status==="skipped"?"Skipped":duration(task.durationMs)));
-      el.title=task.name+" · "+status.textContent+" · "+duration(task.durationMs)+" · "+new Date(run.startedAt).toLocaleString()+" · #"+run.id.slice(0,6);
+      el.title=labelOf(task)+" · "+status.textContent+" · "+duration(task.durationMs)+" · "+new Date(run.startedAt).toLocaleString()+" · #"+run.id.slice(0,6);
       el.setAttribute("aria-label",el.title);
       if(run===selected && task===selectedTask) el.setAttribute("aria-current","true");
       td.append(el);
