@@ -43,9 +43,16 @@ async function captureReports({page,open,shot}) {
     await ready();
     assert.deepEqual(await board.locator(".dashNumber").allTextContents(),numbers.map(String));
   }
-  async function sqlFor(title,filtered) {
+  async function sqlFor(title,filtered,{goldRows,count,image}={}) {
     await click("Inspect data and SQL for "+title);
     assert.equal((await dialog.locator(".readout").textContent()).includes("WHERE"),filtered);
+    if (goldRows!==undefined) {
+      const details=await dialog.innerText();
+      assert.ok(details.includes("Reused Gold in memory · "+goldRows+" rows before dashboard filters"));
+      assert.match(details,/Query result · 1 row\b/);
+      assert.deepEqual(await dialog.locator("tbody td").allTextContents(),[String(count)]);
+    }
+    if (image) await shot(image);
     await page.keyboard.press("Escape");
   }
   await load(Buffer.from(samples[filename]));
@@ -98,7 +105,7 @@ async function captureReports({page,open,shot}) {
   await short.waitFor();
   assert.deepEqual(await bars.allTextContents(),allBands);
   await shot("report-filtered");
-  await sqlFor("Rides",true);
+  await sqlFor("Rides",true,{goldRows:5,count:3,image:"report-gold"});
   await sqlFor(chart,false);
   await tab("Ride details");
   await counters(18.2);
@@ -136,6 +143,7 @@ async function captureReports({page,open,shot}) {
   assert.match(await short.getAttribute("aria-label"),/Under 15 mi.*47/);
   assert.match(await board.getByRole("button",{name:/^15\+ mi/}).getAttribute("aria-label"),/15\+ mi.*75/);
   await shot("report-refresh");
+  await sqlFor("Rides",false,{goldRows:7,count:7});
   await tab("Ride details");
   await counters(17.429);
   assert.equal(await board.locator("tbody tr").count(),7);

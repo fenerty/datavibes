@@ -2,6 +2,7 @@ import { runTrial } from "./eval-trial.js";
 import { createColumnTracer } from "./column-lineage.js";
 import { prepareParameters } from "./parameters.js";
 import { readRenames } from "./field-map.js";
+import { dashboardGold } from "./dashboard-gold.js";
 
 // The build prepends DuckDB's blocking browser bindings. This worker owns one
 // immutable set of sources and views. A change or Stop creates a new worker.
@@ -10,6 +11,7 @@ import { readRenames } from "./field-map.js";
   let db, connection, parser;
   let status = "new";
   const catalog = new Map();
+  const gold = dashboardGold(catalog, sql => connection.query(sql));
   const traceColumns = createColumnTracer(catalog);
   const output = "result.parquet";
   const previewSize = 200;
@@ -175,9 +177,9 @@ import { readRenames } from "./field-map.js";
   }
 
   function inspect(input, limit, parameters) {
-    const {sql, depends, values} = validate(input, "gold", parameters);
+    const {sql, depends, values, root} = validate(input, "gold", parameters);
     const from = " FROM (\n" + sql + "\n)";
-    return {sql, depends, from, values, allColumns:describe("SELECT *" + from, limit, undefined, values)};
+    return {sql, depends, root, from, values, allColumns:describe("SELECT *" + from, limit, undefined, values)};
   }
 
   function addRelation(layer, name, sql, depends, materialize = false) {
@@ -393,6 +395,7 @@ import { readRenames } from "./field-map.js";
       if (!["silver", "gold"].includes(layer)) throw Error("Save a view in Silver or Gold.");
       const {sql, depends, root} = validate(input, layer);
       const view = addRelation(layer, name, sql, depends);
+      gold.register(layer + "." + name, sql, depends);
       view.lineage = traceColumns(root, view.columns);
     }
     if (checkViews === true) scanViews();
@@ -462,18 +465,21 @@ import { readRenames } from "./field-map.js";
     };
   }
 
-  function run({sql:input, guided = false, status:filter, inspectChecks = false, parameters}) {
+  function run({sql:input, guided = false, status:filter, inspectChecks = false, parameters}, dashboard = false) {
     const start = performance.now();
     if (filter !== undefined && (guided !== true || !statusNames.includes(filter)))
       throw Error("Choose a valid status for the guided preview.");
     if (guided && parameters?.length) throw Error("Use parameters in the SQL editor or a SQL cell.");
-    const {sql, depends, from, allColumns, values} = inspect(input, guided === true ? catalogWidth : previewWidth, parameters);
+    const parsed = inspect(input, guided === true ? catalogWidth : previewWidth, parameters);
+    const {sql, depends, from, allColumns, values} = parsed;
     const preview = guided === true ? guidedPreview(from, allColumns, filter, inspectChecks===true) : null;
     const columns = preview?.columns ?? allColumns;
     const fields = columns.map(([name]) => name), types = columns.map(([, type]) => type);
     // Let DuckDB render exact decimals, timestamps, and nested types. Avoid
     // passing them through Arrow's JS numbers before the user sees them.
-    const query = preview?.query ?? "SELECT left(COLUMNS(*)::VARCHAR, 100001)" + from;
+    const prepared = dashboard && gold.prepare(parsed);
+    const source = prepared ? " FROM (\n" + prepared.sql + "\n)" : from;
+    const query = preview?.query ?? "SELECT left(COLUMNS(*)::VARCHAR, 100001)" + source;
     const result = queryWithValues(query + " LIMIT " + (previewSize + 1), values);
     const vectors = fields.map((_, i) => result.getChildAt(i));
     let length = 0;
@@ -487,7 +493,18 @@ import { readRenames } from "./field-map.js";
     const reply = {fields, types, rows, more:result.numRows > previewSize,
       ms:Math.round(performance.now() - start), depends};
     if (preview) Object.assign(reply, {canonicalSql:sql, allColumns, stats:preview.stats});
+    if (dashboard) reply.materialization = prepared?.materialization ?? {mode:"live"};
     return reply;
+  }
+
+  function dashboardQuery(sql) {
+    try { return run({sql}, true); }
+    catch (error) {
+      // A different dashboard table may have used memory this query needs,
+      // even during binding. Retry once with the whole budget and live SQL.
+      if (!gold.clear()) throw error;
+      return {...run({sql}), materialization:{mode:"live"}};
+    }
   }
 
   function profile({sql:input, parameters}) {
@@ -521,6 +538,8 @@ import { readRenames } from "./field-map.js";
 
   self.onmessage = async ({data}) => {
     try {
+      // Give other workloads the worker's full memory budget.
+      if (data.op !== "dashboard") gold.clear();
       if (status === "new" && data.op === "start") {
         status = "starting";
         const result = await start(data);
@@ -528,6 +547,8 @@ import { readRenames } from "./field-map.js";
         postMessage(result);
       } else if (status === "ready" && data.op === "run") {
         postMessage(run(data));
+      } else if (status === "ready" && data.op === "dashboard") {
+        postMessage(dashboardQuery(data.sql));
       } else if (status === "ready" && data.op === "scan" && typeof data.key === "string") {
         scanViews(data.key);
         postMessage({scanned:true});

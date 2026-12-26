@@ -360,13 +360,24 @@ async function runBatch(task,message) {
   }
 }
 
+// A full-column build may hit the worker deadline even when a projected
+// widget is cheap. After Stop or a lost worker, Retry and subsequent filters
+// use the live views until the project is refreshed or replaced.
+const liveDashboards = new WeakSet();
 function queryBatch(queries) {
-  return runBatch(async (request,closed)=>{
+  return runBatch(async (request,closed,active)=>{
     const answers=new Map();
     for (const sql of new Set(queries)) {
-      try { answers.set(sql,await request(sql)); }
+      try {
+        answers.set(sql,liveDashboards.has(state.project)
+          ? {...await request(sql),materialization:{mode:"live"}}
+          : await active.request({op:"dashboard",sql}));
+      }
       catch (e) {
-        if (closed()) throw e;
+        if (closed()) {
+          liveDashboards.add(state.project);
+          throw e;
+        }
         answers.set(sql,{error:e.message});
       }
     }

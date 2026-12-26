@@ -396,3 +396,77 @@ test("folder snapshots check every file, count overlap per record and evaluate s
   assert.deepEqual(result.bound.folderStats, [{name:"logs", raw:205, kept:205}]);
   assert.match(result.cast.error, /silver\.priced.*conversion/i);
 });
+
+test("dashboard tables reuse full typed Gold rows and fall back without truncating", {timeout:60000}, async t => {
+  const page = await workerPage(t);
+  const out = await page.evaluate(async () => {
+    const binary = id => Uint8Array.from(atob(document.getElementById(id).textContent), c => c.charCodeAt(0));
+    const url = URL.createObjectURL(new Blob([binary("worker")], {type:"text/javascript"}));
+    const worker = new Worker(url);
+    const request = message => new Promise((resolve,reject) => {
+      worker.onmessage = e => resolve(e.data);
+      worker.onerror = e => reject(new Error(e.message));
+      worker.postMessage(message);
+    });
+    const view = (name, sql, layer="gold") => ({name, sql, layer});
+    const dash = (table, fields="count(*)", where="") =>
+      request({op:"dashboard",sql:'SELECT ' + fields + '\nFROM "gold"."' + table + '" AS g' + where});
+    try {
+      const start = await request({op:"start",core:binary("core"),parquet:binary("parquet"),json:binary("json"),
+        sources:[],views:[
+          view("clock","SELECT current_timestamp AS observed","silver"),
+          view("dated","SELECT * FROM silver.clock"),
+          view("sampled","SELECT * FROM range(5) USING SAMPLE 1 ROWS"),
+          view("bad","SELECT CAST(CASE WHEN i=999 THEN 'bad' ELSE '1' END AS INT) AS x FROM range(1000) n(i)"),
+          view("sales",'SELECT i AS "café", i::DECIMAL(22,2) AS price FROM range(301) n(i)'),
+          view("big","SELECT * FROM range(16385)"),
+          view("edge","SELECT * FROM range(16384)"),
+          view("wide","SELECT repeat('x', 2048) AS label FROM range(9000)"),
+          view("fourth","SELECT '004' AS code"),
+          view("fifth","SELECT '005' AS code"),
+          view("nested","SELECT [1,2,3] AS items"),
+          view("empty","SELECT 1 AS id WHERE false")
+        ]});
+      if (start.error) throw Error(start.error);
+      const filtered = await dash("sales",'sum(g.price)', ' WHERE g."café" > 298');
+      const all = await dash("sales",'max(g."café"), sum(g.price), \'"gold"."sales" AS g\'');
+      const big = await dash("big");
+      const edge = await dash("edge");
+      const wide = await dash("wide");
+      const empty = await dash("empty");
+      const nested = await dash("nested");
+      const volatile = [await dash("dated"), await dash("sampled")];
+      const fourth = await dash("fourth", "g.code");
+      const fifth = await dash("fifth", "g.code");
+      const live = await request({op:"run",sql:"SELECT sum(price) FROM gold.sales"});
+      const rebuilt = await dash("sales");
+      const count = await dash("bad");
+      const error = await dash("bad","sum(x)");
+      const blocked = await request({op:"dashboard",sql:"SELECT * FROM temp.main.dv_gold_0"});
+      return {filtered, all, big, edge, wide, empty, nested, fourth, fifth, volatile, count, error, blocked, live, rebuilt};
+    } finally {
+      worker.terminate();
+      URL.revokeObjectURL(url);
+    }
+  });
+  assert.deepEqual(out.filtered.materialization, {mode:"built",rows:301}, JSON.stringify(out.filtered));
+  assert.deepEqual(out.filtered.rows, [["599.00"]]);
+  assert.deepEqual(out.all.materialization, {mode:"reused",rows:301});
+  assert.deepEqual(out.all.rows, [[300,"45150.00",'"gold"."sales" AS g']]);
+  assert.deepEqual(out.all.depends, ["gold.sales"]);
+  for (const reply of [out.big, out.wide, out.nested, out.fifth, out.count, ...out.volatile])
+    assert.deepEqual(reply.materialization, {mode:"live"}, JSON.stringify(reply));
+  assert.deepEqual(out.big.rows, [[16385]]);
+  assert.deepEqual(out.edge.materialization, {mode:"built",rows:16384});
+  assert.deepEqual(out.wide.rows, [[9000]]);
+  assert.deepEqual(out.empty.materialization, {mode:"built",rows:0});
+  assert.deepEqual(out.fourth.materialization, {mode:"built",rows:1});
+  assert.deepEqual(out.fourth.rows, [["004"]]);
+  assert.deepEqual(out.fifth.rows, [["005"]]);
+  assert.deepEqual(out.count.rows, [[1000]]);
+  assert.match(out.error.error, /conversion/i);
+  assert.match(out.blocked.error, /catalog/i);
+  assert.equal(out.live.materialization, undefined);
+  assert.deepEqual(out.live.rows, [["45150.00"]]);
+  assert.equal(out.rebuilt.materialization.mode, "built");
+});

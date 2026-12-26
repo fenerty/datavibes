@@ -79,7 +79,7 @@ async function checkExport(page, total, road, rank) {
   }
   const [file] = await Promise.all([page.waitForEvent("download"), command(page, "Download HTML")]);
   const html = fs.readFileSync(await file.path(), "utf8");
-  assert.doesNotMatch(html, /Mileage by route|route_totals|clean_rides|rides-\*|PRIVATE_EXPORTS|exportSettings/i);
+  assert.doesNotMatch(html, /Mileage by route|route_totals|clean_rides|rides-\*|PRIVATE_EXPORTS|exportSettings|materialization|dv_gold_/i);
   const snapshot = JSON.parse(html.match(/<script id="snapshot" type="application\/json">([^<]+)<\/script>/)[1]);
   assert.equal(snapshot.title, "Monthly mileage");
   assert.equal(snapshot.driver, 1);
@@ -157,6 +157,7 @@ test("a dashboard and saved HTML settings track grouped Gold totals across folde
   assert.equal(project.version, 4);
   assert.equal(project.workspace.panel, "dashboard");
   assert.equal(project.workspace.boards.items[0].name, boardName);
+  assert.doesNotMatch(buffer.toString(), /materialization|dv_gold_/i);
   assert.equal(project.inputs[0].pattern, "rides-*.csv");
   assert.deepEqual(project.views.map(view => view.name), ["clean_rides", "route_totals"]);
   assert.doesNotMatch(buffer.toString(), /PRIVATE_|rides-0[123]\.csv|\b(?:365|721)\b|[0-9a-f]{64}/i);

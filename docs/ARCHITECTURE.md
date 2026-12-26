@@ -128,6 +128,18 @@ Use the same blank-key test in new Prepare steps, folder checks and Catalog expe
 
 ## Gold dashboards
 
+### Session-local Gold tables
+
+A dashboard can scan the same joins and groups once per filter and widget. On first use, try to materialize the **unfiltered** Gold view once in the current DuckDB worker. Use it for generated dashboard queries and reviewed HTML export queries only. Validate the original SQL first. Resolve the single Gold source from DuckDB's parser and substitute only that exact relation at its parsed byte offset. Keep the saved SQL, dependencies, types, editable queries and lineage unchanged. SQL, Jobs, quality checks and evaluation trials still use the original views.
+
+Keep at most four tables. Limit each attempt to 16,385 rows and 32 supported scalar columns. Discard the entire candidate if the extra row exists or the retained tables would exceed an estimated 16 MiB of data in total (16 bytes per cell plus UTF-8 strings). This estimate excludes DuckDB overhead and temporary work during the build. The worker's memory limit and timeout still apply. Skip clocks and samples through the dependency graph. On a miss or failed build, run the original query, which may legitimately need only a subset of the columns. Never serve a prefix as a complete table.
+
+Release the tables before other worker operations. If a dashboard query fails while tables are resident, release them and try the original query once with the full budget. If the worker stops during a dashboard query, run subsequent dashboard queries live for this project snapshot, including a user-initiated Retry. Report the source used in the widget inspector.
+
+The worker owns one immutable project snapshot. A successful refresh, saved view change, project switch or restart replaces that worker and all its tables. Rebuild on the next dashboard read, including automatic refresh of the visible dashboard. A rejected candidate leaves the previous project intact. Never poll files, write a cache to disk, include it in project JSON or send full tables to the page.
+
+### Queries and layout
+
 Show check status from the same in-memory results as Catalog. Use only the Gold sources of widgets on the current page, or the chosen widgets across pages in the private export review. A failed rule links to Quality on the dashboard. Missing results mean the checks are unverified. A previous job is historical evidence and cannot certify the current view. Displaying a warning neither runs checks nor changes which data the user can export. Keep these notices outside the snapshot serializer.
 
 Dashboards are a workspace tool. Bind each widget to a saved Gold view and allowlisted columns, operations, and layout choices. Generate read-only SQL and use the existing worker policy and session lock. Perform filtering and aggregation over the full Gold relation before limiting marks and table rows. Counter values use the requested aggregate at Gold grain. Counts refer to Gold rows. A filter affects only that source. Cap filter suggestions and make truncated views explicit. Provide exact underlying values as well as chart geometry.
@@ -200,6 +212,7 @@ One message at a time per worker. Each request receives one reply, either the pa
 | `{op:"describe", sql}` | `{canonicalSql, allColumns}` after the same statement checks as Run. Used to reconstruct Prepare from a previously completed Source without running a draft preview. |
 | Folder inputs on start | Use `files: File[]` and `recordKey: string or null` instead of one file. Report `folderStats` per table. The optional `checkViews` flag requests full saved-view scans during refresh. |
 | `{op:"run", sql, parameters?}` | `{fields, types, rows, more, ms, depends}` with at most 200 rows. Each row is an array. Render large integers and decimals without losing significant digits. |
+| `{op:"dashboard", sql}` | Same validated preview as Run plus `materialization` with mode `built`, `reused` or `live`. Only the first two include `rows`, the full Gold row count before dashboard filters. |
 | `{op:"run", sql, guided:true, inspectChecks?, status?}` | Also return validated `canonicalSql`, ordered `allColumns`, and `stats` with total rows. Request status counts only for a generated repeat check. Show up to 150 columns. |
 | `{op:"profile", sql, parameters?}` | `{plan, ms}` for an explicit rerun of the validated statement, capped at 201 rows. Only the application supplies EXPLAIN ANALYZE. |
 | `{op:"trial", trial, assertions, quality}` | CLI variations return scalar comparisons and failed check counts. Resolve explicit files in the CLI and run checks through the regular query policy. |

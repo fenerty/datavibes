@@ -5,8 +5,7 @@ const path = require("node:path");
 const {pathToFileURL} = require("node:url");
 const {chromium} = require("playwright");
 
-test("cycling dashboard filters, keyboard controls, editing and private project round trip",
-  {timeout:120000}, async t => {
+async function cyclingDashboard(t) {
   const browser = await chromium.launch({
     headless:true, chromiumSandbox:true, executablePath:process.env.DV_BROWSER || undefined
   });
@@ -27,9 +26,6 @@ test("cycling dashboard filters, keyboard controls, editing and private project 
 
   const board = page.locator("#dashboard");
   const dialog = page.locator("#dialog");
-  const inspector = page.locator("#dashInspector");
-  const filters = page.locator("#dashFilters select");
-  const points = board.locator("svg .plotPoint");
   const button = (scope, name) => scope.getByRole("button", {name, exact:true}).click();
   const command = name => button(dialog, name);
   async function counters(...expected) {
@@ -41,6 +37,19 @@ test("cycling dashboard filters, keyboard controls, editing and private project 
     }, expected.map(String));
     assert.deepEqual(await page.locator("#notice:visible, #error:visible").allTextContents(), []);
   }
+  await page.goto(url);
+  await page.locator("#lesson").waitFor();
+  await page.locator("#dashboards").click();
+  await counters(91, 5, 18.2);
+  return {page, board, dialog, button, command, counters, unexpected};
+}
+
+test("cycling dashboard filters, keyboard controls, editing and private project round trip",
+  {timeout:120000}, async t => {
+  const {page, board, dialog, button, command, counters, unexpected} = await cyclingDashboard(t);
+  const inspector = page.locator("#dashInspector");
+  const filters = page.locator("#dashFilters select");
+  const points = board.locator("svg .plotPoint");
   async function save() {
     await page.keyboard.press("Control+s");
     const [download] = await Promise.all([page.waitForEvent("download"), command("Download project")]);
@@ -56,10 +65,6 @@ test("cycling dashboard filters, keyboard controls, editing and private project 
     await command("Open and run");
   }
 
-  await page.goto(url);
-  await page.locator("#lesson").waitFor();
-  await page.locator("#dashboards").click();
-  await counters(91, 5, 18.2);
   await points.first().waitFor();
   assert.equal(await filters.count(), 2);
   assert.match(await points.first().getAttribute("aria-label"), /1 Mon.*30/);
@@ -193,5 +198,43 @@ test("cycling dashboard filters, keyboard controls, editing and private project 
   assert.deepEqual(await page.evaluate(async () => [
     localStorage.length, sessionStorage.length, (await indexedDB.databases()).length, (await caches.keys()).length
   ]), [0, 0, 0, 0]);
+  assert.deepEqual(unexpected, []);
+});
+
+test("saving upstream Silver SQL rebuilds dashboard Gold and preserves the editable query",
+  {timeout:60000}, async t => {
+  const {page, board, dialog, button, command, counters, unexpected} = await cyclingDashboard(t);
+  const editor = page.locator("#sql");
+  const days = board.locator("#dashFilters select").first().locator("option");
+  async function inspectTotal(rows, total) {
+    await button(board, "Inspect data and SQL for Total miles");
+    const details = dialog.locator(".dashDetails");
+    // The filter menus read the Gold table first, then the counter reuses it.
+    assert.equal(await details.locator(".dashMessage").first().innerText(),
+      `gold.ride_log · Reused Gold in memory · ${rows} rows before dashboard filters`);
+    assert.equal(await details.locator("tbody td").innerText(), String(total));
+    return details.locator("pre").textContent();
+  }
+
+  const original = await inspectTotal(5, 91);
+  assert.match(original, /FROM "gold"\."ride_log" AS g/);
+  await page.locator("#close").click();
+  assert.deepEqual(await days.allTextContents(), ["All", "1 Mon", "2 Tue", "4 Thu", "6 Sat", "7 Sun"]);
+
+  await page.locator('[data-panel="columns"]').click();
+  await button(page.locator("#tree .silver"), "rides");
+  await button(page.locator("#inspect"), "Edit definition");
+  const silver = await editor.inputValue();
+  await editor.fill(`SELECT * FROM (\n${silver}\n) AS rides WHERE dv_value < 15`);
+  await page.locator("#saveView").click();
+  await command("Replace view");
+  await dialog.waitFor({state:"hidden"});
+
+  await page.locator("#dashboards").click();
+  await counters(36, 3, 12);
+  assert.deepEqual(await days.allTextContents(), ["All", "4 Thu", "6 Sat", "7 Sun"]);
+  assert.equal(await inspectTotal(3, 36), original);
+  await command("Edit SQL");
+  assert.equal(await editor.inputValue(), original);
   assert.deepEqual(unexpected, []);
 });

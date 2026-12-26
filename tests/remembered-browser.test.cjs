@@ -40,7 +40,7 @@ function pickers(address) {
   };
   const send=Worker.prototype.postMessage;
   Worker.prototype.postMessage=function(message,...args) {
-    if (message.op==="run") events.queries++;
+    if (message.op==="run" || message.op==="dashboard") events.queries++;
     return send.call(this,message,...args);
   };
 }

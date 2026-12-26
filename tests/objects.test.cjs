@@ -63,7 +63,7 @@ async function fresh(t) {
       const send=Worker.prototype.postMessage;
       window.runs=0;
       Worker.prototype.postMessage=function(message,...args) {
-        if (message.op==="run") window.runs++;
+        if (message.op==="run" || message.op==="dashboard") window.runs++;
         return send.call(this,message,...args);
       };
     });
@@ -458,7 +458,7 @@ test("opening a dashboard from Workspace keeps Stop, Retry and the loaded dashbo
   await page.evaluate(()=>{
     const send=Worker.prototype.postMessage;
     Worker.prototype.postMessage=function(message,...args) {
-      if (message.op!=="run") return send.call(this,message,...args);
+      if (message.op!=="dashboard") return send.call(this,message,...args);
       Worker.prototype.postMessage=send;
     };
   });
@@ -472,6 +472,9 @@ test("opening a dashboard from Workspace keeps Stop, Retry and the loaded dashbo
   await page.keyboard.press("Enter");
   assert.equal(await total.innerText(),"91");
   assert.equal(await page.locator("#dashHead .dashName:focus").count(),1);
+  await page.locator("#dashboard .dashInspect").first().click();
+  assert.match(await dialog.innerText(), /Live Gold view/);
+  await page.keyboard.press("Escape");
   await page.getByRole("button",{name:"New dashboard",exact:true}).press("Enter");
   await dialog.getByLabel("Start with").selectOption("empty");
   await command("Create dashboard");
