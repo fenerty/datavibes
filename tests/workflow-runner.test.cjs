@@ -152,7 +152,7 @@ test("bounded retries track only successful statement references, including with
 
 test("repair revalidates volatile reads and false conditions without trusting prior history",async()=>{
   const {data,query}=await fixture();
-  data.items[0].source.original+=" /*\ntoday() */";
+  data.items[0].source.original+=" /*\nlocaltimestamp */";
   query.revision=(await workflowSources(data)).find(s=>s.kind==="query").revision;
   data.failed=0;
   data.check=false;

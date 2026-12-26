@@ -4,6 +4,9 @@ import {keyOf,maxProjectBytes} from "./project.js";
 // turn its signatures into SQL. Execution uses the current workspace below.
 const plans=new WeakSet(), baselines=new WeakSet(), repairs=new WeakMap();
 export const reusedDetail="Reused successful validation from the original run.";
+// Recheck potentially varying reads even on a matching file snapshot.
+// A false positive here only costs a fresh read.
+export const variableRead=sql=>/\b(current_date|current_timestamp|current_time|localtime|localtimestamp|now|today|tomorrow|yesterday|sample|tablesample|random|uuid|gen_random_uuid)\b/i.test(sql);
 const unique=values=>[...new Set(values)];
 const sourceTask=t=>t.output?.startsWith("bronze.");
 const complete=(project,catalog)=>catalog.length===(project.sources?.length||0)+(project.views?.length||0);
@@ -118,10 +121,7 @@ export function planRepair(baseline,tasks) {
     return unavailable("The Bronze inputs or their schemas have changed.");
   const rerun=[], reuse=[], affected=new Set();
   for (const [i,t] of tasks.entries()) {
-    // Even with identical files, a clock or sample can give different results.
-    // Err on the side of rerunning, including matches in comments or strings.
-    const variable=(t.kind==="check" || t.kind==="sql" && !sourceTask(t)) &&
-      /\b(current_date|current_timestamp|now|today|tomorrow|yesterday|sample|tablesample)\b/i.test(t.signature);
+    const variable=(t.kind==="check" || t.kind==="sql" && !sourceTask(t)) && variableRead(t.signature);
     if (baseline.outcomes[i]!=="succeeded" || variable || t.signature!==baseline.tasks[i].signature ||
         t.dependsOn.some(k=>affected.has(k))) {
       rerun.push(t.id);

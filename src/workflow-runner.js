@@ -3,7 +3,7 @@ import {validateValue,markerNames} from "./parameters.js";
 import {validateBoards} from "./dashboard-model.js";
 import {validateCheck,validateDashboard} from "./job-runner.js";
 import {runQuality} from "./catalog-model.js";
-import {reusedDetail} from "./job-repair.js";
+import {reusedDetail,variableRead} from "./job-repair.js";
 
 // Only an actual failed full run in this session supplies a baseline. A
 // copied object or a history record cannot substitute for the opaque token.
@@ -11,12 +11,11 @@ import {reusedDetail} from "./job-repair.js";
 const evidence=new WeakMap();
 const unavailable=reason=>({eligible:false,reason,reuse:[],rerun:[]});
 const changed="The task graph changed. Run the full job again.";
-const variable=sql=>/\b(current_date|current_timestamp|now|today|tomorrow|yesterday|sample|tablesample)\b/i.test(sql);
 
 function dynamicSource({kind,definition}){
-  if(kind==="query") return variable(definition.original);
-  if(kind==="check") return variable(definition.sql);
-  if(kind==="notebook") return definition.cells.some(c=>c.type==="sql" && variable(c.source));
+  if(kind==="query") return variableRead(definition.original);
+  if(kind==="check") return variableRead(definition.sql);
+  if(kind==="notebook") return definition.cells.some(c=>c.type==="sql" && variableRead(c.source));
   return false;
 }
 
@@ -118,7 +117,7 @@ export async function executeWorkflow({workflow,project,catalog,items,parameters
     throw Error("Inputs, parameters or views changed. Run the full job again.");
 
   const outcomes=new Map(),volatile=new Set();
-  const timeDependent=views.some(v=>variable(v.sql));
+  const timeDependent=views.some(v=>variableRead(v.sql));
   let ok=true;
   for(const task of workflowOrder(job.tasks)){
     if(stopped()) throw Error("Job stopped.");
