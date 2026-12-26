@@ -1,12 +1,12 @@
 import {readJobs} from "./job-model.js";
 import {readRenames} from "./field-map.js";
 import { silverSQL } from "./transforms.js";
-import { hasParameters, projectName, readWorkspace } from "./workspace.js";
+import { enhanced, hasParameters, projectName, readWorkspace } from "./workspace.js";
 import { validatePattern } from "./folder-files.js";
 import { readAnnotations, validateAnnotations } from "./catalog-model.js";
 
 export const maxProjectBytes = 2_000_000;
-export const maxProjectVersion = 14;
+export const maxProjectVersion = 15;
 export const keyOf = t => t.layer + "." + t.name;
 export const quoted = name => '"' + name.replaceAll('"', '""') + '"';
 export const queryOf = t => "SELECT " + (t.columns.length > 150
@@ -56,6 +56,7 @@ export function recipe(project, catalog, workspace) {
   if (saved && (project.jobs || saved.panel==="jobs"))
     base.jobs=readJobs(project.jobs || {runs:[],checks:[]});
   const version=Math.max(
+    enhanced(saved)?15:0,
     dashboardVersion(saved?.boards),
     inputs.some(t=>t.renames) || groupedJoin(saved)?12:0,
     hasParameters(saved)?11:0, saved?.organizer?10:0, saved?.notebook?9:0, base.jobs?8:0,
@@ -150,7 +151,7 @@ export function parseRecipe(text) {
   if (data.version===8 || hasJobs) base.jobs=readJobs(data.jobs);
   if (data.version>=6) {
     const annotations=readAnnotations(data.annotations);
-    if ((data.version===14)!==(catalogVersion(annotations)===14))
+    if (data.version<15 && (data.version===14)!==(catalogVersion(annotations)===14))
       throw Error("Required dashboard export checks need version 14.");
     if (data.version<8 && !annotations.length && data.workspace?.panel!=="quality")
       throw Error("Expected catalog settings.");
@@ -168,6 +169,7 @@ export function parseRecipe(text) {
   if (data.version===14 && !("workspace" in data) && !hasJobs) return base;
   if (data.version===1 || (data.version===3 && !("workspace" in data))) return base;
   const workspace=readWorkspace(data.workspace);
+  if ((data.version===15)!==enhanced(workspace)) throw Error("Chart views and object IDs require version 15.");
   const dashboardFormat=dashboardVersion(workspace.boards);
   if (data.version<14 && (data.version===13)!==(dashboardFormat===13))
     throw Error("Dashboard pages and scoped filters require version 13. Older designs use an earlier version.");

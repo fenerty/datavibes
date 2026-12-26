@@ -50,21 +50,99 @@ function context(sql,caret) {
   }
 }
 
-function sources(tokens,catalog) {
-  const refs=[];
-  for (let i=0;i<tokens.length;i++) {
-    if (tokens[i].quoted || !/^(from|join)$/i.test(tokens[i].name)) continue;
-    const layer=tokens[i+1],sep=tokens[i+2],name=tokens[i+3];
-    if (sep?.name!=="." || !name) continue;
-    const key=lower(layer.name+"."+name.name);
-    const table=catalog.find(t=>keyOf(t)===key);
-    if (!table) continue;
-    let alias=tokens[i+4];
-    if (!alias?.quoted && /^as$/i.test(alias?.name)) alias=tokens[i+5];
-    const named=alias && (alias.quoted || (/^[a-z_]/i.test(alias.name) && !clauses.has(lower(alias.name))));
-    refs.push({table,alias:named?alias.name:table.name});
+const is=(token,value)=>token && !token.quoted && lower(token.name)===value;
+const identifier=t=>t && (t.quoted || /^[a-z_]/i.test(t.name));
+
+// Parenthesized groups keep aliases local. Commas in function calls and FROM
+// keywords inside expressions must not create extra fields or sources.
+function groups(tokens) {
+  const stack=[{body:[]}];
+  for (const t of tokens) {
+    if (is(t,")") && stack.length>1) stack.pop().end=t.at;
+    else if (is(t,"(")) {
+      const group={...t,body:[],end:Infinity};
+      stack.at(-1).body.push(group);
+      stack.push(group);
+    } else stack.at(-1).body.push(t);
   }
-  return refs;
+  return stack[0].body;
+}
+
+// Infer visible names only. Never claim the original type for a calculation.
+// Fall back to an empty projection where the expression has no known name.
+function projection(tokens,refs) {
+  const start=tokens.findIndex(t=>is(t,"select"));
+  if (start<0) return [];
+  const columns=[];
+  let first=start+(is(tokens[start+1],"distinct")?2:1);
+  for (let i=first;i<=tokens.length;i++) {
+    const t=tokens[i];
+    const stop=!t || (!t.quoted && /^(from|where|group|order|limit|union|except|intersect)$/i.test(t.name));
+    if (!stop && !is(t,",")) continue;
+    const part=tokens.slice(first,i),last=part.at(-1);
+    const qualified=part.length===3 && is(part[1],".");
+    const target=qualified ? refs.find(r=>lower(r.alias)===lower(part[0].name)) : refs.length===1 ? refs[0] : null;
+    if (qualified || part.length===1) {
+      if (is(last,"*") && target) columns.push(...target.table.columns);
+      else if (identifier(last)) columns.push(target?.table.columns.find(([n])=>lower(n)===lower(last.name)) ?? [last.name,"Projected field"]);
+    } else if (identifier(last) && (is(part.at(-2),"as") || part.at(-2)?.body ||
+        (part.length===2 && identifier(part[0])) || (part.length===4 && is(part[1],"."))))
+      columns.push([last.name,"Projected field"]);
+    if (stop || columns.length>=1024) break;
+    first=i+1;
+  }
+  return columns.slice(0,1024);
+}
+
+function sources(tokens,catalog,caret) {
+  const tables=new Map(catalog.map(t=>[keyOf(t),t]));
+  let active;
+  function inspect(body,inherited,depth,atCaret) {
+    if (depth>16) return [];
+    const refs=[],ctes=new Map(inherited);
+    const nested=(group,aliases)=>{
+      const cols=inspect(group.body,ctes,depth+1,group.at<caret && caret<=group.end);
+      if (!aliases) return cols;
+      const names=aliases.body.filter(identifier);
+      return names.map((t,i)=>[t.name,cols[i]?.[1] ?? "Projected field"]).concat(cols.slice(names.length));
+    };
+    let i=0;
+    if (is(body[0],"with")) {
+      i=is(body[1],"recursive")?2:1;
+      while (identifier(body[i]) && ctes.size<64) {
+        const name=body[i++].name;
+        const aliases=body[i]?.body?body[i++]:null;
+        if (!is(body[i++],"as")) break;
+        if (is(body[i],"not")) i++;
+        if (is(body[i],"materialized")) i++;
+        const group=body[i++];
+        if (!group?.body) break;
+        ctes.set(lower(name),{name,columns:nested(group,aliases)});
+        if (!is(body[i],",")) break;
+        i++;
+      }
+    }
+    const projectionStart=i;
+    for (;i<body.length;i++) {
+      if (!is(body[i],"from") && !is(body[i],"join")) continue;
+      const src=body[++i];
+      if (!src) break;
+      let table;
+      if (is(body[i+1],".") && identifier(body[i+2])) {
+        table=tables.get(lower(src.name+"."+body[i+2].name));
+        i+=2;
+      } else if (!src.body) table=ctes.get(lower(src.name));
+      if (is(body[i+1],"as")) i++;
+      const next=body[i+1];
+      const alias=identifier(next) && (next.quoted || !clauses.has(lower(next.name))) ? next.name : undefined;
+      if (src.body) table={name:alias || "",columns:nested(src,alias && body[i+2]?.body ? body[i+2]:null)};
+      if (table) refs.push({table,alias:alias ?? table.name});
+    }
+    if (!active && atCaret) active={refs,ctes};
+    return depth?projection(body.slice(projectionStart),refs):[];
+  }
+  inspect(groups(tokens),new Map(),0,true);
+  return active;
 }
 
 export function suggestions(sql,caret,catalog,manual=true) {
@@ -75,14 +153,16 @@ export function suggestions(sql,caret,catalog,manual=true) {
   const items=[];
   const matches=label=>lower(label).startsWith(prefix);
   const add=(kind,label,info,insert)=>items.push({kind,label,info,insert});
-  const refs=sources(tokens,catalog);
+  const {refs,ctes}=sources(tokens,catalog,caret);
   const targets=qualifier?refs.filter(r=>lower(r.alias)===qualifier):refs;
   if (!tables) {
-    const scope=targets.length?targets:catalog.filter(t=>!qualifier || t.name===qualifier).map(table=>({table}));
+    // A qualified reference hidden by a derived table cannot see all fields
+    // of the underlying relation, even if that relation is in the catalog.
+    const scope=refs.length?targets:catalog.filter(t=>!qualifier || t.name===qualifier).map(table=>({table}));
     for (const {table,alias} of scope) {
       for (const [name,type] of table.columns) {
         if (!matches(name)) continue;
-        const qualify=!qualifier && targets.length>1;
+        const qualify=!qualifier && targets.length>1 && alias;
         const info=qualifier || targets.length===1?type:(alias || keyOf(table))+" · "+type;
         add("field",name,info,(qualify?quoted(alias)+".":"")+quoted(name));
         if (items.length>=40) break;
@@ -91,6 +171,8 @@ export function suggestions(sql,caret,catalog,manual=true) {
     }
   }
   if (tables || (!targets.length && (qualifier || prefix))) {
+    if (!qualifier) for (const {name} of ctes.values())
+      if (matches(name)) add("table",name,"CTE",quoted(name));
     for (const t of catalog) {
       if (qualifier && t.layer!==qualifier) continue;
       if (!matches(t.name) && !matches(keyOf(t))) continue;

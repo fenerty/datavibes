@@ -24,6 +24,8 @@ Keep a working query and its most recently saved SQL together. Compare and resto
 
 ## SQL editor and query history
 
+Run up to ten checked statements in sequence. Keep earlier results visible after a failure and show which input tables were actually read. Use one bounded preview grid in the editor and notebook, with keyboard selection, filtering, export and chart preferences. Name a temporary read for reuse in this session.
+
 Help a person find the right field in the catalog while typing. Run an explicitly selected statement from a longer document without losing the rest of the draft. Show which result came from a selection. Make it possible to answer the same question for a new period, amount or category by changing a typed input. A saved query keeps the SQL and parameter types. Let notebook cells share inputs within a notebook.
 
 Make failed and successful work easy to find in Query history. A person should be able to inspect a run, open exactly what ran in a new tab, repair an error, or measure a fresh plan against current inputs. Identify preview limits and separate estimates from actual operator counts. Keep input values and history out of project files and local checkpoints.

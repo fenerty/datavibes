@@ -12,7 +12,7 @@ const sort=(a,b)=>label(a).localeCompare(label(b),undefined,{numeric:true});
 
 // The workspace is an index over the real editor documents. Never synchronize
 // a second copy of the SQL or look up a document by its display name.
-export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,changed,positions,rememberPosition,closeQuery}) {
+export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,changed,positions,rememberPosition,closeQuery,validateWorkspace}) {
   const find=$("objectFind"), typeFilter=$("objectType"), tabs=$("openTabs");
   let current=0, folders=[], inactive=[], opened=[], expanded=new Set(), panel, deferredQuery;
   const draft=()=>state.drafts[state.active];
@@ -107,6 +107,19 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     if (books().length>=maxNotebooks) return problem(Error("This workspace already has 12 notebooks."));
     const name=suggested("Notebook",current,"Untitled notebook");
     open("Notebook",{name,folder:current,cells:[{type:"sql",source:""}],active:0});
+    $("notebookName").select();
+    changed();
+  }
+  function importBook(source) {
+    if (books().length>=maxNotebooks) throw Error("This workspace already has 12 notebooks.");
+    const folder=parent(notebook.snapshot());
+    const name=suggested("Notebook",folder,source.name);
+    const item={name,folder,cells:source.cells,active:0};
+    // Check the resulting workspace, including the outgoing book, against
+    // the project limits before changing a tab or losing a result.
+    validateWorkspace(w=>({...w,notebook:item,organizer:{...w.organizer,current,folders,notebooks:books()}}));
+    dismiss();
+    open("Notebook",item);
     $("notebookName").select();
     changed();
   }
@@ -504,5 +517,5 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     }
     updateTabs();
   }
-  return {snapshot,restore,show,search,edit,dirty,renameBook,newBook,updateTabs,session,resume,destination};
+  return {snapshot,restore,show,search,edit,dirty,renameBook,newBook,importBook,updateTabs,session,resume,destination};
 }

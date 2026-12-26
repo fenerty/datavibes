@@ -48,7 +48,7 @@ Choose **Home → Forget** to remove a remembered workspace and its links. This 
 
 ## Interactive SQL
 
-The SQL editor submits one read-only statement at a time. When a selection is active, only the selection goes to the worker. Full workspace saves and Save query keep the complete document. Review SQL outside a selection as well as the part you ran.
+The editor checks a batch of up to ten read-only statements before executing each separately. When a selection is active, only the selection goes to the worker. Full workspace saves and Save query keep the complete document. Review SQL outside a selection as well as the part you ran. Temporary session views expire with the worker. Clipboard and CSV exports can include private values. Formula-like text is prefixed with an apostrophe. Use typed Parquet for exact data interchange.
 
 - Named parameters bind scalar Text, Number or Date values through DuckDB prepared statements. The worker validates the parsed query and matches its parameter positions before binding. Enter values without SQL quoting. Full project saves, recovery and remembered workspaces keep names and types. Values stay in the open document. Closing the item tab clears its inputs.
 - **Query history** keeps the last 100 interactive statements, timing, status, source labels, preview counts and limited diagnostics in this workspace session. SQL literals, comments, filenames embedded in SQL and error messages can contain private data. Parameterized failures omit the underlying exception from history. Parameter values can still appear in the live error, results, query plan or Parquet export. Keep private data out of SQL text and parameter names.

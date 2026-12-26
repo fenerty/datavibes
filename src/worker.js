@@ -1,6 +1,7 @@
 import { runTrial } from "./eval-trial.js";
 import { createColumnTracer } from "./column-lineage.js";
 import { prepareParameters } from "./parameters.js";
+import { engineError, locate, preflight } from "./interactive-sql.js";
 import { readRenames } from "./field-map.js";
 import { dashboardGold } from "./dashboard-gold.js";
 
@@ -11,6 +12,7 @@ import { dashboardGold } from "./dashboard-gold.js";
   let db, connection, parser;
   let status = "new";
   const catalog = new Map();
+  const sessionViews = new Set();
   const gold = dashboardGold(catalog, sql => connection.query(sql));
   const traceColumns = createColumnTracer(catalog);
   const output = "result.parquet";
@@ -59,8 +61,8 @@ import { dashboardGold } from "./dashboard-gold.js";
       "SET autoinstall_known_extensions=false", "SET autoload_known_extensions=false",
       "SET allow_community_extensions=false",
       "SET allowed_paths=[" + [...paths, output].map(path => "'" + path + "'").join(",") + "]",
-      "SET enable_external_access=false", "SET lock_configuration=true",
-      "CREATE SCHEMA bronze", "CREATE SCHEMA silver", "CREATE SCHEMA gold"
+      "SET errors_as_json=true", "SET enable_external_access=false", "SET lock_configuration=true",
+      "CREATE SCHEMA bronze", "CREATE SCHEMA silver", "CREATE SCHEMA gold", 'CREATE SCHEMA "session"'
     ].join(";\n"));
     parser = connection.prepare(
       "SELECT json_serialize_sql(?::VARCHAR, skip_empty:=true, skip_null:=true)::VARCHAR");
@@ -97,14 +99,17 @@ import { dashboardGold } from "./dashboard-gold.js";
   const queryNodes = new Set(["SELECT_NODE", "SET_OPERATION_NODE", "RECURSIVE_CTE_NODE", "CTE_NODE"]);
   const statementHint = "Run one read-only SELECT or WITH query.";
 
-  function validate(input, layer = "gold", parameters) {
+  function tokenOffsets(input) {
     if (typeof input !== "string" || input.includes("\0")) throw Error(statementHint);
     if (input.length > 16000) throw Error("Use up to 16,000 characters of SQL.");
+    const tokens = db.tokenize(input);
+    return tokens.offsets.filter((_, i) => tokens.types[i] !== duckdb.TokenType.COMMENT);
+  }
 
+  function validate(input, layer = "gold", parameters, interactive = false) {
     // DuckDB token offsets count UTF-8 bytes. Ignore comments while locating
     // the optional final terminator. Never split quoted text at semicolons.
-    const tokens = db.tokenize(input);
-    const offsets = tokens.offsets.filter((_, i) => tokens.types[i] !== duckdb.TokenType.COMMENT);
+    const offsets = tokenOffsets(input);
     const bytes = new TextEncoder().encode(input);
     const decode = new TextDecoder();
     if (!offsets.length || !/^(select|with)\b/i.test(decode.decode(bytes.subarray(offsets[0]))))
@@ -112,9 +117,10 @@ import { dashboardGold } from "./dashboard-gold.js";
     const end = offsets.at(-1);
     if (offsets.some(pos => pos !== end && bytes[pos] === 59)) throw Error(statementHint);
     const statement = bytes[end] === 59 ? decode.decode(bytes.subarray(0, end)) : input;
-    const {sql, slots, values} = prepareParameters(statement, parameters);
+    const {sql, slots, values, ranges} = prepareParameters(statement, parameters);
+    const source = {input,sql,ranges};
     const parsed = JSON.parse(scalar(parser.query(sql)));
-    if (parsed.error) throw Error(parsed.error_message || statementHint);
+    if (parsed.error) throw locate(Error(parsed.error_message || statementHint),parsed,source);
     if (parsed.statements?.length !== 1) throw Error(statementHint);
     const root = parsed.statements[0].node;
     if (!queryNodes.has(root?.type)) throw Error(statementHint);
@@ -139,7 +145,9 @@ import { dashboardGold } from "./dashboard-gold.js";
       if (node.type === "BASE_TABLE") {
         const schema = node.schema_name?.toLowerCase(), name = node.table_name.toLowerCase();
         const key = schema + "." + name;
-        if (node.catalog_name || !(schema ? catalog.has(key) : scope.has(name)))
+        if (schema==="session" && !(interactive && sessionViews.has(key)))
+          throw Error("Session views are only available in the current interactive session. Create the view again or use a saved view.");
+        if (node.catalog_name || !(schema ? catalog.has(key) || (interactive && sessionViews.has(key)) : scope.has(name)))
           throw Error("Use a table from the catalog with its layer, such as bronze.rides, or a WITH name.");
         if (schema === "gold" && layer === "silver")
           throw Error("Silver views can use only Bronze and earlier Silver tables.");
@@ -156,18 +164,20 @@ import { dashboardGold } from "./dashboard-gold.js";
     }
     visit(root, new Set());
     if (bound.size !== slots.size) throw Error("Use parameters only as scalar values.");
-    return {sql, depends:[...depends], root, values};
+    return {sql, depends:[...depends], root, values, source};
   }
 
-  function queryWithValues(sql, values) {
-    if (!values?.length) return connection.query(sql);
-    const statement = connection.prepare(sql);
-    try { return statement.query(...values); }
-    finally { statement.close(); }
+  function queryWithValues(sql, values, source) {
+    try {
+      if (!values?.length) return connection.query(sql);
+      const statement = connection.prepare(sql);
+      try { return statement.query(...values); }
+      finally { statement.close(); }
+    } catch (error) { throw engineError(error,source,sql); }
   }
 
-  function describe(sql, limit, inputName, values) {
-    const meta = queryWithValues("DESCRIBE " + sql, values);
+  function describe(sql, limit, inputName, values, source) {
+    const meta = queryWithValues("DESCRIBE " + sql, values, source);
     if (meta.numRows > limit) {
       if (inputName) changed(inputName, "extra columns exceed the " + limit + " column limit");
       throw Error("Choose up to " + limit + " columns.");
@@ -176,10 +186,27 @@ import { dashboardGold } from "./dashboard-gold.js";
     return Array.from({length:meta.numRows}, (_, i) => [names.get(i), types.get(i)]);
   }
 
-  function inspect(input, limit, parameters) {
-    const {sql, depends, values, root} = validate(input, "gold", parameters);
-    const from = " FROM (\n" + sql + "\n)";
-    return {sql, depends, root, from, values, allColumns:describe("SELECT *" + from, limit, undefined, values)};
+  function inspect(input, limit, parameters, interactive) {
+    const parsed = validate(input, "gold", parameters, interactive);
+    const from = " FROM (\n" + parsed.sql + "\n)";
+    const allColumns=describe("SELECT *" + from, limit, undefined, parsed.values, parsed.source);
+    return {...parsed, from, allColumns};
+  }
+
+  // No user DDL. Only the app can create a view, in this worker's separate
+  // schema. Inputs must be saved catalog objects or inline query expressions.
+  function sessionView({name,sql,parameters}) {
+    if (typeof name!=="string" || !/^[a-z_][a-z0-9_]{0,62}$/.test(name))
+      throw Error("Use a lowercase view name of up to 63 letters, numbers, and underscores.");
+    if (parameters!==undefined && (!Array.isArray(parameters) || parameters.length))
+      throw Error("Session views cannot include parameter values.");
+    if (sessionViews.size>=32) throw Error("Use up to 32 views per session.");
+    const key="session."+name;
+    if (sessionViews.has(key)) throw Error(key+" already exists. Choose another name.");
+    const parsed=inspect(sql,catalogWidth);
+    queryWithValues("CREATE VIEW "+relation("session",name)+" AS\n"+parsed.sql+"\n",[],parsed.source);
+    sessionViews.add(key);
+    return {view:{layer:"session",name,columns:parsed.allColumns,depends:parsed.depends}};
   }
 
   function addRelation(layer, name, sql, depends, materialize = false) {
@@ -336,6 +363,7 @@ import { dashboardGold } from "./dashboard-gold.js";
       } catch (error) {
         // DuckDB's full parser diagnostics may echo records and suggest
         // disabling strict mode. Give a correction the user can make instead.
+        error=engineError(error);
         if (format === "csv" && /^(Invalid Input|Conversion) Error/i.test(error.message))
           throw Error("Could not read " + files[i].name + " for bronze." + name +
             ". Check the CSV header, comma separators, field counts, quotes, and line endings.");
@@ -384,6 +412,7 @@ import { dashboardGold } from "./dashboard-gold.js";
           const table = addRelation("bronze", source.name, bronze, []);
           if (multi && table.columns.length===1) throw Error("Invalid Input Error: ambiguous CSV separator.");
         } catch (error) {
+          error=engineError(error);
           if (source.format === "csv" && /^(Invalid Input|Conversion) Error/i.test(error.message))
             throw Error("Cannot parse bronze." + source.name +
               ". Check the CSV header, separators, quoting, column count, and consistent line endings.");
@@ -413,7 +442,7 @@ import { dashboardGold } from "./dashboard-gold.js";
       try {
         connection.query("SELECT bit_xor(hash(*COLUMNS(*))) FROM " + relation(layer, name));
       } catch (error) {
-        throw Error("Could not refresh " + layer + "." + name + ". " + error.message);
+        throw Error("Could not refresh " + layer + "." + name + ". " + engineError(error).message);
       }
     }
   }
@@ -465,22 +494,28 @@ import { dashboardGold } from "./dashboard-gold.js";
     };
   }
 
-  function run({sql:input, guided = false, status:filter, inspectChecks = false, parameters}, dashboard = false) {
+  function run({sql:input, guided = false, status:filter, inspectChecks = false, parameters, interactive}, dashboard = false) {
     const start = performance.now();
     if (filter !== undefined && (guided !== true || !statusNames.includes(filter)))
       throw Error("Choose a valid status for the guided preview.");
     if (guided && parameters?.length) throw Error("Use parameters in the SQL editor or a SQL cell.");
-    const parsed = inspect(input, guided === true ? catalogWidth : previewWidth, parameters);
+    const editor=interactive===true && !guided && !dashboard;
+    const parsed = inspect(input, guided === true || editor ? catalogWidth : previewWidth, parameters, editor);
     const {sql, depends, from, allColumns, values} = parsed;
     const preview = guided === true ? guidedPreview(from, allColumns, filter, inspectChecks===true) : null;
-    const columns = preview?.columns ?? allColumns;
+    const columns = preview?.columns ?? allColumns.slice(0,previewWidth);
     const fields = columns.map(([name]) => name), types = columns.map(([, type]) => type);
     // Let DuckDB render exact decimals, timestamps, and nested types. Avoid
     // passing them through Arrow's JS numbers before the user sees them.
     const prepared = dashboard && gold.prepare(parsed);
     const source = prepared ? " FROM (\n" + prepared.sql + "\n)" : from;
-    const query = preview?.query ?? "SELECT left(COLUMNS(*)::VARCHAR, 100001)" + source;
-    const result = queryWithValues(query + " LIMIT " + (previewSize + 1), values);
+    let query = preview?.query ?? "SELECT left(COLUMNS(*)::VARCHAR, 100001)" + source;
+    if (editor && allColumns.length>previewWidth) {
+      const aliases=allColumns.map((_,i)=>"dv_col_"+i);
+      query="SELECT "+aliases.slice(0,previewWidth).map(alias=>"left("+alias+"::VARCHAR, 100001)").join(",")+
+        source+" AS dv_input("+aliases.join(",")+")";
+    }
+    const result = queryWithValues(query + " LIMIT " + (previewSize + 1), values, parsed.source);
     const vectors = fields.map((_, i) => result.getChildAt(i));
     let length = 0;
     const rows = Array.from({length:Math.min(previewSize, result.numRows)}, (_, row) =>
@@ -492,6 +527,7 @@ import { dashboardGold } from "./dashboard-gold.js";
       }));
     const reply = {fields, types, rows, more:result.numRows > previewSize,
       ms:Math.round(performance.now() - start), depends};
+    if (editor && allColumns.length>previewWidth) reply.columnCount=allColumns.length;
     if (preview) Object.assign(reply, {canonicalSql:sql, allColumns, stats:preview.stats});
     if (dashboard) reply.materialization = prepared?.materialization ?? {mode:"live"};
     return reply;
@@ -507,11 +543,11 @@ import { dashboardGold } from "./dashboard-gold.js";
     }
   }
 
-  function profile({sql:input, parameters}) {
-    const {sql, values} = validate(input, "gold", parameters);
+  function profile({sql:input, parameters, interactive}) {
+    const {sql, values, source} = validate(input, "gold", parameters, interactive===true);
     const start = performance.now();
     const report = queryWithValues("EXPLAIN (ANALYZE, FORMAT JSON) SELECT * FROM (\n" +
-      sql + "\n) LIMIT " + (previewSize + 1), values);
+      sql + "\n) LIMIT " + (previewSize + 1), values, source);
     const raw = report.getChildAt(1)?.get(0);
     if (typeof raw !== "string" || raw.length > 2000000) throw Error("Plan unavailable or too large.");
     let plan = JSON.parse(raw).operator?.[0];
@@ -524,12 +560,12 @@ import { dashboardGold } from "./dashboard-gold.js";
     return {plan,ms:Math.round(performance.now()-start)};
   }
 
-  function exportParquet({sql:input, parameters}) {
-    const {sql, values} = validate(input, "gold", parameters);
+  function exportParquet({sql:input, parameters, interactive}) {
+    const {sql, values, source} = validate(input, "gold", parameters, interactive===true);
     // Export the original, full, typed query. The display projection and
     // preview limit never enter COPY. Drop the write buffer even on failure.
     try {
-      queryWithValues("COPY (\n" + sql + "\n) TO '" + output + "' (FORMAT PARQUET)", values);
+      queryWithValues("COPY (\n" + sql + "\n) TO '" + output + "' (FORMAT PARQUET)", values, source);
       return {bytes:db.copyFileToBuffer(output)};
     } finally {
       db.dropFile(output);
@@ -547,6 +583,10 @@ import { dashboardGold } from "./dashboard-gold.js";
         postMessage(result);
       } else if (status === "ready" && data.op === "run") {
         postMessage(run(data));
+      } else if (status === "ready" && data.op === "statements") {
+        postMessage(preflight(data.sql,tokenOffsets(data.sql),validate));
+      } else if (status === "ready" && data.op === "sessionView") {
+        postMessage(sessionView(data));
       } else if (status === "ready" && data.op === "dashboard") {
         postMessage(dashboardQuery(data.sql));
       } else if (status === "ready" && data.op === "scan" && typeof data.key === "string") {
@@ -568,7 +608,11 @@ import { dashboardGold } from "./dashboard-gold.js";
         throw Error("The worker isn't ready for that operation.");
       }
     } catch (err) {
-      const failure={error:String(err.message || err).slice(0, 1200)};
+      const failure={error:String(engineError(err).message || err).slice(0, 1200)};
+      if (err.location) {
+        failure.location=err.location;
+        failure.error="LINE "+err.location.line+" · "+failure.error;
+      }
       if (data?.op==="start" && data.reviewHeaders && err.mismatch) failure.mismatch=err.mismatch;
       postMessage(failure);
     }

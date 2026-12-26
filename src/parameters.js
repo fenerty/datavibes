@@ -114,8 +114,8 @@ export function validateValue(type, value) {
 // expression in the parsed statement, and no other placeholders are present.
 export function prepareParameters(input, parameters = []) {
   if (!Array.isArray(parameters) || parameters.length > 32) throw Error("Use up to 32 named parameters.");
-  const slots = new Map(), values = [];
-  if (!parameters.length) return {sql:input, slots, values};
+  const slots = new Map(), values = [], ranges = [];
+  if (!parameters.length) return {sql:input, slots, values, ranges};
   const definitions = new Map();
   for (const item of parameters) {
     if (!validName(item?.name) || definitions.has(item.name)) throw Error("Use distinct, valid parameter names.");
@@ -134,11 +134,13 @@ export function prepareParameters(input, parameters = []) {
     const prefix = input.slice(previous, start) + "(";
     const expr = "$" + binding.position + "::" + binding.cast + ")";
     sql += prefix + expr;
+    // Map diagnostics in the generated casts back to the exact editor marker.
+    ranges.push({start,end,from:sql.length-expr.length-1,to:sql.length});
     offset += encoder.encode(prefix).length;
     slots.set(offset, String(binding.position));
     offset += expr.length;
     previous = end;
   }
   if (values.length !== definitions.size) throw Error("Supply values only for named parameters in this statement.");
-  return {sql:sql + input.slice(previous), slots, values};
+  return {sql:sql + input.slice(previous), slots, values, ranges};
 }

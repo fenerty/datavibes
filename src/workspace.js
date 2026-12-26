@@ -79,11 +79,29 @@ export function hasParameters(w) {
     w.notebook?.parameters || w.organizer?.notebooks.some(b=>b.parameters)));
 }
 
+function readViz(source,target) {
+  if (source.viz!==undefined) {
+    const viz=record(source.viz);
+    target.viz={kind:choice(viz.kind,["Line","Bar"]),field:text(viz.field)};
+  }
+  return target;
+}
+
+export function versionedObjects(w) {
+  const books=[w.notebook,...(w.organizer?.notebooks ?? [])].filter(Boolean);
+  return [...w.drafts.filter(d=>d.folder!==undefined),...books,...books.flatMap(b=>b.cells),...(w.boards?.items ?? [])];
+}
+
+export function enhanced(w) {
+  return !!w && (w.identity!==undefined || w.drafts.some(d=>d.viz) || versionedObjects(w).some(item=>item.viz));
+}
+
 function readNotebook(value) {
   const book=record(value);
   const cells=list(book.cells,maxNotebookCells,1).map(cell=>{
     record(cell);
-    return {type:choice(cell.type,["sql","text"]),source:text(cell.source)};
+    const next={type:choice(cell.type,["sql","text"]),source:text(cell.source)};
+    return next.type==="sql"?readViz(cell,next):next;
   });
   const notebook={name:notebookName(book.name),cells,active:position(book.active,cells.length)};
   readParameters(book,notebook);
@@ -94,6 +112,7 @@ function readNotebook(value) {
 function readDraft(value) {
   const d = record(value);
   const draft = {title:text(d.title,256),sql:text(d.sql),original:text(d.original)};
+  readViz(d,draft);
   readParameters(d,draft);
   readParameters(d,draft,"originalParameters");
   // Unlike a notebook, a query at the root needs an explicit folder marker.
@@ -206,12 +225,19 @@ export function readWorkspace(input) {
   requireValue(panel!=="dashboard" || boards);
   requireValue(panel!=="notebook" || notebook);
   const organizer=readOrganizer(w.organizer,{panel,drafts,notebook,boards});
-  return {drafts,active:position(w.active,drafts.length),selected:text(w.selected,72),panel,pipeline,others,
+  const result={drafts,active:position(w.active,drafts.length),selected:text(w.selected,72),panel,pipeline,others,
     ...(boards?{boards}:{}),
     ...(notebook?{notebook}:{}),
     ...(organizer?{organizer}:{}),
     chart:w.chart===null?null:text(w.chart),
     status:choice(w.status??null,[null,"repeat","conflict","missing_key","invalid_measure","accepted"])};
+  if (w.identity!==undefined) {
+    const ids=list(w.identity,3000);
+    requireValue(ids.length===versionedObjects(result).length+1 && new Set(ids).size===ids.length);
+    requireValue(ids.every(id=>typeof id==="string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)));
+    result.identity=[...ids];
+  }
+  return result;
 }
 
 // Store only references to catalog objects. A null customSql means regenerate

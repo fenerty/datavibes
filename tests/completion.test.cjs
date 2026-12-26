@@ -50,3 +50,31 @@ test("SQL suggestions replace a complete word, bound menu size, and respect the 
   assert.equal(complete("SELECT r."," FROM silver.rides r",true,[{...rides,columns}]).length,40);
   assert.equal(complete("SELECT r.field_999"," FROM silver.rides r",true,[{...rides,columns}])[0].label,"field_999");
 });
+
+test("CTEs and derived tables expose their projected names and keep inner sources local",()=>{
+  const withQuery='WITH trips AS (SELECT id AS distance, "ride date" FROM silver.rides r) ';
+  assert.deepEqual(insertions(complete(withQuery+"SELECT x."," FROM trips AS x")),['"distance"','"ride date"']);
+  assert.deepEqual(insertions(complete(withQuery+"SELECT trips."," FROM trips")),['"distance"','"ride date"']);
+  assert.deepEqual(insertions(complete(withQuery+"SELECT r."," FROM trips x")),[]);
+  assert.deepEqual(insertions(complete(withQuery+"SELECT rides."," FROM trips x")),[]);
+  assert.deepEqual(insertions(complete(withQuery+"SELECT * FROM tri")),['"trips"']);
+  assert.deepEqual(insertions(complete(withQuery+', totals2 AS (SELECT distance AS days FROM trips) SELECT y.',
+    ' FROM totals2 y')),['"days"']);
+  assert.deepEqual(insertions(complete('SELECT b.',
+    ' FROM (SELECT ROUND(amount,2) AS dollars, count(*) AS "n, items" FROM gold.totals) b')),
+    ['"dollars"','"n, items"']);
+  assert.deepEqual(insertions(complete('SELECT q.',
+    ' FROM (SELECT t.id, t.amount FROM gold.totals t) AS q(code, revenue)')),['"code"','"revenue"']);
+  assert.deepEqual(insertions(complete('WITH q(code) AS (SELECT * FROM gold.totals) SELECT q.',
+    ' FROM q')),['"code"','"amount"']);
+  assert.deepEqual(insertions(complete('WITH q AS (SELECT r.* FROM silver.rides r) SELECT q.',
+    ' FROM q')),['"id"','"ride date"','"route ""id"""']);
+  assert.deepEqual(insertions(complete('WITH q AS (SELECT id FROM gold.totals x WHERE x.',
+    ') SELECT q.* FROM q')),['"id"','"amount"']);
+  assert.deepEqual(insertions(complete('SELECT p.',' FROM (SELECT amount FROM gold.totals) p JOIN silver.rides r ON 1=1')),
+    ['"amount"']);
+  assert.deepEqual(insertions(complete('SELECT p.', ' FROM (SELECT t.amount price FROM gold.totals AS t) AS p')),
+    ['"price"']);
+  assert.deepEqual(insertions(complete('SELECT p.',
+    ' FROM (SELECT id, \'FROM gold.totals\' AS label FROM silver.rides) p')),['"id"','"label"']);
+});

@@ -56,6 +56,10 @@ An editor draft becomes a named query by explicitly saving it to a folder. Its `
 
 ## SQL editing, parameters and history
 
+Interactive SQL can preflight up to ten read-only statements in the worker before running them serially. Bind values separately for each statement. Keep bounded result tabs in memory and stop on the first failure. Map diagnostics to source offsets. A user can explicitly name a read-only session view in this worker. No arbitrary writes or session dependencies in saved views. Replacing or stopping the worker discards these views. Sort, filter, chart, copy and CSV operate only on the labeled preview. Full Parquet reruns the selected statement. Treat spreadsheet formulas as text on copy and CSV download.
+
+Plain-text notes support a safe Markdown subset. Notebook exchange copies only reviewed SQL and text sources. Ignore outputs and metadata and never execute imports. Version 15 carries optional chart preferences and local revision identities. IDs refer to definitions, never to a permission or automatic history connection.
+
 Match repeat runs by the exact submitted SQL across source names, selections and notebook cells. Keep the name recorded at execution time. The same-SQL filter compares text alone and never captures bindings. It replaces the other filters on activation and clears when its last matching entry leaves the session.
 
 Keep the existing plain text editor and the worker's single read-only statement policy. Offer keyboard completion from the current catalog and SQL vocabulary. An explicit selection in the SQL editor runs only the selected text. Keep the complete document intact. Pipeline steps, view definitions and automatic previews have separate execution paths.
