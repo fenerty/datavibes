@@ -26,6 +26,7 @@
 .history-filters {margin-bottom:12px}
 .history-filters .search {margin:0;width:290px;max-width:100%;flex:0 1 290px}
 .history-filters #historyCount {margin-left:auto}
+#historySame {background:var(--wash);color:var(--blue);border-color:var(--action)}
 #historyList {border:1px solid var(--rule);border-radius:6px;overflow:auto;max-height:max(320px,100dvh - 250px)}
 .history-empty {text-align:center;padding:70px 12px}
 .history-empty p {margin:6px 0}
@@ -54,6 +55,8 @@
 #historyDetail dl {display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 18px}
 #historyDetail dt {color:var(--quiet)}
 #historyDetail dd {margin:0}
+#historyDetail dd small {display:block;color:var(--quiet)}
+#historyDetail dd .linkAction {margin-left:8px}
 #historyDetail p {margin:10px 0}
 #historyDetail pre {font:13px/20px var(--mono);white-space:pre-wrap;max-height:28dvh;overflow:auto;border-radius:5px;background:var(--fog);padding:10px;margin-bottom:12px}
 #historyDetail .history-error {color:var(--rust);max-height:130px}

@@ -178,6 +178,48 @@ test("selection runs exactly one statement for two periods, with independent bou
   await page.locator("#notice",{hasText:"unused"}).waitFor();
 });
 
+test("history finds exact statements across a query's first save without storing bindings",async t=>{
+  const {page,editor,dialog,cmd,value,result}=await session(t);
+  const sql="SELECT :token AS example";
+  await editor.fill(sql);
+  await value("token").fill("PRIVATE_FIRST");
+  await page.click("#run");
+  await result(["PRIVATE_FIRST"]);
+  await page.click("#saveQuery");
+  await dialog.getByLabel("Name",{exact:true}).fill("Saved comparison");
+  await cmd("Save");
+  await value("token").fill("PRIVATE_SECOND");
+  await page.click("#run");
+  await result(["PRIVATE_SECOND"]);
+  await editor.fill(sql+"2");
+  await page.click("#run");
+  await result(["PRIVATE_SECOND"]);
+  await page.click("#historyNav");
+  await page.fill("#historyFind","Saved comparison");
+  const runs=page.locator("#historyList tbody tr");
+  const details=page.locator("#historyDetail");
+  assert.equal(await runs.count(),2);
+  await runs.last().click();
+  assert.match(await details.innerText(),/Run 2 of 2/);
+  assert.match(await details.innerText(),/Values omitted from history/);
+  await details.getByRole("button",{name:"Show all 2 runs"}).press("Enter");
+  assert.equal(await page.inputValue("#historyFind"),"");
+  assert.deepEqual(await runs.locator(".history-link").allTextContents(),[sql,sql]);
+  assert.match(await runs.last().innerText(),/New query/);
+  await page.keyboard.press("Enter");
+  assert.match(await details.innerText(),/Saved comparison/);
+  await runs.last().click();
+  assert.match(await details.innerText(),/Run 1 of 2/);
+  assert.doesNotMatch(await page.innerText("#queryHistory"),/PRIVATE_/);
+  await page.selectOption("#historyFilter","Failed");
+  await page.getByRole("button",{name:"Clear filters"}).click();
+  assert.equal(await runs.count(),3);
+  await runs.nth(1).click();
+  await details.getByRole("button",{name:"Show all 2 runs"}).click();
+  await page.getByRole("button",{name:"Remove same SQL filter"}).click();
+  assert.equal(await runs.count(),3);
+});
+
 test("a query saves separate working and original types, never browser values, errors or history",
   {timeout:90000},async t=>{
   const {page,editor,dialog,cmd,type,value,result,save,reopen}=await session(t);

@@ -12,11 +12,17 @@ const duration=entry=>entry.ms.toLocaleString()+" ms";
 export function queryHistory({open,profile,editor}) {
   const list=$("historyList"), detail=$("historyDetail"), search=$("historyFind");
   const filter=$("historyFilter"), clear=$("clearHistory"), entries=[];
-  let origin;
+  const same=$("historySame");
+  let origin,statement;
+  function clearFilters() {
+    statement=undefined;
+    same.hidden=true;
+    filter.value=search.value="";
+  }
   function reset() {
     entries.length=0;
     origin=null;
-    filter.value=search.value="";
+    clearFilters();
     detail.hidden=true;
     list.replaceChildren();
     detail.replaceChildren();
@@ -34,6 +40,7 @@ export function queryHistory({open,profile,editor}) {
         error?.message.slice(0,2000);
       entries.unshift({sql,source,time,ms,types,selection,status,rows:data?.rows.length,more:data?.more,error:message});
       if (entries.length>limit) entries.pop();
+      if (statement!==undefined && !entries.some(e=>e.sql===statement)) clearFilters();
     };
   }
   function close() {
@@ -68,13 +75,32 @@ export function queryHistory({open,profile,editor}) {
     exit.setAttribute("aria-label","Close query details");
     head.append(node("h3","Query details"),exit);
     const info=node("dl");
-    const pair=(k,v)=>info.append(node("dt",k),node("dd",v));
+    const pair=(k,v)=>{
+      const value=node("dd",v);
+      info.append(node("dt",k),value);
+      return value;
+    };
     pair("Status",entry.status);
     pair("Source",entry.source);
     pair("Start time",new Date(entry.time).toLocaleString());
     pair("Duration",duration(entry));
     pair("Rows returned",entry.more?"First 200 shown":count(entry));
-    if (entry.types) pair("Parameters",entry.types.map(p=>":"+p.name+" · "+p.type).join(", "));
+    if (entry.types?.length) {
+      pair("Parameters",entry.types.map(p=>":"+p.name+" · "+p.type).join(", "))
+        .append(node("small","Values omitted from history."));
+    }
+    const repeats=entries.filter(e=>e.sql===entry.sql);
+    if (repeats.length>1) {
+      const position=pair("Same SQL","Run "+(repeats.length-repeats.indexOf(entry))+" of "+repeats.length);
+      if (statement===undefined || filter.value || search.value) {
+        position.append(button("Show all "+repeats.length+" runs",()=>{
+          clearFilters();
+          statement=entry.sql;
+          show();
+          list.querySelector(".history-link").focus();
+        },"linkAction"));
+      }
+    }
     const actions=node("div",null,"history-line");
     actions.append(button("Open in editor",()=>open(entry),"accent"));
     if (entry.status==="Finished") actions.append(button("Measure plan",()=>measure(entry)));
@@ -89,7 +115,9 @@ export function queryHistory({open,profile,editor}) {
   }
   function show() {
     const value=search.value.trim().toLowerCase();
-    const matches=entries.filter(e=>(!filter.value || e.status===filter.value) &&
+    same.hidden=statement===undefined;
+    const matches=entries.filter(e=>(statement===undefined || e.sql===statement) &&
+      (!filter.value || e.status===filter.value) &&
       (!value || e.sql.toLowerCase().includes(value) || e.source.toLowerCase().includes(value)));
     clear.disabled=!entries.length;
     list.replaceChildren();
@@ -101,7 +129,7 @@ export function queryHistory({open,profile,editor}) {
       const empty=node("div",null,"history-empty");
       if (entries.length) {
         empty.append(node("h3","No matching queries"),button("Clear filters",()=>{
-          filter.value=search.value="";
+          clearFilters();
           show();
           search.focus();
         }));
@@ -132,6 +160,11 @@ export function queryHistory({open,profile,editor}) {
   }
   filter.replaceChildren(new Option("All statuses",""),...states.map(name=>new Option(name,name)));
   search.oninput=filter.onchange=show;
+  same.onclick=()=>{
+    statement=undefined;
+    show();
+    search.focus();
+  };
   clear.onclick=()=>{
     modal("Clear query history?",node("p","Remove all "+entries.length+" runs from this session. Your queries, notebooks and open edits stay in place."));
     action("Cancel",dismiss);
