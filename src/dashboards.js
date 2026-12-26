@@ -318,11 +318,19 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
   function inspect(index) {
     const w=board().widgets[index],result=results[board().filters.length+index];
     if (!result?.sql) return modal(w.title,info(result?.error || "Load the dashboard to inspect data."));
-    const sql=result.sql;
+    const {sql,materialization}=result;
     const content=node("div",null,"dashDetails");
-    content.append(info(w.source+" · "+(result.error || (result.more?"First 200 rows":result.rows.length+" rows"))),
-      node("pre",sql,"readout"));
-    if (result.rows) content.append(grid(result.fields,result.rows,result.types));
+    const rowCount=n=>n.toLocaleString()+(n===1?" row":" rows");
+    let source=w.source;
+    if (result.error) source+=" · "+result.error;
+    else if (materialization?.mode==="live") source+=" · Live Gold view";
+    else if (materialization) {
+      const {mode,rows}=materialization;
+      source+=" · "+(mode==="built"?"Built":"Reused")+" Gold in memory · "+rowCount(rows)+" before dashboard filters";
+    }
+    content.append(info(source),node("pre",sql,"readout"));
+    if (result.rows) content.append(info("Query result · "+(result.more?"First 200 rows":rowCount(result.rows.length))),
+      grid(result.fields,result.rows,result.types));
     if (usedFilters(index).length)
       content.append(info("Edit SQL copies the selected filter values into a draft. Saved projects include drafts."));
     modal(w.title,content);

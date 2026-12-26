@@ -101,6 +101,10 @@ Try the [illustrated catalog exercise](https://datavibes.apf.fyi/guide/#catalog)
 
 ## Build a dashboard
 
+Dashboards automatically build small Gold tables in the tab’s memory so filters and charts can reuse the same results. Open **&lt;/&gt;** on a widget to see how it ran and compare the unfiltered Gold row count with the query result. Larger tables and time-dependent queries use the live view. Your SQL stays editable.
+
+After changing a file on disk, choose **Refresh** and apply the change. The visible dashboard rebuilds automatically. Other dashboards pick up new data or saved SQL changes when you open them. The temporary tables stay out of project files and browser storage. There is no background file watcher.
+
 Choose **Dashboards** in the cycling example. This adds a `gold.ride_log` view with one row per accepted ride and opens the cycling dashboard. Select the **Under 15 mi** bar to see the three rides that cover 36 miles. **Reset filters** returns to five rides and 91 miles.
 
 ![Cycling overview filtered to three short rides and 36 miles](site/guide/images/dashboard.png)
