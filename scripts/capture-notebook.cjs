@@ -13,7 +13,7 @@ async function captureNotebook({page,shot,open}) {
   const queries=[
     "SELECT sum(dv_value)::INT AS all_rows FROM silver.rides",
     "SELECT sum(DISTINCT dv_value)::INT AS by_distance FROM silver.rides",
-    "SELECT sum(dv_value)::INT AS by_ride FROM silver.rides WHERE dv_status = 'accepted'"
+    "SELECT sum(dv_value)::INT AS by_ride\nFROM silver.rides\nWHERE dv_status = 'accepted'"
   ];
   const sql=page.locator('.nb-cell[data-type="sql"]');
   for (const [i,query] of queries.entries()) {

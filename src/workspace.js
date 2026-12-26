@@ -96,7 +96,7 @@ export function enhanced(w) {
   return !!w && (w.identity!==undefined || w.drafts.some(d=>d.viz) || versionedObjects(w).some(item=>item.viz));
 }
 
-function readNotebook(value) {
+export function readNotebook(value) {
   const book=record(value);
   const cells=list(book.cells,maxNotebookCells,1).map(cell=>{
     record(cell);
@@ -109,7 +109,7 @@ function readNotebook(value) {
   return notebook;
 }
 
-function readDraft(value) {
+export function readDraft(value) {
   const d = record(value);
   const draft = {title:text(d.title,256),sql:text(d.sql),original:text(d.original)};
   readViz(d,draft);
@@ -236,6 +236,17 @@ export function readWorkspace(input) {
     requireValue(ids.length===versionedObjects(result).length+1 && new Set(ids).size===ids.length);
     requireValue(ids.every(id=>typeof id==="string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)));
     result.identity=[...ids];
+  }
+  if(w.bookmarks!==undefined) {
+    const bookmarks=record(w.bookmarks);
+    const members=new Set(result.identity?.slice(1));
+    requireValue(!!result.identity);
+    const readList=(names,max)=>{
+      const ids=list(names,max);
+      requireValue(ids.every(id=>members.has(id)) && new Set(ids).size===ids.length);
+      return [...ids];
+    };
+    result.bookmarks={favorites:readList(bookmarks.favorites,1100),recent:readList(bookmarks.recent,20)};
   }
   return result;
 }

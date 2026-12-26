@@ -41,6 +41,7 @@ export function resultPane(data,owner,changed,options={}) {
   const columns=select([["","All columns"],...fields.map((name,i)=>[String(i),name])]);
   columns.setAttribute("aria-label","Filter column");
   const series=measures(data);
+  const source=owner?.source;
   let sort=-1,dir=1,shown=rows,anchor,end;
   let measure=series.find(i=>fields[i]===owner?.viz?.field)??series[0];
   let mode=measure!==undefined && owner?.viz?.field===fields[measure]?owner.viz.kind:"Table";
@@ -49,7 +50,7 @@ export function resultPane(data,owner,changed,options={}) {
     mode=label;save();render();
   }));
   function save(){
-    if (!owner) return;
+    if (!owner || owner.source!==source || (owner.folder!==undefined && owner.sql!==owner.original)) return;
     if (mode==="Table") delete owner.viz;
     else owner.viz={kind:mode,field:fields[measure]};
     changed?.();

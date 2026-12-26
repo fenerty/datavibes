@@ -26,7 +26,7 @@ function iconButton(name,fn,path,cls="") {
   return b;
 }
 
-export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch,openQuery,openQuality,stop,startPipeline,saveProject,snapshot,changed,destination}) {
+export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch,openQuery,openQuality,stop,startPipeline,saveProject,snapshot,changed,destination,checkpoint,beforeDelete,openVersions}) {
   const root=$("dashboard"),head=$("dashHead"),filters=$("dashFilters"),canvas=$("dashGrid");
   const status=$("dashStatus"),panel=$("dashInspector");
   const plots=plotArea();
@@ -139,12 +139,17 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
   }
   function manage() {
     const {items,active}=state.boards;
-    manageBoard(board(),state.catalog,names().filter((_,i)=>i!==active),renderHeader,()=>{
+    manageBoard(board(),state.catalog,names().filter((_,i)=>i!==active),()=>{
+      renderHeader();
+      checkpoint("Updated "+board().name);
+    },async()=>{
+      if (!await beforeDelete("Dashboard",board())) return;
+      dismiss();
       items.splice(active,1);
       if (items.length) return choose(Math.min(active,items.length-1));
       restore();
       show();
-    });
+    },()=>openVersions("Dashboard",board()));
   }
   function empty() {
     const gold=state.catalog.filter(t=>t.layer==="gold");
@@ -186,6 +191,7 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
     const tools=node("div",null,"dashRow dashTools");
     const toggle=button(editing?"Done":"Edit",()=>{
       editing=!editing;
+      if(!editing) checkpoint("Edited "+current.name);
       renderHeader();
       redraw();
       $("dashEdit").focus({preventScroll:true});

@@ -68,10 +68,16 @@
         <div id="objectBody">
           <div class="object-head">
             <div id="objectPath"></div>
+            <button id="versionHistory">Version history</button>
             <div class="object-menu">
               <button id="createObject" class="accent" aria-expanded="false" aria-controls="objectKinds">Create</button>
               <div id="objectKinds" class="popList" hidden></div>
             </div>
+          </div>
+          <div id="objectScope" role="group" aria-label="Show workspace items">
+            <button aria-pressed="true">All</button>
+            <button aria-pressed="false">Favorites</button>
+            <button aria-pressed="false">Recents</button>
           </div>
           <div class="object-filters">
             <div class="search"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="m12 12 5 5"/></svg>
@@ -117,12 +123,17 @@
         </div>
       </section>
       <aside id="sidebar" aria-label="Catalog">
-        <h2>Catalog <span id="count"></span></h2>
+        <div id="sidebarTitle">
+          <h2>Catalog <span id="count"></span></h2>
+          <h2 hidden>Workspace</h2>
+          <button id="toggleFiles" aria-controls="fileTree" aria-expanded="false" hidden>Files</button>
+        </div>
         <div class="search">
           <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="m12 12 5 5"/></svg>
           <input id="find" type="search" aria-label="Filter catalog" placeholder="Find tables or columns" autocomplete="off" spellcheck="false">
         </div>
         <div id="tree"></div>
+        <div id="fileTree" role="group" aria-label="Workspace files" hidden></div>
         <p class="footnote" id="session"></p>
       </aside>
       <div id="steps" role="group" aria-label="Pipeline steps" hidden>
@@ -159,6 +170,7 @@
               <div id="nbFileMenu" class="popList" hidden>
                 <button id="nbImport">Import notebook</button>
                 <button id="nbExport">Export notebook</button>
+                <button id="nbVersions">Version history</button>
               </div>
             </div>
             <span id="nbEngine">DuckDB-Wasm</span>

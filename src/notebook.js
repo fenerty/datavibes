@@ -46,7 +46,7 @@ function previews(changed) {
   return {clear,render,reset:()=>sizes.clear()};
 }
 
-export function createNotebook({runBatch,stop,saveView,rename,changed,historyPanel,getCatalog,importBook}) {
+export function createNotebook({runBatch,stop,saveView,rename,changed,historyPanel,getCatalog,importBook,checkpoint}) {
   const name=$("notebookName"), all=$("runAll"), cells=$("nbCells"), feedback=$("nbFeedback");
   const views=new WeakMap(), results=previews(changed);
   const outline=$("nbIndex"), steps=$("nbSteps"), toggle=$("nbOutline");
@@ -459,6 +459,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
     root.onkeydown=e=>shortcut(e,cell);
     strip.onclick=e=>{if (e.target===strip || e.target===ordinal) focus(cell,true);};
     input.oninput=()=>{
+      if(cell.source!==input.value) delete cell.viz;
       cell.source=input.value;
       markOld(ui);
       update();
@@ -553,6 +554,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
   };
   name.onblur=()=>{
     if (!book) return;
+    if (previous!==book.name) checkpoint("Renamed "+book.name);
     if (name.hasAttribute("aria-invalid")) feedback.textContent="";
     name.value=book.name;
     name.removeAttribute("aria-invalid");

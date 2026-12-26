@@ -60,7 +60,7 @@ export function filename(name) {
   return (base || "Workspace")+".datavibes.json";
 }
 
-export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reopen,folder,saving,home,remember}) {
+export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reopen,folder,saving,home,remember,checkpoint,openVersions}) {
   const replaceFiles=()=>refreshFiles(state.project,install,snapshot);
   function saveProject() {
     const opener=document.activeElement;
@@ -80,6 +80,7 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
       const {json}=build();
       state.project.name=name.value.trim();
       download(json,filename(state.project.name));
+      if (kind.value==="workspace") checkpoint("Saved project");
       saving.changed();
       // Edge may briefly report a collapsed selection when a pointer-initiated
       // download returns focus, even though typing still replaces the range.
@@ -246,6 +247,7 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
     const menu=node("div",null,"menu");
     if (!window.localJobs) menu.append(button("Home",home),button(saving.remembered?"Workspace preferences":"Remember workspace",remember));
     menu.append(button("Save project",saveProject),button("Open project",openProject),
+      button("Version history",()=>openVersions()),
       button("Autosave and recovery",()=>saving.settings()),...(window.localJobs?[]:[button("Recovery copies",()=>saving.copies())]),
       button(state.project.folder?"Manage folder":"Connect folder",()=>folder()),
       ...(state.project.folder?[button("Refresh folder",()=>folder(true))]:[]),

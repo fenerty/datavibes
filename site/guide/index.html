@@ -391,7 +391,7 @@
           </ol>
           <figure>
             <a href="images/catalog-repaired.png" target="_blank" rel="noopener"><img src="images/catalog-repaired.png" width="1360" height="850" loading="lazy" alt="Gold ride log quality shows both expectations passing across five rows after the filter is restored."></a>
-            <figcaption>Both Gold checks now pass. Silver still contains six rows. Its checks show as unverified until you run them again, and its duplicate remains. To require a check before sharing, edit it and select <strong>Block dashboard export</strong>. Run checks again. An affected download waits for a pass, even if a previous job succeeded.</figcaption>
+            <figcaption>Both Gold checks now pass. Silver still contains six rows. Look for <strong>Checks not run</strong> until you run them again. The duplicate remains. To require a check before sharing, edit it and select <strong>Block dashboard export</strong>. Run checks again. An affected download waits for a pass, even if a previous job succeeded.</figcaption>
           </figure>
         </div>
       </section>
@@ -591,7 +591,9 @@ LIMIT 8</code></pre>
           <p>Choose <strong>+ Code</strong> for each of the three queries below. Copy one query into each cell, then choose <strong>Run all</strong>.</p>
           <pre><code>SELECT sum(dv_value)::INT AS all_rows FROM silver.rides</code></pre>
           <pre><code>SELECT sum(DISTINCT dv_value)::INT AS by_distance FROM silver.rides</code></pre>
-          <pre><code>SELECT sum(dv_value)::INT AS by_ride FROM silver.rides WHERE dv_status = 'accepted'</code></pre>
+          <pre><code>SELECT sum(dv_value)::INT AS by_ride
+FROM silver.rides
+WHERE dv_status = 'accepted'</code></pre>
           <figure>
             <a href="images/notebook.png" target="_blank" rel="noopener"><img src="images/notebook.png" width="1460" height="1160" loading="lazy" alt="A formatted heading and list above three SQL cells. Each query shows its own result, 104, 78 and 91 miles."></a>
             <figcaption>104 counts Thursday twice. 78 counts the 13-mile distance just once, losing Sunday’s separate ride. The Silver rule counts each ride ID once and returns 91.</figcaption>
@@ -655,6 +657,23 @@ WHERE dv_status = 'accepted'</code></pre>
           </figure>
           <p>Choose <strong>Restore saved SQL</strong> and run again to get 91. This replaces the working text and clears its Undo history. Leave <strong>Short rides</strong> open for <a href="#resume">chapter 12</a>. To keep the shorter distance rule instead, close Compare and choose <strong>Save query</strong>. In Workspace, use <strong>⋯ → Move</strong> to file the copy under <strong>Monthly reviews</strong>.</p>
           <aside><strong>Save the project before closing.</strong> <strong>Save query</strong> updates the saved SQL in this session. <strong>Save → Entire workspace → Download project</strong> keeps both saved SQL and unfinished edits on disk. Reopen the project and choose <strong>Run</strong> when you’re ready to see fresh results.</aside>
+        </div>
+        <div class="step">
+          <h3>Keep a version you can return to</h3>
+          <p>Try this optional detour on your own device. In <strong>Workspace</strong>, star a document to find it under <strong>Favorites</strong>. <strong>Recents</strong> lists documents you’ve opened. In the editor, choose <strong>Files</strong> to see the active document and its neighbors.</p>
+          <ol>
+            <li>With the 91-mile version saved, choose <strong>Workspace → Version history → Turn on history</strong>. Read what stays in this browser and choose <strong>Turn on</strong>.</li>
+            <li>Choose <strong>Save version</strong>, enter <strong>All accepted rides</strong> and save. Close the dialog. Open <strong>Short rides</strong>, add the distance condition again and choose <strong>Save query</strong>.</li>
+            <li>Return to <strong>Version history</strong>, select <strong>All accepted rides</strong> under <strong>Source version</strong> and choose <strong>Changes</strong>. You can compare with the current saved objects or a second version.</li>
+          </ol>
+          <figure>
+            <a href="images/version-history.png" target="_blank" rel="noopener"><img src="images/version-history.png" width="1360" height="850" loading="lazy" alt="The Changes tab shows the saved Short rides SQL beside a newer version with the extra distance condition highlighted."></a>
+            <figcaption>Choose Restore as copy to keep both queries. Trash can recover deleted documents while a retained version contains them. For chapter 12, remove the distance condition from Short rides and save again.</figcaption>
+          </figure>
+          <p>Use <strong>Save version</strong> to pin notebook edits. Saving a query, finishing a dashboard edit or downloading the full project can also create versions. Download the full project after turning history on. When you reopen it, choose <strong>Version history → Open history</strong>, pick the matching entry and choose <strong>Reconnect</strong>. Use <strong>Manage</strong> to disconnect or delete this browser’s history.</p>
+          <aside><strong>History is off by default.</strong> Each history holds up to 25 versions or 10 MiB. Older unpinned versions expire first. Clearing site data removes browser copies. Autosave and crash recovery have separate settings.</aside>
+          <p>To copy one document to another project, choose <strong>Download object</strong> and review the source before downloading. With history off, start from <strong>Export source</strong>. SQL, notes, names and filters can contain personal information. In the other project, choose <strong>Version history → Import version</strong>, review the <code>.version.json</code> file and choose <strong>Restore as copy</strong>. A dashboard needs compatible tables. Check SQL references yourself before running a copied query or notebook.</p>
+          <p>You can also select two <code>.version.json</code> files together in <strong>Import version</strong>. Choose <strong>Changes</strong> to compare without saving a history. The comparison matches document IDs, so an independent copy appears as a separate item.</p>
         </div>
       </section>
       <section id="resume">
@@ -748,7 +767,13 @@ WHERE dv_status = 'accepted'
             <li>Back in <strong>Query history</strong>, change <strong>All statuses</strong> to <strong>Failed</strong>. Select the first attempt to see the error about <code>distance</code>. You can reopen it to try the fix again.</li>
           </ol>
           <h3>Compare two results</h3>
-          <p>Run the corrected ride list followed by <code>SELECT count(*) FROM silver.rides WHERE dv_status = 'accepted';</code>. Open <strong>Result 1</strong> and select the miles header to sort. Filter by column, or Shift-click a second cell to copy a range. <strong>CSV</strong> downloads the filtered preview. <strong>Parquet</strong> reruns the full selected statement.</p>
+          <p>Choose <strong>Open in editor</strong>. Replace the failed query in the new tab with both statements below. Clear any selection and choose <strong>Run</strong>.</p>
+          <pre><code>SELECT weekday, dv_value::INT AS miles
+FROM silver.rides
+WHERE dv_status = 'accepted'
+ORDER BY ride_id;
+SELECT count(*) AS rides FROM silver.rides WHERE dv_status = 'accepted';</code></pre>
+          <p>Open <strong>Result 1</strong> and select the miles header to sort. Filter by column, or click a cell, Shift-click another and choose <strong>Copy selection</strong>. <strong>CSV</strong> downloads the filtered preview. <strong>Parquet</strong> reruns the full selected statement.</p>
           <figure><a href="images/editor-results.png" target="_blank" rel="noopener"><img src="images/editor-results.png" width="1360" height="850" loading="lazy" alt="The first of two result tabs shows five accepted rides sorted by miles."></a>
             <figcaption>Choose Bar or Line to chart up to 200 preview rows. To reuse a parameter-free read over saved tables, choose Session view and name it. Query <code>session.my_result</code> until you stop or replace the engine.</figcaption>
           </figure>

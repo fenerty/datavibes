@@ -17,6 +17,7 @@ import { keyOf, examples, demoQueries, queryOf, recipe, maxProjectBytes, quoted,
 import {resultPane} from "./result-pane.js";
 import {gotoError} from "./editor-error.js";
 import {objectIdentity} from "./identity.js";
+import {versionHistory} from "./versions.js";
 import {field,textbox} from "./ui.js";
 import { $, button, node, grid, paint, measures, chart, modal, action, dismiss, download, clearDownloads, problem, dialogSignal } from "./ui.js";
 import { snapshotFolder, reviewFolder } from "./folder-review.js";
@@ -52,7 +53,9 @@ const table = key => state.catalog.find(t=>keyOf(t)===key);
 const current = () => table(state.selected);
 const selectedView = () => state.project.views.find(t=>keyOf(t)===state.selected);
 const saving=createSaving(state,snapshot,(spec,meta)=>form.confirmOpen(spec,meta));
-const form = dialogs(state,{install,reset,snapshot,organizer:()=>objects.snapshot(),saving,home:()=>recent.home(),remember:()=>recent.settings(),otherPipelines:()=>builder.list(),reopen:i=>builder.reopen(i)});
+const checkpoint=label=>versions.checkpoint(label);
+const openVersions=(type,item)=>versions.open(type,item).catch(problem);
+const form = dialogs(state,{install,reset,snapshot,organizer:()=>objects.snapshot(),saving,home:()=>recent.home(),remember:()=>recent.settings(),otherPipelines:()=>builder.list(),reopen:i=>builder.reopen(i),checkpoint,openVersions});
 let engine, job, result, panel = "editor";
 const sessionTables=()=>engine && !engine.closed?engine.views || []:[];
 const dismissCompletion=attachCompletion(editor,()=>state.catalog.concat(sessionTables()));
@@ -70,10 +73,11 @@ const historyPanel=queryHistory({
   profile:(sql,parameters)=>{profiler.open();execute("profile",sql,undefined,{parameters});}
 });
 const notebook=createNotebook({runBatch,stop:()=>job?.close(),saveView:form.saveView,historyPanel,getCatalog:()=>state.catalog.concat(sessionTables()),
-  importBook:doc=>objects.importBook(doc),
+  importBook:doc=>objects.importBook(doc),checkpoint,
   rename:(book,name)=>objects.renameBook(book,name),changed:saving.changed});
 const openQuality=(key,column,rule)=>explorer.start(key,"quality",column,rule);
 const boards=dashboards(state,{table,install,updateTabs:()=>objects.updateTabs(),queryBatch,openQuery,openQuality,show:()=>showPanel("dashboard"),changed:saving.changed,
+  checkpoint,beforeDelete:(type,item)=>versions.beforeDelete(type,item),openVersions,
   destination:()=>objects.destination(),stop:()=>job?.close(),startPipeline:()=>$("pipeline").click(),saveProject:form.saveProject,snapshot});
 const explorer=catalogNavigation({state,drawCatalog,showPanel,openQuery,boards,busy:()=>!!job});
 const builder = pipeline(state,{execute,install,dropResult,showSQL,enterEditor:()=>showPanel("editor"),
@@ -81,11 +85,14 @@ const builder = pipeline(state,{execute,install,dropResult,showSQL,enterEditor:(
   importFiles:form.importFiles,createDashboard:boards.create});
 const positions=new WeakMap();
 const objects=workspaceObjects(state,{boards,notebook,showPanel,selectDraft,changed:saving.changed,positions,rememberPosition,
+  identity,versions:openVersions,checkpoint,beforeDelete:(type,item)=>versions.beforeDelete(type,item),historyOn:()=>versions.enabled,
   validateWorkspace:transform=>projectDocument(state.project,state.catalog,identity.stamp(transform(snapshot()))),
   closeQuery(item){
     inputs.forget(item);
     if (item===state.drafts[state.active] && item.parameters) dropResult();
   }});
+const versions=versionHistory({state,snapshot,identity,objects,changed:saving.changed});
+$("nbVersions").onclick=()=>openVersions("Notebook",notebook.snapshot());
 const recent=recentWorkspaces(state,{objects,saving,form,snapshot,install});
 function rememberPosition() {
   const draft=state.drafts[state.active];
@@ -118,7 +125,7 @@ function snapshot() {
   const series=builder.active && result && $("results").querySelector(".measure select");
   return identity.stamp({...builder.snapshot(),boards:state.boards,panel:builder.active?"pipeline":panel==="history"?"editor":panel==="profile"?"columns":
     panel==="dashboard" && !state.boards?"editor":panel,
-    selected:state.selected,drafts:state.drafts,active:state.active,notebook:notebook.snapshot(),organizer:objects.snapshot(),
+    selected:state.selected,drafts:state.drafts,active:state.active,notebook:notebook.snapshot(),organizer:objects.snapshot(),bookmarks:objects.bookmarks(),
     chart:series?result.fields[Number(series.value)]:null,status:result?.status??null});
 }
 
@@ -160,6 +167,7 @@ function busy(active, message) {
   $("queryParameters").inert=$("queryHistory").inert=$("insertParameter").disabled=active;
   if (active) dismissCompletion();
   $("openTabs").inert=$("objectBrowser").inert=active;
+  $("fileTree").inert=$("toggleFiles").disabled=active;
   for (const element of document.querySelectorAll("#home, nav button, #saveQuery, #compareQuery, #tree button, #examples, #reset, #queryTable, #saveView, #download, #import, #refresh, #saveProject, #saveStatus, #reviewCopies, #searchAll, #layerBadge, #inspect button:not([role=tab][aria-selected=true]), #about, #actions button, #close"))
     element.disabled = active;
   editor.readOnly = active;
@@ -283,6 +291,7 @@ async function install(project,{
     if (replace) attempts.reset();
     if (replace && !sameProject) {
       state.lastFullSQL=null;
+      versions.reset();
       identity.reset(workspace);
       historyPanel.reset();
       inputs.show(null);
@@ -299,9 +308,9 @@ async function install(project,{
     else if (commitChanges) commitChanges();
     else if (!guidedSave) builder.extend(catalog,imported);
     if (replace) {
-      objects.restore(sameProject?objects.snapshot():workspace?.organizer ?? initialFolders);
+      objects.restore(sameProject?objects.snapshot():workspace?.organizer ?? initialFolders,workspace?.bookmarks,!!sameProject);
       notebook.restore(sameProject?notebook.snapshot():workspace?.notebook);
-      boards.restore(workspace?.boards,!!sameProject);
+      boards.restore(sameProject?state.boards:workspace?.boards,!!sameProject);
       state.tutorial = project.demo && !expected ? project.views : null;
       state.drafts = [];
       state.active = 0;
@@ -566,7 +575,7 @@ function drawCatalog() {
   } else $("path").append(node("strong","New workspace"));
   $("layerBadge").hidden = !t;
   $("queryTable").disabled = !t || !!job;
-  $("browse").textContent = t?"Catalog · "+state.selected:"Browse tables";
+  if ($("fileTree").hidden) $("browse").textContent = t?"Catalog · "+state.selected:"Browse tables";
 }
 function choose(key,column) {
   const isTab=["sample","profile","quality","lineage"].includes(panel);
@@ -778,6 +787,7 @@ function reset(restart=true) {
   boards.restore();
   dismiss();
   clearDownloads();
+  versions.reset();
   identity.reset();
   Object.assign(state,{project:blank(),quality:[],lastFullSQL:null,qualityRun:null,catalog:[],selected:"",version:"",drafts:[],active:0,tutorial:null});
   $("find").value = "";
