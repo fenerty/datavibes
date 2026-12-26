@@ -100,6 +100,12 @@ A coding agent can read any inputs, terminal output, diagnostics, screenshots, a
 
 For independent grading, withhold test data, expected results, and grader code. Review and freeze the submission first. Run only its declarative definitions with a trusted runner and resource limits. The checks included by a submission can demonstrate its intent but can also be changed by the author.
 
+## Native Python notebooks
+
+The optional notebook launcher runs trusted Python with your operating system permissions, including access to files, processes and the network. An offline browser and [isolated interpreter startup](https://docs.python.org/3/using/cmdline.html#cmdoption-I) do not sandbox native code. Use a trusted checkout, browser and interpreter. Review every cell and data transfer. Do not run untrusted submissions or agent output on your machine. Use a separately isolated environment for untrusted work. Stop, restart and close cannot reverse side effects or guarantee removal of descendants created by user code.
+
+Opening or importing Python source grants no permission to execute it. A dedicated window requires a new confirmation for each Python run. A batch may contain multiple reviewed cells. The launcher limits its protocol messages and captured output, not total machine resource usage. The interpreter can retain variables and data from earlier approved runs until reset. Review source text before sharing projects, Git patches and notebooks.
+
 ## Local Jobs window
 
 The [launcher](docs/LAUNCHER.md) grants one dedicated window access to a fixed native job. It uses a temporary, offline Chromium context, serves a fixed document by intercepting navigation and starts no network listener. The `datavibes.invalid` address is internal to that context. Ordinary web pages, the downloaded HTML, individual project files and imported histories have no such capability. Close the window when done. Crash recovery in this temporary profile is unavailable. Save edits to a file.

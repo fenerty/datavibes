@@ -6,6 +6,7 @@ module.exports = {
   objects: ["workspace-objects","compare-query","version-history"],
   git: ["git-changes"],
   notebook: ["notebook","notebook-error","notebook-chart"],
+  python: ["notebook-python"],
   jobs: ["jobs-python","jobs-dbt","jobs-failure","jobs-repair","jobs-compare","jobs-confirm","jobs-result"],
   workspace: ["workspace", "prepare", "gold", "dashboard", "edit", "export", "project"],
   reports: ["report-pages","report-scope","report-filtered","report-gold","report-refresh"],

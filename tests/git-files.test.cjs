@@ -54,6 +54,26 @@ test("Git projects only deterministic, selected definitions and retains cell ide
   assert.equal(gitFiles([initial]).get(bookPath+"003.md"),"# Rides\nWhy 91?\n");
 });
 
+test("changing one SQL cell to Python replaces only its source file and notebook index",()=>{
+  const initial=book("Rides");
+  const base=gitFiles([initial]);
+  initial.source.cells[1]={type:"python",source:"miles = 91\r\npublish([{'miles': miles}])",
+    trusted:true,interpreter:"PRIVATE_PATH",output:"PRIVATE_RESULT",file:"../run.cmd"};
+  const next=gitFiles([initial]);
+  const filename=id(4)+".py";
+  assert.equal(next.get(bookPath+filename),"miles = 91\npublish([{'miles': miles}])\n");
+  assert.equal(JSON.parse(next.get(bookPath+"notebook.json")).cells[1].file,filename);
+  const changes=gitChanges(base,next);
+  assert.deepEqual(changes.map(c=>[c.path,c.status]),[
+    [bookPath+filename,"Added"],[bookPath+id(4)+".sql","Deleted"],[bookPath+"notebook.json","Modified"]]);
+  const patch=gitPatch(changes);
+  assert.match(patch,/new file mode 100644/);
+  assert.doesNotMatch(patch,/PRIVATE_|run\.cmd|trusted|100755/);
+  assert.throws(()=>gitChanges(base,new Map([[bookPath+filename+".cmd","invalid\n"]])),/Invalid/);
+  initial.source.cells[1].type="shell";
+  assert.throws(()=>gitFiles([initial]),/workspace/);
+});
+
 test("Git source paths reject traversal, collisions, changed patches and oversized text",()=>{
   const q=query(15),n=book("Test");
   for(const bad of ["../.git/config","../../src/app.js",id(2)+"\n",id(8).toUpperCase()]){

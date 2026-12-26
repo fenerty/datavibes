@@ -3,7 +3,7 @@ import {sourceFor,changedSpan,maxArchiveBytes} from "./version-source.js";
 // Never use a document name, logical folder or supplied file name as a path.
 const idPattern=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const uuid=value=>typeof value==="string" && idPattern.test(value);
-const extensions={text:"md",sql:"sql"};
+const extensions={text:"md",sql:"sql",python:"py"};
 const maxFiles=3500;
 export const maxGitChanges=maxFiles*2;
 const tooLarge="Choose fewer documents. Each side of a Git review can contain up to 10 MiB of source files.";

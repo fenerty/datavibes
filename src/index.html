@@ -162,7 +162,7 @@
           <button id="queryTable">Query table</button>
         </div>
         <p id="notice" role="alert" hidden></p>
-        <section id="notebookPanel" aria-label="SQL notebook" hidden>
+        <section id="notebookPanel" aria-label="Notebook" hidden>
           <div class="nb-head">
             <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="2" width="13" height="16" rx="1.5"/><path d="M2 6h4m-4 4h4m-4 4h4M9 6h5"/></svg>
             <input id="notebookName" maxlength="80" aria-label="Notebook name" title="Rename notebook" autocomplete="off" spellcheck="false">
@@ -175,6 +175,7 @@
               </div>
             </div>
             <span id="nbEngine">DuckDB-Wasm</span>
+            <button id="nbPython" hidden>Python</button>
             <button id="nbOutline" title="Notebook outline" aria-label="Notebook outline" aria-controls="nbIndex" aria-expanded="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 4h2m3 0h11M2 10h2m3 0h11M2 16h2m3 0h11"/></svg></button>
             <button id="nbHelp" aria-label="Notebook shortcuts" title="Notebook shortcuts"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="1.5" y="4" width="17" height="12" rx="2"/><path d="M4 8h1m2 0h1m2 0h1m2 0h2M4 10.5h1m2 0h1m2 0h1m2 0h2M6 13h8"/></svg></button>
             <button id="runAll" class="primary">Run all</button>

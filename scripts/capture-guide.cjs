@@ -52,7 +52,7 @@ async function capture(browser, group) {
 (async()=>{
   const selected=process.argv.slice(2);
   // Native Python/dbt example requires an explicit command and interpreter paths.
-  if (!selected.length) selected.push(...Object.keys(groups).filter(name=>name!=="jobs"));
+  if (!selected.length) selected.push(...Object.keys(groups).filter(name=>!["jobs","python"].includes(name)));
   if (selected.some(group=>!Object.hasOwn(groups,group))) throw Error("Choose a capture group from "+Object.keys(groups).join(", "));
   const browser=await chromium.launch({headless:true,chromiumSandbox:true,executablePath:process.env.DV_BROWSER||undefined});
   try {

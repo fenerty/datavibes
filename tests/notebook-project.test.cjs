@@ -61,13 +61,43 @@ test("version 9 keeps explicit jobs and checks without upgrading older workspace
   assert.throws(()=>parseRecipe(JSON.stringify({...spec,jobs:{...jobs,script:"ignored"}})),/job history/);
 });
 
+test("version 16 preserves Python source in active or filed notebooks without runtime privileges",()=>{
+  const mixed={name:"Distance analysis",active:2,cells:[
+    {type:"text",source:"# Count rides"},
+    {type:"sql",source:"SELECT :minimum AS miles",viz:{kind:"Bar",field:"miles"}},
+    {type:"python",source:"publish(sql_rows)"}
+  ],parameters:[{name:"minimum",type:"number"}]};
+  for(const active of [true,false]){
+    const w=structuredClone(workspace);
+    const untrusted=structuredClone(mixed);
+    Object.assign(untrusted,{trusted:true,interpreter:"PRIVATE_PATH",publish:["PRIVATE_ROWS"]});
+    untrusted.parameters[0].value="PRIVATE_VALUE";
+    Object.assign(untrusted.cells[2],{runOnOpen:true,session:"PRIVATE_TICKET",sql_rows:["PRIVATE_ROWS"],
+      text:"PRIVATE_STDOUT",viz:{kind:"Line",field:"PRIVATE_FIELD"}});
+    if(active) w.notebook=untrusted;
+    else w.organizer={folders:[],current:0,notebooks:[untrusted]};
+    const {spec,json}=projectDocument(empty,[],w);
+    assert.equal(spec.version,16);
+    assert.doesNotMatch(json,/PRIVATE_|trusted|runOnOpen/);
+    assert.deepEqual(parseRecipe(json),spec);
+    assert.deepEqual(active?spec.workspace.notebook:spec.workspace.organizer.notebooks[0],mixed);
+    assert.deepEqual(parseRecipe(JSON.stringify({...spec,workspace:w})),spec);
+    assert.throws(()=>parseRecipe(JSON.stringify({...spec,version:15})),/Python/);
+    untrusted.cells[2].source="x".repeat(16001);
+    assert.throws(()=>parseRecipe(JSON.stringify({...spec,workspace:w})),/workspace/);
+  }
+  const previous=projectDocument(empty,[],workspace);
+  assert.equal(previous.spec.version,9);
+  assert.throws(()=>parseRecipe(JSON.stringify({...previous.spec,version:16})),/Python/);
+});
+
 test("reject invalid notebooks, selections and oversized sources before replacing a workspace",()=>{
   const {spec}=projectDocument(empty,[],workspace);
   assert.throws(()=>readWorkspace({...workspace,notebook:undefined}));
   for (const change of [
     {name:" "},{name:"line\nbreak"},{name:"a".repeat(81)},{active:-1},{active:0.5},{active:3},
     {cells:[]},{cells:Array(101).fill(notebook.cells[0])},
-    ...[null,{type:"python",source:"pass"},{type:"text",source:0},{type:"text",source:"a\0b"},
+    ...[null,{type:"scala",source:"pass"},{type:"text",source:0},{type:"text",source:"a\0b"},
       {type:"sql",source:"a".repeat(16001)}].map(cell=>({cells:[cell],active:0}))
   ]) {
     const w={...workspace,notebook:{...notebook,...change}};

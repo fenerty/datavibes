@@ -140,15 +140,16 @@ export function chart(result) {
 
 // Preserve the native text editor for shortcuts and accessibility.
 // Use text nodes for every token, including strings and column names.
-export function paint(input=$("sql"), lines=$("lines"), code=$("paint")) {
+export function paint(input=$("sql"), lines=$("lines"), code=$("paint"),language="sql") {
   const text = input.value;
   lines.textContent = text.split("\n").map((_,i)=>i+1).join("\n");
   const tokens = /--[^\n]*|\/\*[\s\S]*?\*\/|'(?:''|[^'])*'|"(?:""|[^"])*"|\b(?:select|where|from|like|group|order|by|join|left|inner|right|on|case|when|then|else|end|distinct|as|asc|desc|and|or|not|is|null|in|limit|offset|sum|avg|count|min|max|cast|try_cast|round|nullif|coalesce|using|with|over|partition|between|having|union|all|filter|qualify|row_number|except|true|false)\b|\b\d+\.?\d*\b/gi;
   code.replaceChildren();
   let index = 0;
-  const names=markers(text);
+  const names=language==="python"?[]:markers(text);
+  const python=/#.*|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|\b(?:False|True|None|and|as|assert|async|await|break|class|continue|def|del|elif|else|except|finally|for|from|if|import|in|is|lambda|not|or|pass|raise|return|try|while|with|yield)\b|\b\d+(?:\.\d+)?\b/g;
   let marker=0;
-  for (const token of text.matchAll(tokens)) {
+  for (const token of text.matchAll(language==="python"?python:tokens)) {
     while (marker<names.length && names[marker].start<=token.index) {
       const {start,end}=names[marker++];
       if (start<index) continue;
@@ -157,7 +158,7 @@ export function paint(input=$("sql"), lines=$("lines"), code=$("paint")) {
     }
     if (token.index<index) continue;
     const s = token[0];
-    const cls = /^[-/]/.test(s)?"comment":/^['"]/.test(s)?"literal":/^\d/.test(s)?"number":"keyword";
+    const cls = /^[-/#]/.test(s)?"comment":/^['"]/.test(s)?"literal":/^\d/.test(s)?"number":"keyword";
     code.append(text.slice(index,token.index),node("span",s,cls));
     index = token.index + s.length;
   }

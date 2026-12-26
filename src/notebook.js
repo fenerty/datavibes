@@ -1,4 +1,5 @@
 import { $, node, button, select, paint, modal, disclosure, picker, field, dialogSignal, action, dismiss, download } from "./ui.js";
+import { insertText } from "./dom.js";
 import { readNotebookSource,writeNotebookSource } from "./notebook-source.js";
 import { noteBlocks } from "./notebook-notes.js";
 import { gotoError } from "./editor-error.js";
@@ -10,6 +11,9 @@ import { attachCompletion } from "./completion.js";
 import { parameterBar } from "./parameter-bar.js";
 import { markerNames } from "./parameters.js";
 
+import {notebookPython,rowCount} from "./notebook-python.js";
+
+const languageName=cell=>({sql:"SQL",python:"Python",text:"Text"})[cell.type];
 function blank(type="sql") {
   return {type,source:""};
 }
@@ -51,6 +55,25 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
   const views=new WeakMap(), results=previews(changed);
   const outline=$("nbIndex"), steps=$("nbSteps"), toggle=$("nbOutline");
   let book,running=false;
+  const python=notebookPython({runBatch,clear:clearOutputs,stale:markStale,getBook:()=>book,view:cell=>views.get(cell),
+    forgetTable(){
+      for(const item of book.cells){
+        const ui=view(item);
+        if (ui.readsPython || ui.published) markOld(ui);
+      }
+    }});
+  function clearOutputs(){
+    for(const cell of book.cells){results.clear(view(cell));markOld(view(cell));}
+    feedback.replaceChildren();
+  }
+  function markStale(){
+    if(book) for(const cell of book.cells) markOld(view(cell));
+  }
+  function interrupt(){
+    python.reset();
+    markStale();
+    stop();
+  }
   // Formatting changes cell height. Keep the source in place until the
   // pointer action that moved focus (including + Code) can finish.
   let pressing=false,pendingNote;
@@ -66,7 +89,10 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
   const inputs=parameterBar($("nbParameters"),(key,edit)=>{
     feedback.replaceChildren();
     for (const cell of book.cells) {
-      if (cell.type==="sql" && markerNames(cell.source).includes(key)) markOld(view(cell));
+      if (cell.type==="sql" && markerNames(cell.source).includes(key)) {
+        python.edited(cell);
+        markOld(view(cell));
+      }
     }
     if (edit) changed();
   });
@@ -93,7 +119,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
         entry.append(node("span"),node("span"),node("small"));
         ui.step=entry;
       }
-      const line=cell.source.trim().split("\n",1)[0].replace(/^#{1,6}\s+/,"") || (cell.type==="sql"?"SQL":"Text");
+      const line=cell.source.trim().split("\n",1)[0].replace(/^#{1,6}\s+/,"") || languageName(cell);
       ui.step.firstChild.textContent=i+1;
       ui.step.children[1].textContent=line.slice(0,120);
       ui.step.lastChild.textContent=ui.status.textContent;
@@ -143,23 +169,24 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
     $("nbParameters").inert=running;
     const full=book.cells.length>=maxNotebookCells;
     $("addSql").disabled=$("addText").disabled=running || full;
-    const ready=book.cells.some(cell=>cell.type==="sql" && cell.source.trim());
+    python.update(running);
+    const ready=book.cells.some(cell=>cell.type!=="text" && cell.source.trim());
     all.disabled=!running && !ready;
     $("nbFile").disabled=running;
-    all.title=running?"Stop execution":ready?"Run SQL cells in order":"Enter SQL to run this notebook";
+    all.title=running?"Stop execution":ready?"Run code cells in order":"Enter code to run this notebook";
     book.cells.forEach((cell,i)=>{
       const ui=view(cell);
       ui.ordinal.textContent=i+1;
       if (!ui.output.hidden) ui.output.firstChild.setAttribute("aria-label","Cell "+(i+1)+" results");
       ui.root.setAttribute("aria-label","Cell "+(i+1));
-      ui.input.setAttribute("aria-label",(cell.type==="sql"?"SQL":"Text")+" cell "+(i+1));
+      ui.input.setAttribute("aria-label",languageName(cell)+" cell "+(i+1));
       ui.root.classList.toggle("active",i===book.active);
       ui.up.disabled=i===0;
       ui.down.disabled=i===book.cells.length-1;
       ui.above.disabled=i===0;
       ui.below.disabled=i===book.cells.length-1;
       ui.run.disabled=running || !cell.source.trim();
-      ui.save.disabled=!cell.source.trim();
+      ui.save.disabled=ui.bind.disabled=!cell.source.trim();
       ui.more.disabled=ui.kind.disabled=ui.input.readOnly=running;
       ui.insert.hidden=full || i===book.cells.length-1;
       for (const b of ui.insert.children) b.disabled=running;
@@ -167,7 +194,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
     drawOutline();
   }
 
-  function insert(at,cell=blank()) {
+  function insert(at,cell=blank(python.language)) {
     if (running) return;
     if (book.cells.length>=maxNotebookCells) {
       feedback.textContent="This notebook has 100 cells. Remove a cell to add another.";
@@ -199,13 +226,14 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
   }
 
   function remove(cell) {
+    python.edited(cell);
     const at=index(cell);
     results.clear(view(cell));
     view(cell).root.remove();
     book.cells.splice(at,1);
     let placeholder;
     if (!book.cells.length) {
-      placeholder=blank();
+      placeholder=blank(python.language);
       book.cells.push(placeholder);
       cells.append(createCell(placeholder));
     }
@@ -232,16 +260,17 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
   }
 
   function invalidate() {
+    python.reset();
     if (!book) return;
     feedback.replaceChildren();
     for (const cell of book.cells) markOld(view(cell));
   }
 
-  async function run(selected,advance=false,forceInsert=false) {
+  async function run(selected,advance=false,forceInsert=false,capture=false) {
     if (running) return;
-    const queue=selected.filter(cell=>cell.type==="sql" && cell.source.trim());
+    const queue=selected.filter(cell=>cell.type!=="text" && cell.source.trim());
     if (!queue.length && selected.length!==1) {
-      feedback.textContent="No SQL to run in this range.";
+      feedback.textContent="No code to run in this range.";
       return;
     }
     const single=selected!==book.cells && selected.length===1;
@@ -252,11 +281,14 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
       // value must remain focusable, and no earlier cell should run first.
       const bindings=new Map();
       try {
-        for (const item of queue) bindings.set(item,inputs.bind(item.source));
+        for (const item of queue) if(item.type==="sql") bindings.set(item,inputs.bind(item.source));
       } catch (error) {
         feedback.textContent=error.message;
         return;
       }
+      const native=queue.filter(c=>c.type==="python");
+      const grant=native.length?await python.authorize(native):null;
+      if(origin!==book || (native.length && !grant)) return;
       running=true;
       feedback.replaceChildren();
       all.textContent="Stop";
@@ -264,22 +296,47 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
       refresh();
       for (const item of queue) markOld(view(item),"Queued");
       try {
-        await runBatch(async request=>{
+        await runBatch(async (_request,closed,engine)=>{
           for (cell of queue) {
             if (origin!==book) return;
             const ui=view(cell);
             results.clear(ui);
             setStatus(ui,"Running…","running");
+            if(closed()) throw Error("Stopped.");
+            if(cell.type==="python"){
+              const start=performance.now();
+              const {text,table,order}=await python.execute(cell,grant,engine);
+              if(origin!==book || closed()) throw Error("Stopped.");
+              ui.published=!!table;
+              if(table){
+                for(const other of book.cells) if(other!==cell && view(other).readsPython) markOld(view(other));
+                results.render(ui,{...table,rows:table.rows.slice(0,200),more:table.rows.length>200},null);
+              }
+              if(text){
+                ui.output.hidden=false;
+                ui.output.prepend(node("pre",text,"nb-stdout"));
+              }
+              setStatus(ui,"✓ ["+order+"] · "+Math.round(performance.now()-start)+" ms"+(table?" · python.result · "+rowCount(table):""),"done");
+              continue;
+            }
             const parameters=bindings.get(cell);
             const record=historyPanel.start(cell.source,book.name+" · Cell "+(index(cell)+1),parameters);
             let data;
-            try {data=await request(cell.source,parameters,true);}
-            catch (error) {if (book===origin) record(null,error);throw error;}
+            // A conversion error can quote a value from python.result.
+            // Keep the diagnostic in the cell, outside query history.
+            const privateTable=python.hasTable;
+            try {data=await python.sql(engine,cell,parameters,capture);}
+            catch (error) {
+              if (book===origin) record(null,privateTable && error.message!=="Stopped."?
+                Error("Inspect the failed notebook cell. Error details may contain Python values."):error);
+              throw error;
+            }
             if (origin!==book) return;
             record(data);
+            ui.readsPython=data.depends?.includes("python.result");
             results.render(ui,data,cell);
             const rows=data.more?"First 200 rows":data.rows.length+(data.rows.length===1?" row":" rows");
-            setStatus(ui,"✓ "+data.ms+" ms · "+rows,"done");
+            setStatus(ui,"✓ "+data.ms+" ms · "+(capture?rowCount(python.transfer)+" for Python":rows),"done");
           }
         },"Running notebook…");
       } catch (e) {
@@ -296,6 +353,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
         }
         for (const skipped of queue.slice(queue.indexOf(cell)+1)) markOld(view(skipped),"Not run");
       } finally {
+        grant?.finish();
         if (origin===book) {
           running=false;
           all.textContent="Run all";
@@ -336,6 +394,16 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
       e.preventDefault();
       return run([cell],e.shiftKey || e.altKey,e.altKey);
     }
+    if (!command && cell.type==="python" && key==="enter") {
+      const input=ui.input;
+      const line=input.value.slice(0,input.selectionStart).split("\n").at(-1);
+      const indent=line.match(/^[ \t]*/)[0]+(line.trimEnd().endsWith(":")?"    ":"");
+      if(indent && input.value.length-(input.selectionEnd-input.selectionStart)+indent.length+1<=input.maxLength){
+        e.preventDefault();
+        insertText(input,input.selectionStart,input.selectionEnd,"\n"+indent);
+      }
+      return;
+    }
     if (key==="escape") focus(cell,true);
     else if (command && key==="enter") focus(cell);
     else if ((command || e.altKey) && ["arrowup","arrowdown"].includes(key)) {
@@ -351,7 +419,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
   function createCell(cell) {
     const root=node("section",null,"nb-cell"), strip=node("div",null,"nb-strip");
     const ordinal=node("span",null,"nb-number"), status=node("span",null,"nb-status");
-    const kind=select([["sql","SQL"],["text","Text"]],cell.type);
+    const kind=select([["sql","SQL"],["python","Python"],["text","Text"]],cell.type);
     kind.setAttribute("aria-label","Cell type");
     const play=button("▶",()=>run([cell]),"nb-run");
     play.title="Run cell ("+mod+"+Enter)";
@@ -368,8 +436,9 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
     const below=button("Run below",()=>run(book.cells.slice(index(cell)+1)));
     const from=button("Run from here",()=>run(book.cells.slice(index(cell))));
     const save=button("Save as view",()=>{more.focus();saveView(cell.source);});
+    const bind=button("Run for Python",()=>run([cell],false,false,true));
     const add=offset=>insert(index(cell)+offset);
-    list.append(above,from,below,save,button("Insert above",()=>add(0)),button("Insert below",()=>add(1)),up,down,
+    list.append(above,from,below,bind,save,button("Insert above",()=>add(0)),button("Insert below",()=>add(1)),up,down,
       button("Delete cell",()=>remove(cell)));
     menu.append(more,list);
     disclosure(more,list);
@@ -401,7 +470,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
     const note=node("div",null,"nb-note");
     note.hidden=true;
     root.append(strip,box,note,error,output,gap);
-    const ui={root,input,ordinal,kind,run:play,up,down,above,below,more,status,error,output,save,insert:gap,note};
+    const ui={root,input,ordinal,kind,run:play,up,down,above,below,more,status,error,output,save,bind,insert:gap,note};
     views.set(cell,ui);
 
     function renderNote() {
@@ -429,26 +498,30 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
     function update() {
       const sql=cell.type==="sql";
       root.dataset.type=cell.type;
-      save.hidden=play.hidden=syntax.hidden=lines.hidden=!sql;
+      save.hidden=!sql;
+      bind.hidden=!sql || !window.localNotebook;
+      play.hidden=syntax.hidden=lines.hidden=cell.type==="text";
       input.spellcheck=false;
-      input.wrap=sql?"off":"soft";
-      input.placeholder=sql?"Write SQL, then press "+mod+"+Enter":"Write a note. Use # for a heading or - for a list.";
-      if (sql) {
-        paint(input,lines,syntax);
+      input.wrap=cell.type!=="text"?"off":"soft";
+      input.placeholder=cell.type==="python"?"Write Python, then press "+mod+"+Enter":sql?"Write SQL, then press "+mod+"+Enter":"Write a note. Use # for a heading or - for a list.";
+      if (cell.type!=="text") {
+        paint(input,lines,syntax,cell.type);
         box.style.height=Math.min(340,Math.max(56,cell.source.split("\n").length*21+29))+"px";
       } else {
         box.style.height="auto";
         input.style.height="auto";
         input.style.height=Math.min(420,Math.max(44,input.scrollHeight))+"px";
       }
-      if (sql) input.style.height="";
+      if (cell.type!=="text") input.style.height="";
     }
     ui.update=update;
     kind.onchange=()=>{
+      python.edited(cell);
+      ui.readsPython=ui.published=false;
       results.clear(ui);
       markOld(ui);
       cell.type=kind.value;
-      if (cell.type==="text") delete cell.viz;
+      if (cell.type!=="sql") delete cell.viz;
       renderNote();
       update();
       refresh();
@@ -459,6 +532,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
     root.onkeydown=e=>shortcut(e,cell);
     strip.onclick=e=>{if (e.target===strip || e.target===ordinal) focus(cell,true);};
     input.oninput=()=>{
+      python.edited(cell);
       if(cell.source!==input.value) delete cell.viz;
       cell.source=input.value;
       markOld(ui);
@@ -505,6 +579,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
     resumeVisible();
   }
   function restore(savedBook) {
+    python.reset();
     remember();
     for (const cell of book?.cells || []) views.delete(cell);
     book=savedBook;
@@ -581,8 +656,8 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
   disclosure($("nbFile"),$("nbFileMenu"));
   $("nbImport").onclick=()=>{
     const file=picker(".ipynb");
-    modal("Import notebook",field("Choose a SQL notebook (.ipynb)",file),
-      node("p","Open a new notebook in this folder. Only SQL and Markdown source will carry over. Nothing runs on import."));
+    modal("Import notebook",field("Choose a notebook (.ipynb)",file),
+      node("p","Open a new notebook in this folder. Only SQL, Python and Markdown source will carry over. Nothing runs on import."));
     action("Cancel",dismiss);
     action("Import",async()=>{
       const signal=dialogSignal(), selected=file.files[0];
@@ -594,15 +669,15 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
   $("nbExport").onclick=()=>{
     const filename=book.name.replace(/[^a-z0-9 _.-]/gi,"_")+".ipynb";
     modal("Export notebook",node("h3",filename,"projectName"),
-      node("p","Download just the SQL and Markdown source, including unfinished edits. Results, chart settings, parameter definitions and input files stay here."),
-      node("p","Check your notes and SQL for private values before sharing."));
+      node("p","Download just the SQL, Python and Markdown source, including unfinished edits. Results, chart settings, parameter definitions and input files stay here."),
+      node("p","Check notes, SQL and Python for private values before sharing."));
     action("Cancel",dismiss);
     action("Download .ipynb",()=>{
       download(new Blob([writeNotebookSource(book)],{type:"application/json"}),filename);
       dismiss();
     },"accent");
   };
-  all.onclick=()=>running?stop():run(book.cells);
+  all.onclick=()=>running?interrupt():run(book.cells);
   $("nbHelp").onclick=()=>{
     const shortcuts=node("dl",null,"nb-keys");
     for (const [keys,description] of [
@@ -616,10 +691,10 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
       node("p","Save the entire workspace to keep your notebook. Results stay in this tab. Use the cell menu to save SQL as a view."));
   };
   disclosure($("newMenu"),$("newItems"));
-  return {show,restore,invalidate,snapshot:()=>book,remember,session,resume,
+  return {show,restore,invalidate,get language(){return python.language;},snapshot:()=>book,remember,session,resume,
     closeTab(item) {
       inputs.forget(item);
-      if (item===book && item.parameters) restore(item);
+      if (item===book && (item.parameters || window.localNotebook)) restore(item);
     },
     saved(key){feedback.textContent="Saved "+key+". Run cells again to refresh results.";focus(current());}};
 }

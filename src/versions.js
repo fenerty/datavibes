@@ -226,7 +226,7 @@ export function versionHistory({state,snapshot,identity,objects,changed}){
       action("Open history",browse);
       action("Import version",openArchive);
       if(now.length) action("Export source",()=>show(scope,{name:"Current workspace",versions:[{label:"Current",at:Date.now(),items:now}],local:true}));
-      if(!window.localJobs) action("Turn on history",()=>start(scope),"accent");
+      if(!(window.localJobs || window.localNotebook)) action("Turn on history",()=>start(scope),"accent");
       return;
     }
     const root=node("div",null,"versionPanel");
@@ -247,7 +247,7 @@ export function versionHistory({state,snapshot,identity,objects,changed}){
       header.append(button("Save version",()=>saveNamed(scope),"accent"));
       if(connection.issue) root.append(node("p","Saving paused · "+connection.issue,"warning"));
       else if(versions.length>=24 || record.bytes>9*1024*1024) root.append(note(retention));
-    }else if(!archiveOnly && record.workspaceId && record.workspaceId===identity.key && !window.localJobs){
+    }else if(!archiveOnly && record.workspaceId && record.workspaceId===identity.key && !(window.localJobs || window.localNotebook)){
       header.append(button("Reconnect",()=>{
         modal("Reconnect history?",note("New saves in this workspace will add versions to “"+record.name+"” in this browser. "+retention));
         action("Cancel",()=>show(null,external));

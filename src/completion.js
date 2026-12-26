@@ -248,7 +248,7 @@ export function attachCompletion(input,getCatalog) {
   function show(manual) {
     dismiss();
     if (input.readOnly || input.disabled || input.selectionStart!==input.selectionEnd ||
-        document.activeElement!==input || input.closest('.nb-cell[data-type="text"]')) return;
+        document.activeElement!==input || input.closest('.nb-cell:not([data-type="sql"])')) return;
     const result=suggestions(input.value,input.selectionStart,getCatalog(),manual);
     if (!result?.items.length) return;
     menu=result;
@@ -299,7 +299,7 @@ export function attachCompletion(input,getCatalog) {
   });
   input.addEventListener("keydown",e=>{
     if (e.isComposing) return;
-    if ((e.ctrlKey || e.metaKey) && e.key===" " && !input.closest('.nb-cell[data-type="text"]')) {
+    if ((e.ctrlKey || e.metaKey) && e.key===" " && !input.closest('.nb-cell:not([data-type="sql"])')) {
       e.preventDefault();
       show(true);
       return;

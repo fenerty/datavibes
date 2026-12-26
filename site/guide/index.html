@@ -51,7 +51,7 @@
         <a href="#evals"><span>07</span> Test a lakehouse</a>
         <a href="#training"><span>08</span> Assign and grade</a>
         <a href="#jobs"><span>09</span> Run local jobs</a>
-        <a href="#notebook"><span>10</span> Use a SQL notebook</a>
+        <a href="#notebook"><span>10</span> Use a notebook</a>
         <a href="#objects"><span>11</span> Organize your work</a>
         <a href="#resume"><span>12</span> Resume a workspace</a>
         <a href="#editor"><span>13</span> Use the SQL editor</a>
@@ -582,7 +582,7 @@ LIMIT 8</code></pre>
       </section>
       <section id="notebook">
         <div class="step">
-          <h2><span>10</span> Use a SQL notebook</h2>
+          <h2><span>10</span> Use a notebook</h2>
           <p class="lead">Which rule gets you to 91 miles? Put each idea in its own cell so you can compare the results and keep your reasoning with the SQL.</p>
           <p>Start in the <a href="#build">cycling example</a>. Choose <strong>New → Notebook</strong>. Name it <strong>How far did I ride?</strong> and press Enter. Change the first cell from <strong>SQL</strong> to <strong>Text</strong>. Try this Markdown heading and list. The note formats when you leave the cell. Choose <strong>Edit text</strong> to revise it.</p>
           <pre><code># Count each ride once
@@ -620,8 +620,27 @@ ORDER BY ride_id</code></pre>
             <a href="images/notebook-chart.png" target="_blank" rel="noopener"><img src="images/notebook-chart.png" width="1460" height="1160" loading="lazy" alt="A notebook bar chart with five accepted rides. Two different IDs each have 13 miles."></a>
             <figcaption>Charts use the preview rows. For a larger dataset, group or aggregate in SQL before plotting.</figcaption>
           </figure>
-          <p>To move one notebook, use <strong>⋯ → Export notebook</strong> beside the name. Review the SQL and notes for private values first. In the same menu, <strong>Import notebook</strong> adds a new copy from an <code>.ipynb</code> file with SQL and Markdown. Results, chart settings and parameter definitions stay out of this exchange. Nothing runs on import.</p>
+          <p>To move one notebook, use <strong>⋯ → Export notebook</strong> beside the name. Review SQL, Python and notes for private values first. In the same menu, <strong>Import notebook</strong> adds a new copy from an <code>.ipynb</code> file with SQL, Python and Markdown. Results, chart settings and parameter definitions stay out of this exchange. Nothing runs on import.</p>
           <aside><strong>Keep your work.</strong> Choose <strong>Save → Entire workspace → Download project</strong> to retain charts and parameter definitions. A project can hold up to 12 notebooks. Reopen from <strong>Project</strong> and find your notebook by name in <a href="#objects">Workspace</a>. Results stay out of the file and cells wait for you to run them.</aside>
+          <h3 id="native-python">Use your own Python with SQL</h3>
+          <p>In a regular browser you can write and save Python. To run it, use a trusted checkout of datavibes with the app built, Node and a supported browser installed. Launch the local window from the checkout, replacing the path with the full path to your Python executable.</p>
+          <pre><code>node cli/datavibes.cjs notebook --trust --python "PATH_TO_PYTHON"</code></pre>
+          <aside><strong>Review every Python cell.</strong> It runs with your computer’s file and network permissions. Stopping it cannot undo changes. A project never carries permission to run.</aside>
+          <p>The window opens on the Cycling example. Choose <strong>SQL</strong> in the first cell, paste the query below and choose <strong>⋯ → Run for Python</strong>. This queues the five rows as <code>sql_rows</code> for the next approved run.</p>
+          <pre><code>SELECT weekday, dv_value::INT AS miles
+FROM silver.rides WHERE dv_status = 'accepted' ORDER BY ride_id</code></pre>
+          <p>Add two cells with <strong>+ Code</strong>. Leave both set to Python. Use the first to total the miles and the second to share the result with SQL.</p>
+          <pre><code>total = sum(ride['miles'] for ride in sql_rows)
+print(f'{len(sql_rows)} rides · {total} miles')</code></pre>
+          <pre><code>publish([{'rides': len(sql_rows), 'miles': total}])</code></pre>
+          <p>In the first Python cell choose <strong>⋯ → Run from here</strong>. Check the interpreter, columns and both cells, then select <strong>Run 2 Python cells</strong>. Add one more cell, choose SQL and run this query.</p>
+          <pre><code>SELECT miles, miles / rides AS average_miles FROM python.result</code></pre>
+          <figure>
+            <a href="images/notebook-python.png" target="_blank" rel="noopener"><img src="images/notebook-python.png" width="1420" height="1360" loading="lazy" alt="A local notebook passes five rides to Python and returns 91 miles to SQL for an average of 18.2 miles."></a>
+            <figcaption>Python keeps variables between runs. The last SQL cell reads the table published by the previous Python cell.</figcaption>
+          </figure>
+          <p>Use <strong>Python · Ready</strong> to clear outputs, change the default language or restart. Restarting, stopping, switching notebooks or refreshing data clears the session. Use <strong>Run for Python</strong> again when inputs change. A normal SQL run leaves the previous Python variables alone. Accepting a new input clears the previous published table.</p>
+          <p>To keep the whole published table, choose <strong>Python · Ready → Download Parquet</strong>. Save your entire workspace before importing the file as Bronze. Importing your first file replaces the Cycling example.</p>
         </div>
       </section>
       <section id="objects">
