@@ -10,7 +10,8 @@ permissions:
 
 jobs:
   offline:
-    name: Build and test the offline and hosted workspace
+    # Match the required check on main. Both builds are covered below.
+    name: Build and test offline workspace
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
