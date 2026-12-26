@@ -702,9 +702,11 @@ header button.theme-toggle svg {
 #dashFilters:empty {display:none}
 .dashQuality {font-size:13px;color:var(--quiet);font-weight:550;overflow-wrap:anywhere}
 .dashQuality.failed {background:var(--highlight);color:var(--gold)}
-button.dashQuality {padding:4px 8px;border-color:transparent}
+button.dashQuality {padding:4px 8px;border-color:transparent;text-wrap:balance}
 button.dashQuality:hover {text-decoration:underline}
 .shareScope .dashQuality {border-radius:4px;margin-top:6px;padding:3px 6px}
+.shareChecks {display:flex;flex-wrap:wrap;gap:6px}
+.dashQualityStatus {font-size:12px;color:var(--quiet)}
 .dashSource {margin-left:auto;font:12px var(--mono);color:var(--quiet);display:flex;align-items:center;gap:7px}
 .dashSource::before {content:"";width:11px;height:11px;border:1px solid var(--gold);border-radius:2px;flex:none;
  background:linear-gradient(to bottom,transparent 32%,var(--gold) 32%,var(--gold) 41%,transparent 41%),

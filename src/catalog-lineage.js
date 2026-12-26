@@ -74,8 +74,19 @@ export function lineage({inspect,t,state,follow,showPanel,column,inspectChart,so
   branch(selected ? "Source columns" : "Inputs",inputs,
     t.layer==="bronze" ? "Original data" : !trace.complete ? "Unresolved" : selected ? "No column inputs" : "No table inputs");
   graph.append(center);
-  branch(selected ? "Downstream columns" : "Downstream views",outputs,selected ? "None traced in views" : "None");
-  inspect.append(toolbar,graph);
+  branch(selected ? "Downstream columns" : "Downstream views",outputs,
+    trace.related.length?"No confirmed value path":"No downstream views");
+  const counts=node("div",null,"impactCounts");
+  const total=(n,kind)=>n+" "+kind+(n===1?"":"s");
+  // One view can consume several projected fields. Keep possible row
+  // effects distinct from references we can trace to the selected value.
+  function count(n,kind,possible=0,go) {
+    const text=total(n,kind)+(possible?" ("+possible+" possible)":"");
+    counts.append(n && go?button(text,go):node("span",text));
+  }
+  counts.append(node("strong","Downstream"));
+  count(new Set(outputs.map(item=>item.table)).size+trace.related.length,"view",trace.related.length);
+  inspect.append(toolbar,counts,graph);
   if (!trace.complete) inspect.append(node("p",
     "Partial lineage. Some expressions could not be resolved. Check the SQL for other inputs.","catalogCaution"));
   if (source) {
@@ -88,9 +99,13 @@ export function lineage({inspect,t,state,follow,showPanel,column,inspectChart,so
     inspect.append(node("p","Select a table to explore its dependencies or choose a column to trace its values.","catalogHint"));
   }
   const areas=node("div",null,"catalogImpact");
-  function section(title,items,render) {
-    if (!items.length) return;
+  function section(title,kind,items,render) {
     const block=node("section");
+    count(items.length,kind,items.filter(item=>item.scope==="possible").length,()=>{
+      block.querySelector("button").focus();
+      block.scrollIntoView({block:"nearest"});
+    });
+    if (!items.length) return;
     const heading=node("h3",title);
     heading.append(node("span",items.length,"catalogCount"));
     block.append(heading);
@@ -110,14 +125,14 @@ export function lineage({inspect,t,state,follow,showPanel,column,inspectChart,so
     if (item.scope==="possible") return "Possible row impact · "+item.via;
     return item.depth?"Via "+item.via:"Uses this "+(selected?"column":"table");
   }
-  section("Quality checks",trace.checks,item=>{
+  section("Quality checks","quality check",trace.checks,item=>{
     const label=labels[item.type][0]+" · "+item.table+(item.column?"."+item.column:"");
     const action=entry(label,detail(item),()=>follow(item.table,item.column,"quality",item.type));
     const result=state.quality.find(q=>q.table===item.table && q.column===item.column && q.type===item.type);
     if (result) action.append(node("span",result.passed?"Passed":"Failed","catalogStatus "+(result.passed?"pass":"fail")));
     return action;
   });
-  section("Dashboard items",trace.charts,item=>{
+  section("Dashboard items","dashboard item",trace.charts,item=>{
     const kind={filter:"Filter",exportFilter:"Export filter",counter:"Counter",table:"Table",bar:"Bar",line:"Line"};
     const suffix=item.exported?" · Included in export":"";
     const path=[item.name,item.page,item.title].filter(Boolean).join(" / ");

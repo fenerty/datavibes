@@ -1,4 +1,32 @@
 /* Parameters sit directly above the statement they affect. */
+.previewPane,.previewTools,.previewLine,#statementTabs {min-width:0;max-width:100%}
+.previewTools,#statementTabs {display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin:0 0 7px}
+.previewTools :is(input,select,button),#statementTabs button,#nameResult {font-size:12px;padding:4px 8px;min-width:0;min-height:27px;max-width:100%}
+.previewTools input {width:124px}
+.previewTools select {max-width:min(132px,100%);text-overflow:ellipsis}
+.previewTools button {border-color:transparent}
+.previewTools button[aria-pressed=true],#statementTabs button[aria-pressed=true] {background:var(--wash);color:var(--blue);border-color:var(--rule)}
+.previewTools span {font-size:12px;color:var(--quiet);margin-left:auto}
+.previewPane th button {font:inherit;padding:0;border:0;background:none;color:inherit}
+.previewPane th[aria-sort=ascending] button::after {content:" ↑"}
+.previewPane th[aria-sort=descending] button::after {content:" ↓"}
+.previewPane td.picked,.previewPane tr:hover td.picked {background:var(--wash);box-shadow:inset 0 0 0 1px var(--blue)}
+.previewPane td:focus-visible {outline:2px solid var(--blue);outline-offset:-2px}
+.previewLine {padding:10px 16px;border:1px solid var(--rule);border-radius:6px;font-size:14px;overflow-wrap:anywhere}
+.previewLine svg {display:block;max-height:225px;width:100%;fill:var(--blue);margin:6px 0;background:var(--fog)}
+.previewLine path {stroke:var(--blue);stroke-width:2;fill:none}
+#executedInputs {font-size:12px;color:var(--quiet);overflow-wrap:anywhere;max-height:50px;overflow:auto}
+#statementTabs {margin-top:7px}
+#statementTabs .failed {color:var(--rust)}
+#editor:not(.building) .resultsbar {padding-block:5px;margin-top:8px;min-height:43px;flex-wrap:wrap}
+#editor:not(.building) .resultsbar h2 {font-size:15px}
+.building #nameResult {display:none}
+.workspace:has(#editor:not([hidden])) #path::before {content:"Catalog selection";font:12px var(--ui);color:var(--quiet)}
+.workbench:not(.building) #editor .codebox {min-height:96px;resize:vertical;height:clamp(174px,18vh,275px)}
+@media(max-width:700px){.workbench:not(.building) #editor .codebox {height:134px}}
+.workbench:not(.building) #editor:has(#results .previewPane) #context:empty {display:none}
+.workbench:not(.building) #editor .previewPane :is(td,th) {padding:6px 10px}
+#editor #context:empty {margin:5px 0}
 .sql-marker {color:var(--purple);background:var(--wash);border-radius:3px}
 #editor .hint {justify-content:flex-start;gap:6px 18px;flex-wrap:wrap}
 #insertParameter {border:0;padding:0 3px;color:var(--blue);font-size:12px}

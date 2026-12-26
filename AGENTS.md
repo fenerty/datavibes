@@ -12,4 +12,14 @@ Keep user data local. Never include personal files, working recipes, tokens, or 
 
 Use branches and focused commits. Document architecture changes first and update tests with each behavior change. Record uncertainties. Do not claim checks that did not run.
 
+## Release each change through a pull request
+
+1. Start a short-lived feature branch from current `origin/main`. Keep private plans, working data and generated artifacts out of the public branch. Check the diff and run the relevant tests before pushing. Treat a local commit as unfinished delivery.
+2. Open a PR to `main` with the user-visible changes, checks, guide coverage and remaining gaps. Follow the user's publication scope. If a release step needs authorization, report the pending step before starting another dependent phase.
+3. Obtain a clean Codex review of the latest commit. Address findings with regression coverage, resolve the threads and request another review when the head changes. If review keeps circling the same edge case, pause and explain the tradeoff. Never bypass protection or dismiss a finding just to merge.
+4. Bring the branch up to date. Verify the required GitHub checks passed on the reviewed revision and all conversations are resolved. Squash-merge the PR. Never push directly to `main`.
+5. Follow the merged commit through the main build and Pages deployment. Check the live app against the tested build, exercise a relevant workflow with synthetic data, and verify the guide. Report the PR, deployed revision, checks and any remaining gaps. Complete this before starting the next dependent phase. A versioned offline release is a separate step under [Publishing](CONTRIBUTING.md#publishing).
+
+## Visual guide
+
 Treat the [visual guide](site/guide/index.html) as part of every UI or UX change. Before committing, compare the affected steps, labels, layout, and results with the running app. Update the guide and recapture affected screenshots with the [local workflow](CONTRIBUTING.md#visual-guide). Include these in the same change or PR. For a new workflow, add a reproducible synthetic example. Name the chapters checked in the PR or commit, or explain briefly why the change has no guide impact. Never capture a personal workspace.

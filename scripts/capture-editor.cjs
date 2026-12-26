@@ -95,6 +95,13 @@ WHERE dv_status = 'accepted'
   await detail.locator(".history-error",{hasText:"distance"}).waitFor();
   await detail.getByRole("button",{name:"Open in editor"}).click();
   assert.equal(await sql.inputValue(),bad);
+  await page.setViewportSize({width:1360,height:850});
+  await sql.fill(rows+"\nSELECT count(*) AS rides FROM silver.rides WHERE dv_status = 'accepted';");
+  await page.click("#run");
+  await page.getByRole("button",{name:"Result 1",exact:true}).click();
+  await page.locator("#results th button").last().click();
+  assert.equal(await results.count(),10);
+  await shot("editor-results");
 }
 
 module.exports={captureEditor};

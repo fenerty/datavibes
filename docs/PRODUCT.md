@@ -22,7 +22,11 @@ Organize a project's named queries, notebooks and dashboards in folders. Keep a 
 
 Keep a working query and its most recently saved SQL together. Compare and restore should make an experiment reversible without running it or implying the underlying data was versioned. Promote a draft in place. Duplicate only by explicit request. Offer a plain SQL download for local review. Keep workspace names and edits out of definitions-only downloads.
 
+Keep the active document visible in a Files sidebar with its siblings. Make favorites and recent objects reachable across folders. Offer local source history separately from recovery. Let a person review two versions, find removed objects and restore a single copy without replacing a working draft. A downloaded source version must also work in a second workspace with no browser retention. Check that dashboard dependencies fit before copying, and leave imported code idle.
+
 ## SQL editor and query history
+
+Run up to ten checked statements in sequence. Keep earlier results visible after a failure and show which input tables were actually read. Use one bounded preview grid in the editor and notebook, with keyboard selection, filtering, export and chart preferences. Name a temporary read for reuse in this session.
 
 Help a person find the right field in the catalog while typing. Run an explicitly selected statement from a longer document without losing the rest of the draft. Show which result came from a selection. Make it possible to answer the same question for a new period, amount or category by changing a typed input. A saved query keeps the SQL and parameter types. Let notebook cells share inputs within a notebook.
 

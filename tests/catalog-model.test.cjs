@@ -35,6 +35,24 @@ test("catalog contracts are bounded data with exact targets and no executable pa
   assert.throws(()=>qualitySQL(valid,{type:"range",min:"1 --"},t));
 });
 
+test("only explicitly required expectations block export and their quality SQL stays unchanged", () => {
+  for (const entry of annotations) {
+    const [rule] = entry.expectations;
+    const withPolicy = blockExport => ({...entry,expectations:[{...rule,blockExport}]});
+    assert.deepEqual(readAnnotations([withPolicy(false)]),[entry]);
+    assert.deepEqual(validateAnnotations([withPolicy(true)],[t]),[withPolicy(true)]);
+    assert.equal(qualitySQL(entry,{...rule,blockExport:true},t),qualitySQL(entry,rule,t));
+    for (const invalid of [0,1,null,"false",{},[]])
+      assert.throws(()=>readAnnotations([withPolicy(invalid)]),/export requirement/);
+  }
+  const required = {table,expectations:[{type:"nonempty",blockExport:true}]};
+  const project = {sources:[{name:t.name,format:"parquet"}],views:[],annotations:[required,annotations[1]]};
+  const spec = recipe(project,[t]);
+  assert.equal(spec.version,14);
+  assert.deepEqual(parseRecipe(JSON.stringify(spec)).annotations,project.annotations);
+  assert.throws(()=>parseRecipe(JSON.stringify({...spec,version:13})),/14/);
+});
+
 test("version 6 preserves annotated definitions, folders and workspaces, with no recorded check results", () => {
   const project = {name:"Sales",sources:[{name:t.name,format:"parquet",pattern:"orders-*.parquet",recordKey:"code"}],
     views:[],annotations,quality:[{passed:true}]};

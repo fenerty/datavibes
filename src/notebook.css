@@ -10,19 +10,37 @@
 .popList button:disabled {opacity:.45;cursor:default}
 .nb-menu .popList {right:0;overflow:auto}
 .nb-menu .popList.above {top:auto;bottom:calc(100% + 4px)}
-.nb-menu .popList button:last-child {color:var(--rust)}
+.nb-strip .nb-menu .popList button:last-child {color:var(--rust)}
 .nb-head,.nb-strip,.nb-add,.nb-insert {display:flex;align-items:center;gap:8px}
-#notebookPanel {height:max(380px,100dvh - 93px);display:flex;flex-direction:column}
-#nbBody {overflow:auto;overscroll-behavior:contain;flex:1}
+#notebookPanel {height:max(380px,100dvh - 93px - var(--nbTabs,0px));display:flex;flex-direction:column}
+#openTabs:not([hidden])~#notebookPanel {--nbTabs:39px}
+.nb-main {position:relative;display:flex;min-height:0;flex:1;container:notebook / inline-size}
+#nbBody {min-width:0;overflow:auto;overscroll-behavior:contain;flex:1}
+#nbIndex {width:220px;background:var(--surface);border-left:1px solid var(--rule);display:flex;flex-direction:column}
+#nbIndex>div:first-child {display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--rule)}
+#nbSteps {overflow:auto;overscroll-behavior:contain;padding:6px}
+#nbSteps button {display:grid;grid-template-columns:24px minmax(0,1fr);gap:2px 6px;width:100%;text-align:left;
+  font:13px/19px var(--ui);border:0;background:transparent;padding:7px 6px;border-radius:4px}
+#nbSteps button:hover,#nbSteps button[aria-current=true] {background:var(--wash)}
+#nbSteps button[aria-current=true] {box-shadow:inset 2px 0 var(--blue)}
+#nbSteps span:first-child {text-align:center;color:var(--quiet)}
+#nbSteps span+span {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#nbSteps small {grid-column:2;color:var(--quiet);font-size:12px}
+#nbSteps small:empty {display:none}
+#nbSteps [data-state=failed] small {color:var(--rust);font-weight:600}
+@container notebook (max-width:740px) {
+  #nbIndex {position:absolute;z-index:7;inset:0 0 0 auto;width:min(100%,285px);box-shadow:-4px 0 12px #0001}
+}
 .nb-head {min-height:56px;padding:9px var(--gutter-x);border-bottom:1px solid var(--rule);border-radius:0 8px 0 0}
 .nb-head svg {width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5;flex:none;color:var(--quiet)}
-#notebookName {flex:1;font-size:17px;font-weight:600;letter-spacing:-.01em;border-color:transparent;padding:5px 6px;text-overflow:ellipsis}
+#notebookName {flex:1;min-width:0;font-size:17px;font-weight:600;letter-spacing:-.01em;border-color:transparent;padding:5px 6px;text-overflow:ellipsis}
 #notebookName:hover {border-color:var(--edge)}
 #nbEngine {display:flex;align-items:center;gap:6px;font-size:12px;color:var(--quiet)}
 #nbEngine::before {content:"";width:7px;height:7px;border-radius:50%;background:var(--teal)}
-#nbHelp,.nb-run,.nb-more,.nb-strip select {background:none;border:1px solid transparent;border-radius:4px;padding:0 5px;
+#nbHelp,#nbFile,#nbOutline,#nbHideIndex,.nb-run,.nb-more,.nb-strip select {background:none;border:1px solid transparent;border-radius:4px;padding:0 5px;
  height:28px;min-width:28px;font-size:12px;color:var(--quiet);display:grid;place-items:center}
-#nbHelp:hover,.nb-run:hover,.nb-more:hover,.nb-strip select:hover {background:var(--wash);color:var(--ink)}
+#nbHelp:hover,#nbFile:hover,#nbOutline:hover,#nbHideIndex:hover,#nbOutline[aria-expanded=true],.nb-run:hover,.nb-more:hover,.nb-strip select:hover {background:var(--wash);color:var(--ink)}
+#nbFile,#nbHideIndex {font-size:18px}
 #runAll {white-space:nowrap}
 #nbFeedback:not(:empty) {padding:8px var(--gutter-x);color:var(--blue);overflow-wrap:anywhere;background:var(--fog)}
 #nbFeedback button {border:none;background:none;color:var(--blue);padding:1px 6px;text-decoration:underline}
@@ -56,6 +74,14 @@
 .nb-cell textarea::placeholder {color:var(--quiet);opacity:1}
 .nb-cell[data-type="text"] textarea {position:static;display:block;white-space:pre-wrap;overflow-wrap:anywhere;
  font:14px/22px var(--ui);color:var(--ink);padding:2px 16px 12px;min-height:44px}
+.nb-note {padding:0 16px 12px;font:14px/22px var(--ui);overflow-wrap:anywhere}
+.nb-note button {position:absolute;top:5px;left:9px;color:var(--blue);background:none;border:0;font-size:12px;padding:4px}
+.nb-note :is(h3,h4,h5,h6,p,ul,ol) {margin:6px 0}
+.nb-note h3 {font-size:18px}
+.nb-note h4 {font-size:16px}
+.nb-note :is(h5,h6) {font-size:14px}
+.nb-note p {white-space:pre-wrap}
+.nb-note :is(ol,ul) {padding-left:22px}
 .nb-result {border-top:1px solid var(--rule);padding:10px 12px}
 .nb-result .grid {max-height:280px;border-radius:4px;width:fit-content;max-width:100%;min-width:min(180px,100%)}
 .nb-result th,.nb-result td {padding:5px 12px;font-size:13px}
@@ -71,7 +97,7 @@
 .nb-keys dt {font:13px/20px var(--mono)}
 .nb-keys dd {margin:0}
 @media (max-width:1020px) {
- #notebookPanel {height:max(380px,100dvh - 138px)}
+ #notebookPanel {height:max(380px,100dvh - 138px - var(--nbTabs,0px))}
  #nbBody :focus {scroll-margin-top:10px}
  .workbench nav .workspaceViews {flex:1;justify-content:space-between;gap:0}
  .workbench nav .workspaceViews button {padding-inline:5px;gap:5px}
@@ -84,9 +110,11 @@
  .workbench nav #newMenu {font-size:0;gap:0;padding:5px;width:32px}
 }
 @media (max-width:650px) {
- #notebookPanel {height:max(380px,100dvh - 170px)}
+ #notebookPanel {height:max(380px,100dvh - 170px - var(--nbTabs,0px))}
  .nb-head {gap:3px;padding:8px}
  .nb-head>svg,#nbEngine {display:none}
+ .nb-files .popList {right:auto;left:-45px}
+ .nb-note button {left:32px}
  #notebookName {font-size:15px}
  #nbCells {padding:12px 9px 0}
  .nb-number {position:static;transform:none;order:-1;padding:0 4px}

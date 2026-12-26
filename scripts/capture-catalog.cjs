@@ -124,7 +124,7 @@ async function captureCatalog({page,shot,open}) {
   await page.click("#dashboards");
   await page.locator(".dashNumber").first().waitFor();
   assert.equal(await miles.textContent(),"91");
-  assert.equal(await page.locator(".dashQuality").count(),0);
+  assert.equal(await page.locator(".dashQuality").innerText(),"silver.rides · Checks not run · View quality");
 }
 
 module.exports = {captureCatalog};

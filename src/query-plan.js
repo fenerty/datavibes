@@ -58,7 +58,7 @@ export function createQueryPlan() {
   }
   function open() {
     clear();
-    progress("Profiling the last query…");
+    progress("Rerunning this statement with a 201-row output limit…");
     guide.showModal();
     guide.scrollTop = 0;
   }
@@ -131,7 +131,7 @@ export function createQueryPlan() {
         if (ratio>0) button.style.setProperty("--duration",(ratio*100)+"%");
       }
     }
-    summary.append(make("strong","Measured rerun")," · "+time(receipt.ms)+" elapsed · "+
+    summary.append(make("strong","Measured rerun · Output limited to 201 rows")," · "+time(receipt.ms)+" elapsed · "+
       steps.length+(steps.length===1 ? " step" : " steps"));
     if (longest) {
       const jump = make("button","Longest step ↓");

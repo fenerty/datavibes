@@ -139,7 +139,8 @@ test("a real Jobs click builds the order workspace, opens all files and preserve
     await page.locator("#jobs").getByRole("button",{name:"Repair run"}).click();
     await page.locator("#dialog").getByRole("button",{name:"Repair run"}).click();
     await page.locator(".jobRuns tbody tr").nth(3).waitFor();
-    assert.match(await page.locator(".jobRuns tbody tr").first().innerText(),/Partial.*Succeeded/s);
+    assert.equal(await page.locator(".jobRuns tbody tr").first().locator(".jobState.partial").innerText(),"Partial");
+    assert.match(await page.locator(".jobScope").innerText(),/3 succeeded · 1 reused.*Choose Check workspace/s);
     assert.match(await page.locator("#jobs .jobHint").first().innerText(),/Partial repair/);
     assert.equal(job.result().id,id);
     assert.equal(fs.readFileSync(json,"utf8"),first);

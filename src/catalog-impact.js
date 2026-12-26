@@ -27,6 +27,44 @@ function operands(entry, rule) {
   return [[entry.table, local], ...references];
 }
 
+// Use the same table edges and rule operands as the catalog. In particular,
+// a non-projected join key can change a count. Never infer a pass from Jobs.
+export function qualityScope({catalog,project,quality,lastFullSQL,qualityRun}, widgets) {
+  const edges=new Map(catalog.map(t=>[keyOf(t),t.depends]));
+  const reachable=new Set(widgets.map(w=>w.source));
+  for (const key of reachable) for (const parent of edges.get(key) || []) reachable.add(parent);
+  const groups=new Map();
+  let count=0,passed=0;
+  for (const entry of project.annotations || []) {
+    const {table,column}=entry;
+    for (const rule of entry.expectations || []) {
+      if (!operands(entry,rule).some(([key])=>reachable.has(key))) continue;
+      count++;
+      const type=rule.type;
+      const result=quality.find(r=>r.table===table && r.column===column && r.type===type);
+      if (result?.passed) { passed++; continue; }
+      if (!groups.has(table)) groups.set(table,{table,failed:0,pending:0,blocked:false});
+      const issue=groups.get(table);
+      const priority=(rule.blockExport?2:0)+(result?1:0);
+      if (!issue.target || priority>issue.priority) {
+        issue.target={column,type};
+        issue.priority=priority;
+      }
+      issue[result?"failed":"pending"]++;
+      if (rule.blockExport) issue.blocked=true;
+    }
+  }
+  const issues=[...groups.values()];
+  for (const issue of issues) {
+    const {failed,pending,blocked}=issue;
+    issue.label=[failed && failed+" failed check"+(failed===1?"":"s"),
+      pending && (failed?pending+" not run":"Checks not run"),blocked && "Export blocked"].filter(Boolean).join(" · ");
+  }
+  const summary=count?["Checks passed "+passed+" / "+count,qualityRun && "Latest activity: "+qualityRun,
+    lastFullSQL?"Last full SQL success in this tab: "+new Date(lastFullSQL).toLocaleString():"No full SQL success in this tab"].filter(Boolean).join(" · "):"";
+  return {issues,summary};
+}
+
 function widgetFields(widget, source) {
   // Match dashboardSQL's projection limit and table sort key. Counting rows
   // consumes no measure, even if the editor retained a previous selection.

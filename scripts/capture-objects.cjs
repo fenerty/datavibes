@@ -1,7 +1,7 @@
 // Chapter 11 starts with a fresh copy of the synthetic cycling project.
 const assert=require("node:assert/strict");
 
-async function captureObjects({page,shot,open}) {
+async function captureObjects({page,shot,open,history=true}) {
   const dialog=page.locator("#dialog");
   const objects=page.locator("#objectBrowser");
   const editor=page.locator("#sql");
@@ -74,6 +74,26 @@ async function captureObjects({page,shot,open}) {
   await command("Restore saved SQL");
   assert.equal(await editor.inputValue(),saved);
   await run(91);
+  if(!history) return;
+  await browse();
+  await page.click("#versionHistory");
+  await command("Turn on history");
+  await command("Turn on");
+  await command("Save version");
+  await dialog.getByLabel("Version name").fill("All accepted rides");
+  await command("Save version");
+  await dialog.getByRole("button",{name:"Manage"}).waitFor();
+  await page.click("#close");
+  await objects.locator(".object-open").filter({hasText:"Short rides"}).click();
+  await editor.fill(working);
+  await page.click("#saveQuery");
+  await browse();
+  await page.click("#versionHistory");
+  await dialog.getByLabel("Source version").selectOption("1");
+  await command("Changes");
+  await dialog.locator(".versionPair mark").first().waitFor();
+  assert.match(await dialog.locator(".versionPair").innerText(),/dv_value < 15/);
+  await shot("version-history");
 }
 
 module.exports={captureObjects};

@@ -65,7 +65,7 @@ export function createBoard(catalog,preferred,names,destination,save) {
   title.select();
 }
 
-export function manageBoard(board,catalog,others,change,remove) {
+export function manageBoard(board,catalog,others,change,remove,versions) {
   const name=textbox(board.name);
   const source=select(sources(catalog),board.source);
   name.maxLength=80;
@@ -74,8 +74,9 @@ export function manageBoard(board,catalog,others,change,remove) {
   action("Delete dashboard",()=>{
     const target=board.exportSettings?"this dashboard and its saved export settings":"this dashboard";
     modal("Delete "+board.name+"?",node("p","Remove "+target+" from the workspace. Your Gold tables and other dashboards stay intact."));
-    action("Delete dashboard",()=>{dismiss();remove();},"accent");
+    action("Delete dashboard",remove,"accent");
   },"remove");
+  action("Version history",versions);
   action("Apply",()=>{
     board.name=named(name.value,others);
     board.source=source.value;

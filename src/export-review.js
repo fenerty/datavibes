@@ -86,8 +86,16 @@ export function review(context,snapshot,settings,{back,regenerate,startNew}) {
   const scope=scopeNote(context,settings);
   // Keep the source and its current check status in the private review only.
   const widgets=settings.widgets.map(({index})=>context.board.widgets[index]);
-  for (const {table,label,failed} of context.qualityIssues(widgets))
-    scope.append(node("div",table+" · "+label,"dashQuality"+(failed?" failed":"")));
+  const {issues,summary}=context.qualityIssues(widgets);
+  const blocked=issues.some(i=>i.blocked);
+  const list=node("div",null,"shareChecks");
+  for (const {table,label,failed,target} of issues)
+    list.append(button(table+" · "+label,()=>{
+      dismiss();
+      context.openQuality(table,target.column,target.type);
+    },"dashQuality"+(failed?" failed":"")));
+  if (summary) scope.append(list,note(summary));
+  if (blocked) scope.append(note("Open the flagged check, fix any failures and run checks again before downloading."));
   if (context.board.pages?.length>1)
     scope.append(note("Selected visualizations appear in one report. Page names stay private."));
   if (settings.filters.length) scope.append(note("The HTML omits these filter settings. Check the resulting labels and values below."));
@@ -113,8 +121,9 @@ export function review(context,snapshot,settings,{back,regenerate,startNew}) {
       status.querySelector("button").focus({preventScroll:true});
     });
   }
-  action("Download HTML",()=>{
+  const downloadButton=action("Download HTML",()=>{
     download(new Blob([html],{type:"text/html;charset=utf-8"}),"dashboard.html");
     dismiss();
   },"accent");
+  downloadButton.disabled=blocked;
 }

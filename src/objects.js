@@ -1,6 +1,7 @@
-import { $, node, field, button, select, textbox, modal, action, dismiss, problem, disclosure, download } from "./ui.js";
+import { $, node, field, button, select, textbox, modal, action, dismiss, problem, disclosure, download, dialogSignal } from "./ui.js";
 import { objectName, equalName, notebookName, maxFolders, maxNotebooks, maxDrafts } from "./workspace.js";
 import { captureSession, readSession, applyPosition } from "./session-tabs.js";
+import { validateBoards } from "./dashboard-model.js";
 
 const kinds=["Folder","Query","Notebook","Dashboard"];
 const icon=type=>$(["workspaceNav","newQuery","notebook","dashboards"][kinds.indexOf(type)]).querySelector("svg").cloneNode(true);
@@ -12,9 +13,12 @@ const sort=(a,b)=>label(a).localeCompare(label(b),undefined,{numeric:true});
 
 // The workspace is an index over the real editor documents. Never synchronize
 // a second copy of the SQL or look up a document by its display name.
-export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,changed,positions,rememberPosition,closeQuery}) {
+export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,changed,positions,rememberPosition,closeQuery,
+  validateWorkspace,identity,versions,beforeDelete,checkpoint,historyOn}) {
   const find=$("objectFind"), typeFilter=$("objectType"), tabs=$("openTabs");
   let current=0, folders=[], inactive=[], opened=[], expanded=new Set(), panel, deferredQuery;
+  let favorites=new Set(),recent=[],savedLinks,scope="All";
+  let filesOpen=false, fileFolders=new Set();
   const draft=()=>state.drafts[state.active];
   const books=()=>notebook.snapshot()?[notebook.snapshot(),...inactive]:[];
   const dashboards=()=>state.boards?.items || [];
@@ -36,11 +40,20 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     if (panel==="workspace" || folders.length || inactive.length || state.drafts.some(named))
       return {current,folders,notebooks:inactive};
   }
-  function restore(data) {
+  function restore(data,links,preserve=false) {
     folders=data?.folders || [];
     current=data?.current || 0;
     inactive=data?.notebooks || [];
     expanded=new Set(ancestors(current).map(f=>f.id));
+    scope="All";
+    if(!preserve){
+      favorites=new Set();
+      recent=[];
+      savedLinks=links;
+      filesOpen=false;
+      fileFolders=new Set();
+    }
+    $("fileTree").replaceChildren();
     find.value=typeFilter.value="";
     opened=[];
     deferredQuery=undefined;
@@ -49,6 +62,53 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     $("objectRows").replaceChildren();
     $("folderTree").replaceChildren();
     $("objectPath").replaceChildren();
+  }
+  // Restore runs before the editor, notebook and dashboard load their items.
+  // Resolve links once those real objects exist. Tab-only recents don't
+  // introduce IDs or opt anyone into browser storage.
+  function resolveLinks() {
+    if (!savedLinks || !state.drafts.length) return;
+    const byId=new Map(all().slice(1).flat().map(item=>[identity.id(item),item]));
+    const items=ids=>ids.map(id=>byId.get(id)).filter(Boolean);
+    favorites=new Set(items(savedLinks.favorites));
+    recent=items(savedLinks.recent);
+    savedLinks=undefined;
+  }
+  function bookmarks() {
+    if (!identity.key) return;
+    resolveLinks();
+    const live=new Set(all().slice(1).flat());
+    const ids=items=>[...items].filter(item=>live.has(item)).map(identity.id);
+    if (favorites.size || recent.length) return {favorites:ids(favorites),recent:ids(recent)};
+  }
+  function remember(item) {
+    if (recent[0]===item) return;
+    recent=[item,...recent.filter(other=>other!==item)].slice(0,20);
+  }
+  function star(item) {
+    const on=favorites.has(item);
+    const b=button(on?"★":"☆",()=>{
+      const at=[...$("objectRows").querySelectorAll(".object-star")].indexOf(b);
+      const first=!identity.key;
+      if (on) favorites.delete(item);
+      else {
+        favorites.add(item);
+        try {identity.enable();validateWorkspace(w=>w);}
+        catch (error) {
+          favorites.delete(item);
+          if (first) identity.reset();
+          return problem(error);
+        }
+      }
+      changed();
+      renderRows();
+      const next=$("objectRows").querySelectorAll(".object-star");
+      (next[at] || next[at-1] || $("objectScope").querySelector("[aria-pressed=true]")).focus();
+    },"object-star");
+    b.title=(on?"Remove from favorites":"Add to favorites")+" · "+label(item);
+    b.setAttribute("aria-label",b.title);
+    b.setAttribute("aria-pressed",String(on));
+    return b;
   }
   function session() {
     rememberPosition();
@@ -86,6 +146,52 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     for (let i=2;taken(type,id,name);i++) name=base.slice(0,74)+" "+i;
     return name;
   }
+  function copyName(type,source) {
+    const base=label(source).replace(/[/\\]/g," ").slice(0,74).trim();
+    return suggested(type,current,(base || type)+" copy");
+  }
+  function importObject(type,source,override) {
+    const name=objectName(override??copyName(type,source));
+    if (!["Query","Notebook","Dashboard"].includes(type)) throw Error("Choose a query, notebook or dashboard.");
+    check(type,current,name);
+    // The history reader provides a validated source definition. Give every
+    // object (including cells) an independent identity and keep tabs and
+    // unsaved work untouched. Do not open a dashboard and run its queries.
+    const item=structuredClone(source);
+    delete item.exportSettings;
+    item.folder=current;
+    if (type==="Query") {
+      if (state.drafts.length>=maxDrafts) throw Error("This workspace has reached its query limit.");
+      item.title=name;
+      item.original=item.sql;
+      item.originalParameters=item.parameters;
+    } else item.name=name;
+    const organizer={current,folders,notebooks:inactive};
+    const next={organizer};
+    if (type==="Notebook") {
+      if (books().length>=maxNotebooks) throw Error("This workspace already has 12 notebooks.");
+      if (notebook.snapshot()) organizer.notebooks=[...inactive,item];
+      else next.notebook=item;
+    } else if (type==="Query") next.drafts=[...state.drafts,item];
+    else {
+      if (dashboards().length>=12) throw Error("This workspace already has 12 dashboards.");
+      next.boards={active:state.boards?.active??0,items:[...dashboards(),item]};
+      validateBoards(next.boards,state.catalog);
+    }
+    validateWorkspace(w=>({...w,...next,panel:"workspace"}));
+    if (next.drafts) state.drafts=next.drafts;
+    if (next.boards) state.boards=next.boards;
+    if (next.notebook) notebook.restore(item);
+    inactive=organizer.notebooks;
+    dismiss();
+    scope="All";
+    find.value=typeFilter.value="";
+    showPanel("workspace");
+    rowButtons.get(item)?.focus();
+    changed();
+    checkpoint("Restored "+name+" as a copy");
+    return item;
+  }
 
   function open(type,item) {
     if (type==="Folder") return browse(item.id);
@@ -109,6 +215,21 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     open("Notebook",{name,folder:current,cells:[{type:"sql",source:""}],active:0});
     $("notebookName").select();
     changed();
+    checkpoint("Created "+name);
+  }
+  function importBook(source) {
+    if (books().length>=maxNotebooks) throw Error("This workspace already has 12 notebooks.");
+    const folder=parent(notebook.snapshot());
+    const name=suggested("Notebook",folder,source.name);
+    const item={name,folder,cells:source.cells,active:0};
+    // Check the resulting workspace, including the outgoing book, against
+    // the project limits before changing a tab or losing a result.
+    validateWorkspace(w=>({...w,notebook:item,organizer:{...w.organizer,current,folders,notebooks:books()}}));
+    dismiss();
+    open("Notebook",item);
+    $("notebookName").select();
+    changed();
+    checkpoint("Imported "+name);
   }
   function renameBook(book,name) {
     check("Notebook",parent(book),name,book);
@@ -126,6 +247,7 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
       check(type,id,name,except);
       save(name);
       changed();
+      checkpoint(({Save:"Saved",Create:"Created",Duplicate:"Duplicated",Rename:"Renamed"})[verb]+" "+name);
     },"accent");
     input.onkeydown=e=>{if (e.key==="Enter" && !e.isComposing) submit.click();};
     input.select();
@@ -209,6 +331,7 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
       choices();
       dismiss();
       browse(id);
+      checkpoint("Moved "+label(item));
     },"accent");
   }
   function remove(type,item) {
@@ -219,10 +342,20 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     modal("Delete "+type.toLowerCase()+"?",node("p","Delete “"+label(item)+"” from this workspace? "+
       (type==="Query"?"Both the saved SQL and working edits will be removed. ":"")+
       (item.exportSettings?"This also removes the saved dashboard export settings. ":"")+
-      "Catalog tables and source files stay in place."));
+      "Catalog tables and source files stay in place."+
+      (type==="Folder"?"":historyOn()?" Version history will keep a copy of the saved definition.":
+        " Version history is off. You can’t undo this here.")));
     action("Cancel",dismiss);
-    action("Delete",()=>{
+    const confirm=action("Delete",async()=>{
+      const signal=dialogSignal();
+      confirm.disabled=true;
+      try {
+        if (type!=="Folder" && !await beforeDelete(type,item)) return;
+      } finally {confirm.disabled=false;}
+      if (signal.aborted) return;
       opened=opened.filter(tab=>tab.item!==item);
+      favorites.delete(item);
+      recent=recent.filter(other=>other!==item);
       if (type==="Folder") {
         if (current===item.id) current=item.parent;
         folders=folders.filter(f=>f!==item);
@@ -279,6 +412,7 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
   }
   function browse(id) {
     current=id;
+    scope="All";
     for (const f of ancestors(id)) expanded.add(f.id);
     find.value=typeFilter.value="";
     render();
@@ -313,14 +447,16 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     $("folderTree").replaceChildren();
     treeRow($("folderTree"),0,0);
   }
+  const rowButtons=new WeakMap();
   function row({item,type}) {
     const line=node("div",null,"object-row");
     const name=button("",()=>open(type,item),"object-open");
+    rowButtons.set(item,name);
     name.append(icon(type),node("span",label(item)));
     if (dirty(item)) name.append(node("small","Edited"));
     const title=node("div");
     title.append(name);
-    if (find.value.trim()) title.append(node("small",path(parent(item))));
+    if (find.value.trim() || scope!=="All") title.append(node("small",path(parent(item))));
     const menu=node("div",null,"object-menu"), list=node("div",null,"popList");
     const more=button("⋯",null,"object-more");
     more.setAttribute("aria-label","Actions for "+label(item));
@@ -329,21 +465,32 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     list.append(button("Rename",()=>rename(type,item)),button("Move",()=>move(type,item)));
     if (type==="Query") list.append(button("Duplicate",()=>createQuery(item,true)),
       button("Download saved SQL",()=>download(new Blob([item.original],{type:"text/plain"}),"query.sql")));
+    if (type!=="Folder") list.append(button("View versions",()=>versions(type,item)));
     list.append(button("Delete",()=>remove(type,item),"remove"));
     menu.append(more,list);
     disclosure(more,list);
-    line.append(title,node("span",type),menu);
+    line.append(title,node("span",type),type==="Folder"?node("span"):star(item),menu);
     return line;
   }
   function renderRows() {
+    resolveLinks();
+    for (const b of $("objectScope").children) b.setAttribute("aria-pressed",String(b.textContent===scope));
     const header=node("div",null,"object-row object-labels");
     header.append(node("span","Name"),node("span","Type"));
     const search=find.value.trim();
-    const items=matches(search).filter(({type,item})=>(search || parent(item)===current) &&
-      (!typeFilter.value || type===typeFilter.value));
+    const items=matches(search).filter(({type,item})=>{
+      if (typeFilter.value && type!==typeFilter.value) return false;
+      if (scope==="Favorites") return favorites.has(item);
+      if (scope==="Recents") return recent.includes(item);
+      return search || parent(item)===current;
+    });
+    if (scope==="Recents") items.sort((a,b)=>recent.indexOf(a.item)-recent.indexOf(b.item));
     const rows=$("objectRows");
     rows.replaceChildren(header,...items.map(row));
-    if (!items.length) rows.append(node("p",search || typeFilter.value?"No matching items.":"Use Create to add a folder, query, notebook or dashboard."));
+    if (!items.length) rows.append(node("p",search || typeFilter.value?"No matching items.":
+      scope==="Favorites"?"Star a query, notebook or dashboard to find it here.":
+      scope==="Recents"?"Open a saved query, notebook or dashboard to see it here.":
+      "Use Create to add a folder, query, notebook or dashboard."));
   }
   function render() {
     renderTree();
@@ -367,6 +514,12 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     typeFilter.add(new Option(type,type));
   }
   find.oninput=typeFilter.onchange=renderRows;
+  $("versionHistory").onclick=()=>versions();
+  for (const b of $("objectScope").children) b.onclick=()=>{
+    scope=b.textContent;
+    find.value=typeFilter.value="";
+    renderRows();
+  };
   disclosure($("createObject"),$("objectKinds"));
   $("newNotebook").onclick=newBook;
 
@@ -389,10 +542,75 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     if (next) open(next.type,next.item);
     else showPanel("workspace");
   }
+  // The editor follows the active tab independently of the folder the
+  // person is browsing in Workspace (the destination for new objects).
+  const tree=$("fileTree"),toggle=$("toggleFiles");
+  function renderFiles(type,active) {
+    const editing=active && (type==="Query" || type==="Notebook");
+    const available=!!(editing && (folders.length || books().length || dashboards().length || state.drafts.some(named)));
+    const show=filesOpen && available;
+    const [catalog,files]=$("sidebarTitle").querySelectorAll("h2");
+    toggle.hidden=!available;
+    toggle.textContent=show?"Catalog":"Files";
+    toggle.title=show?"Show catalog":"Show workspace files";
+    toggle.setAttribute("aria-expanded",String(show));
+    $("sidebar").setAttribute("aria-label",show?"Workspace files":"Catalog");
+    if (show) $("browse").textContent="Files · "+label(active);
+    else if (!tree.hidden) $("browse").textContent=state.selected?"Catalog · "+state.selected:"Browse tables";
+    catalog.hidden=$("tree").hidden=$("sidebar").querySelector(".search").hidden=show;
+    files.hidden=tree.hidden=!show;
+    tree.replaceChildren();
+    if (!show) return;
+    const saved=type!=="Query" || named(active);
+    if (saved) for (const f of ancestors(parent(active))) fileFolders.add(f.id);
+    const items=matches("");
+    function branch(id,depth) {
+      for (const {type,item} of items) {
+        if (parent(item)!==id) continue;
+        const b=button("",()=>{
+          if (type==="Folder") {
+            if (!fileFolders.delete(item.id)) fileFolders.add(item.id);
+            draw();
+            tree.querySelector('[data-folder="'+item.id+'"]').focus({preventScroll:true});
+          } else {
+            $("browse").setAttribute("aria-expanded","false");
+            if (item!==active) open(type,item);
+            else (type==="Query"?$("sql"):$("nbCells").querySelector(".active")).focus();
+          }
+        },"file-link");
+        b.style.paddingLeft=(6+Math.min(depth,6)*14)+"px";
+        if (type==="Folder") {
+          b.dataset.folder=item.id;
+          b.setAttribute("aria-expanded",String(fileFolders.has(item.id)));
+        } else if (item===active) b.setAttribute("aria-current","page");
+        b.title=type+" · "+path(id)+" / "+label(item);
+        b.setAttribute("aria-label",b.title);
+        b.append(icon(type),node("span",label(item)));
+        tree.append(b);
+        if (type==="Folder" && fileFolders.has(item.id)) branch(item.id,depth+1);
+      }
+    }
+    function draw() {
+      tree.replaceChildren();
+      if (!saved) tree.append(node("p","Save this query to add it here."));
+      branch(0,0);
+    }
+    draw();
+    requestAnimationFrame(()=>{
+      const selected=tree.querySelector("[aria-current]");
+      if (!selected) return;
+      const offset=selected.getBoundingClientRect().top-tree.getBoundingClientRect().top;
+      if (offset<0 || offset+selected.offsetHeight>tree.clientHeight) tree.scrollTop+=offset;
+    });
+  }
+  toggle.onclick=()=>{filesOpen=!filesOpen;updateTabs();};
   function updateTabs() {
     const type={editor:"Query",notebook:"Notebook",dashboard:"Dashboard"}[panel];
     const active=type==="Query"?draft():type==="Notebook"?notebook.snapshot():
       type==="Dashboard"?dashboards()[state.boards?.active]:null;
+    resolveLinks();
+    if (active && (type!=="Query" || named(active))) remember(active);
+    renderFiles(type,active);
     opened=opened.filter(tab=>tab.type!=="Dashboard" || dashboards().includes(tab.item));
     if (active && !opened.some(tab=>tab.item===active)) opened.push({type,item:active});
     tabs.hidden=!active || (opened.length===1 && !folders.length && !inactive.length && !state.drafts.some(named));
@@ -452,6 +670,7 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     item.originalParameters=item.parameters;
     edit();
     changed();
+    checkpoint("Saved "+item.title);
   };
   $("compareQuery").onclick=()=>{
     const item=draft();
@@ -504,5 +723,6 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     }
     updateTabs();
   }
-  return {snapshot,restore,show,search,edit,dirty,renameBook,newBook,updateTabs,session,resume,destination};
+  return {snapshot,restore,show,search,edit,dirty,renameBook,newBook,importBook,updateTabs,session,resume,destination,
+    folderPath:()=>path(current),copyName,importObject,bookmarks,validateCurrent:()=>validateWorkspace(w=>w)};
 }

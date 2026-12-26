@@ -577,3 +577,255 @@ test("same-name queries stay distinct across folders, keyboard search and narrow
   await root.click();
   assert.equal(await sql.inputValue(),"SELECT 36");
 });
+
+test("Files follows the active tab while favorites and recents follow documents across moves and reopens",
+  {timeout:90000},async t=>{
+  const {page,dialog,command,sql,tab,create,nameObject,browse,row,action,save,reopen}=await fresh(t);
+  const files=page.locator("#fileTree");
+  const current=()=>files.locator("[aria-current]").innerText();
+  const scope=name=>page.locator("#objectScope").getByRole("button",{name,exact:true}).click();
+  const names=()=>page.locator("#objectRows .object-open span").allTextContents();
+  await create("Folder","Monthly");
+  await create("Query","Trip count");
+  await sql.fill("SELECT 7");
+  await page.click("#saveQuery");
+  await sql.fill("SELECT 7 +");
+  await create("Notebook");
+  await page.fill("#notebookName","Plans");
+  await page.press("#notebookName","Enter");
+  await page.click("#toggleFiles");
+  assert.equal(await current(),"Plans");
+  await files.getByTitle("Query · Workspace / Monthly / Trip count").click();
+  assert.equal(await current(),"Trip count");
+  assert.equal(await sql.inputValue(),"SELECT 7 +");
+  await tab("Plans");
+  assert.equal(await current(),"Plans");
+  await page.click("#toggleFiles");
+  assert.ok(await page.locator("#tree").isVisible());
+  await browse();
+  await scope("Recents");
+  assert.deepEqual(await names(),["Plans","Trip count"]);
+  const before=JSON.parse(await save()).workspace;
+  assert.equal(before.identity,undefined);
+  assert.equal(before.bookmarks,undefined);
+  await row("Trip count").locator(".object-star").click();
+  await row("Plans").locator(".object-star").click();
+  await scope("All");
+  await action("Trip count","Rename");
+  await nameObject("Trips","Rename");
+  await action("Trips","Move");
+  await dialog.getByLabel("Destination").selectOption("0");
+  await command("Move");
+  const buffer=await save();
+  const {identity,bookmarks}=JSON.parse(buffer).workspace;
+  assert.deepEqual(bookmarks,{favorites:identity.slice(1,3),recent:[identity[2],identity[1]]});
+  await reopen(buffer);
+  await browse();
+  await page.setViewportSize({width:375,height:800});
+  await scope("Favorites");
+  assert.deepEqual(await names(),["Trips","Plans"]);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await row("Trips").locator(".object-star").click();
+  assert.deepEqual(await names(),["Plans"]);
+  await scope("Recents");
+  await row("Trips").locator(".object-open").click();
+  assert.equal(await sql.inputValue(),"SELECT 7 +");
+  await page.click("#browse");
+  await page.click("#toggleFiles");
+  assert.equal(await current(),"Trips");
+  assert.equal(await page.locator("#browse").innerText(),"Files · Trips");
+  await browse();
+  await scope("Recents");
+  assert.deepEqual(await names(),["Trips","Plans"]);
+  await row("Plans").locator(".object-more").click();
+  await page.getByRole("button",{name:"Delete",exact:true}).click();
+  await command("Delete");
+  const after=JSON.parse(await save()).workspace;
+  assert.deepEqual(after.bookmarks,{favorites:[],recent:[identity[1]]});
+});
+
+test("a source version restores only the reviewed item to this folder without running or overwriting it",
+  {timeout:90000},async t=>{
+  const {page,dialog,command,sql,create,browse,row,save}=await fresh(t);
+  await create("Folder","Lab");
+  await create("Query","Miles");
+  await sql.fill("SELECT 91");
+  await page.click("#saveQuery");
+  await sql.fill("SELECT 91 +");
+  await browse();
+  await page.evaluate(()=>{
+    const send=Worker.prototype.postMessage;
+    window.runs=0;
+    Worker.prototype.postMessage=function(message,...args) {
+      if (message.op==="run" || message.op==="dashboard") window.runs++;
+      return send.call(this,message,...args);
+    };
+  });
+  const version=async(type,source)=>{
+    const item={type,source,folder:"Different project",id:"98e5ce0a-5559-49b0-b20d-43b80fead011"};
+    const buffer=Buffer.from(JSON.stringify({format:"datavibes-source-v1",items:[item]}));
+    await page.click("#versionHistory");
+    await command("Import version");
+    await dialog.locator('input[type="file"]').setInputFiles({name:"example.version.json",mimeType:"application/json",buffer});
+    await command("Review version");
+    await dialog.locator(".versionList button").filter({hasText:source.title || source.name}).first().click();
+    await command("Restore as copy");
+    assert.match(await dialog.innerText(),/Destination · Workspace \/ Lab/);
+  };
+  const restore=async name=>{
+    await command("Restore as copy");
+    await dialog.waitFor({state:"hidden"});
+    assert.equal(await row(name).locator(".object-open:focus").count(),1);
+  };
+  await version("Query",{title:"Miles",original:"SELECT 12",sql:"SELECT 13"});
+  const input=dialog.getByLabel("New name");
+  assert.equal(await input.inputValue(),"Miles copy");
+  await input.fill("MILES");
+  await command("Restore as copy");
+  assert.match(await dialog.innerText(),/already exists/);
+  await input.fill("Earlier distance");
+  await restore("Earlier distance");
+  const cells=[{type:"sql",source:"SELECT 91"},{type:"text",source:"# Notes"}];
+  await version("Notebook",{name:"Totals",cells,active:1});
+  await restore("Totals copy");
+  const board={name:"Rides",source:"gold.weekly_miles",widgets:[],filters:[]};
+  await version("Dashboard",{...board,source:"gold.missing"});
+  assert.match(await dialog.innerText(),/gold.missing/);
+  assert.equal(await dialog.getByRole("button",{name:"Restore as copy",exact:true}).count(),0);
+  await page.click("#close");
+  await version("Dashboard",board);
+  await restore("Rides copy");
+  const {workspace:w}=JSON.parse(await save());
+  const query=title=>w.drafts.find(item=>item.title===title);
+  assert.equal(query("Miles").sql,"SELECT 91 +");
+  assert.equal(query("Miles").original,"SELECT 91");
+  assert.equal(query("Earlier distance").sql,"SELECT 12");
+  assert.equal(query("Earlier distance").folder,w.organizer.current);
+  assert.deepEqual(w.notebook,{name:"Totals copy",cells,active:0,folder:w.organizer.current});
+  assert.deepEqual(w.boards.items,[{...board,name:"Rides copy",folder:w.organizer.current}]);
+  assert.equal(await page.evaluate(()=>window.runs),0);
+  assert.equal(w.identity,undefined);
+});
+
+test("monthly folder refresh preserves the dashboard ID, favorite and recent entry",
+  {timeout:90000},async t=>{
+  const {page,dialog,command,browse,row,save}=await fresh(t);
+  const {folderPicker,practiceFiles}=require("../scripts/capture-folder.cjs");
+  await folderPicker(page,{"rides-01.csv":practiceFiles["rides-01.csv"]});
+  await page.click("#project");
+  await command("Connect folder");
+  await command("Choose folder");
+  await dialog.getByLabel("Filename pattern").fill("rides-*.csv");
+  await command("Review files");
+  await command("Connect folder");
+  await page.click("#next:enabled");
+  await page.getByLabel("Silver view name").fill("clean_rides");
+  await page.click("#next:enabled");
+  await page.getByLabel("Gold view name").fill("monthly");
+  await page.click("#next:enabled");
+  await page.locator("#finish").getByRole("button",{name:"Create dashboard"}).click();
+  await dialog.getByLabel("Dashboard name").fill("Trips");
+  await command("Create dashboard");
+  await page.locator("#dashboard:not([aria-busy]) .dashNumber").first().waitFor();
+  await browse();
+  await row("Trips").locator(".object-star").click();
+  const before=JSON.parse(await save()).workspace;
+  assert.deepEqual(before.bookmarks,{favorites:[before.identity.at(-1)],recent:[before.identity.at(-1)]});
+  await page.evaluate(files=>{window.guideFiles=files;},practiceFiles);
+  await page.click("#refresh");
+  await command("Apply refresh");
+  await dialog.waitFor({state:"hidden"});
+  await browse();
+  await page.locator("#objectScope").getByText("Favorites").click();
+  assert.ok(await row("Trips").isVisible());
+  const after=JSON.parse(await save()).workspace;
+  assert.deepEqual(after.identity,before.identity);
+  assert.deepEqual(after.bookmarks,before.bookmarks);
+});
+
+test("a 100-cell notebook survives rename, move, an interrupted restore and recovering its copy from Trash",
+  {timeout:90000},async t=>{
+  const {page,dialog,command,create,browse,action,nameObject,save}=await fresh(t);
+  await create("Notebook");
+  await page.evaluate(()=>{
+    const send=Worker.prototype.postMessage;
+    window.runs=0;
+    Worker.prototype.postMessage=function(message,...args) {
+      if (["run","statements","dashboard"].includes(message.op)) window.runs++;
+      return send.call(this,message,...args);
+    };
+  });
+  const cells=Array.from({length:100},(_,i)=>i%2?
+    {type:"sql",source:"SELECT "+(i+1)+" AS miles"}:{type:"text",source:"# Ride "+(i+1)});
+  const source={nbformat:4,metadata:{language_info:{name:"sql"}},
+    cells:cells.map(({type,source})=>({cell_type:type==="sql"?"code":"markdown",source}))};
+  await page.click("#nbFile");
+  await page.click("#nbImport");
+  await dialog.locator('input[type="file"]').setInputFiles({name:"Winter.ipynb",mimeType:"application/json",
+    buffer:Buffer.from(JSON.stringify(source))});
+  await command("Import");
+  await dialog.waitFor({state:"hidden"});
+  assert.equal(await page.locator(".nb-cell").count(),100);
+  await create("Folder","Field notes");
+  await page.click("#versionHistory");
+  await command("Turn on history");
+  await command("Turn on");
+  await dialog.locator(".versionPanel").waitFor();
+  await page.click("#close");
+  const baseline=JSON.parse(await save()).workspace;
+  await action("Winter","Rename");
+  await nameObject("January","Rename");
+  await action("January","Move");
+  await dialog.getByLabel("Destination").selectOption({label:"Workspace / Field notes"});
+  await command("Move");
+  await page.click("#versionHistory");
+  const version=dialog.getByLabel("Source version");
+  const first=await version.locator("option").last().getAttribute("value");
+  await version.selectOption(first);
+  await command("Changes");
+  assert.equal(await dialog.locator(".versionList button").count(),1);
+  assert.match(await dialog.locator(".versionPair").innerText(),/Field notes \/ January/);
+  await command("Restore as copy");
+  await dialog.getByLabel("New name").fill("Interrupted");
+  await command("Back");
+  assert.equal(await version.inputValue(),first);
+  await command("Restore as copy");
+  assert.equal(await dialog.getByLabel("New name").inputValue(),"Winter copy");
+  await command("Restore as copy");
+  await dialog.waitFor({state:"hidden"});
+
+  // Document positions in the flat ID list shift when a notebook is added.
+  // Match the original book and every cell, independent of the saved order.
+  const {versionedObjects}=await import("../src/workspace.js");
+  function bookIds(workspace,book) {
+    const index=versionedObjects(workspace);
+    return [book,...book.cells].map(item=>workspace.identity[index.indexOf(item)+1]);
+  }
+  const originalIds=bookIds(baseline,baseline.notebook);
+  async function checkCopy(name) {
+    const w=JSON.parse(await save()).workspace;
+    const copy=w.organizer.notebooks.find(book=>book.name===name);
+    assert.equal(w.organizer.notebooks.length,baseline.organizer.notebooks.length+1);
+    assert.equal(w.notebook.name,"January");
+    assert.equal(w.notebook.folder,w.organizer.current);
+    assert.deepEqual(w.notebook.cells,cells);
+    assert.deepEqual(bookIds(w,w.notebook),originalIds);
+    assert.equal(copy.folder,w.notebook.folder);
+    assert.deepEqual(copy.cells,cells);
+    assert.equal(new Set([...originalIds,...bookIds(w,copy)]).size,202);
+    assert.equal(await page.evaluate(()=>window.runs),0);
+  }
+  await checkCopy("Winter copy");
+  await action("Winter copy","Delete");
+  await command("Delete");
+  await dialog.waitFor({state:"hidden"});
+  await browse();
+  await page.click("#versionHistory");
+  await command("Trash");
+  assert.match(await dialog.locator(".versionList").innerText(),/Winter copy/);
+  await command("Restore as copy");
+  await dialog.getByLabel("New name").fill("Recovered");
+  await command("Restore as copy");
+  await dialog.waitFor({state:"hidden"});
+  await checkCopy("Recovered");
+});

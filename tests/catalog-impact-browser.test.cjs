@@ -62,6 +62,13 @@ test("offline Catalog follows CLI impact to an exact check and widget, then back
   const links = title => page.locator(".catalogImpact section")
     .filter({has:page.getByRole("heading",{name:title})}).locator(".impactLink");
   const checks = links("Quality checks"), charts = links("Dashboard items");
+  const summary = page.locator(".impactCounts");
+  assert.equal(await summary.evaluate(el=>el.nextElementSibling.classList.contains("catalogFlow")),true);
+  assert.match(await summary.innerText(),/0 views/);
+  await summary.getByRole("button",{name:lineage.charts.length+" dashboard items"}).press("Enter");
+  assert.equal(await charts.first().evaluate(el=>document.activeElement===el),true);
+  await summary.getByRole("button",{name:lineage.checks.length+" quality checks"}).press("Enter");
+  assert.equal(await checks.first().evaluate(el=>document.activeElement===el),true);
   assert.equal(await checks.count(),lineage.checks.length);
   assert.equal(await charts.count(),lineage.charts.length);
   for (const widget of lineage.charts)
@@ -93,6 +100,7 @@ test("offline Catalog follows CLI impact to an exact check and widget, then back
   await expectField(silver.table,silver.column);
   await page.locator(".catalogFlow button",{hasText:bronze.table}).click();
   await expectField(bronze.table,bronze.column);
+  assert.match(await summary.innerText(),/views \(1 possible\)/);
   assert.match(await page.locator("#catalogContent").innerText(),/File boundary.*Python.*dbt/);
   await page.locator(".impactRelated summary").click();
   await page.locator(".impactRelated button",{hasText:"gold.other"}).click();

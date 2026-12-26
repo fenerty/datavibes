@@ -25,7 +25,7 @@ function reviewTable(labels,rows) {
   return region;
 }
 
-export function compareRuns(original,record) {
+export function compareRuns(original,record,verify) {
   const rows=original.tasks.map((task,i)=>{
     const next=record.tasks[i];
     const match=next && next.name===task.name && next.kind===task.kind && next.output===task.output;
@@ -34,7 +34,8 @@ export function compareRuns(original,record) {
   modal("Compare runs",node("p","Original · "+new Date(original.startedAt).toLocaleString()),
     node("p","Partial repair · "+new Date(record.startedAt).toLocaleString()),
     reviewTable(["Task","Original","Repair"],rows),
-    node("p","Reused tasks skipped validation in this attempt. Run all SQL to verify the entire workspace.","jobHint"));
+    node("p","Reused tasks skipped validation in this attempt. "+
+      (verify?"Choose "+verify:"Open the project")+" to verify all SQL.","jobHint"));
   action("Done",dismiss,"accent");
 }
 

@@ -39,6 +39,113 @@ async function workspace(t) {
   return {page,dialog,command,sql,editor,result,create,cellAction};
 }
 
+test("source import stays inert, a failed cell in a long outline can resume without running earlier SQL",
+  {timeout:120000},async t=>{
+  const {page,dialog,command,create,cellAction}=await workspace(t);
+  await create("Review");
+  const entries=Array.from({length:50},(_,i)=>({cell_type:"code",source:"SELECT "+(i+1)+" AS n",
+    outputs:[{data:"PRIVATE_OUTPUT"}]}));
+  entries[0]={cell_type:"markdown",source:"# <img src=x>\n- First\n- Second"};
+  entries[1]={cell_type:"markdown",source:"## Daily totals"};
+  entries[29].source="SELECT missing_field FROM silver.rides";
+  const menu=async id=>{await page.click("#nbFile");await page.click(id);};
+  await page.evaluate(()=>{
+    const send=Worker.prototype.postMessage;
+    window.statements=[];
+    Worker.prototype.postMessage=function(message,...args) {
+      if (message.op==="run") window.statements.push(message.sql);
+      return send.call(this,message,...args);
+    };
+  });
+  await menu("#nbImport");
+  const importCells=async language=>{
+    await dialog.locator("input").setInputFiles({name:"Review.ipynb",mimeType:"application/json",
+      buffer:Buffer.from(JSON.stringify({nbformat:4,metadata:{language_info:{name:language}},cells:entries}))});
+    await command("Import");
+  };
+  await importCells("python");
+  await dialog.locator("#error").waitFor();
+  assert.equal(await page.locator(".nb-cell").count(),1);
+  await importCells("sql");
+  await dialog.waitFor({state:"hidden"});
+  assert.equal(await page.inputValue("#notebookName"),"Review 2");
+  assert.equal(await page.locator(".nb-note h3").innerText(),"<img src=x>");
+  assert.equal(await page.locator(".nb-note li").count(),2);
+  assert.equal(await page.locator(".nb-note img").count(),0);
+  assert.deepEqual(await page.evaluate(()=>window.statements),[]);
+  const cells=page.locator(".nb-cell"),problem=cells.nth(29);
+  await page.click("#runAll");
+  await problem.locator(".nb-error").waitFor();
+  const editor=problem.locator("textarea");
+  await editor.and(page.locator(":focus")).waitFor();
+  assert.match(await problem.locator(".nb-status").innerText(),/Line 1/);
+  assert.equal(await editor.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),"missing_field");
+  assert.equal(await page.evaluate(()=>window.statements.length),28);
+  await page.click("#nbOutline");
+  const jump=page.locator("#nbSteps [data-state=failed]");
+  assert.equal(await jump.count(),1);
+  await jump.press("Enter");
+  assert.equal(await editor.evaluate(el=>el===document.activeElement),true);
+  await editor.fill("SELECT 30 AS n");
+  await page.locator("#nbFeedback").getByText("Run from here").click();
+  await cells.last().locator("td").waitFor();
+  const actual=await page.evaluate(()=>window.statements);
+  assert.equal(actual.length,49);
+  assert.equal(actual[28],"SELECT 30 AS n");
+  await page.locator("#nbHideIndex").click();
+  await cellAction(cells.nth(48),"Run below");
+  await page.waitForFunction(()=>window.statements.length===50);
+  await page.locator("#runAll:not(.stop)").waitFor();
+  await cellAction(cells.nth(3),"Run above");
+  await page.waitForFunction(()=>window.statements.length===51);
+  await page.locator("#runAll:not(.stop)").waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.statements.slice(49)),["SELECT 50 AS n","SELECT 3 AS n"]);
+  await menu("#nbExport");
+  const [download]=await Promise.all([page.waitForEvent("download"),command("Download .ipynb")]);
+  const text=fs.readFileSync(await download.path(),"utf8");
+  assert.doesNotMatch(text,/PRIVATE_OUTPUT/);
+  const doc=JSON.parse(text);
+  assert.equal(doc.cells.length,50);
+  assert.equal(doc.cells[29].source,"SELECT 30 AS n");
+  assert.deepEqual(doc.cells[29].outputs,[]);
+});
+
+test("Markdown retains source and inline charts retain only their settings", {timeout:90000},async t=>{
+  const {page,dialog,command,create,editor,sql}=await workspace(t);
+  await create("Distance");
+  await editor(0).fill("SELECT ride_id, miles::INTEGER AS miles FROM bronze.rides_a");
+  await page.click("#addText");
+  const note=page.locator('.nb-cell[data-type="text"]');
+  const source="# Weekly miles\n1. Inspect IDs\n2. Compare totals";
+  await note.locator("textarea").fill(source);
+  await page.click("#addSql");
+  await editor(1).waitFor();
+  await note.locator(".nb-note h3").waitFor();
+  await note.getByRole("button",{name:"Edit text"}).click();
+  assert.equal(await note.locator("textarea").inputValue(),source);
+  await page.click("#runAll");
+  await sql.first().getByRole("button",{name:"Bar",exact:true}).click();
+  await sql.first().locator(".bars").waitFor();
+  await page.click("#saveProject");
+  const [download]=await Promise.all([page.waitForEvent("download"),command("Download project")]);
+  const buffer=fs.readFileSync(await download.path());
+  const cells=JSON.parse(buffer).workspace.notebook.cells;
+  assert.deepEqual(cells[0].viz,{kind:"Bar",field:"miles"});
+  assert.equal(cells[1].source,source);
+  await page.reload();
+  await page.locator("#lesson").waitFor();
+  await page.click("#project");
+  await command("Open project");
+  await dialog.locator("input").setInputFiles({name:"miles.json",mimeType:"application/json",buffer});
+  await command("Review project");
+  await command("Open without preview");
+  await dialog.waitFor({state:"hidden"});
+  await note.locator(".nb-note h3").waitFor();
+  assert.equal(await page.locator(".nb-result .bars").count(),0);
+  await page.click("#runAll");
+  await sql.first().locator(".bars").waitFor();
+});
+
 test("Run all stops at an error, marks skipped results and reopens only the source offline",
   {timeout:90000},async t=>{
   const {page,dialog,command,sql,editor,result,create,cellAction}=await workspace(t);

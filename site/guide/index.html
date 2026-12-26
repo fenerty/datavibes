@@ -382,16 +382,16 @@
           </ol>
           <figure>
             <a href="images/catalog-warning.png" target="_blank" rel="noopener"><img src="images/catalog-warning.png" width="1360" height="850" loading="lazy" alt="The Cycling overview shows 104 miles and six rides. A failed check beside Distance band links to Quality."></a>
-            <figcaption>One extra ride adds 13 miles. Review export also warns you about checks on the Gold tables behind the selected charts. The warning stays in your workspace.</figcaption>
+            <figcaption>One extra ride adds 13 miles. Review export also checks upstream tables for your selected charts. These notices stay private.</figcaption>
           </figure>
           <ol start="3">
-            <li>Choose <strong>1 failed check · View quality → View failed rows</strong> to find both copies of 003.</li>
+            <li>Choose <strong>1 failed check · View quality → View failed rows</strong> to find both copies of 003. In Lineage, the counts above the graph include downstream views, checks and dashboard items.</li>
             <li>Choose <strong>Back to Quality → Edit definition</strong>. Put <code>WHERE dv_status = 'accepted'</code> on its own line immediately before <code>ORDER BY ride_day</code>. Run and replace the view again.</li>
             <li>Choose <strong>Lineage</strong> in the saved view’s results to trace its inputs. Open <strong>Quality → Run checks</strong>. Then open <strong>Dashboards</strong> to confirm five rides and 91 miles.</li>
           </ol>
           <figure>
             <a href="images/catalog-repaired.png" target="_blank" rel="noopener"><img src="images/catalog-repaired.png" width="1360" height="850" loading="lazy" alt="Gold ride log quality shows both expectations passing across five rows after the filter is restored."></a>
-            <figcaption>Both Gold checks now pass. Silver still contains all six export rows for inspection.</figcaption>
+            <figcaption>Both Gold checks now pass. Silver still contains six rows. Look for <strong>Checks not run</strong> until you run them again. The duplicate remains. To require a check before sharing, edit it and select <strong>Block dashboard export</strong>. Run checks again. An affected download waits for a pass, even if a previous job succeeded.</figcaption>
           </figure>
         </div>
       </section>
@@ -559,7 +559,7 @@ LIMIT 8</code></pre>
             <figcaption>One task skipped a fresh validation. Choose <strong>Done → Run now</strong> to verify all four tasks. The Gold view should have four orders, 11 units and $78.00.</figcaption>
           </figure>
           <p>If the files or dependencies change, or you reopen the project, choose <strong>Run full SQL</strong> when prompted. Use <strong>Stop run</strong> to interrupt a running job. A stopped attempt cannot supply reusable results.</p>
-          <aside>Use <strong>Open history</strong> to review a newer <code>datavibes.runs.json</code> from the CLI, including a failure that prevented a new project download. A full project save keeps recent runs and SQL checks.</aside>
+          <aside><strong>Partial</strong> means a repair did not rerun every task. Review reused tasks, then choose <strong>Run now</strong> for a full SQL check, or <strong>Check workspace</strong> inside the native Jobs window. Use <strong>Open history</strong> to review a newer <code>datavibes.runs.json</code> from the CLI. A full project save keeps recent runs and SQL checks.</aside>
         </div>
         <div class="step" id="local-job">
           <h3>Run the entire job</h3>
@@ -584,13 +584,18 @@ LIMIT 8</code></pre>
         <div class="step">
           <h2><span>10</span> Use a SQL notebook</h2>
           <p class="lead">Which rule gets you to 91 miles? Put each idea in its own cell so you can compare the results and keep your reasoning with the SQL.</p>
-          <p>Start in the <a href="#build">cycling example</a>. Choose <strong>New → Notebook</strong>. Name it <strong>How far did I ride?</strong> and press Enter. If the name is taken in this folder, enter another name or press Escape to keep the previous one. Change the first cell from <strong>SQL</strong> to <strong>Text</strong> and write a question about Thursday’s repeated ride.</p>
+          <p>Start in the <a href="#build">cycling example</a>. Choose <strong>New → Notebook</strong>. Name it <strong>How far did I ride?</strong> and press Enter. Change the first cell from <strong>SQL</strong> to <strong>Text</strong>. Try this Markdown heading and list. The note formats when you leave the cell. Choose <strong>Edit text</strong> to revise it.</p>
+          <pre><code># Count each ride once
+- Thursday appears in both files.
+- Which rule keeps Sunday’s ride?</code></pre>
           <p>Choose <strong>+ Code</strong> for each of the three queries below. Copy one query into each cell, then choose <strong>Run all</strong>.</p>
           <pre><code>SELECT sum(dv_value)::INT AS all_rows FROM silver.rides</code></pre>
           <pre><code>SELECT sum(DISTINCT dv_value)::INT AS by_distance FROM silver.rides</code></pre>
-          <pre><code>SELECT sum(dv_value)::INT AS by_ride FROM silver.rides WHERE dv_status = 'accepted'</code></pre>
+          <pre><code>SELECT sum(dv_value)::INT AS by_ride
+FROM silver.rides
+WHERE dv_status = 'accepted'</code></pre>
           <figure>
-            <a href="images/notebook.png" target="_blank" rel="noopener"><img src="images/notebook.png" width="1360" height="1000" loading="lazy" alt="A note and three SQL cells in the cycling notebook. Each query shows its own result, 104, 78 and 91 miles."></a>
+            <a href="images/notebook.png" target="_blank" rel="noopener"><img src="images/notebook.png" width="1460" height="1160" loading="lazy" alt="A formatted heading and list above three SQL cells. Each query shows its own result, 104, 78 and 91 miles."></a>
             <figcaption>104 counts Thursday twice. 78 counts the 13-mile distance just once, losing Sunday’s separate ride. The Silver rule counts each ride ID once and returns 91.</figcaption>
           </figure>
         </div>
@@ -598,12 +603,25 @@ LIMIT 8</code></pre>
           <h3>Fix a cell and pick up where you left off</h3>
           <p>In the second SQL query, change <code>dv_value</code> to <code>distance</code> and choose <strong>Run all</strong> again. The failed cell points to the missing field. The last query still shows 91 from the previous run, marked <strong>Not run · stale</strong>.</p>
           <figure>
-            <a href="images/notebook-error.png" target="_blank" rel="noopener"><img src="images/notebook-error.png" width="1360" height="1000" loading="lazy" alt="The query using distance fails with a missing column error. The next cell is marked Not run and its old result is dimmed."></a>
-            <figcaption>Run all stops at the first error. The Stop button also lets you interrupt a running query.</figcaption>
+            <a href="images/notebook-error.png" target="_blank" rel="noopener"><img src="images/notebook-error.png" width="1460" height="1160" loading="lazy" alt="The outline identifies the failed third cell. The editor selects the missing distance column and the fourth cell’s result is marked stale."></a>
+            <figcaption>Choose the list icon for <strong>Notebook outline</strong>. Jump to a heading or a failed cell. The link above the cells returns to the error.</figcaption>
           </figure>
-          <p>Restore <code>dv_value</code>. Press <strong>Ctrl+Enter</strong> or <strong>⌘+Enter</strong> to check just that cell. <strong>Shift+Enter</strong> runs it and advances. Choose <strong>Run all</strong> to refresh the entire notebook.</p>
+          <p>Restore <code>dv_value</code>. Choose <strong>Run from here</strong> above the cells. Only the last two queries rerun. In a cell’s <strong>⋯</strong> menu, <strong>Run above</strong> and <strong>Run below</strong> exclude that cell. <strong>Ctrl+Enter</strong> or <strong>⌘+Enter</strong> runs just that cell. <strong>Shift+Enter</strong> runs it and advances.</p>
           <p>Use a cell’s <strong>⋯</strong> menu to insert, move or delete it. <strong>Save as view</strong> saves a separate SQL definition to Silver or Gold. Further edits to the cell stay in the notebook until you save the view again.</p>
-          <aside><strong>Keep your work.</strong> Choose <strong>Save → Entire workspace → Download project</strong>. A project can hold up to 12 notebooks. Reopen from <strong>Project</strong> and find your notebook by name in <a href="#objects">Workspace</a>. The file keeps notes and SQL in plain text. Results stay out of the file and cells wait for you to run them.</aside>
+        </div>
+        <div class="step">
+          <h3>See all five rides</h3>
+          <p>Add one more code cell. Run this query and choose <strong>Bar</strong> in its results. Both 13-mile rides should appear. Use <strong>Table</strong> to return to the rows.</p>
+          <pre><code>SELECT ride_id, dv_value::INTEGER AS miles
+FROM silver.rides
+WHERE dv_status = 'accepted'
+ORDER BY ride_id</code></pre>
+          <figure>
+            <a href="images/notebook-chart.png" target="_blank" rel="noopener"><img src="images/notebook-chart.png" width="1460" height="1160" loading="lazy" alt="A notebook bar chart with five accepted rides. Two different IDs each have 13 miles."></a>
+            <figcaption>Charts use the preview rows. For a larger dataset, group or aggregate in SQL before plotting.</figcaption>
+          </figure>
+          <p>To move one notebook, use <strong>⋯ → Export notebook</strong> beside the name. Review the SQL and notes for private values first. In the same menu, <strong>Import notebook</strong> adds a new copy from an <code>.ipynb</code> file with SQL and Markdown. Results, chart settings and parameter definitions stay out of this exchange. Nothing runs on import.</p>
+          <aside><strong>Keep your work.</strong> Choose <strong>Save → Entire workspace → Download project</strong> to retain charts and parameter definitions. A project can hold up to 12 notebooks. Reopen from <strong>Project</strong> and find your notebook by name in <a href="#objects">Workspace</a>. Results stay out of the file and cells wait for you to run them.</aside>
         </div>
       </section>
       <section id="objects">
@@ -639,6 +657,23 @@ WHERE dv_status = 'accepted'</code></pre>
           </figure>
           <p>Choose <strong>Restore saved SQL</strong> and run again to get 91. This replaces the working text and clears its Undo history. Leave <strong>Short rides</strong> open for <a href="#resume">chapter 12</a>. To keep the shorter distance rule instead, close Compare and choose <strong>Save query</strong>. In Workspace, use <strong>⋯ → Move</strong> to file the copy under <strong>Monthly reviews</strong>.</p>
           <aside><strong>Save the project before closing.</strong> <strong>Save query</strong> updates the saved SQL in this session. <strong>Save → Entire workspace → Download project</strong> keeps both saved SQL and unfinished edits on disk. Reopen the project and choose <strong>Run</strong> when you’re ready to see fresh results.</aside>
+        </div>
+        <div class="step">
+          <h3>Keep a version you can return to</h3>
+          <p>Try this optional detour on your own device. In <strong>Workspace</strong>, star a document to find it under <strong>Favorites</strong>. <strong>Recents</strong> lists documents you’ve opened. In the editor, choose <strong>Files</strong> to see the active document and its neighbors.</p>
+          <ol>
+            <li>With the 91-mile version saved, choose <strong>Workspace → Version history → Turn on history</strong>. Read what stays in this browser and choose <strong>Turn on</strong>.</li>
+            <li>Choose <strong>Save version</strong>, enter <strong>All accepted rides</strong> and save. Close the dialog. Open <strong>Short rides</strong>, add the distance condition again and choose <strong>Save query</strong>.</li>
+            <li>Return to <strong>Version history</strong>, select <strong>All accepted rides</strong> under <strong>Source version</strong> and choose <strong>Changes</strong>. You can compare with the current saved objects or a second version.</li>
+          </ol>
+          <figure>
+            <a href="images/version-history.png" target="_blank" rel="noopener"><img src="images/version-history.png" width="1360" height="850" loading="lazy" alt="The Changes tab shows the saved Short rides SQL beside a newer version with the extra distance condition highlighted."></a>
+            <figcaption>Choose Restore as copy to keep both queries. Trash can recover deleted documents while a retained version contains them. For chapter 12, remove the distance condition from Short rides and save again.</figcaption>
+          </figure>
+          <p>Use <strong>Save version</strong> to pin notebook edits. Saving a query, finishing a dashboard edit or downloading the full project can also create versions. Download the full project after turning history on. When you reopen it, choose <strong>Version history → Open history</strong>, pick the matching entry and choose <strong>Reconnect</strong>. Use <strong>Manage</strong> to disconnect or delete this browser’s history.</p>
+          <aside><strong>History is off by default.</strong> Each history holds up to 25 versions or 10 MiB. Older unpinned versions expire first. Clearing site data removes browser copies. Autosave and crash recovery have separate settings.</aside>
+          <p>To copy one document to another project, choose <strong>Download object</strong> and review the source before downloading. With history off, start from <strong>Export source</strong>. SQL, notes, names and filters can contain personal information. In the other project, choose <strong>Version history → Import version</strong>, review the <code>.version.json</code> file and choose <strong>Restore as copy</strong>. A dashboard needs compatible tables. Check SQL references yourself before running a copied query or notebook.</p>
+          <p>You can also select two <code>.version.json</code> files together in <strong>Import version</strong>. Choose <strong>Changes</strong> to compare without saving a history. The comparison matches document IDs, so an independent copy appears as a separate item.</p>
         </div>
       </section>
       <section id="resume">
@@ -715,7 +750,7 @@ WHERE dv_status = 'accepted'
           </ol>
           <figure>
             <a href="images/editor-parameter.png" target="_blank" rel="noopener"><img src="images/editor-parameter.png" width="1360" height="850" loading="lazy" alt="Ride distances contains two SQL statements. Only the second is selected. With max_miles set to Number and 15, the result is 36 miles."></a>
-            <figcaption>Highlight one statement at a time. Ctrl+Enter or ⌘+Enter also runs the selection.</figcaption>
+            <figcaption>Ctrl+Enter or ⌘+Enter runs your selection. Clear the selection to run both statements in order.</figcaption>
           </figure>
           <p>Change <strong>15</strong> to <strong>31</strong>. The old result clears. Run the same selection again. All five rides now qualify, so you get <strong>91 miles</strong>.</p>
         </div>
@@ -731,6 +766,17 @@ WHERE dv_status = 'accepted'
             <li>Close the plan and choose <strong>Open in editor</strong>. The statement opens in a new tab with <strong>Number</strong> selected and the value blank. Your original <strong>Ride distances</strong> tab still holds both statements.</li>
             <li>Back in <strong>Query history</strong>, change <strong>All statuses</strong> to <strong>Failed</strong>. Select the first attempt to see the error about <code>distance</code>. You can reopen it to try the fix again.</li>
           </ol>
+          <h3>Compare two results</h3>
+          <p>Choose <strong>Open in editor</strong>. Replace the failed query in the new tab with both statements below. Clear any selection and choose <strong>Run</strong>.</p>
+          <pre><code>SELECT weekday, dv_value::INT AS miles
+FROM silver.rides
+WHERE dv_status = 'accepted'
+ORDER BY ride_id;
+SELECT count(*) AS rides FROM silver.rides WHERE dv_status = 'accepted';</code></pre>
+          <p>Open <strong>Result 1</strong> and select the miles header to sort. Filter by column, or click a cell, Shift-click another and choose <strong>Copy selection</strong>. <strong>CSV</strong> downloads the filtered preview. <strong>Parquet</strong> reruns the full selected statement.</p>
+          <figure><a href="images/editor-results.png" target="_blank" rel="noopener"><img src="images/editor-results.png" width="1360" height="850" loading="lazy" alt="The first of two result tabs shows five accepted rides sorted by miles."></a>
+            <figcaption>Choose Bar or Line to chart up to 200 preview rows. To reuse a parameter-free read over saved tables, choose Session view and name it. Query <code>session.my_result</code> until you stop or replace the engine.</figcaption>
+          </figure>
           <aside><strong>Keep the query for next week.</strong> <a href="#share">Save the entire workspace</a> to keep the SQL and parameter types. Enter fresh values when you return. History keeps up to 100 runs in this session, including <a href="#notebook">notebook</a> SQL cells. <strong>Clear history</strong> removes the list and leaves your saved work intact.</aside>
         </div>
       </section>

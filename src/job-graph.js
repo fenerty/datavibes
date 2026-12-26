@@ -59,17 +59,19 @@ export function icon(path) {
   svg.append(line);
   return svg;
 }
-const statuses={succeeded:"Succeeded",failed:"Failed",skipped:"Skipped"};
+const statuses={succeeded:"Succeeded",failed:"Failed",skipped:"Skipped",partial:"Partial"};
+export function wasReused(task) {
+  return task.status==="skipped" && task.detail===reusedDetail;
+}
 export function status(value,label=statuses[value]) {
   const mark=node("span",label,"jobState "+value);
   const path={succeeded:"M6 10l3 3 5-6",failed:"M7 7l6 6m0-6-6 6",skipped:"M7 10h6"};
-  const stroke=label==="Reused"?"M10 5v5l3 2":path[value];
+  const stroke=label==="Reused" || value==="partial"?"M10 5v5l3 2":path[value];
   mark.prepend(icon("M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0"+stroke));
   return mark;
 }
 export function taskStatus(task) {
-  const reused=task.status==="skipped" && task.detail===reusedDetail;
-  return status(task.status,reused?"Reused":undefined);
+  return status(task.status,wasReused(task)?"Reused":undefined);
 }
 const glyphs={
   sql:"M2 3h16v14H2zM2 8h16M8 8v9",

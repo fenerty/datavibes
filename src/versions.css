@@ -1,0 +1,36 @@
+#dialog:has(.versionPanel) {width:min(1100px,95vw)}
+.versionPanel {min-width:0;font-size:14px}
+.versionHeader,.versionTabs {display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.versionHeader>div {margin-right:auto;overflow-wrap:anywhere}
+.versionHeader strong {font-weight:600;font-size:16px}
+.versionHeader small,.versionList small {display:block;color:var(--quiet);font-size:12px}
+.versionHeader .accent {background:var(--action);color:var(--on-action)}
+.versionTabs {border-bottom:1px solid var(--rule);margin-bottom:12px;gap:0}
+.versionTabs button {border:0;background:none;border-radius:0;border-bottom:2px solid transparent}
+.versionTabs button[aria-pressed=true] {border-color:var(--blue);color:var(--blue)}
+.versionControls,.versionPair,.versionBody {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.versionControls select {text-overflow:ellipsis}
+.versionBody {grid-template-columns:minmax(160px,22%) minmax(0,1fr)}
+.versionList {max-height:42vh;overflow:auto}
+.versionList button {display:block;text-align:left;padding:9px 10px;border-color:transparent;width:100%;white-space:normal;overflow-wrap:anywhere}
+.versionList button[aria-pressed=true] {background:var(--wash);color:var(--blue)}
+.versionPair {gap:0;min-height:200px;border:1px solid var(--rule);border-radius:6px;overflow:hidden}
+.versionPair section {min-width:0;overflow-wrap:anywhere}
+.versionPair.single {grid-template-columns:minmax(0,1fr)}
+.versionPair section+section {border-left:1px solid var(--rule)}
+.versionPair strong {display:block;padding:8px 12px;background:var(--fog);font-size:13px}
+.versionPair pre {white-space:pre-wrap;overflow:auto;max-height:35vh;margin:0;padding:12px;font:13px/1.55 var(--mono);overflow-wrap:anywhere}
+.versionPair .versionNote {padding-inline:12px}
+.versionPair mark {color:var(--ink);background:color-mix(in srgb,var(--rust) 18%,transparent)}
+.versionPair section+section mark {background:color-mix(in srgb,var(--teal) 20%,transparent)}
+#content .versionNote {color:var(--quiet);font-size:13px;overflow-wrap:anywhere}
+#dialog:has(.versionPanel) #actions {position:sticky;bottom:-1px;background:var(--surface);border-top:1px solid var(--rule);padding:10px 0 2px;gap:6px}
+@media(max-width:750px) {
+  #dialog:has(.versionPanel) #actions {position:static}
+  .versionControls,.versionPair,.versionBody {grid-template-columns:minmax(0,1fr);gap:3px}
+  .versionList {max-height:140px}
+  .versionPair section+section {border-left:0;border-top:1px solid var(--rule)}
+  .versionPair pre {max-height:180px}
+  #content .versionControls .field {margin:6px 0}
+  .versionTabs button,#dialog:has(.versionPanel) #actions button {padding:6px;font-size:12px}
+}

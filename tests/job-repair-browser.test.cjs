@@ -74,6 +74,9 @@ test("Jobs repairs failed and blocked tasks, retaining the original and requirin
   await run.click();
   await runs.first().waitFor();
   assert.match(await runs.first().innerText(),/Failed/);
+  const scope=jobs.locator(".jobScope"),lastFull=jobs.locator(".jobLastFull");
+  assert.match(await scope.innerText(),/3 succeeded · 1 failed · 2 skipped/);
+  assert.match(await lastFull.innerText(),/None/);
   assert.match(await task("silver.rides").innerText(),/Failed/);
   assert.match(await task("gold.mileage").innerText(),/Skipped/);
   assert.match(await task(check).innerText(),/Skipped/);
@@ -127,6 +130,9 @@ test("Jobs repairs failed and blocked tasks, retaining the original and requirin
   await command("Repair run");
   await runs.nth(1).waitFor();
   assert.match(await jobs.innerText(),/Partial/);
+  assert.equal(await runs.first().locator(".jobState.partial").innerText(),"Partial");
+  assert.match(await scope.innerText(),/3 succeeded · 3 reused.*Choose Run now to verify all SQL/s);
+  assert.match(await lastFull.innerText(),/None/);
   assert.match(await task("silver.rides").innerText(),/Succeeded/);
   assert.match(await task("gold.mileage").innerText(),/Succeeded/);
   assert.match(await task(check).innerText(),/Succeeded/);
@@ -137,15 +143,28 @@ test("Jobs repairs failed and blocked tasks, retaining the original and requirin
   await button(jobs,"Compare runs").click();
   assert.match(await dialog.innerText(),/silver\.rides/);
   assert.match(await dialog.innerText(),/Reused/);
+  assert.match(await dialog.innerText(),/Choose Run now to verify all SQL/);
   await page.keyboard.press("Escape");
   await run.click();
   await runs.nth(2).waitFor();
+  assert.doesNotMatch(await lastFull.innerText(),/None/);
+  assert.equal(await scope.innerText(),"6 succeeded");
+  await jobs.getByLabel("Run status").selectOption("partial");
+  assert.equal(await runs.count(),1);
+  assert.match(await runs.first().innerText(),/Partial/);
+  await jobs.getByLabel("Run status").selectOption("succeeded");
+  assert.equal(await runs.count(),1);
+  assert.match(await runs.first().innerText(),/Succeeded/);
+  await jobs.getByLabel("Run status").selectOption("");
   const good=await save();
   const [full,partial,original]=good.jobs.runs;
   assert.deepEqual(original,failed.jobs.runs[0]);
   assert.equal(partial.tasks.filter(t=>t.status==="skipped").length,3);
   assert.ok(full.tasks.every(t=>t.status==="succeeded"));
   assert.equal(good.views.find(view=>view.name==="rides").sql,fixed);
+  await page.reload();
+  await open(good);
+  assert.match(await lastFull.innerText(),/None/);
 
   // The exact same failed record and files do not restore the session plan.
   await page.reload();

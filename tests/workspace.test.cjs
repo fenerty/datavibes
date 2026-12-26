@@ -62,7 +62,7 @@ test("one local project from Bronze to Gold, download, clear, and reopen", {time
   await page.locator("#planBody:visible, #planStatus.warning").first().waitFor();
   assert.ok(await page.locator(".planNode").count()>0, await page.locator("#planStatus").textContent());
   await hit("#closePlan");
-  await hit("#chart");
+  await page.locator("#results").getByRole("button",{name:"Bar",exact:true}).click();
   assert.equal(await page.locator("#results .bar").count(),3);
   await hit("#theme");
   for (const width of [320,390,768,1024,1366]) {

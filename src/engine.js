@@ -40,6 +40,7 @@ export class Session {
         this.worker.onmessage = this.worker.onerror = null;
         if (!data.error) return resolve(data);
         const error=Error(data.error);
+        if (data.location) error.location=data.location;
         if (data.mismatch) error.mismatch=data.mismatch;
         reject(error);
       };

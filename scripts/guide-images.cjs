@@ -1,10 +1,10 @@
 // Explicit list of synthetic captures that may ship on Pages.
 module.exports = {
   pipeline: ["pipeline-schema","pipeline-source","pipeline-total","pipeline-mapping","pipeline-reconnect","pipeline-join","pipeline-grouped"],
-  editor: ["editor-completion","editor-parameter","editor-history"],
+  editor: ["editor-completion","editor-parameter","editor-history","editor-results"],
   resume: ["remember-workspace","recent-workspaces"],
-  objects: ["workspace-objects","compare-query"],
-  notebook: ["notebook","notebook-error"],
+  objects: ["workspace-objects","compare-query","version-history"],
+  notebook: ["notebook","notebook-error","notebook-chart"],
   jobs: ["jobs-python","jobs-dbt","jobs-failure","jobs-repair","jobs-compare","jobs-confirm","jobs-result"],
   workspace: ["workspace", "prepare", "gold", "dashboard", "edit", "export", "project"],
   reports: ["report-pages","report-scope","report-filtered","report-gold","report-refresh"],

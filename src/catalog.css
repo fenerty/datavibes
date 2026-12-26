@@ -62,6 +62,10 @@
 #dashboard .catalogBack {margin:10px 16px 0}
 .catalogDestination:focus {outline:2px solid var(--focus);outline-offset:2px}
 #inspect .catalogImpact {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:14px;margin-top:18px}
+.impactCounts {display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 16px;color:var(--quiet);margin-bottom:10px}
+.impactCounts strong {color:var(--ink);font-weight:600}
+.impactCounts button {background:none;color:var(--blue);border:0;padding:0;font:inherit}
+.impactCounts button:hover {text-decoration:underline;text-underline-offset:3px}
 .impactList {max-height:320px;overflow:auto;border-block:1px solid var(--rule)}
 .impactLink {display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left;
   font:500 13px/19px var(--ui);color:var(--blue);background:transparent;border:0;padding:8px 10px;border-radius:0;overflow-wrap:anywhere}
@@ -127,6 +131,8 @@
 .catalogTagInput button {flex:none;margin-bottom:12px;padding:7px 12px;font-size:14px}
 #content .catalogForm .catalogTagInput .field {margin-top:0}
 #content .catalogForm .catalogHint {font-size:13px}
+#content .catalogForm .check {font:14px var(--ui);cursor:pointer;margin-top:12px}
+#content .catalogForm .check input {margin:0;flex:none;accent-color:var(--action)}
 .catalogPair {display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;margin:12px 0}
 #content .catalogPair .field {margin:0}
 .catalogForm select {text-overflow:ellipsis}

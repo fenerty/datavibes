@@ -24,6 +24,14 @@ For a fixed version, download `datavibes.html` from a [tagged release](https://g
 
 Choose **Home → Forget** to remove a remembered workspace and its links. This leaves open work, disk files and separate recovery copies intact. To revoke permissions, use your browser's site controls. Storage may be cleared or evicted. Keep independent backups. If another tab changes the copy, saving can pause. Download any unsaved edits before opening the newer version.
 
+## Version history and source files
+
+**Version history** is a separate opt-in for the current workspace. The browser stores source definitions in IndexedDB under this origin and profile, with a 25-version and 10 MiB limit per history. This is local plaintext. The same origin can access the contents. Older unpinned versions can expire, including deleted objects visible in Trash. **Manage → Disconnect** stops new saves. **Manage → Delete history** removes that history. Forgetting a workspace or clearing query history leaves it intact.
+
+A full project can contain document IDs, favorites and recents. Opening it does not connect a history. Review the selected history and choose **Reconnect** yourself. The temporary native Jobs window has no persistent history option.
+
+Treat a `.version.json` download as a private source file. Review the definitions before sharing. SQL literals, chart labels, folder names, filter definitions and notebook notes can disclose sensitive data. The source file excludes user-selected files, permissions, query drafts, parameter values, results, job history and HTML export settings. An imported definition stays idle. Inspect copied SQL and check the current inputs and table meanings before running it. History preserves neither old data nor proof that a check passed.
+
 ## Optional local saving
 
 **Project → Autosave and recovery** has two independent opt-ins. Each uses the same plain-text, 2 MB full workspace format as the download. It includes notebook notes and queries, SQL drafts and original text, schema information, saved filters, dashboard settings and catalog notes. Any of those may reveal private values. It excludes Bronze file contents, file handles, cached results and temporary dashboard selections. No project can enable saving when opened.
@@ -48,7 +56,7 @@ Choose **Home → Forget** to remove a remembered workspace and its links. This 
 
 ## Interactive SQL
 
-The SQL editor submits one read-only statement at a time. When a selection is active, only the selection goes to the worker. Full workspace saves and Save query keep the complete document. Review SQL outside a selection as well as the part you ran.
+The editor checks a batch of up to ten read-only statements before executing each separately. When a selection is active, only the selection goes to the worker. Full workspace saves and Save query keep the complete document. Review SQL outside a selection as well as the part you ran. Temporary session views expire with the worker. Clipboard and CSV exports can include private values. Formula-like text is prefixed with an apostrophe. Use typed Parquet for exact data interchange.
 
 - Named parameters bind scalar Text, Number or Date values through DuckDB prepared statements. The worker validates the parsed query and matches its parameter positions before binding. Enter values without SQL quoting. Full project saves, recovery and remembered workspaces keep names and types. Values stay in the open document. Closing the item tab clears its inputs.
 - **Query history** keeps the last 100 interactive statements, timing, status, source labels, preview counts and limited diagnostics in this workspace session. SQL literals, comments, filenames embedded in SQL and error messages can contain private data. Parameterized failures omit the underlying exception from history. Parameter values can still appear in the live error, results, query plan or Parquet export. Keep private data out of SQL text and parameter names.
