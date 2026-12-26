@@ -23,6 +23,7 @@ function validate({book,cells,snapshot}){
 }
 
 function notebookSession(kernel,now=Date.now){
+  const deadline=()=>now()+120000;
   let pending,approved,owner,busy,stopping;
   async function reset(){
     pending=approved=owner=null;
@@ -38,7 +39,7 @@ function notebookSession(kernel,now=Date.now){
       pending=approved=null;
       if(!validate(message) || (owner && owner!==book)) return null;
       pending={book,cells:message.cells.map(({id,source})=>({id,source})),
-        snapshot:message.snapshot && structuredClone(validateTable(message.snapshot)),ticket:randomUUID(),expires:now()+120000};
+        snapshot:message.snapshot && structuredClone(validateTable(message.snapshot)),ticket:randomUUID(),expires:deadline()};
       return pending.ticket;
     }
     if(op==="cancel"){
@@ -50,6 +51,7 @@ function notebookSession(kernel,now=Date.now){
       const plan=pending;
       pending=null;
       if(!plan || ticket!==plan.ticket || now()>=plan.expires) return null;
+      plan.expires=deadline();
       approved=plan;
       return true;
     }
@@ -64,6 +66,7 @@ function notebookSession(kernel,now=Date.now){
       plan.snapshot=null;
       if(approved!==plan) return null;
       if(!plan.cells.length || result.error) approved=null;
+      else plan.expires=deadline();
       return result;
     }catch {
       if(approved!==plan) return null;

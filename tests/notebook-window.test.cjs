@@ -79,6 +79,30 @@ test("malformed reviews, canceled approvals, expiry and replaced plans never run
   assert.deepEqual(calls,[]);
 });
 
+test("an active batch renews its idle deadline only on confirmation and successful cells",async()=>{
+  const {prepare,confirm,run,kernel,state,calls,a,b}=fixture();
+  const execute=kernel.run;
+  kernel.run=async(...args)=>{state.time+=45000;return execute(...args);};
+  const cells=Array.from({length:4},()=>({id:randomUUID(),source:"print(1)"}));
+  const ticket=await prepare({cells});
+  state.time+=119999;
+  assert.ok(await confirm(ticket));
+  for(const {id} of cells){
+    state.time+=119999;
+    assert.deepEqual(await run(ticket,id),{text:"ok"});
+  }
+  assert.equal(await run(ticket,cells.at(-1).id),null);
+
+  const idle=await prepare();
+  assert.ok(await confirm(idle));
+  assert.ok(await run(idle));
+  state.time+=119999;
+  assert.equal(await run(idle,a),null); // Replaying a consumed cell cannot extend the grant.
+  state.time++;
+  assert.equal(await run(idle,b),null);
+  assert.equal(calls.length,5);
+});
+
 test("reset ignores late successes and failures, and a failed cell ends a batch",async()=>{
   for(const late of ["success","failure"]){
     const {prepare,confirm,run,reset,kernel,state}=fixture();
