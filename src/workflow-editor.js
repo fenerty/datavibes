@@ -1,0 +1,297 @@
+import {action,button,dismiss,field,modal,node,problem,select,textbox} from "./ui.js";
+import {jobGraph} from "./job-graph.js";
+import {workflowInputs} from "./workflow-model.js";
+import {validateValue} from "./parameters.js";
+
+export const kinds={query:"SQL query",notebook:"SQL notebook",sql:"Table scan",quality:"Quality checks",check:"SQL assertion",dashboard:"Dashboard"};
+const conditions={success:"All succeeded",done:"All done",failed:"At least one failed"};
+const hint=text=>node("p",text,"jobHint");
+const group=(cls,...children)=>{
+  const div=node("div",null,cls);
+  div.append(...children);
+  return div;
+};
+const nameBox=value=>{
+  const input=textbox(value);
+  input.maxLength=80;
+  return input;
+};
+const match=(sources,task)=>sources.find(s=>s.kind===task?.kind && s.target===task.target);
+const path=s=>[s.folder,s.name].filter(Boolean).join(" / ");
+function code(source){
+  const d=source.definition;
+  if(source.kind==="notebook") return d.cells.map((c,i)=>c.type==="sql" && c.source.trim()?"-- Cell "+(i+1)+"\n"+c.source:"").filter(Boolean).join("\n\n");
+  if(source.kind==="sql") return (source.sql?source.sql+"\n\n":"")+d.columns.map(([name,type])=>name+"   "+type).join("\n");
+  return d.original || d.sql || JSON.stringify(d,null,2);
+}
+function reviewSource(source,heading){
+  const detail=node("details",null,"wfSource");
+  const text=node("pre",code(source),"readout");
+  text.tabIndex=0;
+  detail.append(node("summary",heading),text);
+  return detail;
+}
+function downstream(workflow,id){
+  const affected=new Set([id]);
+  for(let i=0;i<workflow.tasks.length;i++){
+    const size=affected.size;
+    for(const task of workflow.tasks) if(task.after.some(key=>affected.has(key))) affected.add(task.id);
+    if(size===affected.size) break;
+  }
+  return workflow.tasks.filter(t=>t.id!==id && affected.has(t.id));
+}
+
+export function editJobName(job,save){
+  const name=nameBox(job.name);
+  modal("Rename job",field("Job name",name));
+  action("Cancel",dismiss);
+  action("Rename",()=>{save({...job,name:name.value});dismiss();},"accent");
+  name.select();
+}
+export function confirmDelete(name,detail,remove){
+  modal("Delete "+name+"?",node("p",detail));
+  action("Cancel",dismiss).focus();
+  action("Delete",()=>{remove();dismiss();});
+}
+
+// One inspector for the first task, additions and edits. Changing an
+// upstream choice never silently repins another task in the graph.
+function taskForm({job,task,sources,save,cancel,remove,openSource}){
+  const form=node("form",null,"wfForm");
+  const first=!job;
+  const jobName=first?nameBox(""):null;
+  if(first) form.append(field("Job name",jobName));
+  const label=nameBox(task?.name || "");
+  const source=match(sources,task);
+  const preferred=Object.keys(kinds).find(k=>sources.some(s=>s.kind===k));
+  const type=select(Object.entries(kinds),task?.kind || preferred);
+  const target=node("select"),review=node("div",null,"wfReview");
+  const title=node("h3",first?"First task":task?"Task details":"New task");
+  const conditionsBox=select(Object.entries(conditions),task?.condition || "success");
+  const after=node("fieldset",null,"wfAfter");
+  after.append(node("legend","Depends on"));
+  const upstream=[];
+  const affected=task?downstream(job,task.id):[];
+  for(const candidate of job?.tasks || []){
+    if(task===candidate || affected.includes(candidate)) continue;
+    const input=node("input");
+    input.type="checkbox";
+    input.checked=!!task?.after.includes(candidate.id);
+    input.value=candidate.id;
+    const check=node("label");
+    check.append(input,node("span",candidate.name));
+    after.append(check);
+    upstream.push(input);
+  }
+  const retries=select([["0","No retries"],["1","1 retry"],["2","2 retries"]],String(task?.retries || 0));
+  const delay=node("input");
+  delay.type="number";delay.min="0";delay.max="5000";delay.value=String(task?.delayMs || 0);
+  for(const [el,name] of [[type,"Type"],[target,"Source"],[conditionsBox,"Run if"],[retries,"Retry policy"]]) el.setAttribute("aria-label",name);
+  const retryBox=group("wfPair",field("Retry policy",retries),field("Delay (ms)",delay));
+  const conditionField=field("Run if",conditionsBox);
+  const saveTask=button(first?"Create job":task?"Save task":"Add task",null,"jobPrimary");
+  saveTask.type="submit";
+  const error=node("p",null,"jobFailure");
+  error.setAttribute("role","alert");
+  const actions=group("jobLine wfActions");
+  if(remove) actions.append(button("Delete task",remove,"jobLink"));
+  actions.append(button("Cancel",cancel),saveTask);
+  form.append(title,field("Task name",label),group("wfPair",field("Type",type),field("Source",target)),review);
+  if(upstream.length) form.append(after,conditionField);
+  if(affected.length) form.append(hint("Downstream · "+affected.map(t=>t.name).join(", ")));
+  form.append(retryBox,error,actions);
+  function behavior(){
+    delay.disabled=retries.value==="0";
+    conditionField.hidden=!upstream.some(el=>el.checked);
+  }
+  after.onchange=retries.onchange=behavior;
+  behavior();
+  let choice,auto=!task,available=[],confirm;
+  label.oninput=()=>{auto=!label.value;};
+  function update(){
+    review.replaceChildren();
+    error.textContent="";
+    confirm=null;
+    choice=available.find(s=>s.target===target.value);
+    retryBox.hidden=!["sql","query","notebook"].includes(type.value);
+    saveTask.disabled=!choice;
+    if(!choice){
+      const reasons={query:"Save a named query in the SQL editor first.",notebook:"Choose a notebook with SQL and optional notes. Python cells stay out of Jobs.",
+        dashboard:"Save a dashboard first.",quality:"Add an expectation in Catalog → Quality first.",check:"Open a project with a Boolean SQL check."};
+      review.append(hint(available.length?"The previous source is missing. Choose a replacement.":reasons[type.value] || "Choose a source."));
+      return;
+    }
+    if(auto){
+      const base=(choice.kind==="quality"?"Check ":"")+choice.name;
+      label.value=base.slice(0,80);
+      for(let n=2;job?.tasks.some(t=>t.name===label.value);n++) label.value=base.slice(0,75)+" "+n;
+    }
+    const stale=source===choice && task.revision!==choice.revision;
+    const caption=(stale?"Changed · ":"")+"Revision "+choice.revision.slice(0,10);
+    const details=reviewSource(choice,caption);
+    details.open=stale;
+    review.append(details);
+    if(openSource && ["query","notebook","dashboard"].includes(choice.kind)){
+      const open=button("Open source",()=>openSource(choice),"jobLink");
+      open.disabled=form.classList.contains("wfDirty");
+      review.append(open);
+    }
+    if(choice.parameters.length) review.append(hint("Run inputs · "+choice.parameters.map(p=>":"+p.name+" ("+p.type+")").join(", ")));
+    if(stale){
+      confirm=node("input");
+      confirm.type="checkbox";
+      const line=node("label",null,"wfConfirm");
+      line.append(confirm,"Use this revision instead of "+task.revision.slice(0,10));
+      review.append(line);
+    }
+  }
+  function load(keep=false){
+    available=sources.filter(s=>s.kind===type.value).sort((a,b)=>path(a).localeCompare(path(b)));
+    target.replaceChildren();
+    if(keep && task && !source) target.add(new Option("Choose a replacement",""));
+    for(const s of available) target.add(new Option(path(s),s.target));
+    if(keep && source) target.value=task.target;
+    if(!available.length) target.add(new Option("None available",""));
+    target.disabled=!available.length;
+    update();
+  }
+  type.onchange=()=>load();
+  target.onchange=update;
+  load(true);
+  form.onsubmit=event=>{
+    event.preventDefault();
+    try{
+      if(!choice) throw Error("Choose a source.");
+      if(confirm && !confirm.checked) throw Error("Review the changed source and confirm the new revision.");
+      const count=retryBox.hidden?0:Number(retries.value);
+      const id=task?.id || crypto.randomUUID();
+      const next={id,name:label.value,kind:choice.kind,target:choice.target,revision:choice.revision,
+        after:upstream.filter(c=>c.checked).map(c=>c.value),
+        condition:conditionField.hidden?"success":conditionsBox.value,retries:count,delayMs:count?Number(delay.value):0};
+      const tasks=task?job.tasks.map(t=>t===task?next:t):[...(job?.tasks || []),next];
+      save({id:job?.id || crypto.randomUUID(),name:first?jobName.value:job.name,tasks},id);
+    }catch(e){error.textContent=e.message;error.scrollIntoView({block:"nearest"});}
+  };
+  return form;
+}
+
+export function newWorkflow(sources,save){
+  const form=taskForm({sources,save(job,id){save(job,id);dismiss();},cancel:dismiss});
+  modal("Create job",form);
+  form.querySelector("input").focus();
+}
+
+export function taskDesign(host,job,sources,active,{pick,dirty,save,openSource,graphMode,setGraph}){
+  const adding=active==="add";
+  const task=adding?null:job.tasks.find(t=>t.id===active) || job.tasks[0];
+  const heading=node("h3","Tasks");
+  heading.append(node("span",job.tasks.length,"catalogCount"));
+  const add=button("+ Add task",()=>pick("add"));
+  add.disabled=job.tasks.length>=32;
+  const switcher=node("div",null,"jobLine wfSwitch");
+  const canvas=node("div");
+  const draw=graph=>{
+    switcher.replaceChildren();
+    for(const label of ["Graph","List"]){
+      const control=button(label,()=>{
+        setGraph(label==="Graph");
+        draw(label==="Graph");
+        switcher.querySelector("[aria-pressed=true]").focus();
+      });
+      control.setAttribute("aria-pressed",String(graph===(label==="Graph")));
+      switcher.append(control);
+    }
+    const nodes=job.tasks.map(t=>({...t,taskId:t.id}));
+    if(graph){
+      canvas.replaceChildren(jobGraph(nodes,nodes.find(t=>t.id===task?.id),t=>pick(t.id)));
+    }else{
+      const list=node("div",null,"wfList");
+      for(const t of nodes){
+        const choice=button(t.name,()=>pick(t.id),"jobLink");
+        if(t.id===task?.id) choice.setAttribute("aria-current","true");
+        list.append(group("jobLine",choice,hint(kinds[t.kind]+" · "+t.after.length+(t.after.length===1?" dependency":" dependencies"))));
+      }
+      canvas.replaceChildren(list);
+    }
+  };
+  const stale=job.tasks.filter(t=>match(sources,t)?.revision!==t.revision);
+  const left=group("wfGraph",group("jobLine jobTaskHeading",heading,switcher,add),canvas);
+  if(stale.length){
+    const alert=group("jobLine wfMismatch",node("strong","Review changed or missing sources"));
+    for(const t of stale) alert.append(button(t.name,()=>pick(t.id),"jobLink"));
+    left.append(alert);
+  }
+  draw(graphMode);
+  const remove=task && job.tasks.length>1?()=>confirmDelete("task",task.name+" will be removed. Delete or disconnect dependent tasks first.",
+    ()=>save({...job,tasks:job.tasks.filter(t=>t!==task)},job.tasks.find(t=>t!==task).id)):null;
+  const form=taskForm({job,task,sources,save,openSource,remove,cancel:()=>pick(job.tasks[0].id)});
+  const note=hint("Save or cancel these changes before switching tasks or running the job.");
+  note.setAttribute("role","status");
+  form.addEventListener("input",()=>{
+    form.classList.add("wfDirty");
+    form.querySelector("h3").after(note);
+    for(const el of form.querySelectorAll(".jobLink")) el.disabled=true;
+    add.disabled=true;
+    dirty();
+  },{once:true});
+  left.addEventListener("click",event=>{
+    if(!form.classList.contains("wfDirty") || event.target.closest(".wfSwitch")) return;
+    event.stopPropagation();
+    note.scrollIntoView({block:"nearest"});
+    form.querySelector("input").focus({preventScroll:true});
+  },true);
+  host.replaceChildren(group("jobSplit wfDesign",left,form));
+  if(adding) form.querySelector("input").select();
+  else if(active){
+    canvas.querySelector("[aria-current]")?.focus({preventScroll:true});
+    if(form.getBoundingClientRect().top>innerHeight-60) form.scrollIntoView({block:"start"});
+  }
+}
+
+export function reviewWorkflow(job,sources,plan,start,edit){
+  if(plan && !plan.eligible){
+    modal("Repair unavailable",node("p",plan.reason));
+    action("Close",dismiss);
+    return;
+  }
+  let inputs;
+  try{inputs=workflowInputs(job,sources);}
+  catch(error){
+    const changed=job.tasks.find(t=>match(sources,t)?.revision!==t.revision);
+    modal("Review job tasks",node("p",error.message));
+    action("Cancel",dismiss);
+    action("Review tasks",()=>{dismiss();edit(changed?.id);},"accent");
+    return;
+  }
+  const review=node("div",null,"wfRun");
+  review.append(node("h3",job.name),hint(plan?
+    plan.rerun.length+" to rerun · "+plan.reuse.length+" to reuse. Enter the original values. Files will be verified again.":
+    "Review the saved sources. Draft queries stay out. Parameter values are used only for this run."));
+  for(const t of job.tasks){
+    const source=match(sources,t);
+    const text=(plan?(plan.reuse.includes(t.id)?"Reuse · ":"Rerun · "):"")+t.name+" · "+kinds[t.kind]+" · "+t.revision.slice(0,8);
+    const details=reviewSource(source,text);
+    details.querySelector("summary").after(hint(path(source)+" · "+conditions[t.condition]+(t.retries?" · "+t.retries+(t.retries===1?" retry":" retries"):"")));
+    review.append(details);
+  }
+  const parameters=inputs.map(({name,type})=>{
+    const el=node("input");
+    el.type=type==="date"?"date":"text";
+    el.autocomplete="off";
+    el.maxLength=16000;
+    review.append(field(":"+name+" · "+type,el));
+    return {name,type,el};
+  });
+  modal(plan?"Repair run":"Run job",review);
+  action("Cancel",dismiss);
+  action(plan?"Start repair":"Run job",async()=>{
+    const values=parameters.map(({name,type,el})=>{
+      try{validateValue(type,el.value);}
+      catch(error){el.focus();throw Error(":"+name+" · "+error.message);}
+      return {name,type,value:el.value};
+    });
+    dismiss();
+    await start(values);
+  },"accent");
+  parameters[0]?.el.focus();
+}

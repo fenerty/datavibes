@@ -394,6 +394,16 @@
             <figcaption>Both Gold checks now pass. Silver still contains six rows. Look for <strong>Checks not run</strong> until you run them again. The duplicate remains. To require a check before sharing, edit it and select <strong>Block dashboard export</strong>. Run checks again. An affected download waits for a pass, even if a previous job succeeded.</figcaption>
           </figure>
         </div>
+        <div class="step" id="workspace-impact">
+          <h3>Who uses this column?</h3>
+          <p>Start in a fresh cycling example. Under <strong>Workspace → Create → Query</strong>, name your query <strong>Accepted miles</strong>. Save <code>SELECT sum(dv_value) AS miles FROM silver.rides WHERE dv_status = 'accepted'</code>. Create a notebook called <strong>Long rides</strong> with one cell, <code>SELECT ride_id FROM silver.rides WHERE dv_value &gt;= 20</code>.</p>
+          <p>Under <strong>Jobs → + Create job</strong>, name the job <strong>Weekly report</strong>. Set the first task to <strong>SQL query → Accepted miles</strong>, name it <strong>Total distance</strong> and select <strong>Create job → Run now → Run job</strong>.</p>
+          <p>Search for <code>silver.rides.dv_value</code> and open the column. Choose <strong>Lineage → Find workspace uses</strong>. Expand <strong>1 run reference</strong> to see what actually ran.</p>
+          <figure>
+            <a href="images/catalog-uses.png" target="_blank" rel="noopener"><img src="images/catalog-uses.png" width="1440" height="990" loading="lazy" alt="Lineage for dv_value shows a query that sums miles, a notebook that filters rides, and a reference from a completed job task."></a>
+            <figcaption>The query uses the value. The notebook uses it to filter rows, even though its result contains only IDs. Open a saved match to inspect the source or follow the run to see its recorded revision. Unresolved SQL and native code need manual review.</figcaption>
+          </figure>
+        </div>
       </section>
       <section id="evals">
         <div class="step">
@@ -520,7 +530,7 @@ LIMIT 8</code></pre>
         <div class="step">
           <h2><span>09</span> Run local jobs</h2>
           <p class="lead">How can a register show four orders when the export contains six rows? Follow each line from a Python task through a dbt model to a check against the register.</p>
-          <p>To run Python and dbt from one button, skip to <a href="#local-job">Run the entire job</a>. To try SQL alone, select <strong>Jobs → Run now</strong> in the cycling example. For this exercise, follow the <a href="https://github.com/fenerty/datavibes/blob/main/docs/JOBS-EXAMPLE.md">order lab setup</a> to create a project with Python and dbt. You can also find the commands under <strong>Jobs → Python and dbt</strong>.</p>
+          <p>To design a job in your browser, try the <a href="#job-designer">weekly ride report</a>. To run Python and dbt from one button, skip to <a href="#local-job">Run the entire job</a>. To try SQL alone, select <strong>Jobs → Run now</strong> in the cycling example. For this exercise, follow the <a href="https://github.com/fenerty/datavibes/blob/main/docs/JOBS-EXAMPLE.md">order lab setup</a> to create a project with Python and dbt. You can also find the commands under <strong>Jobs → Python and dbt</strong>.</p>
           <p>Choose <strong>Project → Open project</strong>. Review <code>order-lab.datavibes.json</code>, reconnect <code>data/python/orders.parquet</code> and choose <strong>Open without preview</strong>. Under <strong>Jobs</strong>, select <strong>Prepare bronze.orders</strong>.</p>
           <figure>
             <a href="images/jobs-python.png" target="_blank" rel="noopener"><img src="images/jobs-python.png" width="1360" height="850" loading="lazy" alt="Jobs shows the Python task that produced bronze.orders and its link to the current input."></a>
@@ -560,6 +570,31 @@ LIMIT 8</code></pre>
           </figure>
           <p>If the files or dependencies change, or you reopen the project, choose <strong>Run full SQL</strong> when prompted. Use <strong>Stop run</strong> to interrupt a running job. A stopped attempt cannot supply reusable results.</p>
           <aside><strong>Partial</strong> means a repair did not rerun every task. Review reused tasks, then choose <strong>Run now</strong> for a full SQL check, or <strong>Check workspace</strong> inside the native Jobs window. Use <strong>Open history</strong> to review a newer <code>datavibes.runs.json</code> from the CLI. A full project save keeps recent runs and SQL checks.</aside>
+        </div>
+        <div class="step" id="job-designer">
+          <h3>Build a weekly ride report</h3>
+          <p>Start in a fresh cycling example. Choose <strong>Workspace → Create → Query</strong>, name it <strong>Distance threshold</strong> and save this SQL. Keep <strong>:minimum</strong> as Text so you can try a bad value later.</p>
+          <pre><code>SELECT sum(dv_value)::INT AS miles FROM silver.rides
+WHERE dv_status = 'accepted'
+  AND dv_value &gt;= CAST(:minimum AS INTEGER)</code></pre>
+          <p>Create a notebook named <strong>Daily totals</strong> with one SQL cell.</p>
+          <pre><code>SELECT weekday, sum(dv_value) AS miles FROM silver.rides
+WHERE dv_status = 'accepted' GROUP BY weekday</code></pre>
+          <ol>
+            <li>Choose <strong>Jobs → + Create job</strong>. Name it <strong>Weekly ride report</strong>. Choose <strong>Table scan → silver.rides</strong>, name the task <strong>Check rides</strong> and select <strong>Create job</strong>.</li>
+            <li>Choose <strong>+ Add task → SQL query → Distance threshold</strong>. Name it <strong>Filter distance</strong>, check <strong>Check rides</strong> under <strong>Depends on</strong> and choose <strong>1 retry</strong> with a 200 ms delay. Select <strong>Add task</strong>.</li>
+            <li>Add <strong>SQL notebook → Daily totals</strong>. Keep the name and make it depend on <strong>Filter distance</strong>.</li>
+            <li>Add <strong>Table scan → gold.weekly_miles</strong>. Name it <strong>Inspect weekly view</strong>. Make it depend on <strong>Filter distance</strong> and set <strong>Run if → At least one failed</strong>.</li>
+          </ol>
+          <figure>
+            <a href="images/jobs-design.png" target="_blank" rel="noopener"><img src="images/jobs-design.png" width="1440" height="990" loading="lazy" alt="The task graph branches after Filter distance. Its inspector shows saved SQL, dependencies, retry policy and delay."></a>
+            <figcaption>Select a task to inspect its revision. After changing the saved SQL, review and accept the new revision in Tasks before running again. The job checks each source independently. Arrows control execution order.</figcaption>
+          </figure>
+          <p>Choose <strong>Run now</strong>, enter <code>5</code> and select <strong>Run job</strong>. Repeat with <code>10</code>, <code>15</code>, <code>20</code> and finally <code>ten</code>. Under <strong>Runs → Matrix</strong>, select the failed cell in the last column.</p>
+          <figure>
+            <a href="images/jobs-matrix.png" target="_blank" rel="noopener"><img src="images/jobs-matrix.png" width="1440" height="990" loading="lazy" alt="Five job runs with the last Filter distance task selected. Daily totals skipped while Inspect weekly view succeeded."></a>
+            <figcaption>The cast fails twice. Only the failure branch continues. Choose <strong>Run now</strong> with a number for a fresh pass. Repair requires the original inputs. Save the full project to keep both the graph and run history.</figcaption>
+          </figure>
         </div>
         <div class="step" id="local-job">
           <h3>Run the entire job</h3>

@@ -7,17 +7,17 @@ import {keyOf} from "./project.js";
 // validation always requires the exact in-memory run object below.
 const prefix="Repair of ";
 export function originalId(row) {
-  return row?.kind==="sql" && row.trigger==="Workspace" && row.name.startsWith(prefix)
+  return !row?.workflowId && row?.kind==="sql" && row.trigger==="Workspace" && row.name.startsWith(prefix)
     ? row.name.slice(prefix.length) : null;
 }
 
-function inputs(project) {
+export function inputs(project) {
   return project.sources.flatMap(s=>s.files || [s.file]);
 }
 
 // Read the existing snapshot only. Never reopen a picker, walk a directory
 // or serialize file identities or digests. Bound extra I/O on failed jobs.
-async function fingerprint(files,closed) {
+export async function fingerprint(files,closed) {
   const block=4*1024*1024;
   if (!files.length || files.length>256 || files.reduce((n,f)=>n+f.size,0)>128*1024*1024) return null;
   const hashes=[];

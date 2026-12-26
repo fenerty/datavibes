@@ -1,4 +1,4 @@
-import {readJobs} from "./job-model.js";
+import {readJobs,extendedJobs} from "./job-model.js";
 import {readRenames} from "./field-map.js";
 import { silverSQL } from "./transforms.js";
 import { enhanced, hasParameters, hasPython, projectName, readWorkspace } from "./workspace.js";
@@ -6,7 +6,7 @@ import { validatePattern } from "./folder-files.js";
 import { readAnnotations, validateAnnotations } from "./catalog-model.js";
 
 export const maxProjectBytes = 2_000_000;
-export const maxProjectVersion = 16;
+export const maxProjectVersion = 17;
 export const keyOf = t => t.layer + "." + t.name;
 export const quoted = name => '"' + name.replaceAll('"', '""') + '"';
 export const queryOf = t => "SELECT " + (t.columns.length > 150
@@ -56,7 +56,7 @@ export function recipe(project, catalog, workspace) {
   if (saved && (project.jobs || saved.panel==="jobs"))
     base.jobs=readJobs(project.jobs || {runs:[],checks:[]});
   const version=Math.max(
-    hasPython(saved)?16:enhanced(saved)?15:0,
+    extendedJobs(base.jobs)?17:hasPython(saved)?16:enhanced(saved)?15:0,
     dashboardVersion(saved?.boards),
     inputs.some(t=>t.renames) || groupedJoin(saved)?12:0,
     hasParameters(saved)?11:0, saved?.organizer?10:0, saved?.notebook?9:0, base.jobs?8:0,
@@ -169,7 +169,8 @@ export function parseRecipe(text) {
   if (data.version===14 && !("workspace" in data) && !hasJobs) return base;
   if (data.version===1 || (data.version===3 && !("workspace" in data))) return base;
   const workspace=readWorkspace(data.workspace);
-  if ((data.version===16)!==hasPython(workspace)) throw Error("Python cells require project version 16.");
+  if ((data.version===17)!==extendedJobs(base.jobs)) throw Error("Saved jobs and extended run records require project version 17.");
+  if (data.version<17 && (data.version===16)!==hasPython(workspace)) throw Error("Python cells require project version 16.");
   if (data.version<16 && (data.version===15)!==enhanced(workspace)) throw Error("Chart views and object IDs require version 15.");
   const dashboardFormat=dashboardVersion(workspace.boards);
   if (data.version<14 && (data.version===13)!==(dashboardFormat===13))

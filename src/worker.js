@@ -1,5 +1,5 @@
 import { runTrial } from "./eval-trial.js";
-import { createColumnTracer } from "./column-lineage.js";
+import { createColumnTracer, sqlReferences } from "./column-lineage.js";
 import { prepareParameters } from "./parameters.js";
 import { engineError, locate, preflight } from "./interactive-sql.js";
 import { readRenames } from "./field-map.js";
@@ -429,10 +429,30 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
       const {sql, depends, root} = validate(input, layer);
       const view = addRelation(layer, name, sql, depends);
       gold.register(layer + "." + name, sql, depends);
-      view.lineage = traceColumns(root, view.columns);
+      view.lineage = traceColumns(root, view.columns, view);
     }
     if (checkViews === true) scanViews();
     return {version:scalar(connection.query("SELECT version()")), catalog:[...catalog.values()], folderStats};
+  }
+
+  // Resolve source references with the existing parser and marker policy.
+  // Never bind real parameter values, describe, plan or run these reads.
+  function impact(items) {
+    if(!Array.isArray(items) || items.length>24) throw Error("Review up to 24 sources at once.");
+    return items.map(input=>{
+      const matches=[];
+      try {
+        preflight(input,tokenOffsets(input),(sql,layer,parameters)=>{
+          const {root,depends}=validate(sql,layer,parameters);
+          matches.push({depends,...sqlReferences(root,catalog)});
+        });
+        return {matches};
+      } catch {
+        // A broken statement or an unknown session relation must not
+        // prevent reviewing other documents. Do not return diagnostics.
+        return {matches,incomplete:true};
+      }
+    });
   }
 
   function scanViews(only) {
@@ -653,6 +673,8 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
         postMessage(notebook(data));
       } else if (status === "ready" && data.op === "statements") {
         postMessage(preflight(data.sql,tokenOffsets(data.sql),validate));
+      } else if (status === "ready" && data.op === "impact") {
+        postMessage({sources:impact(data.items)});
       } else if (status === "ready" && data.op === "sessionView") {
         postMessage(sessionView(data));
       } else if (status === "ready" && data.op === "dashboard") {

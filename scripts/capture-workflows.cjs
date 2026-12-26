@@ -1,0 +1,60 @@
+const assert=require("node:assert/strict");
+
+async function captureWorkflows({page,shot,open}){
+  await open();
+  await page.setViewportSize({width:1440,height:990});
+  const button=(host,name)=>host.getByRole("button",{name,exact:true});
+  const dialog=page.locator("#dialog");
+  await page.click("#workspaceNav");
+  await page.click("#createObject");
+  await button(page.locator("#objectBrowser"),"Query").click();
+  await dialog.getByLabel("Name",{exact:true}).fill("Distance threshold");
+  await button(dialog,"Create").click();
+  await page.fill("#sql","SELECT sum(dv_value)::INT AS miles FROM silver.rides\nWHERE dv_status = 'accepted' AND dv_value >= CAST(:minimum AS INTEGER)");
+  await page.click("#saveQuery");
+  await page.click("#newMenu");
+  await page.click("#newNotebook");
+  await page.fill("#notebookName","Daily totals");
+  await page.press("#notebookName","Enter");
+  await page.locator(".nb-cell textarea").fill("SELECT weekday, sum(dv_value) AS miles FROM silver.rides WHERE dv_status = 'accepted' GROUP BY weekday");
+  await page.click("#jobsNav");
+  const host=page.locator("#jobsBody");
+  await button(host,"+ Create job").click();
+  const add=async (name,kind,source,after,condition)=>{
+    if(after) await button(host,"+ Add task").click();
+    const panel=(after?host:dialog).locator(".wfForm");
+    if(!after) await panel.getByLabel("Job name").fill("Weekly ride report");
+    else await panel.getByText("New task",{exact:true}).waitFor();
+    await panel.getByLabel("Type",{exact:true}).selectOption(kind);
+    if(source) await panel.getByLabel("Source",{exact:true}).selectOption({label:source});
+    await panel.getByLabel("Task name").fill(name);
+    if(after) await panel.getByLabel(after,{exact:true}).check();
+    if(condition) await panel.getByLabel("Run if").selectOption(condition);
+    if(kind==="query"){
+      await panel.getByLabel("Retry policy").selectOption("1");
+      await panel.getByLabel("Delay (ms)").fill("200");
+    }
+    await button(panel,after?"Add task":"Create job").click();
+    await button(host,name).waitFor();
+  };
+  await add("Check rides","sql","silver.rides");
+  await add("Filter distance","query","Distance threshold","Check rides");
+  await add("Daily totals","notebook","Daily totals","Filter distance");
+  await add("Inspect weekly view","sql","gold.weekly_miles","Filter distance","failed");
+  await button(host,"Filter distance").click();
+  await host.locator(".wfForm").getByLabel("Delay (ms)").waitFor();
+  await host.locator(".wfForm").getByText(/Revision /).click();
+  await shot("jobs-design");
+  for(const [i,value] of ["5","10","15","20","ten"].entries()){
+    await page.click("#runNow");
+    await dialog.locator(".wfRun input").fill(value);
+    await button(dialog,"Run job").click();
+    await host.locator(".wfMatrix thead button").nth(i).waitFor();
+  }
+  const states=await host.locator(".wfMatrix tbody tr td:last-child button").evaluateAll(els=>els.map(el=>el.className));
+  assert.deepEqual(states,["succeeded","failed","skipped","succeeded"]);
+  await host.locator(".wfMatrix tbody tr:nth-child(2) td:last-child button").click();
+  assert.match(await host.locator(".jobInspector").innerText(),/Statement 1 failed/);
+  await shot("jobs-matrix");
+}
+module.exports={captureWorkflows};

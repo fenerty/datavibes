@@ -4,12 +4,22 @@ A job answers a practical question. After replacing last month’s files, which 
 
 ## Execution boundaries
 
-- **Run job** is available only in the [dedicated Jobs window](LAUNCHER.md). It runs one reviewed Python and dbt plan on disk, checks the resulting SQL and saves each successful result separately. Use **Check workspace** for your open SQL edits. A shortcut can reopen the same job with updated data.
+- **Native execution** is available only in the [dedicated Jobs window](LAUNCHER.md). It runs one reviewed Python and dbt plan on disk, checks the resulting SQL and saves each successful result separately. Use **Check workspace** for your open SQL edits. A shortcut can reopen the same job with updated data.
 
 - The standalone Python command can run **one explicitly selected Python script** and register its output as a Bronze input. See [Python](PYTHON.md). Scripts run with the caller's permissions. No project can request execution on open, run or refresh.
 - The **dbt importer** reads already compiled local artifacts. Map external reads to declared Bronze tables, compile supported models into editable local SQL views and expose compatible data tests as failing-row views and Boolean checks. See [dbt](DBT.md). Fail if the translation is unsafe or ambiguous.
 - **Run now** and the CLI **run** command use the existing DuckDB-Wasm worker. Scan each saved view, run catalog expectations and SQL assertions, then validate dashboard queries. Surface failures and skip a downstream task on a failed dependency. Report only work actually performed. Opening an existing project never runs job checks automatically.
 - **Jobs** shows history and links tasks to current definitions. Current SQL and the last recorded outcome can diverge. Opening a history file alone never imports executable definitions. No scheduler, notebook kernel, remote service, additional runtime download, hosted secrets or new browser permission.
+
+## Design a job in the workspace
+
+In **Jobs** choose **+ Create job**, name the first task and pick a saved source. Add tasks from the **Tasks** tab. The project holds up to 12 jobs with 32 tasks each. Each task pins a revision. Review changed sources and save each new pin before running. Replace missing sources explicitly. Job tasks use saved queries and SQL-only notebooks with optional notes. Unsaved query edits, Python cells and notebook session state stay out. Dashboard tasks check their queries. These are read-only checks, with no data passed between tasks.
+
+Dependencies control ordering. A task can wait for all parents to succeed, finish regardless of outcome, or include at least one failure. Independent branches continue. Cycles and dangling edges are rejected. Table scans, SQL queries and SQL notebooks can repeat up to twice with up to five seconds between attempts. Parameter values are typed at run time, shared by name and type and omitted from history. Choose **Workspace validation** for the generated checks across the whole workspace.
+
+Use **Runs → Matrix** to compare tasks by stable ID, even after a rename. Select a cell to see attempts, links and the recorded revision. **Catalog → Lineage → Find workspace uses** inspects current saved definitions separately from recorded table references. References describe completed statements or explicit scans, not physical access counts or proof that every row was read. Native internals, dynamic references and some SQL expressions cannot be resolved. Inspect the source before deciding a column is safe to change.
+
+After a failure, **Repair run** rechecks eligibility against the live session, including file identity and content, settings, source revisions and the original parameter values. Changed or failed tasks and affected descendants run again. Reused tasks are marked and a successful repair is partial. Use **Run now** for a complete pass, after a refresh or reopen, or whenever the inputs cannot be verified. Saved history cannot authorize reuse.
 
 ## Storage and sharing
 

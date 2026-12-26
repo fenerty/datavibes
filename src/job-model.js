@@ -1,9 +1,10 @@
+import {readWorkflows} from "./workflow-model.js";
 // Shared, declarative records. History never supplies commands or SQL.
 const maxRuns=25, maxTasks=200, maxDependencies=32;
 export const maxHistoryBytes=500000;
 const size=value=>new TextEncoder().encode(JSON.stringify(value)).length;
 const tableKey=/^(?:bronze|silver|gold)\.[a-z_][a-z0-9_]{0,62}$/;
-const taskKinds=["sql","dbt","python","check","test","dashboard","quality"];
+const taskKinds=["sql","dbt","python","query","notebook","check","test","dashboard","quality"];
 
 function requireValue(value) {
   if (!value) throw Error("Invalid local job history or SQL checks.");
@@ -24,8 +25,12 @@ function table(key) {
   requireValue(typeof key==="string" && tableKey.test(key));
   return key;
 }
+function identifier(value){
+  requireValue(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(text(value,36)));
+  return value;
+}
 function taskRecord(t) {
-  shape(t,["name","kind","status","durationMs","output","dependsOn","detail","moreDependencies"]);
+  shape(t,["name","kind","status","durationMs","output","dependsOn","detail","moreDependencies","taskId","after","revision","target","reads","moreReads","attempts"]);
   requireValue(taskKinds.includes(t.kind) && ["succeeded","failed","skipped"].includes(t.status));
   const item={name:text(t.name,160),kind:t.kind,status:t.status,durationMs:count(t.durationMs)};
   if (t.detail!==undefined) item.detail=text(t.detail,256);
@@ -35,17 +40,45 @@ function taskRecord(t) {
     item.dependsOn=t.dependsOn.map(table);
   }
   if (t.moreDependencies!==undefined) item.moreDependencies=count(t.moreDependencies);
+  if(t.taskId!==undefined) item.taskId=identifier(t.taskId);
+  if(t.revision!==undefined){
+    requireValue(/^[a-f0-9]{64}$/.test(text(t.revision,64)));
+    item.revision=t.revision;
+  }
+  if(t.target!==undefined) item.target=text(t.target,160);
+  if(t.attempts!==undefined){
+    requireValue(count(t.attempts)<=3);
+    item.attempts=t.attempts;
+  }
+  for(const [key,validate] of [["after",identifier],["reads",table]]){
+    if(t[key]===undefined) continue;
+    requireValue(Array.isArray(t[key]) && t[key].length<=maxDependencies);
+    item[key]=t[key].map(validate);
+  }
+  if(t.moreReads!==undefined) item.moreReads=count(t.moreReads);
   return item;
 }
+
+export function extendedJobs(jobs){
+  return !!jobs && (!!jobs.workflows?.length || jobs.runs.some(r=>r.workflowId || r.repairOf ||
+    r.tasks.some(t=>t.reads || t.revision || t.taskId || t.target || t.after || t.attempts!==undefined || t.moreReads!==undefined ||
+      ["query","notebook"].includes(t.kind))));
+}
 function runRecord(row) {
-  shape(row,["id","name","kind","trigger","startedAt","durationMs","status","tasks","omitted"]);
+  shape(row,["id","name","kind","trigger","startedAt","durationMs","status","tasks","omitted","workflowId","repairOf"]);
   requireValue(/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(text(row.id,36)));
   requireValue(["sql","dbt","python"].includes(row.kind) && ["CLI","Workspace"].includes(row.trigger));
   requireValue(["succeeded","failed"].includes(row.status) && count(row.startedAt)>0 && row.startedAt<=8640000000000000);
   requireValue(Array.isArray(row.tasks) && row.tasks.length>0 && row.tasks.length<=maxTasks);
   const tasks=row.tasks.map(taskRecord);
   requireValue((row.status==="failed")===tasks.some(t=>t.status==="failed"));
-  return {id:row.id,name:text(row.name,100),kind:row.kind,trigger:row.trigger,
+  const workflowId=row.workflowId===undefined?undefined:identifier(row.workflowId);
+  if(workflowId){
+    const ids=tasks.map(t=>t.taskId).filter(Boolean);
+    requireValue(row.kind==="sql" && row.trigger==="Workspace" && ids.length===new Set(ids).size);
+  }
+  if(row.repairOf!==undefined) requireValue(workflowId && identifier(row.repairOf)!==row.id);
+  return {...(workflowId?{workflowId}:{}),...(row.repairOf?{repairOf:row.repairOf}:{}),id:row.id,name:text(row.name,100),kind:row.kind,trigger:row.trigger,
     startedAt:row.startedAt,durationMs:count(row.durationMs),status:row.status,tasks,
     ...(row.omitted!==undefined?{omitted:count(row.omitted)}:{})};
 }
@@ -59,7 +92,7 @@ export function readHistory(doc) {
 }
 
 export function readJobs(config) {
-  shape(config,["checks","runs"]);
+  shape(config,["checks","runs","workflows"]);
   const runs=readHistory({version:1,runs:config.runs});
   requireValue(Array.isArray(config.checks) && config.checks.length<=64);
   const checks=config.checks.map(check=>{
@@ -69,7 +102,8 @@ export function readJobs(config) {
     return {name:text(check.name,80),sql};
   });
   requireValue(new Set(checks.map(c=>c.name)).size===checks.length);
-  return {runs,checks};
+  const workflows=config.workflows===undefined?[]:readWorkflows(config.workflows);
+  return {runs,checks,...(workflows.length?{workflows}:{})};
 }
 
 export function mergeRuns(existing,added) {
@@ -100,6 +134,10 @@ export function startRun(kind,name,trigger) {
     if (raw.dependsOn?.length>maxDependencies) {
       item.moreDependencies=raw.dependsOn.length-maxDependencies;
       item.dependsOn=raw.dependsOn.slice(0,maxDependencies);
+    }
+    if (raw.reads?.length>maxDependencies) {
+      item.moreReads=raw.reads.length-maxDependencies;
+      item.reads=raw.reads.slice(0,maxDependencies);
     }
     const t=taskRecord(item);
     total++;

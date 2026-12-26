@@ -32,6 +32,10 @@ Help a person find the right field in the catalog while typing. Run an explicitl
 
 Make failed and successful work easy to find in Query history. A person should be able to inspect a run, open exactly what ran in a new tab, repair an error, or measure a fresh plan against current inputs. Identify preview limits and separate estimates from actual operator counts. Keep input values and history out of project files and local checkpoints.
 
+## Jobs and lineage
+
+Let an author trace the likely effects of a field change, review actual job runs separately, and build several named validation workflows. Keep a dependency graph, a compact task inspector and a task-by-run matrix. Make it possible to block one report on a failed check while a diagnostic task continues. Require review when saved code changes. Preserve the built-in check of the whole workspace and show when a repair covers only part of a run.
+
 ## Notebooks
 
 Create a named notebook from New or Workspace. Return to the active one via Notebook. A person can write a question in a text cell, compare several SQL approaches and inspect the results directly below each query. Keep the compact catalog and familiar shortcuts in reach. Give a failed cell focus, mark any skipped results stale and make it easy to fix and rerun. Saving the entire workspace keeps the working notes and unfinished SQL. A separate Save as view action adds a definition to Silver or Gold.

@@ -28,9 +28,11 @@ function inventory(spec) {
   if (w?.boards) counts.push(count(w.boards.items.length,"dashboard"));
   const exports=w?.boards?.items.filter(b=>b.exportSettings).length;
   if (spec.jobs?.runs.length) counts.push(count(spec.jobs.runs.length,"job run"));
+  if (spec.jobs?.workflows?.length) counts.push(count(spec.jobs.workflows.length,"saved job"));
   if (spec.jobs?.checks.length) counts.push(count(spec.jobs.checks.length,"SQL check"));
   if (exports) counts.push(count(exports,"saved export"));
   info.append(node("span",counts.join(" · ")));
+  if (spec.jobs?.workflows?.length) info.append(note("Saved jobs stay idle when opening a project. Review tasks and source revisions before running them."));
   if (spec.jobs) info.append(note("Review job history and SQL checks before sharing. Checks run only when you choose Run now in Jobs."));
   if (spec.annotations) info.append(note("Descriptions, tags, and expectations are plain text. Review them before sharing."));
   if (hasPython(w)) info.append(note("Notebook Python is saved as plain text. Review it before sharing. Variables, results and approval stay out of the project."));

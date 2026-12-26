@@ -1,0 +1,222 @@
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const {randomUUID}=require("node:crypto");
+const {workflowSources}=require("../src/workflow-model.js");
+const {executeWorkflow,workflowRepair}=require("../src/workflow-runner.js");
+const {startRun,readJobs}=require("../src/job-model.js");
+const {reusedDetail}=require("../src/job-repair.js");
+
+async function fixture(){
+  const source="gold.daily";
+  const widget={kind:"counter",source,title:"Count",op:"count",sort:"value",group:null,
+    limit:5,width:"half",color:"blue",measure:null};
+  const items=[
+    {type:"Query",name:"Month",id:randomUUID(),source:{original:"SELECT :month FROM bronze.rides; SELECT :limit FROM gold.daily",
+      sql:"SELECT 'Draft only'",originalParameters:[{name:"month",type:"date"},{name:"limit",type:"number"}]}},
+    {type:"Notebook",name:"Diagnostics",id:randomUUID(),source:{
+      cells:[{type:"text",source:"Never run this"},{type:"sql",source:"SELECT * FROM bronze.rides"},
+        {type:"sql",source:"SELECT :month FROM gold.daily"}],parameters:[{name:"month",type:"date"}]}},
+    {type:"Dashboard",name:"Report",id:randomUUID(),source:{name:"Report",source,widgets:[widget],filters:[]}}
+  ];
+  const check={name:"Gate",sql:"SELECT count(*)>1 FROM gold.daily"};
+  const project={sources:[{name:"rides",format:"csv"}],views:[{layer:"gold",name:"daily",sql:"SELECT * FROM bronze.rides"}],
+    jobs:{checks:[check]},annotations:[{table:source,expectations:[{type:"nonempty"}]}]};
+  const catalog=[{layer:"bronze",name:"rides",columns:[["id","INTEGER"]],depends:[]},
+    {layer:"gold",name:"daily",columns:[["id","INTEGER"]],depends:["bronze.rides"]}];
+  const parameters=[{name:"month",type:"date",value:"2026-12-01"},{name:"limit",type:"number",value:"9007199254740993"}];
+  const sources=await workflowSources({items,project,catalog});
+  function task(kind,dependencies=[],extra={}){
+    const {target,name,revision}=sources.findLast(s=>s.kind===kind);
+    return {kind,id:randomUUID(),target,name:kind+" "+name,revision,after:dependencies.map(t=>t.id),...extra};
+  }
+  const scan=task("sql");
+  const gate=task("quality",[scan]);
+  const checkTask=task("check",[gate]);
+  const query=task("query");
+  const diagnostics=task("notebook",[gate],{condition:"failed"});
+  const report=task("dashboard",[gate,checkTask]);
+  const audit=task("sql",[report],{condition:"done",name:"Audit"});
+  const tasks=[gate,query,report,scan,diagnostics,checkTask,audit];
+  const workflow={id:randomUUID(),name:"Monthly review",tasks};
+  const data={workflow,catalog,project,parameters,items,calls:[],failed:1,check:true,stopped:()=>false};
+  data.request=async message=>{
+    data.calls.push(message);
+    const {sql,op}=message;
+    if(op==="scan") return {scanned:true};
+    if(op==="statements") return {statements:[{sql:"SELECT :month FROM bronze.rides;"},{sql:"SELECT :limit FROM gold.daily"}]};
+    assert.equal(op,"run");
+    if(sql===check.sql) return {fields:["ok"],rows:[[data.check]],types:["BOOLEAN"],depends:[source]};
+    if(sql.includes("AS failed")) return {rows:[[1,data.failed]],depends:[source]};
+    if(sql===data.bad) throw Error("Private diagnostic");
+    return {rows:[["Private row"]],depends:[sql.includes("bronze")?"bronze.rides":source]};
+  };
+  data.run=async baseline=>{
+    const attempt=startRun("sql",workflow.name,"Workspace");
+    data.calls.length=0;
+    const result=await executeWorkflow({...data,baseline,report:attempt.report});
+    const row={...attempt.finish(),workflowId:workflow.id};
+    assert.deepEqual(readJobs({checks:[],runs:[row]}).runs,[row]);
+    return {...result,row,byKind:kind=>row.tasks.find(t=>t.kind===kind)};
+  };
+  return {data,gate,query,diagnostics,scan,report,checkTask,audit};
+}
+
+test("explicit branches gate a dashboard while diagnostics continue, with typed execution evidence",async()=>{
+  const {data,gate,report,diagnostics,checkTask,audit}=await fixture();
+  const fail=await data.run();
+  assert.equal(fail.ok,false);
+  const {row,byKind}=fail;
+  assert.equal(byKind("quality").status,"failed");
+  assert.deepEqual(byKind("quality").reads,["gold.daily"]);
+  assert.equal(byKind("dashboard").status,"skipped");
+  assert.deepEqual(byKind("dashboard").reads,[]);
+  assert.equal(byKind("check").attempts,0);
+  assert.equal(byKind("notebook").status,"succeeded");
+  assert.deepEqual(byKind("notebook").reads,["bronze.rides","gold.daily"]);
+  assert.deepEqual(byKind("query").reads,["bronze.rides","gold.daily"]);
+  assert.equal(row.tasks.find(t=>t.taskId===audit.id).status,"succeeded");
+  assert.equal(row.tasks.find(t=>t.taskId===gate.id).revision,gate.revision);
+  assert.deepEqual(data.calls.filter(m=>m.parameters?.length).map(m=>m.parameters),[
+    [data.parameters[0]],[data.parameters[1]],[data.parameters[0]]]);
+  assert.doesNotMatch(JSON.stringify(data.calls),/Never run|Draft only/);
+  assert.doesNotMatch(JSON.stringify(fail),/SELECT|2026-12-01|9007199254740993|Private row/);
+  data.failed=0;
+  const plan=workflowRepair(fail.baseline,data.workflow);
+  assert.deepEqual(new Set(plan.rerun),new Set([gate,report,diagnostics,checkTask,audit].map(t=>t.id)));
+  const repair=await data.run(fail.baseline);
+  assert.equal(repair.ok,true);
+  assert.equal(repair.baseline,null);
+  assert.equal(repair.byKind("query").detail,reusedDetail);
+  assert.deepEqual(repair.byKind("query").reads,[]);
+  assert.equal(repair.byKind("notebook").detail,"No upstream task failed.");
+  assert.equal(repair.byKind("dashboard").status,"succeeded");
+  assert.deepEqual(repair.byKind("dashboard").reads,["gold.daily"]);
+  assert.equal(repair.byKind("check").status,"succeeded");
+  assert.equal(data.calls.filter(c=>c.op==="scan").length,1);
+  assert(!data.calls.some(c=>c.op==="statements"));
+});
+
+test("reject stale pins and ineligible repairs before the first SQL request",async()=>{
+  const {data,query,gate,scan,audit}=await fixture();
+  const {baseline}=await data.run();
+  assert.equal(workflowRepair(structuredClone(baseline),data.workflow).eligible,false);
+  await assert.rejects(data.run({}),/failed full run/);
+  assert.deepEqual(data.calls,[]);
+  data.parameters[1].value="9007199254740994";
+  await assert.rejects(data.run(baseline),/Inputs/);
+  data.parameters[1].value="9007199254740993";
+  data.project.views[0].sql+=" LIMIT 10";
+  await assert.rejects(data.run(baseline),/changed source/);
+  const first=scan.revision;
+  scan.revision=audit.revision=(await workflowSources(data)).find(s=>s.kind==="sql" && s.target===scan.target).revision;
+  await assert.rejects(data.run(baseline),/Inputs/);
+  scan.revision=audit.revision=first;
+  data.project.views[0].sql="SELECT * FROM bronze.rides";
+  data.items[0].source.original+=" LIMIT 5";
+  await assert.rejects(data.run(),/pin/);
+  assert.deepEqual(data.calls,[]);
+  const updated=await workflowSources(data);
+  query.revision=updated.find(s=>s.kind==="query").revision;
+  assert(workflowRepair(baseline,data.workflow).rerun.includes(query.id));
+  const old=gate.after;
+  gate.after=[];
+  await assert.rejects(data.run(baseline),/graph changed/);
+  gate.after=old;
+  data.items[1].source.cells.push({type:"python",source:"print(0)"});
+  await assert.rejects(data.run(),/SQL-only/);
+  assert.deepEqual(data.calls,[]);
+});
+
+test("bounded retries track only successful statement references, including within a failed task",async()=>{
+  const {data,query}=await fixture();
+  query.retries=2;
+  query.delayMs=1;
+  data.bad="SELECT :limit FROM gold.daily";
+  const first=await data.run();
+  assert.equal(first.byKind("query").attempts,3);
+  assert.deepEqual(first.byKind("query").reads,["bronze.rides"]);
+  assert.equal(first.byKind("query").status,"failed");
+  assert.match(first.byKind("query").detail,/Statement 2/);
+  assert.doesNotMatch(JSON.stringify(first),/Private/);
+  data.onTask=(task,n)=>{if(task.id===query.id && n===2) data.bad=null;};
+  const second=await data.run();
+  assert.equal(second.byKind("query").attempts,2);
+  assert.equal(second.byKind("query").status,"succeeded");
+  assert.deepEqual(second.byKind("query").reads,["bronze.rides","gold.daily"]);
+  data.bad="SELECT :month FROM gold.daily";
+  const third=await data.run();
+  assert.equal(third.byKind("notebook").status,"failed");
+  assert.match(third.byKind("notebook").detail,/Cell 3/);
+  assert.deepEqual(third.byKind("notebook").reads,["bronze.rides"]);
+});
+
+test("repair revalidates volatile reads and false conditions without trusting prior history",async()=>{
+  const {data,query}=await fixture();
+  data.items[0].source.original+=" /*\ntoday() */";
+  query.revision=(await workflowSources(data)).find(s=>s.kind==="query").revision;
+  data.failed=0;
+  data.check=false;
+  const first=await data.run();
+  assert.equal(first.byKind("check").status,"failed");
+  assert.equal(first.byKind("notebook").status,"skipped");
+  assert.equal(first.byKind("dashboard").status,"skipped");
+  assert(workflowRepair(first.baseline,data.workflow).rerun.includes(query.id));
+  data.check=true;
+  const second=await data.run(first.baseline);
+  assert.equal(second.byKind("query").status,"succeeded");
+  assert.equal(second.byKind("check").status,"succeeded");
+  assert.equal(second.ok,true);
+});
+
+test("invalid parameters and Stop cannot leave an eligible success or trigger more retries",async()=>{
+  const {data,query}=await fixture();
+  data.parameters[0].value="2026-02-31";
+  await assert.rejects(data.run(),/valid date/);
+  assert.deepEqual(data.calls,[]);
+  data.parameters[0].value="2026-02-25";
+  data.bad="SELECT :limit FROM gold.daily";
+  query.retries=2;
+  query.delayMs=5000;
+  data.stopped=()=>data.calls.some(c=>c.sql===data.bad);
+  const tasks=[];
+  await assert.rejects(executeWorkflow({...data,report:t=>tasks.push(t)}),/stopped/);
+  assert.equal(tasks.length,1);
+  assert.equal(tasks[0].status,"failed");
+  assert.equal(tasks[0].attempts,1);
+});
+
+test("the real offline worker handles saved batches, notebook reads and monthly checks without drafts",{
+  timeout:90000
+},async t=>{
+  const fs=require("node:fs"),path=require("node:path"),os=require("node:os");
+  const {withSession}=require("../cli/runner.cjs");
+  const folder=fs.mkdtempDisposableSync(path.join(os.tmpdir(),"dv-jobs-"));
+  t.after(()=>folder.remove());
+  const file=path.join(folder.path,"rides.csv");
+  fs.writeFileSync(file,"id,miles\n001,30\n002,25\n003,13\n004,10\n005,13\n");
+  const {data,diagnostics,query,scan,audit}=await fixture();
+  const {project}=data;
+  diagnostics.condition="done";
+  await withSession({sources:[{...project.sources[0],path:file}],views:project.views},async({catalog,request})=>{
+    data.catalog=catalog;
+    data.request=async msg=>{
+      data.calls.push(msg);
+      return request(msg);
+    };
+    scan.revision=audit.revision=(await workflowSources(data)).find(s=>s.kind==="sql" && s.target===scan.target).revision;
+    const run=await data.run();
+    assert.equal(run.ok,true,JSON.stringify(run.row.tasks));
+    assert.deepEqual(run.byKind("query").reads,["bronze.rides","gold.daily"]);
+    assert.deepEqual(run.byKind("notebook").reads,["bronze.rides","gold.daily"]);
+    assert.deepEqual(run.byKind("dashboard").reads,["gold.daily"]);
+    assert.deepEqual(run.byKind("check").reads,["gold.daily"]);
+    assert.equal(data.calls.some(msg=>msg.sql?.includes("Draft only")),false);
+    data.items[0].source.original="SELECT 22 FROM gold.daily; CREATE TABLE bad AS SELECT 1";
+    data.parameters=data.parameters.slice(0,1);
+    query.revision=(await workflowSources(data)).find(s=>s.kind==="query").revision;
+    const failed=await data.run();
+    assert.equal(failed.byKind("query").status,"failed");
+    assert.deepEqual(failed.byKind("query").reads,[]);
+    assert(!data.calls.some(msg=>msg.op==="run" && msg.sql.includes("SELECT 22")));
+  });
+});

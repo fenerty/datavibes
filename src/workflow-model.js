@@ -1,0 +1,136 @@
+import {markerNames,validName} from "./parameters.js";
+
+const id=value=>typeof value==="string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value);
+const table=value=>typeof value==="string" && /^(?:bronze|silver|gold)\.[a-z_][a-z0-9_]{0,62}$/.test(value);
+const text=value=>typeof value==="string" && value.trim() && value.length<=80 && !/[\x00-\x1f\x7f-\x9f]/.test(value);
+const normalized=value=>value.trim().normalize("NFC").toLowerCase();
+const key=({layer,name})=>layer+"."+name;
+const kinds=["query","notebook","sql","quality","check","dashboard"];
+
+function record(value,keys){
+  if(!value || typeof value!=="object" || Array.isArray(value) || Object.keys(value).some(k=>!keys.includes(k)))
+    throw Error("Choose a valid saved job definition.");
+}
+
+function readTask(value){
+  record(value,["id","name","kind","target","revision","after","condition","retries","delayMs"]);
+  const {name,kind,target,revision,after=[],condition="success",retries=0,delayMs=0}=value;
+  if(!id(value.id) || !text(name)) throw Error("Name each task using up to 80 characters.");
+  if(!kinds.includes(kind) || !(kind==="check"?text(target):["sql","quality"].includes(kind)?table(target):id(target)))
+    throw Error("Choose a supported task and source.");
+  if(typeof revision!=="string" || !/^[a-f0-9]{64}$/.test(revision))
+    throw Error("Review and pin the current source revision.");
+  if(!Array.isArray(after) || after.length>31 || !after.every(id) || after.length!==new Set(after).size)
+    throw Error("Choose distinct task dependencies.");
+  if(!["success","done","failed"].includes(condition) || (condition==="failed" && !after.length))
+    throw Error("Choose a run condition. A failure branch needs an upstream task.");
+  if(!Number.isInteger(retries) || retries<0 || retries>2 || !Number.isInteger(delayMs) || delayMs<0 || delayMs>5000)
+    throw Error("Use up to 2 retries and a delay of 0 to 5,000 milliseconds.");
+  if((retries || delayMs) && !["query","notebook","sql"].includes(kind))
+    throw Error("Retry only read-only queries, SQL notebooks or table scans.");
+  return {id:value.id,name:name.trim(),kind,target,revision,after:[...after],condition,retries,delayMs};
+}
+
+function distinct(rows,kind){
+  if(new Set(rows.map(row=>row.id)).size!==rows.length || new Set(rows.map(row=>normalized(row.name))).size!==rows.length)
+    throw Error("Use distinct "+kind+" names and IDs.");
+}
+
+// Preserve the author's task order for editing. At runtime, a later row
+// can be an earlier row's prerequisite.
+export function workflowOrder(tasks){
+  const result=[],seen=new Set();
+  while(result.length<tasks.length){
+    const task=tasks.find(t=>!seen.has(t.id) && t.after.every(id=>seen.has(id)));
+    if(!task) throw Error("Dependency cycle. A task cannot depend on itself or its downstream tasks.");
+    result.push(task);
+    seen.add(task.id);
+  }
+  return result;
+}
+
+export function readWorkflow(value){
+  record(value,["id","name","tasks"]);
+  if(!id(value.id) || !text(value.name)) throw Error("Name the job using up to 80 characters.");
+  if(!Array.isArray(value.tasks) || !value.tasks.length || value.tasks.length>32)
+    throw Error("Add 1 to 32 tasks to this job.");
+  const tasks=value.tasks.map(readTask);
+  distinct(tasks,"task");
+  const ids=new Set(tasks.map(task=>task.id));
+  if(tasks.some(t=>t.after.some(dep=>!ids.has(dep)))) throw Error("A dependency is missing from this job.");
+  workflowOrder(tasks);
+  return {id:value.id,name:value.name.trim(),tasks};
+}
+
+export function readWorkflows(value){
+  if(!Array.isArray(value) || value.length>12) throw Error("Save up to 12 jobs in one workspace.");
+  const jobs=value.map(readWorkflow);
+  distinct(jobs,"job");
+  return jobs;
+}
+
+export async function workflowRevision(definition){
+  const bytes=new TextEncoder().encode(JSON.stringify(definition));
+  const digest=await crypto.subtle.digest("SHA-256",bytes);
+  return Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,"0")).join("");
+}
+
+function inputs(statements,types){
+  const names=new Set();
+  for(const sql of statements) for(const name of markerNames(sql)) names.add(name);
+  const byName=new Map(types?.map(p=>[p.name,p.type]));
+  return [...names].map(name=>({name,type:byName.get(name)??"text"}));
+}
+
+// Call with versionItems from this workspace. Only saved queries are
+// eligible. Never hash working edits, current input values, output or tabs.
+export async function workflowSources({project,catalog,items}){
+  const sources=[];
+  function add(kind,target,name,definition,content=definition,parameters=[],folder=""){
+    sources.push({kind,target,name,definition,parameters,folder,revision:workflowRevision(content),
+      ...(kind==="sql" && content.sql?{sql:content.sql}:{})});
+  }
+  for(const item of items){
+    const {id:target,name,folder,source}=item;
+    if(item.type==="Query" && source.original.trim()){
+      const parameters=inputs([source.original],source.originalParameters);
+      add("query",target,name,source,{sql:source.original,parameters},parameters,folder);
+    }else if(item.type==="Notebook" && source.cells.every(c=>c.type==="sql" || c.type==="text")){
+      const cells=source.cells.filter(c=>c.type==="sql" && c.source.trim()).map(c=>c.source);
+      if(!cells.length) continue;
+      const parameters=inputs(cells,source.parameters);
+      add("notebook",target,name,source,{cells,parameters},parameters,folder);
+    }else if(item.type==="Dashboard"){
+      add("dashboard",target,name,source,source,[],folder);
+    }
+  }
+  const views=new Map(project.views?.map(v=>[key(v),v.sql]));
+  for(const t of catalog){
+    const target=key(t);
+    add("sql",target,target,t,{target,columns:t.columns,sql:views.get(target)});
+    const quality=project.annotations?.filter(a=>a.table===target && a.expectations?.length);
+    if(quality?.length) add("quality",target,target,quality,
+      quality.map(({table,column,expectations})=>({table,column,expectations})));
+  }
+  for(const check of project.jobs?.checks || []) add("check",check.name,check.name,check);
+  await Promise.all(sources.map(async source=>{source.revision=await source.revision;}));
+  return sources;
+}
+
+export function workflowInputs(workflow,sources){
+  const byName=new Map();
+  for(const task of readWorkflow(workflow).tasks){
+    const source=sources.find(s=>s.kind===task.kind && s.target===task.target);
+    if(!source) throw Error("Task “"+task.name+"” needs a source. Choose a saved definition or an SQL-only notebook.");
+    if(source.revision!==task.revision)
+      throw Error("Task “"+task.name+"” has a changed source. Review and pin the current revision before running.");
+    for(const {name,type} of source.parameters){
+      if(!validName(name) || byName.size>=32 && !byName.has(name))
+        throw Error("Use up to 32 job parameters with names of up to 63 characters.");
+      if(byName.has(name) && byName.get(name)!==type)
+        throw Error("Use the same type for :"+name+" in every task.");
+      byName.set(name,type);
+    }
+  }
+  return [...byName].map(([name,type])=>({name,type}));
+}

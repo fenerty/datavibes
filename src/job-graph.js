@@ -6,15 +6,23 @@ import {reusedDetail} from "./job-repair.js";
 // order, task name or status. The inspector still lists the recorded inputs.
 export function taskLayers(tasks) {
   if (tasks.length>200) return {layers:[],note:"Open List to inspect more than 200 tasks."};
-  const producers=new Map();
+  const producers=new Map(),byId=new Map();
   const items=tasks.map(task=>({task,inputs:[]}));
   for (const item of items) {
+    if(item.task.taskId) byId.set(item.task.taskId,item);
     const key=item.task.output;
     if (key) producers.set(key,producers.has(key)?null:item);
   }
   let partial=false;
   for (const item of items) {
-    const {dependsOn,moreDependencies}=item.task;
+    const {dependsOn,moreDependencies,after}=item.task;
+    if(after){
+      for(const id of new Set(after)){
+        if(byId.has(id)) item.inputs.push(byId.get(id));
+        else partial=true;
+      }
+      continue;
+    }
     if (moreDependencies) partial=true;
     for (const input of new Set(dependsOn)) {
       const source=producers.get(input);
@@ -43,7 +51,7 @@ const width=148,height=98,gapX=30,gapY=16,pad=18;
 const svgNode=tag=>document.createElementNS("http://www.w3.org/2000/svg",tag);
 
 export const types={
-  python:"Python", dbt:"dbt", sql:"SQL", test:"dbt test",
+  query:"SQL query", notebook:"SQL notebook", python:"Python", dbt:"dbt", sql:"SQL", test:"dbt test",
   check:"SQL check", quality:"Quality", dashboard:"Dashboard"
 };
 export function duration(ms) {
@@ -74,6 +82,8 @@ export function taskStatus(task) {
   return status(task.status,wasReused(task)?"Reused":undefined);
 }
 const glyphs={
+  query:"M3 2h14v16H3zM6 6h8M6 10h8M6 14h4",
+  notebook:"M4 2h13v16H4zM2 6h4M2 10h4M2 14h4M8 6h6",
   sql:"M2 3h16v14H2zM2 8h16M8 8v9",
   source:"M3 5a7 3 0 1 0 14 0a7 3 0 1 0-14 0v10a7 3 0 1 0 14 0V5M3 10a7 3 0 1 0 14 0",
   dashboard:"M3 3h14v14H3zM7 13v-2m3 2V7m3 6V9",
@@ -87,13 +97,13 @@ function taskCard(task,pick) {
   const {name,kind,dependsOn=[],output}=task;
   const card=button(null,pick,"jobNode");
   const source=kind==="sql" && output?.startsWith("bronze.");
-  const type=node("span",types[kind],"jobNodeType");
+  const type=node("span",task.taskId && kind==="sql"?"Table scan":types[kind],"jobNodeType");
   type.prepend(icon(source?glyphs.source:glyphs[kind] || glyphs.check));
   if (task.status && task.status!=="skipped") type.append(node("small",duration(task.durationMs)));
-  const count=dependsOn.length;
+  const count=task.after?.length??dependsOn.length;
   const footer=task.status?taskStatus(task)
-    :node("span",source?"Input table":count+(count===1?" input":" inputs"),"jobState");
-  const inputs=dependsOn.length?"Depends on "+dependsOn.join(", "):"";
+    :node("span",task.condition?(!count?"No dependencies":{success:"All succeeded",done:"All done",failed:"On failure"}[task.condition]):source?"Input table":count+(count===1?" input":" inputs"),"jobState");
+  const inputs=task.after?count+" upstream tasks":dependsOn.length?"Depends on "+dependsOn.join(", "):"";
   const description=[types[kind],footer.textContent,inputs].filter(Boolean).join(". ");
   card.setAttribute("aria-label",name);
   card.setAttribute("aria-description",description);

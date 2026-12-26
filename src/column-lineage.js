@@ -6,7 +6,7 @@ const fold = name => name?.replace(/[A-Z]/g, c => c.toLowerCase());
 const renamed = (fields, names) => names ?
   fields.map((f,i) => ({name:names[i] ?? f.name, origin:f.origin})) : fields;
 const expressions = new Set(["FUNCTION","WINDOW","CASE","CAST","OPERATOR","COMPARISON",
-  "BETWEEN","CONJUNCTION","CONSTANT","TYPE"]);
+  "BETWEEN","CONJUNCTION","CONSTANT","TYPE","PARAMETER"]);
 
 function byName(fields) {
   const names = new Map();
@@ -17,27 +17,70 @@ function byName(fields) {
   return names;
 }
 
+// Resolve predicate inputs separately from projected values. Limit the
+// evidence kept for any one definition, including repeated references.
+function evidence(){
+  const fields=new Map();
+  let partial=false,size=0;
+  return {
+    record(role,origin){
+      if(!origin.complete) partial=true;
+      for(const {table,column} of origin.inputs){
+        const id=role+"\0"+table+"\0"+column;
+        if(fields.has(id)) continue;
+        if(fields.size>=256 || (size+=id.length)>16384){partial=true;break;}
+        fields.set(id,{table,column,role});
+      }
+    },
+    result(){return {fields:[...fields.values()],partial};}
+  };
+}
+
+// A workspace impact request only parses checked SQL. Names and roles
+// describe references, never proof that the document binds or has run.
+export function sqlReferences(root,catalog) {
+  const refs=evidence();
+  try {
+    for(const {origin} of trace(root,catalog,refs)) refs.record("Value",origin);
+  } catch {
+    refs.record("Value",unresolved);
+  }
+  return refs.result();
+}
+
 export function createColumnTracer(catalog) {
   // Bound both intermediate CTE expansion and retained catalog edges. A
   // lineage limit must never prevent a valid view from opening.
-  let retained = 2_000_000;
-  return (root, columns) => {
+  let retained = 2_000_000, rowBudget = 500_000;
+  return function resolve(root, columns, view) {
     try {
-      const projection = trace(root, catalog);
+      const rows=view && evidence();
+      const projection = trace(root, catalog, rows);
       if (projection.length === columns.length) {
+        if(rows){
+          const {fields,partial}=rows.result();
+          for(const input of fields) rowBudget-=32+input.column.length+input.table.length;
+          if(fields.length && rowBudget>=0) view.rowInputs=fields;
+          if(partial || (fields.length && rowBudget<0)) view.partialRows=true;
+        }
         return projection.map(({origin}) => {
           for (const input of origin.inputs) retained -= 32 + input.column.length + input.table.length;
           return retained < 0 ? unresolved : origin;
         });
       }
     } catch {
-      // Unsupported syntax, including AST shapes from a newer parser.
+      // A predicate can exceed its budget or refer to a shape such as
+      // a SEMI JOIN against a function without changing the projection.
+      if(view){
+        view.partialRows=true;
+        return resolve(root,columns);
+      }
     }
     return columns.map(() => unresolved);
   };
 }
 
-function trace(root, catalog) {
+function trace(root, catalog, rows) {
   let budget = 65536;
   function spend(n) {
     budget -= n;
@@ -62,13 +105,25 @@ function trace(root, catalog) {
     if (ref.type === "EMPTY") return {fields:[], tables:new Map()};
     if (ref.type === "JOIN") {
       const left = source(ref.left, ctes);
-      if (["ANTI","SEMI"].includes(ref.join_type)) return left;
+      const leftOnly=["ANTI","SEMI"].includes(ref.join_type);
+      if (leftOnly && !rows) return left;
       const right = source(ref.right, ctes);
       if (ref.ref_type === "NATURAL" || ref.alias) throw Error("Unknown join projection");
       spend(left.fields.length + right.fields.length);
       const tables = new Map([...left.tables, ...right.tables]);
       for (const key of left.tables.keys()) if (right.tables.has(key)) tables.delete(key);
       const shared = new Set(ref.using_columns?.map(fold));
+      if(rows){
+        if(ref.condition){
+          const scope=resolver({fields:left.fields.concat(right.fields),tables});
+          rows.record("Join",scope.expression(ref.condition));
+        }
+        if(shared.size) for(const side of [left,right]){
+          const keys=byName(side.fields);
+          for(const key of shared) rows.record("Join",keys.get(key) ?? unresolved);
+        }
+      }
+      if(leftOnly) return left;
       // USING hides the second key in SELECT *, but each original key
       // remains addressable by its qualified name.
       const other = byName(right.fields);
@@ -106,8 +161,7 @@ function trace(root, catalog) {
     return {fields, tables};
   }
 
-  function project(node, ctes) {
-    const {fields,tables} = source(node.from_table, ctes);
+  function resolver({fields,tables}) {
     const names = byName(fields), aliases = new Map();
     const qualified = new Map();
     function reference(path) {
@@ -150,6 +204,11 @@ function trace(root, catalog) {
       return combine(origins);
     }
 
+    return {expression,star,aliases};
+  }
+
+  function project(node, ctes) {
+    const {expression,star,aliases}=resolver(source(node.from_table, ctes));
     const result = [];
     for (const expr of node.select_list) {
       if (expr.class === "STAR") result.push(...star(expr));
@@ -159,6 +218,13 @@ function trace(root, catalog) {
         result.push({name,origin});
         if (expr.alias) aliases.set(fold(expr.alias), origin);
       }
+    }
+    if(rows){
+      for(const clause of [node.where_clause,node.having,node.qualify])
+        if(clause) rows.record("Filter",expression(clause));
+      for(const group of node.group_expressions ?? []) rows.record("Group",expression(group));
+      for(const modifier of node.modifiers ?? [])
+        for(const order of modifier.orders ?? []) rows.record("Order",expression(order.expression));
     }
     return result;
   }

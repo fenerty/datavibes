@@ -1,3 +1,4 @@
+import {workflowRevision} from "./workflow-model.js";
 import {validateBoards} from "./dashboard-model.js";
 import {dashboardSQL, optionsSQL} from "./dashboard-sql.js";
 import {runQuality} from "./catalog-model.js";
@@ -26,9 +27,13 @@ export async function executeTasks({project,catalog,request,report,stopped=()=>f
   const blocked=new Set(), quality=[],checks=[], outcomes=[];
   const reuse=new Set(repair?.reuse);
   let ok=true;
-  function activeRequest(message) {
+  let reads;
+  async function activeRequest(message) {
     if (stopped()) throw Error("Job stopped.");
-    return request(message);
+    const response=await request(message);
+    if (message.op==="scan") reads.add(message.key);
+    if (message.op==="run") for(const key of response?.depends || []) reads.add(key);
+    return response;
   }
   async function run(item,definition) {
     if (item.kind==="sql") {
@@ -49,6 +54,8 @@ export async function executeTasks({project,catalog,request,report,stopped=()=>f
   }
   for (const [i,{definition,...item}] of records.entries()) {
     if (stopped()) throw Error("Job stopped.");
+    reads=new Set();
+    if (tasks?.[i].signature) item.revision=await workflowRevision(tasks[i].signature);
     if (reuse.has(tasks?.[i].id)) {
       report({...item,status:"skipped",durationMs:0,detail:reusedDetail});
       continue;
@@ -82,6 +89,7 @@ export async function executeTasks({project,catalog,request,report,stopped=()=>f
       if (item.output) blocked.add(item.output);
     }
     if (tasks && !repair) outcomes.push(status);
+    if(tasks && reads.size) item.reads=[...reads];
     report({...item,status,durationMs:Math.max(0,Date.now()-start),...(detail?{detail}:{})});
     if (stopped()) throw Error("Job stopped.");
   }

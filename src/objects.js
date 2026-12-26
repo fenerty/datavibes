@@ -723,6 +723,12 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     }
     updateTabs();
   }
-  return {snapshot,restore,show,search,edit,dirty,renameBook,newBook,importBook,updateTabs,session,resume,destination,
+  function openSource({kind,target}){
+    const [type,items]=kind==="query"?["Query",state.drafts.filter(d=>d.folder!==undefined)]:
+      kind==="notebook"?["Notebook",books()]:["Dashboard",dashboards()];
+    const item=items.find(doc=>identity.id(doc)===target);
+    if(item) open(type,item);
+  }
+  return {openSource,snapshot,restore,show,search,edit,dirty,renameBook,newBook,importBook,updateTabs,session,resume,destination,
     folderPath:()=>path(current),copyName,importObject,bookmarks,validateCurrent:()=>validateWorkspace(w=>w)};
 }
