@@ -32,6 +32,10 @@ A full project can contain document IDs, favorites and recents. Opening it does 
 
 Treat a `.version.json` download as a private source file. Review the definitions before sharing. SQL literals, chart labels, folder names, filter definitions and notebook notes can disclose sensitive data. The source file excludes user-selected files, permissions, query drafts, parameter values, results, job history and HTML export settings. An imported definition stays idle. Inspect copied SQL and check the current inputs and table meanings before running it. History preserves neither old data nor proof that a check passed.
 
+### Git changes
+
+Opening Git changes does not grant repository access. Review both sides of the patch, including removed lines. Each side may contain private literals, names, notes or code. Keep the patch and any saved base private. Use a clean, trusted, dedicated local repository, review paths and check the patch before applying. Never run code just because it came from a patch. Git history can retain content after deletion. No automatic commits, hooks, pushes or background access are requested by the app.
+
 ## Optional local saving
 
 **Project → Autosave and recovery** has two independent opt-ins. Each uses the same plain-text, 2 MB full workspace format as the download. It includes notebook notes and queries, SQL drafts and original text, schema information, saved filters, dashboard settings and catalog notes. Any of those may reveal private values. It excludes Bronze file contents, file handles, cached results and temporary dashboard selections. No project can enable saving when opened.

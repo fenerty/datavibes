@@ -1,6 +1,7 @@
 import {$,node,action,button,select,field,textbox,modal,dismiss,dialogSignal,download,picker,problem} from "./ui.js";
 import {listHistories,getHistory,saveVersion,deleteHistory,removeVersion} from "./version-store.js";
 import {changedSpan,describeSource,dependencies,maxArchiveBytes,readArchive,sourceFor,versionItems} from "./version-source.js";
+import {reviewGit} from "./git-review.js";
 
 const note=text=>node("p",text,"versionNote");
 const time=at=>new Date(at).toLocaleString();
@@ -16,6 +17,20 @@ export function versionHistory({state,snapshot,identity,objects,changed}){
   const current=()=>versionItems(snapshot(),identity);
   const label=()=>state.project.name || (state.project.demo?"Cycling":"Workspace");
   const title=()=>connection?.record.name || label();
+  $("gitChanges").onclick=async()=>{
+    try {
+      const active=connection;
+      if(active) await active.tail;
+      if(active!==connection) return;
+      reviewGit(current(),active?.record.versions || [],date,()=>{
+        if(identity.key) return;
+        identity.enable();
+        try {objects.validateCurrent();}
+        catch(error){identity.reset();throw error;}
+        changed();
+      });
+    } catch(error){problem(error);}
+  };
   function reset(){connection=undefined;}
 
   // Sequence document events in this tab. The store separately checks

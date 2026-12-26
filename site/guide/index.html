@@ -668,12 +668,23 @@ WHERE dv_status = 'accepted'</code></pre>
           </ol>
           <figure>
             <a href="images/version-history.png" target="_blank" rel="noopener"><img src="images/version-history.png" width="1360" height="850" loading="lazy" alt="The Changes tab shows the saved Short rides SQL beside a newer version with the extra distance condition highlighted."></a>
-            <figcaption>Choose Restore as copy to keep both queries. Trash can recover deleted documents while a retained version contains them. For chapter 12, remove the distance condition from Short rides and save again.</figcaption>
+            <figcaption>Choose Restore as copy to keep both queries. Trash can recover deleted documents while a retained version contains them. Keep the shorter rule for the Git exercise below.</figcaption>
           </figure>
           <p>Use <strong>Save version</strong> to pin notebook edits. Saving a query, finishing a dashboard edit or downloading the full project can also create versions. Download the full project after turning history on. When you reopen it, choose <strong>Version history → Open history</strong>, pick the matching entry and choose <strong>Reconnect</strong>. Use <strong>Manage</strong> to disconnect or delete this browser’s history.</p>
           <aside><strong>History is off by default.</strong> Each history holds up to 25 versions or 10 MiB. Older unpinned versions expire first. Clearing site data removes browser copies. Autosave and crash recovery have separate settings.</aside>
           <p>To copy one document to another project, choose <strong>Download object</strong> and review the source before downloading. With history off, start from <strong>Export source</strong>. SQL, notes, names and filters can contain personal information. In the other project, choose <strong>Version history → Import version</strong>, review the <code>.version.json</code> file and choose <strong>Restore as copy</strong>. A dashboard needs compatible tables. Check SQL references yourself before running a copied query or notebook.</p>
           <p>You can also select two <code>.version.json</code> files together in <strong>Import version</strong>. Choose <strong>Changes</strong> to compare without saving a history. The comparison matches document IDs, so an independent copy appears as a separate item.</p>
+        </div>
+        <div class="step" id="git-review">
+          <h3>Review a change for Git</h3>
+          <p>After saving the shorter distance rule, open <strong>Workspace → Git changes</strong>. Choose <strong>All accepted rides</strong> as the base and select <strong>Short rides</strong>. Only the distance limit changed. You can practice reviewing it here without installing Git or granting access to a folder.</p>
+          <figure>
+            <a href="images/git-changes.png" target="_blank" rel="noopener"><img src="images/git-changes.png" width="1360" height="850" loading="lazy" alt="Git changes shows one selected SQL file with the new distance condition highlighted beside the earlier query."></a>
+            <figcaption>Review patch lists each path, including deletions. Check both sides for private information.</figcaption>
+          </figure>
+          <p>For a first real export, switch the base to <strong>Empty folder</strong>, select documents, then choose <strong>Review patch → Download patch</strong>. Keep the patch outside your repository. Follow the local checks in <strong>Apply Git patch</strong>. Only use an unchanged, clean repository you control. Stop on any error.</p>
+          <p>After applying, choose <strong>Download base</strong> and save the entire project. Next time, choose <strong>Choose version file…</strong> and select that base. A partial export keeps unselected changes out of the patch. Your Git client handles staging and commits.</p>
+          <p>For chapter 12, remove the distance condition from <strong>Short rides</strong> and save the query again.</p>
         </div>
       </section>
       <section id="resume">

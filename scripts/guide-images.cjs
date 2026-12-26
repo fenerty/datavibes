@@ -4,6 +4,7 @@ module.exports = {
   editor: ["editor-completion","editor-parameter","editor-history","editor-results"],
   resume: ["remember-workspace","recent-workspaces"],
   objects: ["workspace-objects","compare-query","version-history"],
+  git: ["git-changes"],
   notebook: ["notebook","notebook-error","notebook-chart"],
   jobs: ["jobs-python","jobs-dbt","jobs-failure","jobs-repair","jobs-compare","jobs-confirm","jobs-result"],
   workspace: ["workspace", "prepare", "gold", "dashboard", "edit", "export", "project"],

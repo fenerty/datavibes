@@ -68,6 +68,21 @@ Star queries, notebooks and dashboards in **Workspace** to find them under **Fav
 - Choose **Download object** or **Download version** to review and save source to a `.version.json` file. When history is off, start with **Export source**. Choose **Import version** to inspect one file or compare two by document ID without saving history. Select an object to restore as a copy. Dashboards need compatible Gold fields. Check SQL references before running any copied code.
 - Source files can reveal private information through names, folder paths inside the project, SQL, chart fields and notes. They omit working query edits, file connections, query results, parameter values and dashboard publication settings.
 
+### Review changes with local Git
+
+Under **Workspace → Git changes**, select a base, inspect the file changes and choose which documents to include. The first patch starts from an empty folder. Later, compare with the matching saved version or the previous Git base. Choose **Review patch → Download patch**. Save the full project after your first patch so document IDs survive reopening. See the [Cycling example](site/guide/index.html#git-review).
+
+Keep downloads outside Git. Use a dedicated, clean local repository you control with LF files, no linked folders, filters, hooks or automatic conversions. For a new repository, run `git init` in an empty directory and `git config --local core.autocrlf false` there. From a trusted Datavibes source checkout with Node installed, substitute absolute paths for REPO and PATCH. Stop on **any** error. Keep both paths unchanged during review and application.
+
+```sh
+node cli/check-patch.cjs "REPO" "PATCH"
+git -C "REPO" apply --check "PATCH"
+git -C "REPO" apply "PATCH"
+git -C "REPO" status --short
+```
+
+The local checker verifies paths and the old file contents of changes. [Git apply](https://git-scm.com/docs/git-apply) updates the working tree. Inspect the changed files in your Git client before staging or committing. **Download base** keeps the selected changes together with unchanged objects from the previous base. Save this private file outside the repository for the next comparison. If your checkout diverges, reconcile it before generating another patch. Datavibes does not connect to a remote or read Git history.
+
 ## Write and revisit SQL
 
 In the cycling example, choose **New → SQL query**. Try this query, or follow the [illustrated walkthrough](https://datavibes.apf.fyi/guide/#editor).
