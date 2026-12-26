@@ -269,6 +269,7 @@ async function install(project,{
     if (sameProject) restored.drafts=state.drafts;
     if (replace) attempts.reset();
     if (replace && !sameProject) {
+      state.lastFullSQL=null;
       historyPanel.reset();
       inputs.show(null);
       const firstImport=imported && state.project.demo && saving.recovering;
@@ -295,6 +296,7 @@ async function install(project,{
     }
     if (!replace) notebook.invalidate();
     state.quality = quality;
+    state.qualityRun=quality.length?"Project checks":null;
     state.project = {...project,annotations,sources,folder:sources.some(s=>s.pattern)?project.folder:null};
     if (fingerprint) state.project.folder.fingerprint=fingerprint;
     explorer.reset();
@@ -610,7 +612,10 @@ async function checkQuality() {
     }
     const entries=state.project.annotations.filter(a=>a.table===key);
     const results=await runQuality(entries,state.catalog,msg=>active.request(msg));
-    if (job===active) state.quality.push(...results);
+    if (job===active) {
+      state.quality.push(...results);
+      state.qualityRun="Table checks";
+    }
   } finally {
     if (active!==engine) active.close();
     if (job===active) { job=null; busy(false); drawCatalog(); }
@@ -705,7 +710,7 @@ function reset(restart=true) {
   boards.restore();
   dismiss();
   clearDownloads();
-  Object.assign(state,{project:blank(),quality:[],catalog:[],selected:"",version:"",drafts:[],active:0,tutorial:null});
+  Object.assign(state,{project:blank(),quality:[],lastFullSQL:null,qualityRun:null,catalog:[],selected:"",version:"",drafts:[],active:0,tutorial:null});
   $("find").value = "";
   showSQL(null,"");
   $("notice").textContent = $("details").textContent = "";

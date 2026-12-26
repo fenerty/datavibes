@@ -227,6 +227,13 @@ function editRule(ctx, lookup, commit, column, rule) {
   target.disabled = !!rule;
   const type = node("select"), hint = node("p",null,"catalogHint");
   const params = node("div");
+  const block = node("input"), policy = node("label",null,"check");
+  const note = node("div","Only allow exports that use this data after the check passes.","catalogHint");
+  note.id = "blockExportHint";
+  block.type = "checkbox";
+  block.checked = rule?.blockExport === true;
+  block.setAttribute("aria-describedby",note.id);
+  policy.append(block,"Block dashboard export");
   hint.id = "ruleHint";
   type.setAttribute("aria-describedby",hint.id);
   let read;
@@ -253,7 +260,7 @@ function editRule(ctx, lookup, commit, column, rule) {
   type.onchange = help;
   options();
   form.oninput = () => { $("error").hidden = true; };
-  form.append(node("code",keyOf(t)),pair(picker("Column",target),picker("Expectation",type)),hint,params);
+  form.append(node("code",keyOf(t)),pair(picker("Column",target),picker("Expectation",type)),hint,params,policy,note);
   modal(rule ? "Edit expectation" : "Add expectation",form);
   action("Cancel",dismiss);
   action(rule ? "Save changes" : "Add expectation",()=>{
@@ -261,6 +268,7 @@ function editRule(ctx, lookup, commit, column, rule) {
       if (type.selectedOptions[0]?.disabled) throw Error("Choose a column with an available expectation.");
       const entry = lookup(target.value || undefined);
       const replacement = {type:type.value,...read()};
+      if (block.checked) replacement.blockExport = true;
       const expectations = rule ? entry.expectations.map(r=>r===rule ? replacement : r) :
         [...(entry.expectations || []), replacement];
       commit({...entry,expectations});
@@ -394,7 +402,9 @@ function quality(ctx, entries, lookup, commit) {
       trace.title="Trace "+subject;
       row.insertCell().append(trace);
     } else row.insertCell().textContent=subject;
-    row.insertCell().textContent = label;
+    const expectation = row.insertCell();
+    expectation.textContent = label;
+    if (rule.blockExport) expectation.append(node("div","Required for export","catalogHint"));
     if (result) {
       total=result.total;
       if (result.passed) passed++;

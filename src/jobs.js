@@ -1,7 +1,7 @@
 import { $, action, button, dismiss, modal, node, select } from "./ui.js";
 import { keyOf, queryOf } from "./project.js";
 
-import {jobGraph,types,duration,icon,status,taskStatus} from "./job-graph.js";
+import {jobGraph,types,duration,icon,status,taskStatus,wasReused} from "./job-graph.js";
 import {reviewRepair,compareRuns,editTask} from "./job-actions.js";
 import {originalId} from "./job-session.js";
 import {qualityTarget} from "./job-repair.js";
@@ -14,6 +14,18 @@ function row(cls,...children) {
   const div=node("div",null,cls);
   div.append(...children);
   return div;
+}
+
+// Successful repairs are useful evidence about the tasks rerun, never
+// proof of a complete pass. Preserve the original execution log as-is.
+const partial=r=>originalId(r) || r.name==="Stopped repair · Partial" ||
+  (r.status==="succeeded" && r.tasks.some(t=>t.status==="skipped"));
+const runStatus=r=>r.status==="succeeded" && partial(r)?"partial":r.status;
+
+function taskCounts(record) {
+  const counts={succeeded:0,failed:0,reused:0,skipped:0};
+  for (const task of record.tasks) counts[wasReused(task)?"reused":task.status]++;
+  return Object.entries(counts).filter(([,n])=>n).map(([label,n])=>n+" "+label).join(" · ");
 }
 
 function copyId(id) {
@@ -101,7 +113,8 @@ export function createJobs(state,{local,run,load,openQuery,openQuality,choose,st
   let selected,selectedTask,newest,filter="",result="",locked=false;
   let start,controls,list,details,graph=false;
   const history=()=>local?.runs || state.project.jobs?.runs || [];
-  const runName=record=>originalId(record)?"Repair run · Partial":record.name;
+  const runName=record=>originalId(record)?"Repair run":record.name;
+  const verify=local?"Check workspace":"Run now";
 
   function reset() {
     graph=false;
@@ -233,7 +246,7 @@ export function createJobs(state,{local,run,load,openQuery,openQuality,choose,st
     }
     const toolbar=row("jobLine jobToolbar",switches);
     const original=originalId(record) && history().find(r=>r.id===originalId(record) && r!==record);
-    if (original) toolbar.append(button("Compare runs",()=>compareRuns(original,record)));
+    if (original) toolbar.append(button("Compare runs",()=>compareRuns(original,record,state.catalog.length?verify:null)));
     if (record?.status==="failed" && record.kind==="sql" && record.trigger==="Workspace" && state.catalog.length)
       toolbar.append(button("Repair run",()=>reviewRepair(run,record),"jobRepair"));
     const inspector=node("section",null,"jobInspector");
@@ -266,10 +279,15 @@ export function createJobs(state,{local,run,load,openQuery,openQuality,choose,st
       return [types[t.kind],taskStatus(t),row("jobTime",track,time)];
     },pick);
     pick(selectedTask);
-    const breakdown=row("jobBreakdown",head,toolbar,grid);
-    if (originalId(record) || record?.name==="Stopped repair · Partial")
-      breakdown.append(node("p","Partial run · Reused tasks were skipped. Run all SQL to check the entire workspace.","jobHint"));
-    if (record?.omitted) breakdown.append(node("p",record.omitted+" additional tasks omitted from history.","jobHint"));
+    const breakdown=row("jobBreakdown",head,toolbar);
+    if (record) {
+      const scope=row("jobLine jobScope",node("span",taskCounts(record)));
+      if (record.omitted) scope.append(node("span",record.omitted+" more tasks omitted from history.","jobHint"));
+      if (partial(record)) scope.append(node("span",state.catalog.length?
+        "Partial run · Choose "+verify+" to verify all SQL.":"Partial run · Open the project to verify all SQL.","jobHint"));
+      breakdown.append(scope);
+    }
+    breakdown.append(grid);
     details.append(row("jobSplit",breakdown,inspector));
     const active=grid.querySelector("[aria-current]");
     if (!graph && active && active.getBoundingClientRect().bottom>grid.getBoundingClientRect().bottom)
@@ -303,17 +321,24 @@ export function createJobs(state,{local,run,load,openQuery,openQuality,choose,st
     search.setAttribute("aria-label",search.placeholder);
     search.value=filter;
     const field=row("jobSearch",icon("M14 8.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 1 1 11 0M13 13l5 5"),search);
-    const stateFilter=select([["","All statuses"],["failed","Failed"],["succeeded","Succeeded"]],result);
+    const stateFilter=select([["","All statuses"],["failed","Failed"],["partial","Partial"],["succeeded","Succeeded"]],result);
     stateFilter.setAttribute("aria-label","Run status");
     const count=node("span",null,"catalogCount");
     header.append(count);
     const rows=node("div");
-    list.replaceChildren(row("jobLine jobFilters",header,field,stateFilter),rows);
+    const filters=row("jobLine jobFilters",header);
+    if (state.catalog.length) {
+      const last=node("span","Last full SQL success in this tab · ","jobHint jobLastFull");
+      last.append(state.lastFullSQL?node("time",stamp.format(state.lastFullSQL)):"None");
+      filters.append(last);
+    }
+    filters.append(field,stateFilter);
+    list.replaceChildren(filters,rows);
     function draw() {
       const query=filter.trim().toLowerCase();
       const matches=value=>value?.toLowerCase().includes(query);
       const matchingTask=t=>matches(t.name) || matches(t.output) || t.dependsOn?.some(matches);
-      const items=runs.filter(r=>(!result || r.status===result) &&
+      const items=runs.filter(r=>(!result || runStatus(r)===result) &&
         (matches(runName(r)) || matches(r.name) || matches(r.id) || matches(types[r.kind]) || r.tasks.some(matchingTask)));
       count.textContent=items.length;
       if (!items.includes(selected)) selected=items[0];
@@ -324,7 +349,7 @@ export function createJobs(state,{local,run,load,openQuery,openQuality,choose,st
       }
       if (!items.length) rows.replaceChildren(node("p","No matching runs. Change your search or status filter.","jobHint"));
       else rows.replaceChildren(table("jobRuns","Runs",["Run name","Type","Start time","Duration","Trigger","Status","Tasks"],
-        items,selected,r=>[r.kind==="dbt" && r.trigger==="Workspace"?"Local job":types[r.kind],stamp.format(r.startedAt),duration(r.durationMs),r.trigger,status(r.status),String(r.tasks.length+(r.omitted || 0))],
+        items,selected,r=>[r.kind==="dbt" && r.trigger==="Workspace"?"Local job":types[r.kind],stamp.format(r.startedAt),duration(r.durationMs),r.trigger,status(runStatus(r)),String(r.tasks.length+(r.omitted || 0))],
         inspectRun,runName));
       if (selected) inspectRun(selected);
       else details.replaceChildren();

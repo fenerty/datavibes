@@ -101,5 +101,38 @@ test("dashboard quality follows current Gold checks and stays out of the recipie
   assert.match(await warning.innerText(),/gold\.weekly_miles/);
   await overview.click();
   assert.equal(await warning.count(),0);
+  await addLimit("silver.rides","dv_value");
+  await click("Run checks",catalog);
+  await catalog.locator(".catalogStatus.fail").waitFor();
+  await dashboard();
+  assert.match(await warning.innerText(),/silver\.rides · 1 failed check/);
+  await click("Export HTML",board);
+  await click("Review export");
+  const download=dialog.getByRole("button",{name:"Download HTML"});
+  assert.equal(await download.isEnabled(),true);
+  await dialog.locator(".dashQuality").click();
+  await click("Edit At most 20 on dv_value",selected);
+  await dialog.getByLabel("Block dashboard export").check();
+  await click("Save changes");
+  await dashboard();
+  assert.match(await warning.innerText(),/Checks not run · Export blocked/);
+  await click("Export HTML",board);
+  await click("Review export");
+  assert.equal(await download.isDisabled(),true);
   assert.deepEqual(errors,[]);
+});
+
+test("a shared upstream and the other side of a reference only count once",()=>{
+  const {qualityScope}=require("../src/catalog-impact.js");
+  const state={quality:[],project:{annotations:[
+    {table:"bronze.source",expectations:[{type:"nonempty"}]},
+    {table:"gold.reference",column:"key",expectations:[{type:"relationship",source:"bronze.source",blockExport:true}]},
+    {table:"gold.other",expectations:[{type:"nonempty",blockExport:true}]}]},
+    catalog:["a","b"].map(name=>({name,layer:"gold",depends:["bronze.source"]}))};
+  const widgets=[{source:"gold.a"},{source:"gold.b"}];
+  const status=()=>qualityScope(state,widgets).issues.map(i=>[i.table,i.blocked]);
+  assert.deepEqual(status(),[["bronze.source",false],["gold.reference",true]]);
+  state.quality.push({table:"gold.reference",column:"key",type:"relationship",passed:true});
+  assert.deepEqual(status(),[["bronze.source",false]]);
+  assert.deepEqual(qualityScope(state,[]).issues,[]);
 });

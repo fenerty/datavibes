@@ -93,6 +93,9 @@ export function jobSession(state,{runBatch,local,refresh}) {
         const record=attempt.finish(issue || (interrupted?"Execution stopped before completion.":undefined));
         const row=cancelled?{...record,name:origin?"Stopped repair · Partial":"Stopped run"}:record;
         state.quality=interrupted?[]:outcome?.quality || [];
+        state.qualityRun=interrupted?undefined:origin?"Partial repair":"Full SQL run";
+        // This tab's history only. An imported record cannot establish success.
+        if (!origin && !interrupted && outcome?.ok) state.lastFullSQL=Date.now();
         if (!origin && row.status==="failed" && !interrupted) {
           const complete=!row.omitted && !row.tasks.some(t=>t.moreDependencies);
           previous=complete && outcome.baseline && hash ? {row,baseline:outcome.baseline,files,hash,attempts:new WeakSet()} :

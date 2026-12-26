@@ -118,7 +118,7 @@ Choose **Dashboards** in the cycling example. This adds a `gold.ride_log` view w
 
 Check what one Gold row represents. If a row summarizes each month, **Count rows** counts months. To count rides, sum the monthly ride counts. Averaging monthly averages can misrepresent individual rides. A Gold view needs the field you want to chart or filter, so keep the relevant grouping when saving it.
 
-When an expectation on a visible Gold table fails or hasn’t run, choose **View quality** beside the filters. The dashboard still shows the data. Check the affected rows before sharing. The export review shows warnings for the charts you selected. These notices stay out of the downloaded report.
+Choose **View quality** beside the filters to inspect failures or missing checks on visible Gold tables and their upstream inputs. The private HTML review checks just the charts you selected. Rules are advisory unless you choose **Block dashboard export** on an expectation. Required checks must pass before download. Reports contain no warning details. This helps authors review data and does not restrict access to the underlying tables.
 
 Calculations use the complete filtered Gold view. A widget can show up to 100 groups or records. Data inspection and filter suggestions show up to 200 rows. Type an exact value to filter beyond the suggestion list. Table previews include up to 150 columns. Projects support 12 dashboards, each with up to eight pages, 16 visualizations in total and four filter controls.
 

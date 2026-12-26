@@ -156,6 +156,40 @@ test("catalog edits, quality checks, exception rows, and value lineage survive a
   assert.deepEqual(unexpected,[]);
 });
 
+test("requiring a check for dashboard exports survives reopening and can be turned off", {timeout:60000}, async t => {
+  const {page,unexpected,command,click,tab,field,checkRows,save,load,fits} = await workspace(t);
+  await page.locator("#tree .silver button").first().click();
+  await tab("Quality").click();
+  await click("Add expectation");
+  const required = field("Block dashboard export");
+  assert.equal(await required.isChecked(),false);
+  await field("Column").selectOption("dv_value");
+  await field("Expectation").selectOption("range");
+  await field("Maximum").fill("20");
+  await required.press("Space");
+  await command("Add expectation");
+  await checkRows.getByText("Required for export").waitFor();
+  await fits(320);
+  await fits(1280);
+  const project = await save();
+  assert.equal(project.version,14);
+  assert.deepEqual(project.annotations[0].expectations,[{type:"range",max:"20",blockExport:true}]);
+  await load(project);
+  await checkRows.getByText("Failed",{exact:true}).waitFor();
+  await click("Edit At most 20 on dv_value");
+  assert.equal(await required.isChecked(),true);
+  await required.uncheck();
+  await command("Cancel");
+  await click("Edit At most 20 on dv_value");
+  assert.equal(await required.isChecked(),true);
+  await required.uncheck();
+  await command("Save changes");
+  await checkRows.getByText("Not run",{exact:true}).waitFor();
+  assert.equal(await checkRows.getByText("Required for export").count(),0);
+  assert.deepEqual((await save()).annotations[0].expectations,[{type:"range",max:"20"}]);
+  assert.deepEqual(unexpected,[]);
+});
+
 test("people can configure and repair cross-table expectations without writing SQL", {timeout:90000}, async t => {
   const {page,dialog,unexpected,command,click,tab,field,checkRows,save,load,fits} = await workspace(t);
   await load({version:1,sample:false,inputs:[],views:[

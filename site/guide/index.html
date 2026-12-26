@@ -382,16 +382,16 @@
           </ol>
           <figure>
             <a href="images/catalog-warning.png" target="_blank" rel="noopener"><img src="images/catalog-warning.png" width="1360" height="850" loading="lazy" alt="The Cycling overview shows 104 miles and six rides. A failed check beside Distance band links to Quality."></a>
-            <figcaption>One extra ride adds 13 miles. Review export also warns you about checks on the Gold tables behind the selected charts. The warning stays in your workspace.</figcaption>
+            <figcaption>One extra ride adds 13 miles. Review export also checks upstream tables for your selected charts. These notices stay private.</figcaption>
           </figure>
           <ol start="3">
-            <li>Choose <strong>1 failed check · View quality → View failed rows</strong> to find both copies of 003.</li>
+            <li>Choose <strong>1 failed check · View quality → View failed rows</strong> to find both copies of 003. In Lineage, the counts above the graph include downstream views, checks and dashboard items.</li>
             <li>Choose <strong>Back to Quality → Edit definition</strong>. Put <code>WHERE dv_status = 'accepted'</code> on its own line immediately before <code>ORDER BY ride_day</code>. Run and replace the view again.</li>
             <li>Choose <strong>Lineage</strong> in the saved view’s results to trace its inputs. Open <strong>Quality → Run checks</strong>. Then open <strong>Dashboards</strong> to confirm five rides and 91 miles.</li>
           </ol>
           <figure>
             <a href="images/catalog-repaired.png" target="_blank" rel="noopener"><img src="images/catalog-repaired.png" width="1360" height="850" loading="lazy" alt="Gold ride log quality shows both expectations passing across five rows after the filter is restored."></a>
-            <figcaption>Both Gold checks now pass. Silver still contains all six export rows for inspection.</figcaption>
+            <figcaption>Both Gold checks now pass. Silver still contains six rows. Its checks show as unverified until you run them again, and its duplicate remains. To require a check before sharing, edit it and select <strong>Block dashboard export</strong>. Run checks again. An affected download waits for a pass, even if a previous job succeeded.</figcaption>
           </figure>
         </div>
       </section>
@@ -559,7 +559,7 @@ LIMIT 8</code></pre>
             <figcaption>One task skipped a fresh validation. Choose <strong>Done → Run now</strong> to verify all four tasks. The Gold view should have four orders, 11 units and $78.00.</figcaption>
           </figure>
           <p>If the files or dependencies change, or you reopen the project, choose <strong>Run full SQL</strong> when prompted. Use <strong>Stop run</strong> to interrupt a running job. A stopped attempt cannot supply reusable results.</p>
-          <aside>Use <strong>Open history</strong> to review a newer <code>datavibes.runs.json</code> from the CLI, including a failure that prevented a new project download. A full project save keeps recent runs and SQL checks.</aside>
+          <aside><strong>Partial</strong> means a repair did not rerun every task. Review reused tasks, then choose <strong>Run now</strong> for a full SQL check, or <strong>Check workspace</strong> inside the native Jobs window. Use <strong>Open history</strong> to review a newer <code>datavibes.runs.json</code> from the CLI. A full project save keeps recent runs and SQL checks.</aside>
         </div>
         <div class="step" id="local-job">
           <h3>Run the entire job</h3>

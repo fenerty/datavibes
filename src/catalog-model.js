@@ -32,8 +32,12 @@ function readRule(rule, column) {
   if (typeof type !== "string" || !(column === undefined ? type === "nonempty" : Object.hasOwn(columnRules,type)))
     throw Error("Choose an expectation for this table or column.");
   const parameters = columnRules[type] ?? [];
-  fields(rule, ["type", ...parameters], "expectation");
+  fields(rule, ["type", "blockExport", ...parameters], "expectation");
   const result = {type};
+  if (Object.hasOwn(rule,"blockExport")) {
+    if (typeof rule.blockExport !== "boolean") throw Error("Invalid dashboard export requirement.");
+    if (rule.blockExport) result.blockExport = true;
+  }
   if (type === "range") {
     const {min,max} = rule;
     if (min === undefined && max === undefined) throw Error("Enter a minimum or maximum.");

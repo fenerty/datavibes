@@ -9,6 +9,7 @@ import { exportChangeNote, remapExport } from "./export-bindings.js";
 
 import {activeFilters,clonePage,matches,onPage,pageOf,remapControls} from "./dashboard-layout.js";
 import {pageStrip} from "./dashboard-pages.js";
+import {qualityScope} from "./catalog-impact.js";
 
 const info=text=>node("p",text,"dashMessage");
 function iconButton(name,fn,path,cls="") {
@@ -202,7 +203,7 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
       tools.append(add,filter);
     } else {
       const share=button("Export HTML",()=>exportDashboard({
-        board:current,results,values:selections(),table,queryBatch,stop,storeExport,saveProject,qualityIssues
+        board:current,results,values:selections(),table,queryBatch,stop,storeExport,saveProject,qualityIssues,openQuality
       }));
       share.id="dashExport";
       if (current.exportSettings) {
@@ -271,27 +272,7 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
   }
   // Read the same live results as Catalog. One source can feed several
   // charts, and the author's export can select a different set of charts.
-  function qualityIssues(widgets) {
-    const issues=[];
-    for (const table of new Set(widgets.map(w=>w.source))) {
-      const failed=[];
-      let pending;
-      for (const entry of state.project.annotations) {
-        if (entry.table!==table) continue;
-        const {column}=entry;
-        for (const {type} of entry.expectations || []) {
-          const result=state.quality.find(r=>r.table===table && r.column===column && r.type===type);
-          if (!result) pending??={column,type};
-          else if (!result.passed) failed.push(result);
-        }
-      }
-      const target=failed[0] || pending;
-      if (!target) continue;
-      const label=failed.length?failed.length+" failed check"+(failed.length===1?"":"s"):"Checks not run";
-      issues.push({table,target,label,failed:!!failed.length});
-    }
-    return issues;
-  }
+  const qualityIssues=widgets=>qualityScope(state,widgets);
   function renderFilters() {
     const current=board();
     filters.replaceChildren(...current.filters.map((f,i)=>filterChoice(f,results[i])));
@@ -300,12 +281,20 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
     }
     if (values.length) filters.append(button("Reset filters",()=>{values=[];refresh({reset:true});},"linkAction"));
     const sources=new Set(current.widgets.map(w=>w.source));
-    for (const {table,target,label,failed} of qualityIssues(onPage(current).map(i=>current.widgets[i]))) {
-      const text=(sources.size>1?table+" · ":"")+label+" · View quality";
+    const {issues,summary}=qualityIssues(onPage(current).map(i=>current.widgets[i]));
+    for (const {table,target,label,failed} of issues) {
+      const text=(sources.size>1 || !sources.has(table)?table+" · ":"")+label+" · View quality";
       const review=button(text,()=>openQuality(table,target.column,target.type),"dashQuality");
-      review.title="View quality for "+table;
+      review.title="View quality for "+table+" · "+summary;
+      review.setAttribute("aria-description",summary);
       review.classList.toggle("failed",failed);
       filters.append(review);
+    }
+    if (summary && !issues.length) {
+      const status=node("small",summary.split(" · ")[0],"dashQualityStatus");
+      status.title=summary;
+      status.setAttribute("aria-description",summary);
+      filters.append(status);
     }
     if (sources.size<=1) {
       const source=[...sources][0] || current.source;

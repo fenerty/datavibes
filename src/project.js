@@ -6,7 +6,7 @@ import { validatePattern } from "./folder-files.js";
 import { readAnnotations, validateAnnotations } from "./catalog-model.js";
 
 export const maxProjectBytes = 2_000_000;
-export const maxProjectVersion = 13;
+export const maxProjectVersion = 14;
 export const keyOf = t => t.layer + "." + t.name;
 export const quoted = name => '"' + name.replaceAll('"', '""') + '"';
 export const queryOf = t => "SELECT " + (t.columns.length > 150
@@ -36,6 +36,7 @@ function dashboardVersion(boards) {
 }
 
 function catalogVersion(annotations) {
+  if (annotations.some(a=>a.expectations?.some(r=>r.blockExport))) return 14;
   const added = ["accepted_values","relationship","balance","reconcile"];
   return annotations.some(a => a.expectations?.some(rule => added.includes(rule.type))) ? 7 : 6;
 }
@@ -149,6 +150,8 @@ export function parseRecipe(text) {
   if (data.version===8 || hasJobs) base.jobs=readJobs(data.jobs);
   if (data.version>=6) {
     const annotations=readAnnotations(data.annotations);
+    if ((data.version===14)!==(catalogVersion(annotations)===14))
+      throw Error("Required dashboard export checks need version 14.");
     if (data.version<8 && !annotations.length && data.workspace?.panel!=="quality")
       throw Error("Expected catalog settings.");
     if (data.version<8 && data.version !== catalogVersion(annotations))
@@ -162,10 +165,11 @@ export function parseRecipe(text) {
     if (hasJobs || !inputs.some(t=>t.renames)) throw Error("Version 12 definitions require renamed fields and no jobs.");
     return base;
   }
+  if (data.version===14 && !("workspace" in data) && !hasJobs) return base;
   if (data.version===1 || (data.version===3 && !("workspace" in data))) return base;
   const workspace=readWorkspace(data.workspace);
   const dashboardFormat=dashboardVersion(workspace.boards);
-  if ((data.version===13)!==(dashboardFormat===13))
+  if (data.version<14 && (data.version===13)!==(dashboardFormat===13))
     throw Error("Dashboard pages and scoped filters require version 13. Older designs use an earlier version.");
   if (data.version<13 && (data.version===12)!==(inputs.some(t=>t.renames) || groupedJoin(workspace)))
     throw Error("Version 12 requires renamed fields or grouped joins.");

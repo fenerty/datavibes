@@ -34,6 +34,10 @@
 .jobList {padding-top:19px}
 .jobFilters {margin-bottom:10px}
 .jobFilters h3 {margin-right:auto}
+.jobLastFull {font-size:12px;margin-right:8px}
+.jobLastFull time {white-space:nowrap}
+.jobScope {margin-bottom:10px;font-size:13px;justify-content:space-between}
+.jobScope span:first-child {font-weight:550}
 .jobSearch {position:relative;width:225px}
 .jobSearch svg {position:absolute;top:8px;left:9px;color:var(--quiet)}
 .jobSearch input {padding-left:31px}
@@ -56,6 +60,7 @@
 .jobGrid tbody tr:not(:has([aria-current=true])):hover {background:var(--wash)}
 .jobState {gap:5px;white-space:nowrap;font-weight:550;color:var(--quiet)}
 .jobState.succeeded {color:var(--teal)}
+.jobState.partial {color:var(--bronze)}
 .jobState.failed,.jobFailure {color:var(--rust)}
 .jobSplit {display:grid;grid-template-columns:minmax(0,1fr) minmax(315px,33%);margin-top:22px}
 .jobBreakdown {padding-right:var(--jobPad)}
@@ -93,6 +98,7 @@
   .jobInspector {padding:12px 0 0;border:0;border-top:1px solid var(--rule);max-height:none}
 }
 @container jobs (max-width:750px) {
+  .jobLastFull {flex-basis:100%;margin:0}
   #jobsBody {--jobPad:12px;padding-top:12px}
   #jobs .jobTitle {width:100%}
   #jobs .jobHead {justify-content:flex-end}
