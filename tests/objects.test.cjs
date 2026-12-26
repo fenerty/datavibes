@@ -78,6 +78,79 @@ async function fresh(t) {
   return {page,dialog,command,sql,tab,browse,create,nameObject,row,open,action,save,reopen};
 }
 
+test("first import keeps nested workspace folders and location without carrying example documents",
+  {timeout:60000},async t=>{
+  const {page,dialog,command,create,save,browse}=await fresh(t);
+  await create("Folder","Field work");
+  await create("Folder","February");
+  await create("Query","Demo only");
+  await create("Notebook");
+  await page.fill("#notebookName","Old notes");
+  await page.press("#notebookName","Enter");
+  await create("Notebook");
+  const choice=dialog.getByLabel("Keep workspace folders (2)");
+  await page.click("#import");
+  assert.ok(await choice.isChecked());
+  await choice.uncheck();
+  await command("Cancel");
+  await page.click("#import");
+  assert.ok(await choice.isChecked());
+  await dialog.locator('input[type="file"]').setInputFiles({
+    name:"trips.csv",mimeType:"text/csv",buffer:Buffer.from("id,miles\n001,22\n")
+  });
+  await command("Import to Bronze");
+  await page.locator("#next:enabled").waitFor();
+  await browse();
+  assert.equal(await page.locator('#folderTree [aria-current="location"]').getAttribute("title"),
+    "Workspace / Field work / February");
+  await create("Query","Trips");
+  const data=JSON.parse(await save());
+  assert.deepEqual(data.inputs.map(f=>f.name),["trips"]);
+  const {organizer,drafts,notebook}=data.workspace;
+  assert.equal(organizer.folders.length,2);
+  assert.equal(drafts.find(d=>d.title==="Trips").folder,organizer.current);
+  assert.ok(!notebook && !organizer.notebooks?.length);
+  assert.doesNotMatch(JSON.stringify(data),/Demo only|Old notes|weekly_miles/);
+  await page.click("#import");
+  assert.equal(await choice.count(),0);
+});
+
+test("connecting a directory honors the workspace folder choice, including when switching from file import",
+  {timeout:60000},async t=>{
+  const {folderPicker,practiceFiles}=require("../scripts/capture-folder.cjs");
+  const {page,dialog,command,create,browse,save}=await fresh(t);
+  await folderPicker(page,{"rides-01.csv":practiceFiles["rides-01.csv"]});
+  const choice=dialog.getByLabel("Keep workspace folders (1)");
+  for (const keep of [true,false]) {
+    await create("Folder","My folder");
+    if (keep) {
+      await page.click("#project");
+      await command("Connect folder");
+    } else {
+      await save();
+      await page.click("#import");
+      assert.equal(await choice.isChecked(),false);
+      await choice.check();
+      await command("Choose folder");
+      assert.ok(await choice.isChecked());
+      await choice.uncheck();
+    }
+    assert.equal(await choice.isChecked(),keep);
+    await command("Choose folder");
+    await command("Review files");
+    await command("Connect folder");
+    await page.locator("#next:enabled").waitFor();
+    await browse();
+    assert.equal(await page.locator('#folderTree [aria-current="location"]').innerText(),keep?"My folder":"Workspace");
+    if (keep) {
+      await page.click("#project");
+      await command("Load cycling example");
+      await command("Load example");
+      await page.locator("#lesson").waitFor();
+    }
+  }
+});
+
 test("organize, duplicate and restore independent queries without losing unfinished edits or running on open",
   {timeout:90000},async t=>{
   const {page,dialog,command,sql,tab,create,nameObject,open,action,save,reopen}=await fresh(t);

@@ -95,7 +95,25 @@ function filePreview(root) {
   return {select,clear,pause};
 }
 
-export function importDialog(state,{install,saving},folder,initial=[]) {
+// A new catalog retires every example document. Only the folder tree can
+// cross that boundary, never the organizer's inactive notebooks.
+export function folderChoice(form,project,organizer,keep=!project.name) {
+  if (!project.demo) return;
+  const {folders,current}=organizer() || {};
+  if (!folders?.length) return;
+  const label=node("label",null,"check keepFolders");
+  const input=node("input");
+  input.type="checkbox";
+  input.checked=keep;
+  label.append(input,"Keep workspace folders ("+folders.length+")");
+  const hint=node("small","Only the folder structure carries over. Queries, notebooks and dashboards are removed from this tab.");
+  hint.id="keepFoldersHint";
+  input.setAttribute("aria-describedby",hint.id);
+  form.append(label,hint);
+  return {input,tree:{folders,current}};
+}
+
+export function importDialog(state,{install,saving,organizer},folder,initial=[]) {
   const replacing=state.project.demo;
   const base=replacing?{sources:[],views:[],demo:false}:state.project;
   const form=node("div",null,"local-import");
@@ -103,7 +121,7 @@ export function importDialog(state,{install,saving},folder,initial=[]) {
   const choose=node("label","Choose CSV or Parquet files","import-choose");
   choose.append(fileInput);
   const controls=node("div",null,"import-controls");
-  controls.append(choose,button(base.folder?"Manage folder":"Choose folder",()=>folder()));
+  controls.append(choose,button(base.folder?"Manage folder":"Choose folder",()=>folder(false,choice?.input.checked)));
   const details=node("div",null,"import-details");
   const header=node("div",null,"import-files-head");
   const total=node("strong");
@@ -116,6 +134,7 @@ export function importDialog(state,{install,saving},folder,initial=[]) {
   const drop=node("div","Drop CSV or Parquet files here","import-drop");
   form.append(controls,drop,help);
   if (replacing) form.append(node("p","Importing replaces the cycling example. Save your changes first."+saving.importNotice()));
+  const choice=folderChoice(form,state.project,organizer);
   form.append(details,node("small","Use public or synthetic data while testing. Files are read locally. Cloud folders may sync separately."));
   modal("Import local files",form);
   list.after($("error"));
@@ -180,7 +199,8 @@ export function importDialog(state,{install,saving},folder,initial=[]) {
     const resume=viewer.pause();
     try {
       await install({...base,sources:[...base.sources,...added]},{
-        replace:replacing,imported:true,focus:"bronze."+added[0].name
+        replace:replacing,imported:true,focus:"bronze."+added[0].name,
+        initialFolders:choice?.input.checked?choice.tree:undefined
       });
     } finally {
       if (form.isConnected) resume?.();

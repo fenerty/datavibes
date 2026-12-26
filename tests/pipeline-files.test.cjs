@@ -56,6 +56,58 @@ async function open(t,files,{preview=false}={}) {
   return {page,dialog,command,ready,run,next,control:name=>page.locator("#settings").getByLabel(name)};
 }
 
+test("reconnect renamed headers without the original CSV, reject stale choices and restore the original safely",
+  {timeout:90000},async t=>{
+  const {page,dialog,command}=await open(t,rides);
+  const save=async()=>{
+    await page.click("#saveProject");
+    const [file]=await Promise.all([page.waitForEvent("download"),command("Download project")]);
+    return fs.readFileSync(await file.path());
+  };
+  const review=async buffer=>{
+    await page.click("#project");
+    await command("Open project");
+    await dialog.locator("input[type=file]").setInputFiles({name:"rides.json",mimeType:"application/json",buffer});
+    await command("Review project");
+    await dialog.getByRole("heading",{name:"Review project"}).waitFor();
+  };
+  const original=await save();
+  const files=dialog.locator("input[type=file]");
+  const changed=csv("new.csv","route,distance,ride_id\nTrail,40,007\n");
+  const select=dialog.getByLabel(/File field for miles/);
+  await review(original);
+  await files.first().setInputFiles(changed);
+  await files.last().setInputFiles(rides[1]);
+  await command("Open and run");
+  await select.waitFor();
+  assert.equal(await select.inputValue(),"");
+  assert.ok(await select.evaluate(s=>s===document.activeElement));
+  await command("Open and run");
+  await dialog.locator("#error",{hasText:"Choose a field for miles"}).waitFor();
+  await select.selectOption("distance");
+  await files.first().setInputFiles(csv("short.csv","ride_id,route\n999,Road\n"));
+  assert.equal(await select.count(),0);
+  await command("Open and run");
+  await dialog.locator("#error",{hasText:"missing miles"}).waitFor();
+  assert.equal(await select.count(),0);
+  await files.first().setInputFiles(changed);
+  await command("Open and run");
+  await select.selectOption("distance");
+  await command("Open and run");
+  await dialog.waitFor({state:"hidden"});
+  await page.locator("#results tbody td",{hasText:"007"}).first().waitFor();
+  const updated=await save();
+  assert.deepEqual(parseRecipe(updated.toString()).inputs[0].renames,[["miles","distance"]]);
+  await review(updated);
+  await files.first().setInputFiles(rides[0]);
+  await files.last().setInputFiles(rides[1]);
+  await command("Open without preview");
+  await dialog.getByText(/Original headers restored/).waitFor();
+  await command("Open without preview");
+  await dialog.waitFor({state:"hidden"});
+  assert.equal(parseRecipe((await save()).toString()).inputs[0].renames,undefined);
+});
+
 test("a wide CSV keeps its sample rows visible below the sticky header",async t=>{
   const headers=Array.from({length:24},(_,i)=>"order_transaction_column_"+i);
   headers[0]="description_".repeat(10);

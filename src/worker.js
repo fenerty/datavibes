@@ -194,9 +194,11 @@ import { readRenames } from "./field-map.js";
     return tableInfo;
   }
 
-  function changed(name, detail) {
-    throw Error("Input changed for bronze." + name + ": " + detail +
+  function changed(name, detail, columns) {
+    const error=Error("Input changed for bronze." + name + ": " + detail +
       ". Choose a file matching the saved format, column names, and types.");
+    if (columns) error.mismatch={name,columns};
+    throw error;
   }
 
   function expectedSchemas(sources, expected) {
@@ -253,7 +255,7 @@ import { readRenames } from "./field-map.js";
       const [key, type] = types[0];
       details.push("type of " + short(key) + " expected " + short(type) + ", found " + short(found.get(key)));
     }
-    if (details.length) changed(name, details.join(" · "));
+    if (details.length) changed(name, details.join(" · "), actual);
     // UNION ALL, ORDER BY position, and SELECT * must see the saved order.
     // Only names confirmed against DuckDB's metadata enter this projection.
     const projection = expected.map(([key], i) => key === saved[i][0] ? quote(key) : quote(key) + " AS " + quote(saved[i][0]));
@@ -545,7 +547,9 @@ import { readRenames } from "./field-map.js";
         throw Error("The worker isn't ready for that operation.");
       }
     } catch (err) {
-      postMessage({error:String(err.message || err).slice(0, 1200)});
+      const failure={error:String(err.message || err).slice(0, 1200)};
+      if (data?.op==="start" && data.reviewHeaders && err.mismatch) failure.mismatch=err.mismatch;
+      postMessage(failure);
     }
   };
 })();

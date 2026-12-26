@@ -11,7 +11,7 @@ const readout = text => node("pre",text,"readout");
 
 export function dialogs(state, options) {
   const {install}=options;
-  const folder=(refresh=false)=>folderDialog(state,options,refresh);
+  const folder=(refresh=false,keep)=>folderDialog(state,options,refresh,keep);
   const importFiles=initial=>importDialog(state,options,folder,initial);
 
   function saveView(cellSql) {
@@ -36,7 +36,9 @@ export function dialogs(state, options) {
       const index = views.findIndex(t=>keyOf(t)===keyOf(view));
       if (index >= 0) views[index] = view;
       else views.push(view);
-      await install({...state.project,views},{focus:keyOf(view),validate:true,fromCell});
+      const focus=keyOf(view);
+      const ownDefinition=draft.folder===undefined && draft.target===focus && draft.name===view.name && draft.layer===view.layer;
+      await install({...state.project,views},{focus,validate:true,fromCell,definition:ownDefinition?draft:null});
     },"accent");
     function check() {
       const key = layer.value+"."+name.value.trim();

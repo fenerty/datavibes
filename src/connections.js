@@ -187,6 +187,8 @@ export function repairConnections(spec,selection,open,back,message) {
       (row.changed?"File changed · ":"")+row.file.name:"Choose a "+format.toUpperCase()+" file");
     const set=(file,handle)=>{
       if (signal.aborted) return;
+      row.review?.fields.remove();
+      row.review=undefined;
       if (!file?.size || !file.name.toLowerCase().endsWith("."+format)) {
         row.file=null;
         render();
@@ -209,6 +211,8 @@ export function repairConnections(spec,selection,open,back,message) {
         set(file,handle);
       } catch (error) {
         if (signal.aborted || error.name==="AbortError") return;
+        row.review?.fields.remove();
+        row.review=undefined;
         row.file=null;
         render();
         failure(error);
@@ -231,6 +235,7 @@ export function repairConnections(spec,selection,open,back,message) {
     for (const control of group.querySelectorAll("button,input")) control.setAttribute("aria-describedby",label.id);
     render();
     box.append(group);
+    if (row.review) box.append(row.review.fields);
   }
   box.append(node("p","Opening updates this browser copy. Replacement links are kept only for previously remembered connections."));
   action("Back",back);

@@ -20,14 +20,14 @@ export class Session {
     try { this.worker = new Worker(url); }
     finally { URL.revokeObjectURL(url); }
   }
-  start({sources,views}, expected, checkViews=false) {
+  start({sources,views}, expected, checkViews=false, reviewHeaders=false) {
     // A folder refresh grants the worker only the selected snapshots. Leave
     // handles, filename rules, and any other UI metadata in the main thread.
     const inputs = sources.map(({name,format,columns,file,files,recordKey,renames}) => ({
       name,format,columns,renames,...(files===undefined?{file}:{files,recordKey})
     }));
     const schemas = Array.isArray(expected) ? expected.map(({name,format,columns}) => ({name,format,columns})) : expected;
-    return this.request({op:"start",sources:inputs,views,expected:schemas,checkViews,
+    return this.request({op:"start",sources:inputs,views,expected:schemas,checkViews,reviewHeaders,
       core:binary("core"),json:binary("json"),parquet:binary("parquet")});
   }
   request(message) {
@@ -38,7 +38,10 @@ export class Session {
         clearTimeout(timer);
         this.pending = null;
         this.worker.onmessage = this.worker.onerror = null;
-        data.error ? reject(Error(data.error)) : resolve(data);
+        if (!data.error) return resolve(data);
+        const error=Error(data.error);
+        if (data.mismatch) error.mismatch=data.mismatch;
+        reject(error);
       };
       this.pending = finish;
       this.worker.onmessage = e => finish(e.data);

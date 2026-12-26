@@ -284,6 +284,14 @@ test("replacing a Gold definition preserves both visual pipelines and the previo
   const project = await downloadProject(page, "Updated ride reports", "Ride reports");
   const {workspace, views} = JSON.parse(project);
   assert.equal(views.find(v => v.name === "weekly_high").sql, revised);
+  const editDrafts=workspace.drafts.filter(d=>d.title==="Edit gold.weekly_high");
+  assert.deepEqual(editDrafts.map(d=>d.original),[revised]);
+  await page.locator("#tree").getByRole("button",{name:"weekly_high",exact:true}).click();
+  await page.locator("#inspect").getByRole("button",{name:"Edit definition"}).click();
+  assert.equal(await sql(page).inputValue(),revised);
+  const edits=page.locator("#openTabs .item-select",{hasText:"Edit gold.weekly_high"});
+  assert.equal(await edits.count(),1);
+  assert.doesNotMatch(await edits.innerText(),/Edited/);
   assert.deepEqual(workspace.pipeline, before.pipeline);
   assert.equal(workspace.others.length, 1);
   assert.deepEqual(workspace.others[0].steps[2], {...before.others[0].steps[2], customSql:revised});

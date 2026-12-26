@@ -3,6 +3,7 @@ import { folderPicker, matchSummary } from "./folder-picker.js";
 import { matchFiles } from "./folder-files.js";
 import { suggest } from "./project.js";
 import { readWorkspace } from "./workspace.js";
+import { folderChoice } from "./import-files.js";
 
 function defaultRule(files,used) {
   const first=files.find(f=>/^[^.~].*\.csv$/i.test(f.name)) || files.find(f=>/\.parquet$/i.test(f.name));
@@ -55,7 +56,7 @@ function ruleRow(rule,fixed,singles,onChange,remove) {
   }};
 }
 
-export function folderDialog(state,{install,snapshot,saving},refresh) {
+export function folderDialog(state,{install,snapshot,saving,organizer},refresh,keep) {
   const base=state.project.demo?{sources:[],views:[],demo:false}:state.project;
   const existing=base.sources.filter(s=>s.pattern);
   const singles=base.sources.filter(s=>!s.pattern);
@@ -95,6 +96,7 @@ export function folderDialog(state,{install,snapshot,saving},refresh) {
   const form=node("div",null,"folderForm");
   form.append(node("p","Keep monthly CSV or Parquet exports together. Only files directly in this folder are included."),picker.root);
   if (state.project.demo) form.append(node("p","Connecting replaces the cycling example. Save any changes first."+saving.importNotice()));
+  const choice=folderChoice(form,state.project,organizer,keep);
   if (refresh && !base.folder.handle) form.append(node("p","Select the folder once to refresh all its tables."));
   form.append(rules,add,matches,node("p","Use * for changing text, like rides-*.csv. Each file can feed one folder table. Copies and overlaps are checked separately for each table.","folderTip"));
   modal(refresh?"Refresh folder":existing.length?"Manage folder":"Connect a folder",form);
@@ -125,7 +127,8 @@ export function folderDialog(state,{install,snapshot,saving},refresh) {
         recheck=true;
       };
       await install({...base,sources,folder:binding},{folderPlan:plan,workspace,replace:resume || state.project.demo,
-        imported:!resume,focus:"bronze."+next[0].name});
+        imported:!resume,focus:"bronze."+next[0].name,
+        initialFolders:choice?.input.checked?choice.tree:undefined});
     } while (recheck);
   }
   function failed(e) {

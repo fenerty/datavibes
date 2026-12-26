@@ -223,6 +223,30 @@ test("a shared hosting origin remembers only definitions and asks for files on e
   assert.ok(await page.isHidden("#saveStatus"));
 });
 
+test("a remembered connection needs explicit header review before saving its new mapping",
+  {timeout:60000},async t=>{
+  const page=await session(t);
+  await importLedger(page);
+  await link(page);
+  await write(page,{"ledger.csv":"id,value,note\n002,34,PRIVATE_NEXT\n"});
+  await page.reload();
+  await reconnect(page);
+  await command(page,"Open workspace");
+  const field=page.getByLabel(/File field for amount/);
+  await field.waitFor();
+  assert.equal(await field.inputValue(),"");
+  assert.ok(!JSON.parse((await entries(page))[0].json).inputs[0].renames);
+  await field.selectOption("value");
+  await command(page,"Open workspace");
+  await remembered(page);
+  const saved=await committed(page,e=>JSON.parse(e.json).inputs[0].renames);
+  assert.deepEqual(JSON.parse(saved.json).inputs[0].renames,[["amount","value"]]);
+  assert.doesNotMatch(saved.json,/PRIVATE_NEXT/);
+  await page.reload();
+  await remembered(page);
+  assert.equal(await page.locator("#dialog:visible").count(),0);
+});
+
 test("a stale tab keeps its edits locally and can reopen the newer draft from Home",
   {timeout:90000},async t=>{
   const first=await session(t);

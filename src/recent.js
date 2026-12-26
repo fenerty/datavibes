@@ -2,6 +2,7 @@ import { $, action, button, dialogSignal, dismiss, field, modal, node, problem, 
 import { projectDocument, parseRecipe, examples } from "./project.js";
 import { projectName } from "./workspace.js";
 import { checkpoint } from "./checkpoint.js";
+import { reviewHeaders } from "./refresh-files.js";
 import { bindings, connectionSettings, inspectConnections, repairConnections } from "./connections.js";
 import { listRecent, loadRecent, saveRecent, forgetRecent } from "./recent-store.js";
 
@@ -192,7 +193,8 @@ export function recentWorkspaces(state,{objects,saving,form,snapshot,install}) {
         const sources=spec.inputs.map(t=>{
           if (sample) return sample.find(s=>s.name===t.name);
           if (t.pattern) return t;
-          return {...t,file:inputs.find(r=>r.input===t).file};
+          const item=inputs.find(r=>r.input===t);
+          return {...t,file:item.file,renames:item.review?item.review.read():t.renames};
         });
         const links=record.connections?{
           folder:record.connections.folder?directory?.handle:null,
@@ -203,10 +205,16 @@ export function recentWorkspaces(state,{objects,saving,form,snapshot,install}) {
         try {
           const ok=await install({name:spec.name,sources,views:spec.views,annotations:spec.annotations,
             jobs:spec.jobs,demo:spec.sample,folder},{expected:spec.inputs,workspace:spec.workspace,
-            replace:true,preview:false,folderPlan,remembered:{record,links,rebound}});
+            replace:true,preview:false,reviewHeaders:true,folderPlan,remembered:{record,links,rebound}});
           if (!ok && !before.aborted) repair("Opening was cancelled. Your saved workspace is unchanged.");
         } catch (error) {
-          if (!before.aborted) repair(error.message);
+          if (before.aborted) return;
+          const item=inputs.find(r=>r.input.name===error.mismatch?.name);
+          if (!item) return repair(error.message);
+          const review=reviewHeaders(item.input,error.mismatch.columns);
+          item.review=review.read?review:undefined;
+          repair(review.read?review.message:error.message+" "+review.message);
+          review.fields.querySelector("select")?.focus();
         }
       }
       if (inputs.some(row=>!row.file || row.changed) || (directory && !directory.files)) repair();

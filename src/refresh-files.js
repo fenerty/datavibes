@@ -6,7 +6,7 @@ import {relation} from "./transforms.js";
 
 // Never apply a positional match, even for a single missing field. Only an
 // extra column of exactly the original type can supply a missing column.
-function mapping(section,source,columns) {
+function fieldMapping(section,source,columns) {
   const expected=new Map(source.columns), found=new Map(columns);
   const extra=columns.filter(([k])=>!expected.has(k));
   const missing=source.columns.filter(([k])=>!found.has(k));
@@ -61,6 +61,15 @@ function mapping(section,source,columns) {
   };
 }
 
+// Reuse replacement rules on open. Keep the reader attached to this
+// selection only, even when another input needs a second round of review.
+export function reviewHeaders(source,columns) {
+  const fields=node("div",null,"reconnectFields");
+  const read=fieldMapping(fields,source,columns);
+  if (read) fields.append(node("p","Open again to apply these changes and check the project."));
+  return {fields,read,message:read?"Review the changed headers for bronze."+source.name+" and open again.":fields.textContent};
+}
+
 export function refreshFiles(project,install,snapshot) {
   const form=node("div",null,"replacement-list");
   const review=node("div",null,"replacement-list");
@@ -106,7 +115,7 @@ export function refreshFiles(project,install,snapshot) {
         section.append(node("h3","bronze."+source.name),
           node("p",source.file.name+" → "+file.file.name),
           node("strong",result.rows[0][0].toLocaleString()+" rows · "+table.columns.length+" columns"));
-        updates.push({source,file,read:mapping(section,source,table.columns)});
+        updates.push({source,file,read:fieldMapping(section,source,table.columns)});
         review.append(section);
       }
       review.append(node("p","Apply refresh replaces these tables after checking all saved views. Replaced files need to be linked again if you remember connections."));
