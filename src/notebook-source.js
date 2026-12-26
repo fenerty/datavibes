@@ -17,26 +17,29 @@ export function readNotebookSource(text,filename) {
   const cells=doc.cells.map((item,i)=>{
     const code=item?.cell_type==="code";
     if (!code && item?.cell_type!=="markdown")
-      throw Error("Cell "+(i+1)+" is unsupported. Use only SQL and Markdown cells.");
+      throw Error("Cell "+(i+1)+" is unsupported. Use SQL, Python or Markdown cells.");
     const value=item.source;
     let source=Array.isArray(value) && value.every(s=>typeof s==="string") ? value.join("") : value;
-    if (typeof source!=="string" || source.includes("\0") || source.length>16000)
-      throw Error("Cell "+(i+1)+" needs plain text up to 16,000 characters.");
+    const invalid=()=>Error("Cell "+(i+1)+" needs plain text up to 16,000 characters.");
+    if (typeof source!=="string" || source.includes("\0")) throw invalid();
     source=source.replace(/\r\n?/g,"\n");
-    if (code) {
-      const magic=/^%%?sql[ \t]*\n/i.exec(source);
-      if (magic) source=source.slice(magic[0].length);
-      else if (typeof language!=="string" || language.toLowerCase()!=="sql" || source.trimStart().startsWith("%"))
-        throw Error("Cell "+(i+1)+" needs a SQL notebook or a %sql line. Python cells cannot run here.");
-    }
-    return {type:code?"sql":"text",source};
+    const magic=code && /^%%?(sql|python)[ \t]*\n/i.exec(source);
+    if (source.length-(magic?magic[0].length:0)>16000) throw invalid();
+    if (!code) return {type:"text",source};
+    const type=magic?magic[1].toLowerCase():typeof language==="string"?language.toLowerCase():"";
+    if(!["sql","python"].includes(type) || (!magic && source.trimStart().startsWith("%")))
+      throw Error("Cell "+(i+1)+" needs a SQL or Python notebook or an explicit language line.");
+    return {type,source:magic?source.slice(magic[0].length):source};
   });
   return {name:notebookName(filename.replace(/\.ipynb$/i,"").slice(0,80) || "Imported notebook"),cells,active:0};
 }
 
 export function writeNotebookSource(book) {
-  const cells=book.cells.map(({type,source})=>type==="sql"
-    ? {cell_type:"code",metadata:{},source,execution_count:null,outputs:[]}
-    : {cell_type:"markdown",metadata:{},source});
-  return size(JSON.stringify({nbformat:4,nbformat_minor:4,metadata:{language_info:{name:"sql"}},cells},null,2));
+  const name=book.cells.some(c=>c.type==="python")?"python":"sql";
+  const cells=book.cells.map(({type,source})=>{
+    if(type==="text") return {cell_type:"markdown",metadata:{},source};
+    if(type!==name || source.trimStart().startsWith("%")) source="%%"+type+"\n"+source;
+    return {cell_type:"code",metadata:{},source,execution_count:null,outputs:[]};
+  });
+  return size(JSON.stringify({nbformat:4,nbformat_minor:4,metadata:{language_info:{name}},cells},null,2));
 }

@@ -63,7 +63,7 @@ test("source import stays inert, a failed cell in a long outline can resume with
       buffer:Buffer.from(JSON.stringify({nbformat:4,metadata:{language_info:{name:language}},cells:entries}))});
     await command("Import");
   };
-  await importCells("python");
+  await importCells("scala");
   await dialog.locator("#error").waitFor();
   assert.equal(await page.locator(".nb-cell").count(),1);
   await importCells("sql");

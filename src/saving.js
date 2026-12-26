@@ -19,7 +19,7 @@ export function createSaving(state,snapshot,review) {
   const active = ()=>!!(disk || local || remembered);
 
   function description() {
-    if (!active() && window.localJobs) return "Save edits to a file before closing this temporary Jobs window.";
+    if (!active() && (window.localJobs || window.localNotebook)) return "Save edits to a file before closing this temporary window.";
     if (!active()) return "Save a project or turn on crash recovery to keep your work after closing this tab.";
     if (issue(local) || issue(disk) || issue(remembered)) return "Saving needs attention. Check Autosave and recovery before closing.";
     if (remembered && !disk && !local) return "Remembered in this browser. Use Home to manage or forget this workspace.";
@@ -167,7 +167,7 @@ export function createSaving(state,snapshot,review) {
       disk?.schedule();
       settings(title);
     },"enableSaving");
-    if (window.localJobs) section("browser","Crash recovery","This window uses a temporary browser profile. Save edits to a file before closing.",[]);
+    if ((window.localJobs || window.localNotebook)) section("browser","Crash recovery","This window uses a temporary browser profile. Save edits to a file before closing.",[]);
     else section("browser","Crash recovery",local ?
       "Changes are kept in this browser. Turning recovery off leaves the last copy until you delete it." :
       "Resume even before your first save. This browser keeps a copy after you close the tab. You can delete it at any time.",
@@ -193,9 +193,9 @@ export function createSaving(state,snapshot,review) {
       message="This browser cannot write directly to a project file. Use Save → Download project to keep a copy.";
     }
     section("file","File autosave",message,controls);
-    const privacy=(window.localJobs?"File autosave stores":"Both options store")+
+    const privacy=((window.localJobs || window.localNotebook)?"File autosave stores":"Both options store")+
       " the entire workspace in plain text, including folder names, saved queries, drafts, notebooks and filters. Results stay out. Reconnect source files when reopening."+
-      (window.localJobs?"":" Other pages on this site can access browser copies.");
+      ((window.localJobs || window.localNotebook)?"":" Other pages on this site can access browser copies.");
     details.append(node("p",privacy,"savingPrivacy"));
     modal(label,details);
     renderStatus();

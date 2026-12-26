@@ -212,7 +212,7 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
   function newBook() {
     if (books().length>=maxNotebooks) return problem(Error("This workspace already has 12 notebooks."));
     const name=suggested("Notebook",current,"Untitled notebook");
-    open("Notebook",{name,folder:current,cells:[{type:"sql",source:""}],active:0});
+    open("Notebook",{name,folder:current,cells:[{type:notebook.language,source:""}],active:0});
     $("notebookName").select();
     changed();
     checkpoint("Created "+name);

@@ -28,7 +28,8 @@ export function versionItems(w,identity){
       path.unshift(f.name);
     }
     const source=sourceFor(type,item);
-    items.push({id:identity.id(item),type,name:source.title??source.name,folder:path.join(" / "),source});
+    const ids=type==="Notebook"?{cellIds:item.cells.map(identity.id)}:{};
+    items.push({id:identity.id(item),type,name:source.title??source.name,folder:path.join(" / "),source,...ids});
   }
   for(const draft of w.drafts) if(draft.folder!==undefined) add("Query",draft);
   if(w.notebook) add("Notebook",w.notebook);
@@ -49,17 +50,27 @@ export function dependencies(item,catalog){
 export const maxArchiveBytes=10*1024*1024;
 export function readArchive(text){
   if(new Blob([text]).size>maxArchiveBytes) throw Error("Choose a source version up to 10 MiB.");
-  const data=JSON.parse(text);
+  let data;
+  try {data=JSON.parse(text);}
+  catch {throw Error("Choose an intact Datavibes .version.json file.");}
   if(data?.format!=="datavibes-source-v1" || !Array.isArray(data.items) || data.items.length>1100)
     throw Error("Choose a Datavibes source version.");
   const ids=new Set();
-  return data.items.map(({id,type,folder,source:raw})=>{
+  return data.items.map(({id,type,folder,source:raw,cellIds})=>{
     if(typeof id!=="string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id) || ids.has(id) ||
        typeof folder!=="string" || folder.length>8400) throw Error("Invalid version item.");
     ids.add(id);
     const source=sourceFor(type,raw);
     const name=type==="Query"?objectName(source.title):source.name;
-    return {id,type,name,folder,source};
+    if(cellIds!==undefined) {
+      if(type!=="Notebook" || !Array.isArray(cellIds) || cellIds.length!==source.cells.length) throw Error("Invalid notebook cell IDs.");
+      for(const key of cellIds) {
+        if(typeof key!=="string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(key) || ids.has(key))
+          throw Error("Invalid notebook cell ID.");
+        ids.add(key);
+      }
+    }
+    return {id,type,name,folder,source,...(cellIds?{cellIds}:{})};
   });
 }
 
