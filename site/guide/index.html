@@ -309,7 +309,7 @@
             <a href="images/cli-edit.png" target="_blank" rel="noopener"><img src="images/cli-edit.png" width="1360" height="850" loading="lazy" alt="Edited Gold query with the new distance rule and three short rides returned in the results grid."></a>
             <figcaption>Run previews your edit. The dashboard still uses the saved definition until you replace it.</figcaption>
           </figure>
-          <p>Choose <strong>Save as view → Replace view</strong>. Return to <strong>Dashboards</strong>. The three rides now total 36 miles before you apply any filters. Use <strong>Save → Entire workspace</strong> to keep a new copy.</p>
+          <p>Choose <strong>Save as view → Replace view</strong>. The definition tab now matches the saved view. Choosing <strong>Edit definition</strong> again reuses that tab. Return to <strong>Dashboards</strong>. The three rides now total 36 miles before you apply any filters. Use <strong>Save → Entire workspace</strong> to keep a new copy.</p>
           <aside><strong>Rebuild from the terminal.</strong> A browser download leaves the project directory untouched. Make the same edit in <code>gold/ride_log.sql</code>. Update <code>checks/weekly.sql</code> and the check’s name in <code>datavibes.json</code> to reflect three rides and 36 miles. Run the build again with <code>--out short-rides.datavibes.json</code> to keep both versions.</aside>
         </div>
       </section>
@@ -711,7 +711,7 @@ WHERE dv_status = 'accepted'
         </div>
         <div class="step">
           <h3>Trace a run back to its SQL</h3>
-          <p>Open <strong>Query history</strong> and select the latest statement. Check the source, duration and rows returned. Both totals show <strong>1</strong> row because each query returned one sum. The earlier ride list returned five rows.</p>
+          <p>Open <strong>Query history</strong> and select the latest statement. Check the source, duration and rows returned. Both totals show <strong>1</strong> row because each query returned one sum. The earlier ride list returned five rows. Choose <strong>Show all 2 runs</strong> to isolate identical SQL, even across a rename. The latest run is first. Remove <strong>Same SQL ×</strong> and select the latest statement again to continue. History keeps parameter types only.</p>
           <figure>
             <a href="images/editor-history.png" target="_blank" rel="noopener"><img src="images/editor-history.png" width="1360" height="680" loading="lazy" alt="Query history shows one failed statement, a five-row ride list and two one-row totals. Query details shows the selected SQL and the max_miles parameter type."></a>
             <figcaption>History keeps the SQL you ran. Opening a selection brings back just that statement, even when the saved query contains both.</figcaption>
@@ -731,13 +731,13 @@ WHERE dv_status = 'accepted'
           <h3>Check the columns before importing</h3>
           <p>Download <code>rides-01.csv</code> and <code>rides-02.csv</code> from the <a href="#refresh">practice files in chapter 4</a>. Keep the filenames as shown. Save any open work and start from the <a href="#build">cycling example</a>.</p>
           <ol>
-            <li>Choose <strong>New → Add data → Choose CSV or Parquet files</strong>. Select both files together.</li>
+            <li>Choose <strong>Workspace → Create → Folder</strong> and name it <strong>Field rides</strong>. Then choose <strong>New → Add data → Choose CSV or Parquet files</strong>. Select both files together.</li>
             <li>Select each filename to preview its rows. Scroll sideways for more columns. Open <strong>Schema</strong> to compare the column names and types. Both files have <code>ride_id</code>, <code>miles</code> and <code>route</code>.</li>
-            <li>Keep the suggested table names and choose <strong>Import to Bronze</strong>. This replaces the demo with your two tables.</li>
+            <li>Check <strong>Keep workspace folders</strong> and choose <strong>Import to Bronze</strong>. This replaces the demo with your two tables. <strong>Field rides</strong> stays selected in Workspace.</li>
           </ol>
           <figure>
-            <a href="images/pipeline-schema.png" target="_blank" rel="noopener"><img src="images/pipeline-schema.png" width="781" height="580" loading="lazy" alt="Two CSV files have separate Bronze table names. The schema for rides-02.csv shows three VARCHAR columns."></a>
-            <figcaption>VARCHAR means text. Switching between filenames changes the preview. Both files will be imported.</figcaption>
+            <a href="images/pipeline-schema.png" target="_blank" rel="noopener"><img src="images/pipeline-schema.png" width="781" height="638" loading="lazy" alt="Two CSV files have separate Bronze table names. The schema for rides-02.csv shows three VARCHAR columns."></a>
+            <figcaption>VARCHAR means text, so 003 keeps its zeros. Keeping folders carries over the folder names and hierarchy only. Save the entire example project first if you need its queries, notebooks or dashboards.</figcaption>
           </figure>
         </div>
         <div class="step">
@@ -780,6 +780,17 @@ WHERE dv_status = 'accepted'
           </div>
           <p>Choose <strong>Apply refresh</strong>. Check for <strong>91 miles</strong>. Try the same file again. The mapping is already selected and the answer stays at 91 because each refresh replaces February’s rows.</p>
           <p><a href="#share">Save the updated workspace</a> to keep the mapping for next time. If you remember connections, link the replacement file again.</p>
+          <div class="split">
+            <div>
+              <h3>Only have the revised export?</h3>
+              <p>Open a project saved before the header changed. Reconnect January and the revised February file in <strong>Review project</strong>. Choose <strong>Open and run</strong>. Under <code>bronze.rides_02</code>, select <code>distance</code> for <code>miles</code> and choose <strong>Open and run</strong> again. Confirm the 91-mile total and save the updated project.</p>
+              <p>Remembered workspaces offer the same choice under <strong>Reconnect workspace</strong>. The file needs the same number and types of fields. Monthly folder exports still need matching headers.</p>
+            </div>
+            <figure>
+              <a href="images/pipeline-reconnect.png" target="_blank" rel="noopener"><img src="images/pipeline-reconnect.png" width="601" height="940" loading="lazy" alt="Review project with the revised February file and distance selected for the saved miles column."></a>
+              <figcaption>Check the field and units before opening again. You can choose another file instead.</figcaption>
+            </figure>
+          </div>
         </div>
         <div class="step">
           <h3>Spot a join that inflates a total</h3>

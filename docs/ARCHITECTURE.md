@@ -24,6 +24,8 @@ Editing SQL takes ownership of that step until the user explicitly returns to th
 
 ### File and pipeline review
 
+When a standalone input fails schema validation during project or remembered workspace review, the browser may request the column names and types from that failed binding. Display the existing replacement controls inline only when a compatible mapping is possible. Discard choices on file change and require another explicit open. Retry the full staged installation against the original schema, including existing view and dashboard checks. Folder snapshots still require consistent headers. Never mutate the incoming project or retain failed candidate data.
+
 Preview one selected file at a time in a short-lived worker. Use the same reader, schema and preview limits as the workspace. Release it on selection changes, submission or dismissal. Keep the active project untouched until the normal candidate install succeeds. The first table starts the pipeline. Combining files is an explicit choice. Show which tables participate, their original filenames in this session, and the path from those inputs to the Silver and Gold views. Use the actual query dependencies after a custom edit runs.
 
 For generated joins, measure matching rows per left record using the same key comparison as the generated SQL. Aggregate the right side by key before counting extra matches. Run this check on the full sources with the existing worker and cancellation path. Show unmatched and multiplied rows alongside the result. Do not infer a business key, discard a match, or persist these measurements.
@@ -44,11 +46,17 @@ Use the existing staged installation with preview disabled. Bind the reviewed vi
 
 ## Workspace objects
 
+After an editor draft opened through Edit definition successfully replaces its own view, advance that draft's Reset baseline to the committed SQL. Reopening the same definition can reuse the clean draft. Keep independent queries, notebook cells, saves under another name and failed changes separate.
+
+On the first file or folder import from the cycling example, offer to keep the workspace folder tree and current location. Start checked for a fresh example and unchecked for a named example project. Carry only folder IDs, names and parent links into the new session when the import succeeds. Clear the example's documents, including inactive notebooks, along with its data and results. A folder in Workspace never grants access to a filesystem directory. Opening another project and clearing the workspace still replace the entire tree.
+
 Folders organize a project's named queries, notebooks and dashboards independently of the catalog. Version 10 adds an optional `workspace.organizer` containing `folders` (positive integer id, parent id, name), the current folder id and inactive `notebooks`. Folder 0 is the implicit project root. Reject missing parents, cycles, dangling placements and conflicting sibling names. Keep the active notebook in the version 9 field. Place notebooks and dashboards via an optional `folder` id. Keep dashboard names unique across the project for the existing dashboard picker. Store only whitelisted fields within the existing 2 MB limit. Older workspaces open at the root. Preserve the oldest applicable format on save.
 
 An editor draft becomes a named query by explicitly saving it to a folder. Its `title` is the name, `folder` is always present, even at the root, `original` is the most recently saved SQL and `sql` is the editable working text. A duplicate has independent source. Restore changes only the working text. Opening a named query never executes it. Saving a query never creates a catalog view or writes to disk by itself. Full project downloads and opted-in checkpoints include both texts. Definitions-only exports and grading exclude workspace objects. Only remembered workspaces can retain open tabs, cursors and selections. Previews remain in memory. No data snapshots or revision service.
 
 ## SQL editing, parameters and history
+
+Match repeat runs by the exact submitted SQL across source names, selections and notebook cells. Keep the name recorded at execution time. The same-SQL filter compares text alone and never captures bindings. It replaces the other filters on activation and clears when its last matching entry leaves the session.
 
 Keep the existing plain text editor and the worker's single read-only statement policy. Offer keyboard completion from the current catalog and SQL vocabulary. An explicit selection in the SQL editor runs only the selected text. Keep the complete document intact. Pipeline steps, view definitions and automatic previews have separate execution paths.
 
@@ -181,6 +189,8 @@ Bind widget references to dashboard positions and remap them on reorder or remov
 Rebuild on request from the current session using the saved scope. Do not apply that scope to the private dashboard. Distinguish current and saved filters when they differ. The author can change or remove the settings and can still export once without changing them. A refresh or project open must never publish anything. Every download uses a newly reviewed snapshot. The project has to be saved explicitly to carry the settings into another session.
 
 ## Worker contract
+
+A failed browser start with expected inputs may also return `mismatch` containing the affected standalone table name and the bounded physical schema. Only send this metadata when the caller requested header review. No row values or worker references are included.
 
 One message at a time per worker. Each request receives one reply, either the payload below or `{error: string}`. Ignore results from retired workers. Lowercase ASCII table aliases match `[a-z_][a-z0-9_]{0,62}`. Use quoted identifiers in generated SQL. Dependencies use two-part names such as `bronze.rides`.
 
