@@ -17,7 +17,12 @@ const hint = text => node("p",text,"explain");
 
 function choice(label,options,value,onChange) {
   const control = select(options,value);
-  control.onchange = () => onChange(control.value);
+  // Paired keys can be wider than a compact selector.
+  control.title=control.selectedOptions[0]?.text || "";
+  control.onchange = () => {
+    control.title=control.selectedOptions[0]?.text || "";
+    onChange(control.value);
+  };
   return field(label,control);
 }
 function check(label,checked,onChange) {
@@ -51,11 +56,13 @@ function sources(box,s,change) {
   const options = s.tables.map(t=>option(keyOf(t)));
   const others = s.tables.filter(t=>t!==s.first);
   const find = key => s.tables.find(t=>keyOf(t)===key);
+  const clearPair=()=>{delete s.leftKey2;delete s.rightKey2;};
   box.append(choice("Source table",options,keyOf(s.first),key=>{
     s.first = find(key);
     s.others.delete(s.first);
     if (s.right===s.first) s.right = s.tables.find(t=>t!==s.first);
     s.leftKey = s.rightKey = s.rightSum = "";
+    clearPair();
     change(true);
   }));
   if (!others.length) {
@@ -64,7 +71,7 @@ function sources(box,s,change) {
   }
   box.append(choice("Combine tables",modes,s.mode,value=>{
     s.mode=value;
-    if (value==="single" || value==="append") s.rightSum="";
+    if (value==="single" || value==="append") {s.rightSum="";clearPair();}
     change(true);
   }));
   if (s.mode==="append") {
@@ -76,21 +83,41 @@ function sources(box,s,change) {
     }));
     box.append(hint("Stack tables with matching column names and types. Keep the source for each row."));
   } else if (s.mode!=="single") {
-    const pick = table => [["","Choose a column"],...names(table)];
     box.append(choice("Right table",others.map(t=>option(keyOf(t))),keyOf(s.right),key=>{
-      s.right=find(key);s.rightKey=s.rightSum="";change(true);
-    }), choice("Left column",pick(s.first),s.leftKey,v=>{s.leftKey=v;change();}),
-    choice("Right column",pick(s.right),s.rightKey,v=>{
-      s.rightKey=v;
-      if (!v || s.rightSum===v) s.rightSum="";
+      s.right=find(key);
+      s.rightKey=s.rightSum="";
+      clearPair();
       change(true);
     }));
-    if (s.rightKey && s.right.columns.length>1) {
-      box.append(choice("Sum before join",[["","Keep all matches"],...names(s.right).filter(([k])=>k!==s.rightKey)],
+    const paired=s.leftKey2!==undefined;
+    function keys(second) {
+      const row=node("div",null,"joinPair");
+      const pick=(table,omit)=>[["","Choose…"],...names(table).filter(([k])=>k!==omit)];
+      const left=second?"leftKey2":"leftKey",right=second?"rightKey2":"rightKey";
+      row.append(choice(second?"Left column 2":"Left column",pick(s.first,second?s.leftKey:s.leftKey2),s[left],v=>{
+        s[left]=v;
+        change(true);
+      }),choice(second?"Right column 2":"Right column",pick(s.right,second?s.rightKey:s.rightKey2),s[right],v=>{
+        s[right]=v;
+        if (!v || s.rightSum===v) s.rightSum="";
+        change(true);
+      }));
+      box.append(row);
+    }
+    keys(false);
+    if (paired) {
+      keys(true);
+      box.append(button("Remove second key",()=>{clearPair();change(true);box.querySelector(".joinPair select")?.focus();},"stepLink"));
+    } else if (s.leftKey && s.rightKey && s.first.columns.length>1 && s.right.columns.length>1)
+      box.append(button("+ Add join key",()=>{s.leftKey2=s.rightKey2="";change(true);},"stepLink"));
+    const amounts=names(s.right).filter(([k])=>k!==s.rightKey && k!==s.rightKey2);
+    if (s.rightKey && (!paired || s.rightKey2) && amounts.length) {
+      box.append(choice("Sum before join",[["","Keep all matches"],...amounts],
         s.rightSum || "",v=>{s.rightSum=v;change(true);}));
     }
+    const per=paired?s.rightKey+" and "+s.rightKey2:s.rightKey;
     box.append(hint((s.mode==="left"?"Keep every left row. ":"Keep matching left rows. ")+
-      (s.rightSum?"Sum "+s.rightSum+" per "+s.rightKey+". Missing or invalid amounts make the group total NULL.":
+      (s.rightSum?"Sum "+s.rightSum+" per "+per+". Missing or invalid amounts make the group total NULL.":
       "Multiple matches create extra rows. Different key types compare as text.")));
   }
 }
@@ -146,13 +173,31 @@ function projection(s,change) {
 
 function prepare(box,s,change) {
   box.append(projection(s,change));
-  const filter = s.filter;
   box.append(check("Filter rows",s.filtering,on=>{s.filtering=on;change(true);}));
   if (s.filtering) {
-    box.append(choice("Filter column",s.columns.map(c=>option(c.name)),filter.name,v=>{filter.name=v;change();}),
-      choice("Comparison",comparisons,filter.op,v=>{filter.op=v;change(true);}));
-    if (!["blank","present"].includes(filter.op))
-      box.append(entry("Filter value",filter.value,v=>{filter.value=v;change();}));
+    const fields=s.columns.map(c=>option(c.name));
+    function condition(filter,second) {
+      box.append(choice(second?"Filter column 2":"Filter column",fields,filter.name,v=>{filter.name=v;change();}),
+        choice(second?"Comparison 2":"Comparison",comparisons,filter.op,v=>{filter.op=v;change(true);}));
+      if (!["blank","present"].includes(filter.op))
+        box.append(entry(second?"Filter value 2":"Filter value",filter.value,v=>{filter.value=v;change();}));
+    }
+    condition(s.filter,false);
+    if (s.filter2) {
+      box.append(choice("Match rows",[["and","All conditions (AND)"],["or","Any condition (OR)"]],
+        s.logic,v=>{s.logic=v;change();}));
+      condition(s.filter2,true);
+      box.append(button("Remove second condition",()=>{
+        delete s.filter2;
+        delete s.logic;
+        change(true);
+        box.querySelector(".stepLink")?.focus();
+      },"stepLink"));
+    } else box.append(button("+ Add condition",()=>{
+      s.filter2={name:s.filter.name,op:"eq",value:""};
+      s.logic="and";
+      change(true);
+    },"stepLink"));
     box.append(hint("Uses the original values before other changes. Text matches are case-sensitive."));
   }
   if (s.originals.length<2) {
@@ -194,10 +239,17 @@ function summarize(box,s,change) {
   box.append(choice("Calculation",calculations,s.operation,v=>{s.operation=v;change(true);}));
   if (s.operation!=="count")
     box.append(choice("Measure",opts,s.measure,v=>{s.measure=v;change();}));
-  box.append(choice("Group by",[["","All rows"],...opts],s.group,v=>{s.group=v;s.period="none";change(true);}));
+  box.append(choice("Group by",[["","All rows"],...opts],s.group,v=>{
+    s.group=v;
+    s.period="none";
+    if (!v || v===s.group2) delete s.group2;
+    change(true);
+  }));
   if (s.group) {
     box.append(choice("Group values by",periods,s.period,v=>{s.period=v;change(true);}));
     if (s.period!=="none") box.append(hint("Unreadable dates appear together under NULL."));
+    if (opts.length>1) box.append(choice("Then by",[["","None"],...opts.filter(([name])=>name!==s.group)],
+      s.group2 || "",v=>{if(v) s.group2=v;else delete s.group2;change();}));
   }
   if (s.operation!=="count") box.append(hint("Invalid numbers are counted separately and excluded from the calculation."));
 }
@@ -205,15 +257,16 @@ function summarize(box,s,change) {
 export function describeStep(index,s) {
   if (s.custom) return "Custom SQL";
   if (index===0) return s.mode==="single"?(s.tables.length>1?"1 of "+s.tables.length+" tables":keyOf(s.first)):
-    s.mode==="append"?"Append · "+(1+s.others.size)+" of "+s.tables.length:modes.find(([k])=>k===s.mode)[1];
+    s.mode==="append"?"Append · "+(1+s.others.size)+" of "+s.tables.length:
+    modes.find(([k])=>k===s.mode)[1]+(s.leftKey2?" · 2 keys":"");
   if (index===1) {
     if (s.checking) return "Check "+s.dedup.key+" · "+s.dedup.measure;
-    return (s.filtering?"Filtered · ":"")+s.columns.filter(c=>c.keep).length+" columns";
+    return (s.filtering?(s.filter2?"2 conditions · ":"Filtered · "):"")+s.columns.filter(c=>c.keep).length+" columns";
   }
   const what = s.checkedMeasure && s.measure==="dv_value"?s.checkedMeasure:s.measure;
   const group = s.period==="none"?s.group:s.period+" of "+s.group;
   return calculations.find(([k])=>k===s.operation)[1]+(s.operation==="count"?"":" "+what)+
-    (group?" by "+group:"")+(s.checked?" · accepted only":group?"":" · all rows");
+    (group?" by "+group:"")+(s.group2?" and "+s.group2:"")+(s.checked?" · accepted only":group?"":" · all rows");
 }
 
 export function renderControls(index,s,change) {
@@ -227,6 +280,7 @@ export function generate(index,s) {
   if (index===1) {
     const columns=s.columns.map(c=>[c.name,c.originalType]);
     const controls={columns:s.columns,filter:s.filtering?s.filter:null,dedup:s.checking?s.dedup:null,provenance:s.provenance};
+    if (s.filtering && s.filter2) Object.assign(controls,{filter2:s.filter2,logic:s.logic});
     const sql=prepareSQL(s.sqlInput,columns,controls);
     // Old generated steps must still bind to their exact saved Silver SQL.
     // Only reuse an earlier definition when these controls reproduce it.

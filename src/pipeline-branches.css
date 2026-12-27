@@ -1,0 +1,47 @@
+/* Keep the graph and SQL editor at the same level above a shared preview. */
+#flowView,#flowPreview,#flowActions {display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+#flowView {gap:0;flex:none;margin-right:2px}
+#flowView button,#flowPreview button,#flowActions button {padding:4px 10px;font-size:13px;min-height:30px}
+#flowView button {border-radius:4px 0 0 4px}
+#flowView button+button {border-radius:0 4px 4px 0;margin-left:-1px}
+#flowView button[aria-pressed=true] {z-index:1;background:var(--wash);color:var(--blue);border-color:var(--action)}
+#flowGraph {min-width:0;margin-bottom:10px}
+#flowGraph .jobCanvas {height:clamp(252px,30vh,340px);resize:vertical;max-height:60vh}
+#flowGraph button.jobNode {font:13px/18px var(--ui);background-color:var(--surface)}
+#flowGraph button.jobNode:is(:hover,[aria-current]) {border-color:var(--action);background:var(--wash)}
+#flowGraph .jobNodeType:before {content:"";width:9px;height:9px;border-radius:2px;background:var(--silver)}
+#flowGraph .pipe-source .jobNodeType:before {background:var(--bronze)}
+#flowGraph .pipe-dashboard .jobNodeType:before {background:var(--gold)}
+#flowGraph .jobNodeType svg {display:none}
+#flowGraph .jobStage>svg {stroke:var(--quiet)}
+#flowGraph .jobStage path.active {stroke:var(--action)}
+#flowGraph button.jobNode[aria-current] {background:color-mix(in srgb,var(--action) 7%,var(--surface))}
+#flowGraph .jobNode strong {font-weight:600}
+#flowActions button {max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#flowActions .check {font-weight:500}
+#flowGraph .jobHint {display:block;margin:6px 0}
+#editor:has(#flowGraph:not([hidden])) :is(.codebox,.hint,.tools) {display:none}
+#flowPreview {gap:14px;border-bottom:1px solid var(--rule);margin:8px 0}
+#flowPreview button {background:none;border:none;border-radius:0;border-bottom:2px solid transparent;padding:6px 2px}
+#flowPreview [aria-pressed=true] {border-color:var(--action);color:var(--blue)}
+#flowPreview select {min-width:0;max-width:65%;font-size:13px}
+#flowPreview span {margin-left:auto;font-size:12px}
+#flowInput {min-width:0;overflow:auto}
+.flowCount {display:flex;align-items:center;flex-wrap:wrap;gap:5px 14px;margin:12px 0;overflow-wrap:anywhere}
+.flowCount span {color:var(--quiet)}
+#editor.showInput :is(.resultsbar,#answer,#statuses,#results,#finish) {display:none}
+#flowActions {margin-bottom:12px;gap:8px}
+#flowActions .check {font-size:13px;padding:2px}
+#flowActions .explain {margin:0}
+.building #mode {font-size:13px}
+.building #mode span {display:none}
+@media(max-width:650px){
+ #flowView button,#flowPreview button {font-size:12px}
+ #flowView button {padding-inline:7px}
+ #flowPreview {gap:9px}
+ #flowGraph .jobCanvas {height:252px}
+ .building .tools {flex-wrap:wrap;gap:6px}
+ .building #mode {font-size:12px}
+}
+.pipelineHeader {display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.pipelineHeader .stepLink {font-size:13px;color:var(--blue);border:0;background:transparent}

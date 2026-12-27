@@ -33,6 +33,10 @@ test("a saved workflow cannot repair changed file bytes or a different connectio
   assert.equal(calls,2);
   assert.deepEqual(state.project.jobs.runs,[original]);
   source.file=file;
+  source.csv={delimiter:";"};
+  await assert.rejects(execute(original),/Inputs, parameters or views changed/);
+  delete source.csv;
+  assert.equal(calls,2);
   const repaired=await execute(original);
   assert.equal(repaired.repairOf,original.id);
   assert.equal(repaired.status,"succeeded");

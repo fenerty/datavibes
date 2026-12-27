@@ -44,6 +44,10 @@ Let people edit and exchange Python source from any notebook without installing 
 
 ## Pipeline builder
 
+A user can compare a step’s inputs and output, match two keys, combine two conditions and group by two fields. Let one saved Silver preparation feed several independently editable Gold summaries. Make replacing a shared step an explicit, reviewed choice. Keep an editable draft when the proposed update fails. Graph edges represent data inputs. Job edges control execution. Only show custom SQL dependencies the engine can verify.
+
+Default CSV fields to text. Offer explicit separators, numeric types and date formats. Explain the effect of excluding new folder fields on downstream results and repeat detection. Never silently discard an unexpected field. Keep named reuse local and opt-in. A saved project can request a fresh build of an eligible Gold result and must never carry its cached rows.
+
 Make the first decision visible. Let the user inspect one file's rows and types at a time before import, see how many tables are selected, and append compatible exports in one explicit action. Let them revisit each built step and see which inputs feed it. Show how a join changes the row count, including multiple matches and misses. Offer an explicit right-side sum to avoid repeating left-side amounts. Keep unmatched and invalid totals distinguishable.
 
 A first-time visitor should be able to reproduce 91 from the original exports without typing SQL or naming any views. Keep the generated SQL in the normal editor throughout. On a fresh import, start with one file. Let the user stack matching exports or join two tables explicitly, select and convert fields, filter records, check repeats, and summarize by a category or calendar period. Show which records contribute to an answer and offer a way to inspect exceptions beyond the first page. Never guess that two personal exports should be combined or that a field is a unique key.

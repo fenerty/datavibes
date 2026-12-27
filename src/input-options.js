@@ -1,0 +1,50 @@
+// The reader admits a small fixed vocabulary. Project files cannot supply
+// DuckDB expressions, arbitrary type names or date format strings.
+const csvTypes=new Map([
+  ["integer","BIGINT"],["decimal","DECIMAL(24,6)"],
+  ["ymd","DATE"],["mdy","DATE"],["dmy","DATE"]
+]);
+const valid=s=>typeof s==="string" && s.length>0 && !s.includes("\0");
+
+function fields(pairs,validate,label){
+  if(!Array.isArray(pairs) || !pairs.length || pairs.length>64)
+    throw Error("Choose 1 to 64 "+label+".");
+  const seen=new Set();
+  return pairs.map(pair=>{
+    if(!Array.isArray(pair) || pair.length!==2 || !pair.every(valid) ||
+       seen.has(pair[0].toLowerCase()) || !validate(...pair)) throw Error("Check the "+label+".");
+    seen.add(pair[0].toLowerCase());
+    return [...pair];
+  });
+}
+
+// A new import does not have a bound schema yet. Recheck every selected
+// field in the worker before projection and against the project on save.
+export function inputOptions({csv,ignoredColumns,columns,format,pattern}){
+  const options={};
+  if(csv!==undefined){
+    if(format!=="csv" || !csv || typeof csv!=="object" || Array.isArray(csv) ||
+       !Object.keys(csv).length || Object.keys(csv).some(k=>k!=="delimiter" && k!=="types"))
+      throw Error("Choose valid CSV settings.");
+    const out={};
+    if("delimiter" in csv){
+      if(![",",";","\t","|"].includes(csv.delimiter)) throw Error("Choose a supported CSV separator.");
+      out.delimiter=csv.delimiter;
+    }
+    if("types" in csv){
+      const schema=columns && new Map(columns);
+      out.types=fields(csv.types,(name,kind)=>csvTypes.has(kind) &&
+        (!schema || schema.get(name)===csvTypes.get(kind)),"CSV column types");
+      if(columns && columns.filter(([,type])=>type!=="VARCHAR").length!==out.types.length)
+        throw Error("Check the CSV column types.");
+    }
+    options.csv=out;
+  }
+  if(ignoredColumns!==undefined){
+    if(!pattern || !columns) throw Error("Extra fields can be excluded only on a saved folder table.");
+    const names=new Set(columns.map(([name])=>name.toLowerCase()));
+    options.ignoredColumns=fields(ignoredColumns,(key,type)=>!names.has(key.toLowerCase()) &&
+      (format!=="csv" || type==="VARCHAR"),"excluded folder fields");
+  }
+  return options;
+}

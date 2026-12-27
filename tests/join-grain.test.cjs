@@ -47,6 +47,10 @@ test("offline worker reports full left and inner join impact without counting un
       ],views:[
         {layer:"silver",name:"numeric_refunds",sql:"SELECT sale::INTEGER AS sale FROM bronze.refunds"},
         {layer:"silver",name:"many",sql:"SELECT 1 AS id FROM range(250)"},
+        {layer:"silver",name:"lines",sql:`SELECT '1' AS id, 'E' AS store FROM range(250)
+          UNION ALL SELECT '1','W' UNION ALL SELECT '001','E' UNION ALL SELECT '1',NULL`},
+        {layer:"silver",name:"returns",sql:`SELECT sale::INTEGER AS sale, 'E' AS site FROM bronze.refunds
+          UNION ALL SELECT 1,'W' UNION ALL SELECT 1,NULL`},
         {layer:"silver",name:"empty",sql:"SELECT id FROM bronze.sales WHERE false"}
       ]});
     });
@@ -68,6 +72,14 @@ test("offline worker reports full left and inner join impact without counting un
       await check(table("sales"),right,{left:4,unmatched:3,multiple:1,extra:1});
     await check(table("many"),table("refunds"),{left:250,unmatched:0,multiple:250,extra:250});
     await check(table("empty"),table("refunds"),{left:0,unmatched:0,multiple:0,extra:0});
+    for (const mode of ["left","inner"]) {
+      const source={first:table("lines"),right:table("returns"),mode,
+        leftKey:"id",rightKey:"sale",leftKey2:"store",rightKey2:"site"};
+      const stats=await measureJoin(source,run);
+      assert.deepEqual(stats,{left:253,unmatched:2,multiple:250,extra:250,repeated:1,many:1});
+      const sql=sourceSQL([source.first,source.right],source);
+      assert.deepEqual((await run("SELECT count(*) FROM ("+sql+")")).rows,[[mode==="left"?503:501]]);
+    }
     const keys={mode:"left",leftKey:"id",rightKey:"sale",rightSum:"amount"};
     const grouped=sourceSQL([table("sales"),table("bad")],keys);
     const rows=await run("SELECT id, amount_total, right_matches, invalid_amounts FROM ("+grouped+") WHERE id IN ('1','2') ORDER BY id");

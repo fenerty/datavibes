@@ -103,14 +103,14 @@ function taskCard(task,pick) {
   const {name,kind,dependsOn=[],output}=task;
   const card=button(null,pick,"jobNode");
   const source=kind==="sql" && output?.startsWith("bronze.");
-  const type=node("span",kind==="nativeTest"?"dbt test":taskType(task),"jobNodeType");
+  const type=node("span",task.caption || (kind==="nativeTest"?"dbt test":taskType(task)),"jobNodeType");
   type.prepend(icon(source?glyphs.source:glyphs[kind] || glyphs.check));
   if (task.status && task.status!=="skipped") type.append(node("small",duration(task.durationMs)));
   const count=task.after?.length??dependsOn.length;
   const footer=task.status?taskStatus(task)
     :node("span",task.stage || (task.condition?(!count?"No dependencies":{success:"All succeeded",done:"All done",failed:"On failure"}[task.condition]):source?"Input table":count+(count===1?" input":" inputs")),"jobState");
   const inputs=task.after?count+" upstream tasks":dependsOn.length?"Depends on "+dependsOn.join(", "):"";
-  const description=[taskType(task),footer.textContent,inputs].filter(Boolean).join(". ");
+  const description=[task.caption || taskType(task),footer.textContent,inputs].filter(Boolean).join(". ");
   card.setAttribute("aria-label",name);
   card.setAttribute("aria-description",description);
   card.title=name+" · "+description;
@@ -136,7 +136,7 @@ function connector(source,target,lane) {
   return path;
 }
 
-export function jobGraph(tasks,selected,select) {
+export function jobGraph(tasks,selected,select,{title="Task dependencies",trace=false}={}) {
   const root=node("div",null,"jobGraph");
   const {layers,note}=taskLayers(tasks);
   if (note) root.append(node("p",note,"jobHint"));
@@ -144,7 +144,7 @@ export function jobGraph(tasks,selected,select) {
 
   const frame=node("div",null,"jobCanvas");
   frame.setAttribute("role","region");
-  frame.setAttribute("aria-label","Task dependencies");
+  frame.setAttribute("aria-label",title);
   const stage=node("div",null,"jobStage");
   const rows=Math.max(...layers.map(layer=>layer.length));
   stage.style.width=2*pad+layers.length*(width+gapX)-gapX+"px";
@@ -168,12 +168,35 @@ export function jobGraph(tasks,selected,select) {
   };
 
   let current,longEdges=0;
+  const edges=[];
+  // Use only resolved graph links. Horizontal arrows move along a path.
+  // Vertical arrows visit peers without activating them or running SQL.
+  stage.onkeydown=event=>{
+    if(event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const item=layers.flat().find(n=>n.card===event.target);
+    if(!item) return;
+    const layer=layers.find(a=>a.includes(item));
+    const row=layer.indexOf(item);
+    const next={ArrowLeft:item.inputs[0],ArrowRight:edges.find(e=>e.source===item)?.target,
+      ArrowUp:layer[row-1],ArrowDown:layer[row+1],Home:layers[0][0],End:layers.at(-1).at(-1)}[event.key];
+    if(next?.card){event.preventDefault();next.card.focus();}
+  };
   function mark(item) {
     current?.card.removeAttribute("aria-current");
-    for (const path of current?.links || []) path.classList.remove("active");
+    for (const path of links.querySelectorAll(".active")) path.classList.remove("active");
     current=item;
     item.card.setAttribute("aria-current","true");
-    for (const path of item.links) {
+    const selected=new Set(item.links);
+    if(trace){
+      for (const direction of ["source","target"]){
+        const seen=new Set([item]);
+        for(const node of seen) for(const edge of edges) if(edge[direction]===node){
+          seen.add(direction==="source"?edge.target:edge.source);
+          selected.add(edge.path);
+        }
+      }
+    }
+    for (const path of selected) {
       links.append(path);
       path.classList.add("active");
     }
@@ -186,6 +209,7 @@ export function jobGraph(tasks,selected,select) {
       for (const source of item.inputs) {
         const adjacent=item.x-source.x===width+gapX;
         const path=connector(source,item,adjacent?null:longEdges++%3);
+        edges.push({source,target:item,path});
         links.append(path);
         source.links.push(path);
         item.links.push(path);
@@ -195,6 +219,7 @@ export function jobGraph(tasks,selected,select) {
         select(item.task);
       });
       item.card=card;
+      if(item.task.caption) card.classList.add("pipe-"+item.task.kind);
       card.style.left=item.x+"px";
       card.style.top=item.y+"px";
       stage.append(card);

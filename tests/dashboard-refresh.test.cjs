@@ -95,8 +95,7 @@ async function checkExport(page, total, road, rank) {
   await ready(page);
 }
 
-test("a dashboard and saved HTML settings track grouped Gold totals across folder refreshes and reopen",
-  {timeout:120000}, async t => {
+async function savedRoutePipeline(t) {
   const browser = await chromium.launch({
     headless:true, chromiumSandbox:true, executablePath:process.env.DV_BROWSER || undefined
   });
@@ -127,11 +126,22 @@ test("a dashboard and saved HTML settings track grouped Gold totals across folde
   await ready(page);
   assert.equal(await page.locator("#results tbody tr").count(), 2);
   await click(page, "#next:enabled");
+  await page.locator("#finish").waitFor();
+  return {browser,page,dialog,unexpected};
+}
+
+async function createRouteDashboard(page, dialog) {
   await page.locator("#finish").getByRole("button", {name:"Create dashboard", exact:true}).click();
   assert.match(await dialog.getByLabel("Gold table").locator("option:checked").innerText(), /route_totals/);
   await dialog.getByLabel("Dashboard name").fill(boardName);
   await command(page, "Create dashboard");
   await checkDashboard(page, 365);
+}
+
+test("a dashboard and saved HTML settings track grouped Gold totals across folder refreshes and reopen",
+  {timeout:120000}, async t => {
+  const {browser,page,dialog,unexpected} = await savedRoutePipeline(t);
+  await createRouteDashboard(page, dialog);
 
   // February contains one ride already recorded in January. Both refreshes
   // should show 171 + 194 + 222 + 134, summed across both Gold groups.
@@ -218,5 +228,112 @@ test("a dashboard and saved HTML settings track grouped Gold totals across folde
   await click(reopened, "#dashExport");
   await checkExport(reopened, 959, 471, 1);
   await checkPrivacy(reopened);
+  assert.deepEqual(unexpected, []);
+});
+
+test("opt-in Gold reuse stays consistent across Pipeline, Catalog and Dashboard after stop, refresh and edits",
+  {timeout:90000}, async t => {
+  const {page,dialog,unexpected} = await savedRoutePipeline(t);
+  const flow = page.locator("#flowPreview");
+  const reuse = page.getByLabel("Reuse result in memory");
+  async function routes(selector, total) {
+    const values = await page.locator(selector + " tbody tr").evaluateAll(rows =>
+      rows.map(row => Number(row.cells[1].innerText)));
+    assert.equal(values.length, 2);
+    assert.equal(values[0] + values[1], total, selector);
+  }
+  async function preview(mode, total) {
+    await flow.getByText(mode + " in memory").waitFor();
+    await ready(page);
+    assert.equal(await reuse.isChecked(), true);
+    await routes("#results", total);
+  }
+  async function sample(total) {
+    await click(page, '[data-panel="columns"]');
+    await click(page, "#tree .gold button");
+    await click(page, "#catalogTab-sample");
+    await page.locator("#sample").getByText("Reused in memory · gold.route_totals").waitFor();
+    await routes("#sample", total);
+  }
+  async function dashboard(total) {
+    await checkDashboard(page, total);
+    await page.locator("#dashboard .dashInspect").first().click();
+    assert.match(await dialog.innerText(), /gold\.route_totals · Reused Gold in memory · 2 rows/);
+    await click(page, "#close");
+  }
+
+  assert.equal(await reuse.isChecked(), false);
+  await reuse.check();
+  await preview("Built", 365);
+  // Dispatch Stop in the same browser task, before the tiny query can finish.
+  await page.locator("#run").evaluate(run => { run.click(); run.click(); });
+  await page.locator("#connection", {hasText:"Stopped"}).waitFor();
+  assert.equal(await page.locator("#results tbody tr").count(), 0);
+  await click(page, "#run");
+  await preview("Built", 365);
+  await sample(365);
+  await click(page, "#pipeline");
+  await preview("Reused", 365);
+  await createRouteDashboard(page, dialog);
+  await dashboard(365);
+
+  await changeFiles(page, feb);
+  await click(page, "#refresh");
+  await command(page, "Apply refresh");
+  await checkDashboard(page, 721);
+  await click(page, "#pipeline");
+  await preview("Reused", 721);
+  await sample(721);
+  await click(page, "#dashboards");
+  await dashboard(721);
+
+  // A rejected candidate must leave the previous Gold copy available.
+  await changeFiles(page, {...feb, "rides-03.csv":"ride_id,distance,route\n005,147,PRIVATE_ROAD\n"});
+  await click(page, "#refresh");
+  await dialog.locator("#error:visible", {hasText:"missing miles"}).waitFor();
+  await click(page, "#close");
+  await click(page, "#pipeline");
+  await preview("Reused", 721);
+
+  // Keep the dashboard's binding and decimal type, change the aggregation.
+  await click(page, "#flowSql");
+  const sql = await page.inputValue("#sql");
+  await page.fill("#sql", sql.replace("sum(dv_amount)", "max(dv_amount)::DECIMAL(38,6)"));
+  await click(page, "#run");
+  await ready(page);
+  await routes("#results", 393); // Road max 171, Trail max 222
+  await page.getByRole("button", {name:"Update gold.route_totals",exact:true}).click();
+  await command(page, "Update view");
+  await ready(page);
+  // Custom SQL waits for a deliberate Run after a view edit.
+  await click(page, "#run");
+  await preview("Built", 393);
+  await sample(393);
+  await click(page, "#dashboards");
+  await dashboard(393);
+
+  // An edit from Catalog uses the same named preference but replaces the
+  // worker. Reverting the SQL there must never serve the cached maximum.
+  await click(page, '[data-panel="editor"]');
+  await page.locator("#tree").getByRole("button", {name:"route_totals", exact:true}).click();
+  await page.locator("#inspect").getByRole("button", {name:"Edit definition"}).click();
+  await page.fill("#sql", sql);
+  await click(page, "#saveView");
+  await command(page, "Replace view");
+  await ready(page);
+  await click(page, "#pipeline");
+  await click(page, "#run");
+  await preview("Built", 721);
+  await sample(721);
+  await click(page, "#dashboards");
+  await dashboard(721);
+  await click(page, "#saveProject");
+  const [download] = await Promise.all([page.waitForEvent("download"), command(page, "Download project")]);
+  const json = fs.readFileSync(await download.path(), "utf8");
+  const saved = JSON.parse(json);
+  assert.equal(saved.version, 18);
+  assert.equal(saved.views.find(view => view.name === "route_totals").reuse, true);
+  assert.doesNotMatch(json, /materialization|dv_gold_|PRIVATE_|\b(?:365|721|393)\b/i);
+  await checkPrivacy(page);
   assert.deepEqual(unexpected, []);
 });

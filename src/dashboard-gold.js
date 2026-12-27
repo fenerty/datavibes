@@ -25,6 +25,7 @@ function sourceOf({sql, root, depends}, catalog) {
 
 export function dashboardGold(catalog, query) {
   const skip = new Set(), tables = new Map();
+  const deferred=new Map();
   let remaining = maxBytes;
 
   function register(key, sql, depends) {
@@ -36,8 +37,12 @@ export function dashboardGold(catalog, query) {
 
   function build(key, {table, source}) {
     const {columns} = table;
-    if (tables.size >= 4 || columns.length > 32 || columns.some(([,type]) => !scalarType.test(type))) return;
-    const name = 'temp.main."dv_gold_' + tables.size + '"';
+    if (deferred.get(key)>remaining || tables.size >= 4 || columns.length > 32 || columns.some(([,type]) => !scalarType.test(type))) return;
+    // Individual releases leave holes. Never collide with a retained name.
+    const used=new Set([...tables.values()].map(entry=>entry.name));
+    let slot=0,name;
+    do {name='temp.main."dv_gold_'+slot+++'"';} while(used.has(name));
+    deferred.delete(key);
     let created = false;
     try {
       query("CREATE TEMP TABLE " + name + " AS SELECT * FROM " + source + " LIMIT " + (maxRows + 1));
@@ -53,19 +58,17 @@ export function dashboardGold(catalog, query) {
       const size = rows * columns.length * 16 + Number(stats.getChildAt(1).get(0));
       if (rows <= maxRows && size <= remaining) {
         remaining -= size;
-        tables.set(key, {name, rows});
-      }
+        tables.set(key, {name, rows, size});
+      } else if (rows<=maxRows && size<=maxBytes) deferred.set(key,size);
     } catch {
       // A live count can succeed even if evaluating an unused cast failed.
     } finally {
       if (created && !tables.has(key)) query("DROP TABLE " + name);
-      if (!tables.has(key)) skip.add(key);
+      if (!tables.has(key) && !deferred.has(key)) skip.add(key);
     }
   }
 
-  function prepare(parsed) {
-    const target = sourceOf(parsed, catalog);
-    const key = parsed.depends[0];
+  function resolve(key,target) {
     if (!target || skip.has(key)) return;
     const cached = tables.has(key);
     if (!cached) build(key, target);
@@ -75,12 +78,25 @@ export function dashboardGold(catalog, query) {
       materialization:{mode:cached ? "reused" : "built", rows:entry.rows}};
   }
 
-  function clear() {
-    if (!tables.size) return false;
-    for (const {name} of tables.values()) query("DROP TABLE " + name);
-    tables.clear();
-    remaining = maxBytes;
-    return true;
+  function prepare(parsed) {
+    return resolve(parsed.depends[0],sourceOf(parsed,catalog));
   }
-  return {register, prepare, clear};
+  function named(key){
+    const table=catalog.get(key);
+    if(table?.layer!=="gold") return;
+    // Use only the engine's catalog entry. No arbitrary SQL substitutions.
+    return resolve(key,{table,source:'"gold"."'+table.name.replaceAll('"','""')+'"',before:"SELECT * FROM ",after:""});
+  }
+  function clear(keep) {
+    let released=false;
+    for(const [key,{name,size}] of tables){
+      if(keep?.has(key)) continue;
+      query("DROP TABLE " + name);
+      remaining+=size;
+      tables.delete(key);
+      released=true;
+    }
+    return released;
+  }
+  return {register, prepare, named, clear};
 }

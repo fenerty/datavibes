@@ -1,3 +1,4 @@
+import {inputOptions} from "./input-options.js";
 import {readJobs,extendedJobs} from "./job-model.js";
 import {readRenames} from "./field-map.js";
 import { silverSQL } from "./transforms.js";
@@ -6,7 +7,7 @@ import { validatePattern } from "./folder-files.js";
 import { readAnnotations, validateAnnotations } from "./catalog-model.js";
 
 export const maxProjectBytes = 2_000_000;
-export const maxProjectVersion = 17;
+export const maxProjectVersion = 18;
 export const keyOf = t => t.layer + "." + t.name;
 export const quoted = name => '"' + name.replaceAll('"', '""') + '"';
 export const queryOf = t => "SELECT " + (t.columns.length > 150
@@ -43,13 +44,21 @@ function catalogVersion(annotations) {
 
 const groupedJoin=w=>!!(w && [w.pipeline,...w.others].some(p=>p?.steps[0].rightSum));
 
+function pipelineOptions({inputs,views},workspace){
+  return inputs.some(s=>s.csv || s.ignoredColumns) || views.some(v=>v.reuse) ||
+    !!workspace && [workspace.pipeline,...workspace.others].some(p=>p &&
+      (p.graph!==undefined || p.steps[0].leftKey2!==undefined || p.steps[1]?.filter2 || p.steps[2]?.group2));
+}
+
 export function recipe(project, catalog, workspace) {
-  const inputs = project.sources.map(({name, format, pattern, recordKey, renames}) => ({
-    name, format, columns:catalog.find(t => t.layer === "bronze" && t.name === name).columns,
-    ...(pattern ? {pattern,recordKey} : {}),
-    ...(renames ? {renames} : {})
-  }));
-  const base={sample:!!project.demo, inputs, views:project.views.map(({layer,name,sql}) => ({layer,name,sql}))};
+  const inputs = project.sources.map(s=>{
+    const {name,format,pattern,recordKey,renames}=s;
+    const columns=catalog.find(t => t.layer==="bronze" && t.name===name).columns;
+    return {name,format,columns,...(pattern?{pattern,recordKey}:{}),...(renames?{renames}:{}),
+      ...inputOptions({...s,columns})};
+  });
+  const base={sample:!!project.demo, inputs,
+    views:project.views.map(({layer,name,sql,reuse})=>({layer,name,sql,...(reuse?{reuse:true}:{})}))};
   const saved=workspace?readWorkspace(workspace):null;
   const annotations=validateAnnotations(project.annotations,catalog);
   if (annotations.length) base.annotations=annotations;
@@ -60,7 +69,9 @@ export function recipe(project, catalog, workspace) {
     {version,...base};
 }
 
-function projectVersion({inputs,jobs,annotations=[]},saved) {
+function projectVersion(base,saved) {
+  if(pipelineOptions(base,saved)) return 18;
+  const {inputs,jobs,annotations=[]}=base;
   return Math.max(
     extendedJobs(jobs)?17:hasPython(saved)?16:enhanced(saved)?15:0,
     dashboardVersion(saved?.boards),
@@ -148,10 +159,13 @@ export function parseRecipe(text) {
     if (!["csv","parquet"].includes(format) || !Array.isArray(columns) || !columns.length ||
         columns.length > 1024 || columns.some(c => !Array.isArray(c) || c.length !== 2 || c.some(s => typeof s !== "string")))
       throw Error("Invalid input specification.");
+    const options=inputOptions(input);
+    if ((data.sample || data.version<18) && (options.csv || options.ignoredColumns))
+      throw Error("Reader settings require a version 18 project with local files.");
     if ("renames" in input) {
       if (data.version<12 || data.sample || "pattern" in input || "recordKey" in input)
         throw Error("Renamed fields require standalone inputs in a version 12 or later project.");
-      return {name,format,columns,renames:readRenames(input.renames,columns)};
+      return {name,format,columns,...options,renames:readRenames(input.renames,columns)};
     }
     if ("pattern" in input || "recordKey" in input) {
       const {pattern,recordKey}=input;
@@ -159,9 +173,9 @@ export function parseRecipe(text) {
       validatePattern(pattern,format);
       if (recordKey!==null && (typeof recordKey!=="string" || !recordKey.trim() || recordKey.includes("\0") ||
           !columns.some(([key])=>key===recordKey))) throw Error("Invalid record ID for bronze."+name+".");
-      return {name,format,columns,pattern,recordKey};
+      return {name,format,columns,pattern,recordKey,...options};
     }
-    return {name, format, columns};
+    return {name, format, columns,...options};
   });
   const rules=inputs.filter(t=>t.pattern);
   if ((data.version===3 && !rules.length) || rules.length>32) throw Error("Expected 1 to 32 folder tables.");
@@ -170,7 +184,9 @@ export function parseRecipe(text) {
     if (!["silver","gold"].includes(layer) || typeof sql !== "string" || !sql.trim() || sql.length > 16000)
       throw Error("Invalid view specification.");
     unique(layer,name);
-    return {layer,name,sql};
+    if ("reuse" in view && (data.version<18 || layer!=="gold" || view.reuse!==true))
+      throw Error("Choose a saved Gold view for local reuse in a version 18 project.");
+    return {layer,name,sql,...(view.reuse?{reuse:true}:{})};
   });
   const base = {version:data.version,sample:data.sample,inputs,views};
   if (data.version===8 || hasJobs) base.jobs=readJobs(data.jobs);
@@ -187,6 +203,7 @@ export function parseRecipe(text) {
     if (annotations.length) base.annotations=annotations;
     if (data.version<8 && !("workspace" in data)) return base;
   }
+  if(data.version===18 && !("workspace" in data) && !hasJobs && pipelineOptions(base)) return base;
   if (data.version===12 && !("workspace" in data)) {
     if (hasJobs || !inputs.some(t=>t.renames)) throw Error("Version 12 definitions require renamed fields and no jobs.");
     return base;
@@ -194,7 +211,8 @@ export function parseRecipe(text) {
   if (data.version===14 && !("workspace" in data) && !hasJobs) return base;
   if (data.version===1 || (data.version===3 && !("workspace" in data))) return base;
   const workspace=readWorkspace(data.workspace);
-  if ((data.version===17)!==extendedJobs(base.jobs)) throw Error("Saved jobs and extended run records require project version 17.");
+  if ((data.version===18)!==pipelineOptions(base,workspace)) throw Error("Advanced reader and pipeline settings require project version 18.");
+  if (data.version<18 && (data.version===17)!==extendedJobs(base.jobs)) throw Error("Saved jobs and extended run records require project version 17.");
   if (data.version<17 && (data.version===16)!==hasPython(workspace)) throw Error("Python cells require project version 16.");
   if (data.version<16 && (data.version===15)!==enhanced(workspace)) throw Error("Chart views and object IDs require version 15.");
   const dashboardFormat=dashboardVersion(workspace.boards);

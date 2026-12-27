@@ -41,6 +41,7 @@ export const maxNotebookCells=100;
 export const maxNotebooks=12;
 export const maxFolders=100;
 export const maxDrafts=1024;
+export const maxOtherPipelines=100;
 
 export function objectName(value) {
   if (typeof value!=="string" || !value.trim() || value.length>80 || /[\x00-\x1f\x7f-\x9f/\\]/.test(value))
@@ -180,12 +181,25 @@ function readOrganizer(value,{panel,drafts,notebook,boards}) {
   return {folders,current,notebooks};
 }
 
+function readFilter(value) {
+  const f=record(value);
+  return {name:text(f.name),op:choice(f.op,["eq","neq","contains","gt","gte","lt","lte","blank","present"]),
+    value:text(f.value,1024)};
+}
+
 function readStep(value,i) {
   const s=record(value);
   const step={customSql:s.customSql===null?null:text(s.customSql)};
   if (i===0) {
     const others=list(s.others,1024).map(k=>text(k,72));
     requireValue(new Set(others).size===others.length && !others.includes(s.first));
+    if (s.leftKey2!==undefined || s.rightKey2!==undefined) {
+      requireValue(["left","inner"].includes(s.mode));
+      step.leftKey2=text(s.leftKey2);
+      step.rightKey2=text(s.rightKey2);
+      requireValue((!step.leftKey2 || step.leftKey2!==s.leftKey) &&
+        (!step.rightKey2 || step.rightKey2!==s.rightKey && step.rightKey2!==s.rightSum));
+    }
     if (s.rightSum!==undefined) {
       requireValue(["left","inner"].includes(s.mode) && s.rightKey && s.rightSum && s.rightSum!==s.rightKey);
       step.rightSum=text(s.rightSum);
@@ -201,11 +215,18 @@ function readStep(value,i) {
       return {name:text(c.name),as:text(c.as),type:choice(c.type,["keep","text","trim","number","integer","date","timestamp"]),
         keep:flag(c.keep)};
     });
-    const f=record(s.filter), d=record(s.dedup);
+    const d=record(s.dedup);
+    if (s.filter2!==undefined || s.logic!==undefined) {
+      step.filter2=readFilter(s.filter2);
+      step.logic=choice(s.logic,["and","or"]);
+    }
     return {...step,columns,selected:position(s.selected,columns.length),expanded:flag(s.expanded),
       filtering:flag(s.filtering),checking:flag(s.checking),
-      filter:{name:text(f.name),op:choice(f.op,["eq","neq","contains","gt","gte","lt","lte","blank","present"]),
-        value:text(f.value,1024)},dedup:{key:text(d.key),measure:text(d.measure)}};
+      filter:readFilter(s.filter),dedup:{key:text(d.key),measure:text(d.measure)}};
+  }
+  if (s.group2!==undefined) {
+    step.group2=text(s.group2);
+    requireValue(step.group2 && s.group && step.group2!==s.group);
   }
   return {...step,operation:choice(s.operation,["count","sum","avg","min","max"]),measure:text(s.measure),
     group:text(s.group),period:choice(s.period,["none","day","month","year"]),checked:flag(s.checked)};
@@ -214,14 +235,15 @@ function readStep(value,i) {
 function readPipeline(value) {
   const pipeline=record(value);
   const steps=list(pipeline.steps,3,1).map(readStep);
-  return {steps,index:position(pipeline.index,steps.length),expanded:flag(pipeline.expanded)};
+  return {steps,index:position(pipeline.index,steps.length),expanded:flag(pipeline.expanded),
+    ...(pipeline.graph===undefined?{}:{graph:flag(pipeline.graph)})};
 }
 
 export function readWorkspace(input) {
   const w=record(input);
   const drafts=list(w.drafts,maxDrafts,1).map(readDraft);
   const pipeline=w.pipeline===null?null:readPipeline(w.pipeline);
-  const others=list(w.others,100).map(readPipeline);
+  const others=list(w.others,maxOtherPipelines).map(readPipeline);
   const boards=w.boards===undefined?undefined:readBoards(w.boards);
   const notebook=w.notebook===undefined?undefined:readNotebook(w.notebook);
   const panel=choice(w.panel,["pipeline","editor","columns","lineage","sample","quality","dashboard","jobs","notebook","workspace"]);
@@ -257,19 +279,21 @@ export function readWorkspace(input) {
 
 // Store only references to catalog objects. A null customSql means regenerate
 // from controls. Even an empty string is a real in-progress custom edit.
-export function snapshotPipeline({steps,index,expanded}) {
+export function snapshotPipeline({steps,index,expanded,graph}) {
   if (!steps.length) return null;
   const key = t=>t?t.layer+"."+t.name:null;
-  return {index,expanded,steps:steps.map((s,i)=>{
+  return {index,expanded,...(graph?{graph:true}:{}),steps:steps.map((s,i)=>{
     const step={customSql:s.custom?s.sql:null};
     if (i===0) return {...step,first:key(s.first),others:[...s.others].map(key),right:key(s.right),
-      mode:s.mode,leftKey:s.leftKey,rightKey:s.rightKey,...(s.rightSum?{rightSum:s.rightSum}:{})};
+      mode:s.mode,leftKey:s.leftKey,rightKey:s.rightKey,
+      ...(s.leftKey2!==undefined?{leftKey2:s.leftKey2,rightKey2:s.rightKey2}:{}),...(s.rightSum?{rightSum:s.rightSum}:{})};
     step.name=s.name;
     step.saved=key(s.saved);
     if (i===1) return {...step,columns:s.columns.map(({name,as,type,keep})=>({name,as,type,keep})),
       selected:s.selected,expanded:!!s.expanded,filtering:s.filtering,checking:s.checking,
       filter:{name:s.filter.name,op:s.filter.op,value:s.filter.value},
+      ...(s.filter2?{logic:s.logic,filter2:readFilter(s.filter2)}:{}),
       dedup:{key:s.dedup.key??"",measure:s.dedup.measure??""}};
-    return {...step,operation:s.operation,measure:s.measure,group:s.group,period:s.period,checked:s.checked};
+    return {...step,operation:s.operation,measure:s.measure,group:s.group,...(s.group2?{group2:s.group2}:{}),period:s.period,checked:s.checked};
   })};
 }

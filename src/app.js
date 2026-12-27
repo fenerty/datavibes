@@ -55,7 +55,7 @@ const selectedView = () => state.project.views.find(t=>keyOf(t)===state.selected
 const saving=createSaving(state,snapshot,(spec,meta)=>form.confirmOpen(spec,meta));
 const checkpoint=label=>versions.checkpoint(label);
 const openVersions=(type,item)=>versions.open(type,item).catch(problem);
-const form = dialogs(state,{install,reset,snapshot,organizer:()=>objects.snapshot(),saving,home:()=>recent.home(),remember:()=>recent.settings(),otherPipelines:()=>builder.list(),reopen:i=>builder.reopen(i),checkpoint,openVersions});
+const form = dialogs(state,{install,reset,snapshot,organizer:()=>objects.snapshot(),saving,home:()=>recent.home(),remember:()=>recent.settings(),otherPipelines:()=>builder.list(),reopen:i=>builder.reopen(i),removePath:i=>builder.removePath(i),checkpoint,openVersions});
 let engine, job, result, panel = "editor";
 const sessionTables=()=>engine && !engine.closed?engine.views || []:[];
 const dismissCompletion=attachCompletion(editor,()=>state.catalog.concat(sessionTables()));
@@ -82,7 +82,7 @@ const boards=dashboards(state,{table,install,updateTabs:()=>objects.updateTabs()
 const explorer=catalogNavigation({state,snapshot,identity,runBatch,
   openWorkflow(id,task){showPanel("jobs");jobs.openWorkflow(id,task);},
   openRun(id,index){showPanel("jobs");jobs.openRun(id,index);},drawCatalog,showPanel,openQuery,boards,busy:()=>!!job});
-const builder = pipeline(state,{execute,install,dropResult,showSQL,enterEditor:()=>showPanel("editor"),
+const builder = pipeline(state,{execute,install,runBatch,dropResult,showSQL,enterEditor:()=>showPanel("editor"),
   openProject:form.saveProject,showLineage:key=>{state.selected=key;drawCatalog();showPanel("lineage");},
   importFiles:form.importFiles,createDashboard:boards.create});
 const positions=new WeakMap();
@@ -238,9 +238,10 @@ function showResult(data,sql,status) {
 async function install(project,{
   replace=false,focus,validate,expected,reviewHeaders=false,imported=false,initialFolders,
   guidedSave=false,workspace,preview=true,folderPlan,fileRefresh=false,recovery,
-  fromCell=false,fromJob=false,definition,remembered
+  fromCell=false,fromJob=false,definition,remembered,pipelineEdit
 }={}) {
   if (job) return;
+  if(imported && !replace) builder.checkImport();
   if (!replace && !guidedSave && validate && focus && state.project.views.some(v=>keyOf(v)===focus)) {
     const before=state.project;
     await taskInputs(project.views.find(v=>keyOf(v)===focus).sql,focus);
@@ -263,8 +264,11 @@ async function install(project,{
   try {
     if (folderPlan) project=await snapshotFolder(project,folderPlan,AbortSignal.any([scan.signal,dialogSignal()]));
     const fingerprint=folderPlan?await manifestKey(project.sources):null;
-    const {catalog,version,folderStats=[]} = await candidate.start(project,expected,!!folderPlan || fileRefresh,reviewHeaders);
-    if (fileRefresh) for (const source of project.sources) {
+    const {catalog,version,folderStats=[]} = await candidate.start(project,expected,!!folderPlan || fileRefresh,reviewHeaders,!!folderPlan);
+    // A valid preview can hide a malformed row near the end of a file.
+    // Validate every new standalone input before retiring the live session.
+    // Folder snapshots are already read in full by the folder loader.
+    if (fileRefresh || (imported && !folderPlan)) for (const source of project.sources) {
       if (!state.project.sources.includes(source)) await candidate.request({op:"scan",key:"bronze."+source.name});
     }
     const annotations=validateAnnotations(project.annotations,catalog);
@@ -274,14 +278,24 @@ async function install(project,{
     if (workspace) restored=await resumeProject(workspace,project,catalog,candidate,preview);
     const sources=project.sources.map(s=>({...s,columns:catalog.find(t=>t.layer==="bronze" && t.name===s.name).columns,
       ...(s.pattern?{stats:folderStats.find(t=>t.name===s.name)}:{})}));
-    if (folderPlan && fingerprint!==folderPlan.approved) {
+    if (folderPlan && (fingerprint!==folderPlan.approved || folderStats.some(s=>s.additions?.length))) {
       progress.remove();
-      if (job!==candidate || !await reviewFolder({...project,sources},folderPlan,quality)) return;
+      if (job!==candidate || !await reviewFolder({...project,sources},folderPlan,quality,catalog,replace?workspace?.boards:state.boards)) return;
     }
-    if (validate) await candidate.request({op:"run",sql:queryOf(catalog.find(t=>keyOf(t)===focus))});
+    if (pipelineEdit) {
+      // The worker registers views after their inputs. Validate every value in
+      // affected branches, including casts beyond the preview window.
+      const changed=new Set([focus]);
+      for(const table of catalog){
+        const key=keyOf(table);
+        if(!changed.has(key) && !table.depends.some(input=>changed.has(input))) continue;
+        changed.add(key);
+        await candidate.request({op:"scan",key});
+      }
+    } else if (validate) await candidate.request({op:"run",sql:queryOf(catalog.find(t=>keyOf(t)===focus))});
     const changed=!replace && !guidedSave && (state.project.sources.some(s=>!project.sources.includes(s)) ||
       state.project.views.some(v=>!project.views.includes(v)));
-    const commitChanges=changed && await builder.reconcile(project,catalog,candidate);
+    const commitChanges=changed && await builder.reconcile(project,catalog,candidate,pipelineEdit);
     if (job!==candidate) return;
     // A file or folder refresh rebinds this same project. Opening a different one
     // must never redirect its edits into the former project's file.
@@ -348,6 +362,9 @@ async function install(project,{
     dropResult("Catalog changed. Run to refresh results.");
     drawCatalog();
     notebook.saved(focus);
+  } else if (pipelineEdit) {
+    drawCatalog();
+    builder.start(true);
   } else if (guidedSave) {
     drawCatalog();
   } else if (imported) {
@@ -447,7 +464,10 @@ async function execute(op="run",sql=editor.value,status,{parameters,record,selec
         return await runStatements(batch.statements,active,parameters,selection);
       }
     }
-    const data = await engine.request({op:op==="sample"?"run":op,sql,guided,status,parameters,interactive,inspectChecks:builder.inspectChecks});
+    const reuseKey=guided?builder.reuseKey:op==="sample" && current()?.columns.length<=32 &&
+      selectedView()?.reuse && state.selected;
+    const data = await engine.request(reuseKey?{op:"goldPreview",key:reuseKey,sample:op==="sample"}:
+      {op:op==="sample"?"run":op,sql,guided,status,parameters,interactive,inspectChecks:builder.inspectChecks});
     if (guided && job===active) data.join=await builder.measure(active);
     if (job!==active) return;
     record?.(data);
@@ -459,6 +479,8 @@ async function execute(op="run",sql=editor.value,status,{parameters,record,selec
     } else if (op==="sample") {
       const sample=grid(data.fields,data.rows,data.types);
       $("sample").replaceChildren(sample);
+      if(data.materialization) $("sample").append(node("p",({built:"Built in memory",reused:"Reused in memory",
+        live:"Live query"})[data.materialization.mode]+" · "+state.selected,"catalogHint"));
       if (!data.rows.length) $("sample").append(node("p","No rows to sample.","catalogHint"));
       const index=data.fields.indexOf(sampleColumn);
       if (index>=0) {

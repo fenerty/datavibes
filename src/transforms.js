@@ -110,13 +110,15 @@ ORDER BY dv_source, dv_row`;
  * invalid values among the rows in scope. A sum of no valid values is NULL.
  * Acceptance filtering requires an explicit rule and the complete Silver markers.
  */
-export function goldSQL(table, {measure = "", group = "", operation, period = "none", checked = false} = {}) {
+export function goldSQL(table, {measure = "", group = "", group2 = "", operation, period = "none", checked = false} = {}) {
   const columns = schema(table);
   if (!["sum", "avg", "min", "max", "count"].includes(operation))
     throw Error("Choose sum, average, minimum, maximum, or count.");
   if ((operation !== "count" || measure !== "") && !columns.has(measure))
     throw Error("Choose a measure from the selected table.");
   if (group !== "" && !columns.has(group)) throw Error("Choose a group from the selected table.");
+  if (group2 !== "" && (!group || group===group2 || !columns.has(group2)))
+    throw Error("Choose a different column for the second group.");
   if (!["none", "day", "month", "year"].includes(period)) throw Error("Choose a valid time period.");
   if (period !== "none" && !group) throw Error("Choose a date column to group by time.");
   const groupExpr = period === "none" ? quote(group) :
@@ -124,12 +126,26 @@ export function goldSQL(table, {measure = "", group = "", operation, period = "n
   if (checked && (table.layer !== "silver" || !markers.every(name => columns.has(name))))
     throw Error("Check repeats in Silver before selecting accepted rows.");
   const filter = checked ? "\n  WHERE dv_status = 'accepted'" : "";
-  const grouped = group ? "\nGROUP BY 1\nORDER BY 1" : "";
-  const groupLabel = ["total", "average", "minimum", "maximum", "row_count", "valid_count", "invalid_count"]
-    .includes(group.toLowerCase()) ? "group_value" : group;
+  const positions=group2?"1, 2":"1";
+  const grouped = group ? `\nGROUP BY ${positions}\nORDER BY ${positions}` : "";
+  const reserved = new Set(["total", "average", "minimum", "maximum", "row_count", "valid_count", "invalid_count"]);
+  const groups = group ? [{expr:groupExpr, name:group, alias:"dv_group"}] : [];
+  if (group2) groups.push({expr:quote(group2), name:group2, alias:"dv_group_2"});
+  // Preserve an actual "group_value" field in either position when the
+  // other field collides with an aggregate alias such as "total".
+  const taken=new Set(groups.map(g=>g.name.toLowerCase()));
+  for (const g of groups) {
+    let label=g.name;
+    if (reserved.has(label.toLowerCase())) {
+      label="group_value";
+      for (let i=2;taken.has(label);i++) label="group_value_"+i;
+    }
+    taken.add(label.toLowerCase());
+    g.label=quote(label);
+  }
 
   if (!measure) {
-    const key = group ? groupExpr + " AS " + quote(groupLabel) + ", " : "";
+    const key = groups.map(g=>g.expr+" AS "+g.label+", ").join("");
     return `SELECT ${key}count(*) AS row_count
 FROM ${relation(table)}${filter}${grouped}`;
   }
@@ -143,11 +159,11 @@ FROM ${relation(table)}${filter}${grouped}`;
   }[operation];
   return `WITH measured AS (
   SELECT
-    ${group ? groupExpr + " AS dv_group,\n    " : ""}${decimal(measure, columns.get(measure))} AS dv_amount
+    ${groups.map(g=>g.expr+" AS "+g.alias+",\n    ").join("")}${decimal(measure, columns.get(measure))} AS dv_amount
   FROM ${relation(table)}${filter}
 )
 SELECT
-  ${group ? "dv_group AS " + quote(groupLabel) + ",\n  " : ""}${result},
+  ${groups.map(g=>g.alias+" AS "+g.label+",\n  ").join("")}${result},
   count(dv_amount) AS valid_count,
   count(*) FILTER (WHERE dv_amount IS NULL) AS invalid_count
 FROM measured${grouped}`;
