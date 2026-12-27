@@ -1,5 +1,13 @@
 # One workspace for the web and offline use
 
+## Dashboard datasets and filters
+
+Keep the authoring boundary inside one dashboard. A dataset is a named, read-only SELECT over saved Gold views. Validate with the existing worker parser, bind without running on reopen, and check the returned schema and Gold dependencies against the saved definition. Compile it as a subquery for each consumer. Never install dashboard SQL as a catalog object or let a dataset access another dashboard, session view, file reader or interpreter. Review a preview before applying a change. Preserve the previous design on failure.
+
+Project format 19 adds dashboard-local SQL, filter modes and field mappings, reviewed default values and richer chart settings. Continue writing the earliest compatible format for older designs. Keep preview rows out of the project. A filter has one controlling field and optional bindings on other sources. Expand those bindings to source-specific restrictions at query time, preserving explicit widget targets and keeping an empty selection distinct from a missing value. Date endpoints include the whole day. A default or an explicitly saved export can retain private filter choices. Ordinary interactions remain transient.
+
+The offline report receives only reviewed aggregate values and explicit linked states. Keep private SQL, mappings, filters, notes and raw marks outside recipient HTML. Changing a dataset used in a saved export requires an explicit review. Reuse the existing worker, SVG renderer and project size limit. No new package, persistence mechanism or network access.
+
 ## Distribution
 
 Publish a small static landing page at `https://datavibes.apf.fyi/` from this repository's GitHub Pages project. Load the workspace only when a visitor chooses to launch it. The page can link to the repository, release downloads, and documentation. Keep the application independent of the portfolio build and its navigation.
@@ -162,9 +170,9 @@ The worker owns one immutable project snapshot. A successful refresh, saved view
 
 Resolve current widget sources and their full upstream dependency graph, including join inputs. Include checks on either operand of a relationship or reconciliation once. Scope each review to the chosen widgets across pages. Read the same in-memory results as Catalog. A previous full run is historical context only. A missing check is unverified. Existing expectations are advisory. Version 14 adds an explicit requirement that a check pass before exporting affected widgets. This is an authoring aid for HTML exports, never access control. Checks remain editable and diagnostic queries remain available. Keep private notices and rule settings outside the recipient serializer.
 
-Dashboards are a workspace tool. Bind each widget to a saved Gold view and allowlisted columns, operations, and layout choices. Generate read-only SQL and use the existing worker policy and session lock. Perform filtering and aggregation over the full Gold relation before limiting marks and table rows. Counter values use the requested aggregate at Gold grain. Counts refer to Gold rows. A filter affects only that source. Cap filter suggestions and make truncated views explicit. Provide exact underlying values as well as chart geometry.
+Dashboards are a workspace tool. Bind each widget to a saved Gold view or dashboard dataset and allowlisted columns, operations, and layout choices. Generate read-only SQL and use the existing worker policy and session lock. Perform filtering and aggregation over the full Gold relation before limiting marks and table rows. Counter values use the requested aggregate at Gold grain. Counts refer to Gold rows. A mapped filter applies separately to each linked source. Cap filter suggestions and make truncated views explicit. Provide exact underlying values as well as chart geometry.
 
-Version 4 adds dashboard definitions and active dashboard selection to full workspaces with dashboards, including those with folder rules. Keep existing downloads compatible. Extract explicit fields only. Never serialize query results, interactive filter values, or menu options from the data. An explicit copy of a query into a saved SQL draft follows the usual project rules. Definitions-only downloads omit dashboards.
+Version 4 adds dashboard definitions and active dashboard selection to full workspaces with dashboards, including those with folder rules. Keep existing downloads compatible. Extract explicit fields only. Never serialize query results, unsaved filter selections, or menu options from the data. An explicit copy of a query into a saved SQL draft follows the usual project rules. Definitions-only downloads omit dashboards.
 
 Validate dashboard bindings before replacing a catalog. Keep existing designs on additive changes, require repair before removing required fields, and clear data on reset. On a successful refresh, recompute the visible board from the new worker. Inactive boards query that worker when selected. Never represent prior rows as current after a failed widget query. A cancelled candidate cannot change the displayed board.
 

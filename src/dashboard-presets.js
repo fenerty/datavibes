@@ -1,21 +1,28 @@
 import { numeric } from "./dashboard-sql.js";
 import { keyOf } from "./project.js";
 
-export const kinds=[["counter","Counter"],["bar","Bar"],["line","Line"],["table","Table"]];
+export const kinds=[["counter","Counter"],["bar","Bar"],["line","Line"],["table","Table"],
+  ["pivot","Pivot table"],["scatter","Scatter"],["text","Text"]];
+export const formats=[["","Number"],["usd","USD ($)"],["eur","EUR (€)"],["gbp","GBP (£)"],["percent","Percent (1 = 100%)"]];
+export function kindsFor({columns}) {
+  const measures=columns.filter(([,type])=>numeric(type)).length;
+  return kinds.filter(([kind])=>kind==="scatter"?measures>=2:kind!=="pivot" || columns.length>=2);
+}
 export const operations=[["count","Count rows"],["distinct","Count distinct"],["sum","Sum"],
   ["avg","Average"],["min","Minimum"],["max","Maximum"]];
 export const colors=[["blue","Blue"],["teal","Teal"],["purple","Purple"],["orange","Orange"],["rose","Rose"]];
 export const labelOf=value=>value.replaceAll("_"," ").replace(/^./,c=>c.toUpperCase());
 export const dateType=type=>/^(DATE|TIMESTAMP)/.test(type);
-export function describeMetric({op,measure}) {
-  if (op==="count") return "Gold rows";
+export function describeMetric({op,measure,secondMeasure,source}) {
+  if (op==="count") return source?.startsWith("dataset.")?"Dataset rows":"Gold rows";
   const field=measure.replaceAll("_"," ");
   if (op==="distinct") return "Distinct "+field;
-  return operations.find(([id])=>op===id)[1]+" of "+field;
+  return operations.find(([id])=>op===id)[1]+" of "+field+(secondMeasure?" and "+secondMeasure.replaceAll("_"," "):"");
 }
 export function caption(w) {
-  if (w.kind==="table") return labelOf(w.source.slice(5))+" records";
-  const metric=w.op==="sum" && w.measure==="total"?"Total":describeMetric(w);
+  if (w.kind==="text") return "Notes";
+  if (w.kind==="table") return labelOf(w.source.split(".")[1])+" records";
+  const metric=w.kind==="scatter"?labelOf(w.measure):w.op==="sum" && w.measure==="total" && !w.secondMeasure?"Total":describeMetric(w);
   return (metric+(w.group?" by "+w.group.replaceAll("_"," "):"")).replace(/[\x00-\x1f\x7f]/g," ").slice(0,120).trim();
 }
 
@@ -24,12 +31,21 @@ export function widget(table,kind,changes={}) {
   const dimension=columns.find(([name,type])=>!numeric(type) && !/(^|_)id$/i.test(name))?.[0] ||
     columns.find(([,type])=>!numeric(type))?.[0];
   const metric=columns.find(([name,type])=>numeric(type) && /^(total|row_count|valid_count|miles)$/i.test(name))?.[0];
-  const group=["counter","table"].includes(kind)?null:dimension || columns[0][0];
-  const measure=kind==="table" || group===metric?null:metric??null;
-  const base={source:keyOf(table),kind,group,measure,op:measure?"sum":"count",color:"blue",
+  const numbers=columns.filter(([,type])=>numeric(type)).map(([name])=>name);
+  if ((kind==="scatter" && numbers.length<2) || (kind==="pivot" && columns.length<2))
+    throw Error(kind==="scatter"?"Scatter needs two numeric fields.":"A pivot table needs at least two fields.");
+  const group=kind==="scatter"?numbers[0]:["counter","table","text"].includes(kind)?null:dimension || columns[0][0];
+  const measure=kind==="scatter"?numbers[1]:kind==="table" || kind==="text" || group===metric?null:metric??null;
+  const base={source:keyOf(table),kind,group,measure,op:measure && kind!=="scatter"?"sum":"count",color:"blue",
     sort:kind==="bar"?"value":kind==="line"?"recent":"label",
-    width:kind==="counter"?"third":kind==="table"?"full":"half",
-    limit:kind==="table"?25:kind==="line"?30:10,...changes};
+    width:kind==="counter"?"third":["table","text","pivot"].includes(kind)?"full":"half",
+    limit:kind==="table"?25:kind==="line"?30:["pivot","scatter"].includes(kind)?100:10,...changes};
+  if (kind==="text") base.text??="";
+  if (kind==="pivot") {
+    const other=columns.filter(([name])=>name!==base.group);
+    base.split??=(other.find(([,type])=>!numeric(type)) || other[0])[0];
+    if (base.split===base.measure && changes.measure===undefined) Object.assign(base,{op:"count",measure:null});
+  }
   return {title:caption(base),...base};
 }
 

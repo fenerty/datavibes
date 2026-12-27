@@ -1,4 +1,5 @@
 import {equalName} from "./workspace.js";
+import {bindings} from "./dashboard-data.js";
 
 export const pageNames=board=>board.pages || ["Overview"];
 export const pageOf=item=>item.page ?? 0;
@@ -8,10 +9,13 @@ export const matches=(a,b)=>a.source===b.source && a.column===b.column;
 // A control without explicit targets follows the dataset. Bind a selection
 // to today's scope, including marks selected directly in the chart.
 export function activeFilters(board,values) {
-  return values.map(({source,column,value})=>{
-    const filter={source,column,value};
-    const scope=board.filters.find(f=>matches(f,filter))?.targets;
-    return scope?{...filter,targets:scope}:filter;
+  return values.flatMap(v=>{
+    const def=board.filters.find(f=>matches(f,v));
+    return bindings(def || v).map(({source,column})=>{
+      const filter={source,column,value:v.value};
+      const scope=def?.targets?.filter(i=>board.widgets[i].source===source);
+      return scope?{...filter,targets:scope}:filter;
+    });
   });
 }
 
@@ -24,13 +28,23 @@ export function remapControls(board,next,values) {
       filters.push(f);
       continue;
     }
+    const fields=bindings(f);
     const targets=f.targets.map(i=>next.indexOf(board.widgets[i]))
-      .filter(i=>i>=0 && next[i].source===f.source).sort((a,b)=>a-b);
-    if (targets.length) filters.push({...f,targets});
+      .filter(i=>i>=0 && next[i].kind!=="text" && fields.some(b=>b.source===next[i].source)).sort((a,b)=>a-b);
+    if (targets.length) {
+      const active=fields.filter(b=>targets.some(i=>next[i].source===b.source));
+      const {source,column}=active[0];
+      const updated={...f,source,column,targets};
+      if(active.length>1) updated.mappings=active.slice(1);
+      else delete updated.mappings;
+      filters.push(updated);
+      values=values.map(v=>matches(v,f)?{...v,source,column}:v);
+    }
     else values=values.filter(v=>!matches(v,f));
   }
   board.filters=filters;
-  return values.filter(v=>next.some(w=>w.source===v.source));
+  return values.filter(v=>next.some(w=>w.kind!=="text" && w.source===v.source) ||
+    filters.find(f=>matches(f,v))?.mappings?.some(b=>next.some(w=>w.source===b.source && w.kind!=="text")));
 }
 
 export function uniqueTitle(names,base) {

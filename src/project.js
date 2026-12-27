@@ -1,4 +1,5 @@
 import {inputOptions} from "./input-options.js";
+import {advancedBoard,dashboardInputs} from "./dashboard-data.js";
 import {readJobs,extendedJobs} from "./job-model.js";
 import {readRenames} from "./field-map.js";
 import { silverSQL } from "./transforms.js";
@@ -7,7 +8,7 @@ import { validatePattern } from "./folder-files.js";
 import { readAnnotations, validateAnnotations } from "./catalog-model.js";
 
 export const maxProjectBytes = 2_000_000;
-export const maxProjectVersion = 18;
+export const maxProjectVersion = 19;
 export const keyOf = t => t.layer + "." + t.name;
 export const quoted = name => '"' + name.replaceAll('"', '""') + '"';
 export const queryOf = t => "SELECT " + (t.columns.length > 150
@@ -31,6 +32,7 @@ export function validateName(name) {
 
 function dashboardVersion(boards) {
   if (!boards) return 0;
+  if(boards.items.some(advancedBoard)) return 19;
   if (boards.items.some(b => b.pages || b.filters.some(f => f.targets) ||
       b.exportSettings?.driverTargets || b.exportSettings?.filters.some(f => f.targets))) return 13;
   return boards.items.some(board => board.exportSettings !== undefined) ? 5 : 4;
@@ -70,6 +72,7 @@ export function recipe(project, catalog, workspace) {
 }
 
 function projectVersion(base,saved) {
+  if(dashboardVersion(saved?.boards)===19) return 19;
   if(pipelineOptions(base,saved)) return 18;
   const {inputs,jobs,annotations=[]}=base;
   return Math.max(
@@ -211,11 +214,12 @@ export function parseRecipe(text) {
   if (data.version===14 && !("workspace" in data) && !hasJobs) return base;
   if (data.version===1 || (data.version===3 && !("workspace" in data))) return base;
   const workspace=readWorkspace(data.workspace);
-  if ((data.version===18)!==pipelineOptions(base,workspace)) throw Error("Advanced reader and pipeline settings require project version 18.");
+  if (data.version<19 && (data.version===18)!==pipelineOptions(base,workspace)) throw Error("Advanced reader and pipeline settings require project version 18.");
   if (data.version<18 && (data.version===17)!==extendedJobs(base.jobs)) throw Error("Saved jobs and extended run records require project version 17.");
   if (data.version<17 && (data.version===16)!==hasPython(workspace)) throw Error("Python cells require project version 16.");
   if (data.version<16 && (data.version===15)!==enhanced(workspace)) throw Error("Chart views and object IDs require version 15.");
   const dashboardFormat=dashboardVersion(workspace.boards);
+  if ((data.version===19)!==(dashboardFormat===19)) throw Error("Advanced dashboards require project version 19.");
   if (data.version<14 && (data.version===13)!==(dashboardFormat===13))
     throw Error("Dashboard pages and scoped filters require version 13. Older designs use an earlier version.");
   if (data.version<13 && (data.version===12)!==(inputs.some(t=>t.renames) || groupedJoin(workspace)))
@@ -228,7 +232,7 @@ export function parseRecipe(text) {
   if (workspace.selected ? !seen.has(workspace.selected) : seen.size>0 || !["editor","jobs","notebook","workspace"].includes(workspace.panel))
     throw Error("The selected table is missing from this project.");
   for (const board of workspace.boards?.items || []) {
-    for (const {source} of [board,...board.widgets,...board.filters])
+    for (const source of dashboardInputs(board))
       if (!seen.has(source)) throw Error("Dashboard “"+board.name+"” needs the saved view "+source+".");
   }
   return {...base,name:projectName(data.name),workspace};

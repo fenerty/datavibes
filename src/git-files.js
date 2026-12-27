@@ -76,8 +76,8 @@ export function gitFiles(items){
       });
       add(root+"notebook.json",json({...meta,cells}));
     }else{
-      const {source,widgets,filters,pages}=doc;
-      add("datavibes/dashboards/"+id+".json",json({...meta,source,widgets,filters,pages}));
+      const {source,widgets,filters,pages,datasets}=doc;
+      add("datavibes/dashboards/"+id+".json",json({...meta,source,widgets,filters,pages,datasets}));
     }
   }
   return new Map([...files].sort(([a],[b])=>a<b?-1:a>b?1:0));

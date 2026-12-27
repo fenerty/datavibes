@@ -1,4 +1,5 @@
 import {keyOf,maxProjectBytes} from "./project.js";
+import {dashboardInputs} from "./dashboard-data.js";
 
 // Plans live only in this module's session. Never read a plan from history or
 // turn its signatures into SQL. Execution uses the current workspace below.
@@ -42,7 +43,7 @@ function definitions(project,catalog) {
   for (const check of project.checks || [])
     records.push({name:check.name,kind:"check",definition:check});
   for (const board of project.boards?.items || []) {
-    const dependsOn=unique([board.source,...board.widgets.map(w=>w.source),...board.filters.map(f=>f.source)]);
+    const dependsOn=unique(dashboardInputs(board));
     records.push({name:board.name,kind:"dashboard",dependsOn,definition:board});
   }
   return records;

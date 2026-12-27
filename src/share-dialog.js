@@ -1,5 +1,6 @@
 import { $, action, button, dialogSignal, dismiss, field, modal, node, problem, select, textbox } from "./ui.js";
 import { category } from "./dashboard-chart.js";
+import {shareable} from "./dashboard-model.js";
 import { buildSnapshot, conflicts, differentLinks, driverTargets, groupPositions, projected, savedAnswers, sameScope, scopeFor } from "./export-queries.js";
 import { note, review, reviewTitle, scopeNote } from "./export-review.js";
 
@@ -80,12 +81,14 @@ function edit(context,answers,values,saved) {
   else form.append(node("p","Share an offline copy of the current results. The file excludes detail tables, SQL, and your lakehouse."));
   form.append(field("Dashboard title",title),node("h3","Included visualizations"),
     note("Titles and group labels are public in this copy. Rename titles here to remove private field names."));
+  if(board.widgets.some(w=>w.kind!=="table" && !shareable(w)))
+    form.append(note("Notes, pivots, scatterplots, formatted values and multi-series charts stay private. Choose plain single-series charts and counters to share."));
   if (split) form.append(note("Selected visualizations appear in one report. Page names stay private."+
     (saved?"":" Only the current page starts selected.")));
   form.oninput=()=>{ $("error").hidden=true; };
 
   for (const [index,widget] of board.widgets.entries()) {
-    if (widget.kind==="table") continue;
+    if (!shareable(widget)) continue;
     const prior=saved?.widgets.find(item=>item.index===index);
     let rows;
     try {
@@ -128,7 +131,7 @@ function edit(context,answers,values,saved) {
     name.oninput=()=>{updateDrivers();showScope();};
   }
   if (!entries.length) {
-    modal("Export dashboard",note("Add a counter or grouped chart with a valid result before exporting. Detail tables are excluded to keep individual rows private."));
+    modal("Export dashboard",note("Use a counter or a single-measure bar or line chart with the Number format and a valid result. Detail tables, pivots, scatterplots, text and advanced formatting stay in the workspace."));
     return;
   }
   if (split) board.pages.forEach((_,i)=>{if (pages.has(i)) form.append(pages.get(i));});
@@ -225,7 +228,7 @@ function edit(context,answers,values,saved) {
     }
     options.append(note(targetsFor(item)?
       "Choose up to 6 groups. Only the selected filter targets change. Check the affected titles in Review export.":
-      "Choose up to 6 groups. Each adds results for other visualizations from the same Gold table. The selected chart keeps its overview values."));
+      "Choose up to 6 groups. Only other selected visualizations on this dataset can change. The overview chart and other datasets stay fixed."));
     options.append(conflictNote);
     for (const [i,[value]] of item.rows.entries()) {
       const label=node("label",null,"shareGroup");

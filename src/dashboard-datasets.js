@@ -1,0 +1,166 @@
+import {action,button,dismiss,field,grid,modal,node,select,textbox} from "./ui.js";
+import {datasetKey,readDatasets,bindings} from "./dashboard-data.js";
+import {validateBoards} from "./dashboard-model.js";
+import {keyOf,queryOf} from "./project.js";
+
+// Only the applied definition is part of the dashboard. A draft remains
+// in this tab across trips to the canvas, never in a saved project.
+const drafts=new WeakMap();
+export const hasDatasetDraft=board=>drafts.has(board);
+export function editDatasets(container,board,catalog,{runBatch,stop,apply}){
+  const tables=catalog.filter(t=>t.layer==="gold");
+  const items=board.datasets || [];
+  const nav=node("nav"),body=node("div",null,"dvQuery");
+  container.replaceChildren(nav,body);
+  nav.setAttribute("aria-label","Dashboard datasets");
+  const blank=()=>{
+    const starter=tables.find(t=>keyOf(t)===board.source);
+    let name="dataset_1";
+    for(let n=2;items.some(d=>d.name===name);n++) name="dataset_"+n;
+    return {name,sql:queryOf(starter),key:board.source};
+  };
+  const existing=d=>({item:d,name:d.name,sql:d.sql,key:d.depends[0]});
+  let current=drafts.get(board) || (items.length?existing(items[0]):blank());
+  function choose(next){
+    if(current.item===next.item) return;
+    const change=()=>{drafts.delete(board);current=next;render();};
+    if(!drafts.has(board)) return change();
+    modal("Discard dataset edits?",node("p","The draft for "+current.name+" has not been applied."));
+    action("Keep editing",dismiss);
+    action("Discard",()=>{dismiss();change();},"remove");
+  }
+  function render(){
+    const old=current.item;
+    const add=button("Add dataset",()=>choose(blank()),"dashAdd");
+    add.disabled=items.length>=8;
+    add.setAttribute("aria-pressed",String(!old));
+    nav.replaceChildren(node("strong","Datasets"),add);
+    for(const item of items){
+      const b=button(item.name,()=>choose(existing(item)));
+      b.title=item.name;
+      b.setAttribute("aria-pressed",String(item===old));
+      nav.append(b);
+    }
+    const name=textbox(current.name);
+    name.readOnly=!!old;
+    const source=select(tables.map(t=>[keyOf(t),keyOf(t)]),current.key);
+    const sql=node("textarea");
+    sql.setAttribute("aria-label","Dataset SQL");
+    sql.maxLength=12000;sql.spellcheck=false;sql.value=current.sql;
+    const top=node("div",null,"dashRow");
+    top.append(field("Dataset name",name));
+    const hint=node("small","Start with a Gold view or edit the SELECT. Preview with Ctrl + Enter or ⌘ + Enter.");
+    const controls=node("div",null,"dashRow");
+    const status=node("small",null,"dvStatus"),preview=node("div",null,"dvResult");
+    status.setAttribute("role","status");
+    let checked;
+    function edited(){
+      checked=undefined;
+      save.disabled=true;
+      current.name=name.value;current.sql=sql.value;
+      drafts.set(board,current);
+      preview.replaceChildren();
+      status.textContent="Draft in this tab · Run to preview before applying";
+      status.classList.remove("warning");
+    }
+    function error(e){
+      status.classList.add("warning");
+      status.textContent=e.message;
+    }
+    const run=button("Run preview",async()=>{
+      if(controls.dataset.running) return;
+      controls.dataset.running="true";
+      const fromEditor=document.activeElement===sql;
+      nav.inert=top.inert=sql.inert=true;
+      run.disabled=save.disabled=true;halt.hidden=false;
+      checked=undefined;
+      status.classList.remove("warning");
+      status.textContent="Running preview…";
+      preview.replaceChildren();
+      try{
+        const result=await runBatch(async(read,closed,worker)=>{
+          const parsed=await worker.request({op:"dashboardDataset",sql:sql.value});
+          const [item]=readDatasets([{name:name.value.trim(),...parsed}]);
+          if(items.some(d=>d!==old && d.name===item.name)) throw Error("Choose a different dataset name.");
+          const datasets=old?items.map(d=>d===old?item:d):[...items,item];
+          validateBoards({active:0,items:[{...board,datasets}]},catalog);
+          const answer=await read(item.sql);
+          return {datasets,answer};
+        },"Previewing dataset…");
+        if(!container.contains(body) || !body.contains(run)) return;
+        const {fields,types,rows,more}=result.answer;
+        preview.append(grid(fields,rows,types));
+        status.textContent=(more?"First ":"")+rows.length+(rows.length===1?" row":" rows")+" · "+fields.length+" columns";
+        const item=result.datasets.find(d=>d.name===name.value.trim());
+        if(old && old.sql===item.sql && JSON.stringify(old.columns)===JSON.stringify(item.columns) &&
+            JSON.stringify(old.depends)===JSON.stringify(item.depends)){
+          drafts.delete(board);
+          status.textContent+=" · No changes";
+        }else{
+          drafts.set(board,current);
+          status.textContent+=" · Draft only";
+          checked=result.datasets;
+          save.disabled=false;
+        }
+      }catch(e){error(e);}
+      finally{
+        nav.inert=top.inert=sql.inert=false;
+        run.disabled=false;halt.hidden=true;delete controls.dataset.running;
+        if(document.activeElement===document.body || document.activeElement===halt)
+          (fromEditor || !checked?sql:save).focus({preventScroll:true});
+      }
+    },"dashPrimary");
+    const halt=button("Stop",stop);halt.hidden=true;
+    const save=button(old?"Apply changes":"Create dataset",()=>{
+      if(!checked) return;
+      const commit=reset=>{
+        try{apply(checked,reset);drafts.delete(board);}
+        catch(e){error(e);}
+      };
+      if(old && board.exportSettings?.widgets.some(({index})=>board.widgets[index].source===datasetKey(old))){
+        modal("Review export change",node("p","This dataset is used in a saved export. Applying its SQL clears the export settings so you can review the new results."));
+        action("Cancel",dismiss);
+        action("Apply and clear settings",()=>{dismiss();commit(true);},"accent");
+      }else commit(false);
+    });
+    save.disabled=true;
+    sql.onkeydown=e=>{
+      if(e.key==="Enter" && (e.ctrlKey || e.metaKey)){e.preventDefault();run.click();}
+    };
+    sql.oninput=name.oninput=edited;
+    if(!old){
+      top.append(field("Start from",source));
+      source.onchange=()=>{
+        const set=()=>{current.key=source.value;sql.value=queryOf(tables.find(t=>keyOf(t)===current.key));edited();};
+        if(sql.value===queryOf(tables.find(t=>keyOf(t)===current.key))) return set();
+        const key=source.value;
+        source.value=current.key;
+        modal("Replace the query?",node("p","Use the starter SQL for "+key+" in this draft."));
+        action("Cancel",dismiss);
+        action("Replace SQL",()=>{dismiss();source.value=key;set();},"accent");
+      };
+    }
+    const reset=button("Discard edits",()=>{
+      if(controls.dataset.running) return;
+      drafts.delete(board);current=old?existing(old):blank();render();
+    },"linkAction");
+    controls.append(run,halt,save,reset);
+    if(old){
+      const key=datasetKey(old);
+      const used=board.widgets.some(w=>w.source===key) || board.filters.some(f=>bindings(f).some(m=>m.source===key));
+      const remove=button("Delete dataset",()=>{
+        if(controls.dataset.running) return;
+        modal("Delete "+old.name+"?",node("p","This removes the dataset from this dashboard. Gold views are unchanged."));
+        action("Cancel",dismiss);
+        action("Delete dataset",()=>{apply(items.filter(d=>d!==old),false);drafts.delete(board);dismiss();},"remove");
+      },"linkAction");
+      remove.disabled=used;
+      if(used) remove.title="Move or remove connected visualizations and filters first.";
+      controls.append(remove);
+    }
+    if(drafts.has(board)) edited();
+    body.replaceChildren(top,hint,sql,controls,status,preview);
+    (old?sql:name).focus({preventScroll:true});
+  }
+  render();
+}

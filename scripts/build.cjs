@@ -59,7 +59,7 @@ function stylesheet(name) {
     .replace("@@PIPELINEFLOW@@", () => text("src/pipeline-flow.css")+"\n"+text("src/pipeline-branches.css"))
     .replace("@@EDITOR@@", () => text("src/editor.css"))
     .replace("@@COMPLETION@@", () => text("src/completion.css"))
-    .replace("@@DASHBOARD@@", () => text("src/dashboard-pages.css"))
+    .replace("@@DASHBOARD@@", () => ["dashboard-pages","dashboard-advanced","dashboard-data"].map(name=>text("src/"+name+".css")).join("\n"))
     .replace("@@SAVING@@", () => text("src/saving.css"))
     .replace("@@CARDS@@", () => text("src/cards.css"));
 }

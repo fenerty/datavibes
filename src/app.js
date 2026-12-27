@@ -30,6 +30,7 @@ import { runProfile } from "./catalog-profile.js";
 import { renderCatalog } from "./catalog-ui.js";
 import { validateAnnotations, runQuality } from "./catalog-model.js";
 import { validateBoards } from "./dashboard-model.js";
+import { bindDatasets } from "./dashboard-data.js";
 
 const blank = () => ({sources:[],views:[],demo:false});
 const state = {project:blank(),quality:[],catalog:[],selected:"",version:"",drafts:[],active:0};
@@ -76,7 +77,7 @@ const notebook=createNotebook({runBatch,stop:()=>job?.close(),saveView:form.save
   importBook:doc=>objects.importBook(doc),checkpoint,
   rename:(book,name)=>objects.renameBook(book,name),changed:saving.changed});
 const openQuality=(key,column,rule)=>explorer.start(key,"quality",column,rule);
-const boards=dashboards(state,{table,install,updateTabs:()=>objects.updateTabs(),queryBatch,openQuery,openQuality,show:()=>showPanel("dashboard"),changed:saving.changed,
+const boards=dashboards(state,{table,install,runBatch,updateTabs:()=>objects.updateTabs(),queryBatch,openQuery,openQuality,show:()=>showPanel("dashboard"),changed:saving.changed,
   checkpoint,beforeDelete:(type,item)=>versions.beforeDelete(type,item),openVersions,
   destination:()=>objects.destination(),stop:()=>job?.close(),startPipeline:()=>$("pipeline").click(),saveProject:form.saveProject,snapshot});
 const explorer=catalogNavigation({state,snapshot,identity,runBatch,
@@ -93,7 +94,7 @@ const objects=workspaceObjects(state,{boards,notebook,showPanel,selectDraft,chan
     inputs.forget(item);
     if (item===state.drafts[state.active] && item.parameters) dropResult();
   }});
-const versions=versionHistory({state,snapshot,identity,objects,changed:saving.changed});
+const versions=versionHistory({state,snapshot,identity,objects,changed:saving.changed,runBatch});
 $("nbVersions").onclick=()=>openVersions("Notebook",notebook.snapshot());
 const recent=recentWorkspaces(state,{objects,saving,form,snapshot,install});
 function rememberPosition() {
@@ -275,6 +276,7 @@ async function install(project,{
     const quality=preview && (expected || folderPlan || fileRefresh) ?
       await runQuality(annotations,catalog,msg=>candidate.request(msg)) : [];
     validateBoards(replace?workspace?.boards:state.boards,catalog);
+    await bindDatasets(replace?workspace?.boards:state.boards,msg=>candidate.request(msg));
     if (workspace) restored=await resumeProject(workspace,project,catalog,candidate,preview);
     const sources=project.sources.map(s=>({...s,columns:catalog.find(t=>t.layer==="bronze" && t.name===s.name).columns,
       ...(s.pattern?{stats:folderStats.find(t=>t.name===s.name)}:{})}));

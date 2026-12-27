@@ -1,13 +1,15 @@
 import { equalName } from "./workspace.js";
+import {bindings} from "./dashboard-data.js";
+import {dateField} from "./dashboard-choices.js";
 import { $, action, button, dismiss, field, modal, node, select, textbox } from "./ui.js";
-import { caption, colors, dateType, kinds, labelOf, operations, suggested, widget } from "./dashboard-presets.js";
+import { caption, colors, dateType, formats, kinds, kindsFor, labelOf, operations, suggested, widget } from "./dashboard-presets.js";
 import { numeric } from "./dashboard-sql.js";
 import { exportChangeNote, remapExport } from "./export-bindings.js";
 import { keyOf } from "./project.js";
 import { onPage,pageNames,pageOf } from "./dashboard-layout.js";
 
 const options=columns=>columns.map(([name])=>[name,name]);
-const sources=catalog=>catalog.filter(t=>t.layer==="gold").map(t=>[keyOf(t),keyOf(t)]);
+const sources=catalog=>catalog.filter(t=>t.layer==="gold" || t.layer==="dataset").map(t=>[keyOf(t),keyOf(t)]);
 const rows=[["","Count rows"]];
 const named=(title,names)=>{
   const name=title.trim();
@@ -70,7 +72,7 @@ export function manageBoard(board,catalog,others,change,remove,versions) {
   const source=select(sources(catalog),board.source);
   name.maxLength=80;
   modal("Dashboard settings",field("Dashboard name",name),field("Default Gold table for new visualizations",source),
-    node("p","Save the project to keep layouts and fields. Only filters saved for export carry over."));
+    node("p","Save the project to keep layouts, datasets, filter defaults and reviewed export settings."));
   action("Delete dashboard",()=>{
     const target=board.exportSettings?"this dashboard and its saved export settings":"this dashboard";
     modal("Delete "+board.name+"?",node("p","Remove "+target+" from the workspace. Your Gold tables and other dashboards stay intact."));
@@ -88,10 +90,24 @@ export function manageBoard(board,catalog,others,change,remove,versions) {
 
 export function addWidget(catalog,board,add) {
   const source=select(sources(catalog),board.source);
+  const active=()=>catalog.find(t=>keyOf(t)===source.value);
   const kind=select(kinds,"bar");
-  modal("Add visualization",field("Gold table",source),field("Visualization",kind));
+  const hint=node("p");
+  function updateList() {
+    const available=kindsFor(active());
+    for (const option of kind.options) option.disabled=!available.some(([id])=>id===option.value);
+    if (kind.selectedOptions[0]?.disabled) kind.value="bar";
+    source.disabled=kind.value==="text";
+    hint.hidden=!source.disabled && available.length===kinds.length;
+    hint.textContent=source.disabled?"Text belongs to the dashboard and needs no dataset.":
+      "Scatter needs two numeric fields. Pivot tables need two different fields.";
+  }
+  source.onchange=kind.onchange=updateList;
+  updateList();
+  modal("Add visualization",field(board.datasets?.length?"Dataset":"Gold table",source),field("Visualization",kind),hint);
   action("Add visualization",()=>{
-    const item=widget(catalog.find(t=>keyOf(t)===source.value),kind.value);
+    const item=widget(active(),kind.value);
+    if (item.kind==="text") item.source=board.source;
     dismiss();
     add(item);
   },"accent");
@@ -100,25 +116,51 @@ export function addWidget(catalog,board,add) {
 // An omitted target list follows the entire dataset, including future
 // visualizations. A custom selection always binds to specific widgets.
 export function editFilter(catalog,board,apply,current) {
-  const used=sources(catalog).filter(([key])=>board.widgets.some(w=>w.source===key));
+  const used=sources(catalog).filter(([key])=>board.widgets.some(w=>w.kind!=="text" && w.source===key) ||
+    current && bindings(current).some(b=>b.source===key));
   const source=select(used,current?.source || (used.some(([key])=>key===board.source)?board.source:used[0][0]));
   const area=node("div",null,"dashScope");
-  let column,checks,mode;
+  const type=select([["single","Single value"],["multi","Multiple values"],["range","Date range"]],current?.mode || "single");
+  const available=key=>catalog.find(t=>keyOf(t)===key).columns.filter(([name,kind])=>
+    (type.value!=="range" || dateField(kind)) &&
+    !board.filters.some(f=>f!==current && bindings(f).some(b=>b.source===key && b.column===name)));
+  let column,checks,mode,mapped=[];
+  function fields(){
+    return mapped.filter(m=>m.input.value).map(m=>({source:m.key,column:m.input.value}));
+  }
   function setup() {
-    const table=catalog.find(t=>keyOf(t)===source.value);
-    column=select(options(table.columns.filter(([name])=>!board.filters.some(f=>f!==current &&
-      f.source===source.value && f.column===name))),current?.source===source.value?current.column:undefined);
-    if (!column.length) {
-      area.replaceChildren(node("p","All fields on this table already have filters."));
+    const choices=available(source.value);
+    const before=column?.value ?? (current?.source===source.value?current.column:"");
+    column=select(options(choices),choices.some(([name])=>name===before)?before:undefined);
+    if(!choices.length){
+      area.replaceChildren(node("p",type.value==="range"?"Choose a dataset with an unused DATE or TIMESTAMP field.":"All fields on this table already have filters."));
       return;
     }
-    mode=select([["all","All visualizations on this table"],["custom","Selected visualizations"]],
-      current?.source===source.value && current.targets?"custom":"all");
+    const mappings=node("div",null,"dvMapping");
+    mapped=[];
+    for(const [key] of used){
+      if(key===source.value) continue;
+      const candidates=available(key);
+      if(!candidates.length) continue;
+      const prior=current?.source===source.value && current.mappings?.find(m=>m.source===key);
+      const input=select([["","Not linked"],...options(candidates)],candidates.some(([s])=>s===prior?.column)?prior.column:"");
+      input.onchange=()=>scope(true);
+      mapped.push({key,input});
+      mappings.append(field("Map to "+key,input));
+    }
+    area.replaceChildren(field("Filter field",column),mappings);
+    scope(false);
+  }
+  function scope(changing) {
+    const keys=[source.value,...fields().map(f=>f.source)];
+    const previous=changing && mode.value==="custom"?new Map(checks.map(c=>[c.index,c.input.checked])):null;
+    mode=select([["all",keys.length>1?"All linked visualizations":"All visualizations on this table"],["custom","Selected visualizations"]],
+      previous || !changing && current?.source===source.value && current.targets?"custom":"all");
     const list=node("div",null,"scopeList");
     const help=node("p",null,"dashScopeNote");
     checks=[];
     for (const [page,name] of pageNames(board).entries()) {
-      const indices=onPage(board,page).filter(i=>board.widgets[i].source===source.value);
+      const indices=onPage(board,page).filter(i=>board.widgets[i].kind!=="text" && keys.includes(board.widgets[i].source));
       if (!indices.length) continue;
       const group=node("div",null,"scopeGroup");
       group.setAttribute("role","group");
@@ -133,17 +175,17 @@ export function editFilter(catalog,board,apply,current) {
       for (const index of indices) {
         const w=board.widgets[index],input=node("input");
         input.type="checkbox";
-        input.checked=current?.source===source.value && current.targets?current.targets.includes(index):true;
+        input.checked=previous?(previous.get(index)??true):current?.source===source.value && current.targets?current.targets.includes(index):true;
         input.onchange=()=>{mode.value="custom";explain();};
         checks.push({index,input});
         const line=node("label");
-        line.append(input,node("span",w.title),node("small",kinds.find(([kind])=>kind===w.kind)[1]));
+        line.append(input,node("span",w.title+(keys.length>1?" · "+w.source:"")),node("small",kinds.find(([kind])=>kind===w.kind)[1]));
         group.append(line);
       }
       list.append(group);
     }
     function explain() {
-      help.textContent=mode.value==="all"?"Also applies to future visualizations on this table.":
+      help.textContent=mode.value==="all"?"Also applies to future visualizations on the selected datasets.":
         checks.filter(c=>c.input.checked).length+" of "+checks.length+" selected. New visualizations start excluded.";
     }
     mode.onchange=()=>{
@@ -151,19 +193,29 @@ export function editFilter(catalog,board,apply,current) {
       explain();
     };
     explain();
-    area.replaceChildren(field("Filter field",column),field("Apply to",mode),help,list);
+    area.querySelector(".dvTargets")?.remove();
+    const targets=node("div",null,"dvTargets");
+    targets.append(field("Apply to",mode),help,list);
+    area.append(targets);
   }
-  source.onchange=setup;
+  type.onchange=source.onchange=setup;
   setup();
-  modal(current?"Edit filter":"Add filter",field("Gold table",source),area);
+  modal(current?"Edit filter":"Add filter",field(board.datasets?.length?"Dataset":"Gold table",source),field("Filter type",type),area);
   action("Cancel",dismiss);
   action(current?"Apply":"Add filter",()=>{
     if (!column.value) throw Error("Choose an unused column.");
     const def={source:source.value,column:column.value};
+    if(type.value!=="single") def.mode=type.value;
+    const links=fields();
+    if(links.length) def.mappings=links;
+    if(current?.source===def.source && current.column===def.column && current.mode===def.mode && current.initial!==undefined)
+      def.initial=current.initial;
     if (mode.value==="custom") {
       def.targets=checks.filter(c=>c.input.checked).map(c=>c.index).sort((a,b)=>a-b);
       if (!def.targets.length) throw Error("Select at least one visualization for this filter.");
     }
+    if(def.targets && bindings(def).some(b=>!def.targets.some(i=>board.widgets[i].source===b.source)))
+      throw Error("Select a visualization for each mapped dataset or unlink the unused field.");
     if (current) board.filters[board.filters.indexOf(current)]=def;
     else board.filters.push(def);
     dismiss();
@@ -192,6 +244,8 @@ export function inspector(board,index,catalog,{card,update,move,movePage,remove,
   },"linkAction"));
   const numbers=table.columns.filter(([,type])=>numeric(type));
   const chart=item.kind==="bar" || item.kind==="line";
+  const pivot=item.kind==="pivot", scatter=item.kind==="scatter", note=item.kind==="text";
+  const aggregate=chart || pivot || item.kind==="counter";
   function choose(label,values,current,key,apply) {
     const control=select(values,current);
     control.dataset.setting=key;
@@ -199,22 +253,35 @@ export function inspector(board,index,catalog,{card,update,move,movePage,remove,
       if (control.value===item[key]) return;
       const changes=apply?apply(control.value):{[key]:control.value};
       const loss=!["width","color","limit","sort"].includes(key) && exportChangeNote(board,index);
+      const warning=note && key==="kind" && item.text?"Changing the type removes this note.":loss;
       const change=()=>{
-        const next={...item,...changes};
+        const next={...item};
+        if (key==="kind" || key==="source") {
+          delete next.split;
+          delete next.text;
+          delete next.format;
+          delete next.secondMeasure;
+        }
+        Object.assign(next,changes);
+        if (!next.format) delete next.format;
+        if (!next.secondMeasure) delete next.secondMeasure;
         if (item.title===caption(item)) next.title=caption(next);
         if (loss) {
           const widgets=board.widgets.slice();
           widgets[index]=next;
           board.exportSettings=remapExport(board,widgets);
           board.widgets[index]=next;
-          dismiss();
-        } else Object.assign(item,next);
+        } else {
+          for (const name of Object.keys(item)) if (!Object.hasOwn(next,name)) delete item[name];
+          Object.assign(item,next);
+        }
+        if (warning) dismiss();
         update(key);
       };
-      if (!loss) return change();
+      if (!warning) return change();
       // Closing the dialog in any way must leave the inspector unchanged.
       control.value=current;
-      modal("Change visualization?",node("p",loss));
+      modal("Change visualization?",node("p",warning));
       action("Cancel",dismiss);
       action("Apply change",change,"accent");
     };
@@ -228,40 +295,74 @@ export function inspector(board,index,catalog,{card,update,move,movePage,remove,
   };
   title.onblur=()=>title.value=item.title;
   box.append(field("Widget title",title));
-  choose("Gold table",sources(catalog),item.source,"source",key=>
-    widget(catalog.find(t=>keyOf(t)===key),item.kind,{color:item.color,width:item.width,title:item.title}));
-  choose("Visualization",kinds,item.kind,"kind",kind=>{
+  if (!note) {
+    const compatible=sources(catalog).filter(([key])=>{
+      const table=catalog.find(t=>keyOf(t)===key);
+      return kindsFor(table).some(([kind])=>kind===item.kind);
+    });
+    choose(board.datasets?.length?"Dataset":"Gold table",compatible,item.source,"source",key=>
+      widget(catalog.find(t=>keyOf(t)===key),item.kind,{color:item.color,width:item.width,title:item.title}));
+  }
+  choose("Visualization",kindsFor(table),item.kind,"kind",kind=>{
     const next=widget(table,kind,{color:item.color,title:item.title});
-    if (kind!=="table" && item.kind!=="table") {
+    if (kind==="text") next.source=board.source;
+    if (aggregate && ["counter","bar","line"].includes(kind)) {
       next.op=item.op;
       next.measure=item.measure;
       if (kind!=="counter" && item.group) next.group=item.group;
+      if (kind!=="counter" && item.secondMeasure) next.secondMeasure=item.secondMeasure;
+      if (item.format) next.format=item.format;
     }
     return next;
   });
-  if (item.kind!=="table") {
+  if (note) {
+    const content=node("textarea");
+    content.value=item.text;
+    content.maxLength=2000;
+    content.rows=6;
+    content.placeholder="Add context or assumptions…";
+    content.oninput=()=>{
+      item.text=content.value;
+      update("title");
+    };
+    box.append(field("Text",content),node("small","Plain text. This note stays in the workspace.","dashHint"));
+  }
+  function pair(first,second,names,key) {
+    // Swapping the fields also works when there are exactly two choices.
+    choose(first,names,item.group,"group",group=>group===item[key]?{group,[key]:item.group}:{group});
+    choose(second,names,item[key],key,value=>value===item.group?{group:item[key],[key]:value}:{[key]:value});
+  }
+  if (scatter) pair("X axis","Y axis",options(numbers),"measure");
+  if (pivot) pair("Rows","Columns",options(table.columns),"split");
+  if (aggregate) {
     choose("Calculation",numbers.length?operations:operations.slice(0,2),item.op,"op",op=>{
       const choices=op==="distinct"?table.columns:numbers;
       const measure=choices.find(([name])=>name===item.measure)?.[0] || choices[0]?.[0];
-      return {op,measure:op==="count"?null:measure};
+      return {op,measure:op==="count"?null:measure,secondMeasure:["count","distinct"].includes(op)?undefined:item.secondMeasure};
     });
     if (item.op!=="count")
-      choose("Field",options(item.op==="distinct"?table.columns:numbers),item.measure,"measure");
+      choose("Field",options(item.op==="distinct"?table.columns:numbers),item.measure,"measure",measure=>
+        measure===item.secondMeasure?{measure,secondMeasure:item.measure}:{measure});
+    if (chart && numbers.length>1 && !["count","distinct"].includes(item.op))
+      choose("Second measure",[["","None"],...options(numbers.filter(([name])=>name!==item.measure))],
+        item.secondMeasure || "","secondMeasure");
   }
   if (chart) choose("Group by",options(table.columns),item.group,"group");
+  if (aggregate || scatter) choose(scatter?"Y format":"Number format",formats,item.format || "","format");
   if (item.kind==="table")
     choose("Order by",[["","Unsorted"],...options(table.columns)],item.group || "","group",value=>({group:value || null}));
   if (item.group) {
     const choices=chart?[["value","Highest value first"],["label","Group ascending"],["recent","Last groups"]]:
       [["label","Ascending"],["recent","Descending"]];
-    choose("Sort",choices,item.sort,"sort");
+    choose(scatter?"Sort by X":pivot?"Row order":"Sort",choices,item.sort,"sort");
   }
-  if (item.kind!=="counter") {
+  if (!note && item.kind!=="counter") {
     const limits=[...new Set([5,10,20,25,30,50,100,item.limit])].sort((a,b)=>a-b);
-    choose(chart?"Show up to (groups)":"Show up to (rows)",limits.map(n=>[n,n]),item.limit,"limit",n=>({limit:Number(n)}));
+    const unit=chart?"groups":pivot?"pairs":scatter?"points":"rows";
+    choose("Show up to ("+unit+")",limits.map(n=>[n,n]),item.limit,"limit",n=>({limit:Number(n)}));
   }
   choose("Width",[["third","One third"],["half","Half"],["full","Full"]],item.width,"width");
-  if (item.kind!=="table") choose("Color",colors,item.color,"color");
+  if (chart || scatter || item.kind==="counter") choose("Color",colors,item.color,"color");
   if (board.pages?.length>1) {
     const page=select(board.pages.map((name,i)=>[i,name]),pageOf(item));
     page.dataset.setting="page";
@@ -274,5 +375,7 @@ export function inspector(board,index,catalog,{card,update,move,movePage,remove,
   before.disabled=i===0;
   after.disabled=i===indices.length-1;
   buttons.append(before,after);
-  box.append(buttons,button("Data & SQL",inspect),button("Remove visualization",remove,"remove"));
+  box.append(buttons);
+  if (!note) box.append(button("Data & SQL",inspect));
+  box.append(button("Remove visualization",remove,"remove"));
 }

@@ -1,4 +1,5 @@
-import { quote, relation, schema } from "./transforms.js";
+import { quote, relation, schema, columnMap } from "./transforms.js";
+import {dateField,readChoice,valueMode} from "./dashboard-choices.js";
 
 // Match scalar DuckDB catalog types. A column such as INTEGER[] is a list.
 export function numeric(type) {
@@ -7,8 +8,13 @@ export function numeric(type) {
 }
 
 function goldColumns(table) {
+  if(table?.layer==="dataset") return columnMap(table.columns);
   if (table?.layer !== "gold") throw Error("Choose a saved Gold view.");
   return schema(table);
+}
+
+function fromDashboard(table){
+  return table.layer==="dataset"?"(\n"+table.sql+"\n)":relation(table);
 }
 
 function field(columns, name) {
@@ -29,7 +35,17 @@ function where(columns, filters) {
   if (!filters.length) return "";
   const tests = filters.map(filter => {
     const column = field(columns, filter?.column);
-    const value = filter.value;
+    const value = readChoice(filter.value);
+    if(valueMode(value)==="range"){
+      if(!dateField(columns.get(filter.column))) throw Error("Date ranges require a date or timestamp field.");
+      return "CAST("+column+" AS DATE) BETWEEN DATE '"+value.from+"' AND DATE '"+value.to+"'";
+    }
+    if(Array.isArray(value)){
+      const labels=value.filter(v=>v!==null).map(v=>"'"+v.replaceAll("'","''")+"'");
+      const tests=labels.length?[asLabel(column,columns.get(filter.column))+" IN ("+labels.join(", ")+")"]:[];
+      if(value.includes(null)) tests.push(column+" IS NULL");
+      return "("+tests.join(" OR ")+")";
+    }
     if (value === null) return column + " IS NULL";
     if (typeof value !== "string" || value.includes("\0")) throw Error("Choose a valid filter value.");
     return asLabel(column, columns.get(filter.column)) + " = '" + value.replaceAll("'", "''") + "'";
@@ -44,13 +60,13 @@ function checked(sql) {
 
 // Compare and sort native values. Convert labels to text only for display
 // and the exact-match filters, retaining a separate option for SQL NULL.
-export function optionsSQL(table, column) {
+export function optionsSQL(table, column, includeMissingFirst=false) {
   const columns = goldColumns(table);
   const group = field(columns, column);
   return checked(`SELECT ${asLabel(group, columns.get(column))} AS label
-FROM ${relation(table)} AS g
+FROM ${fromDashboard(table)} AS g
 GROUP BY ${group}
-ORDER BY ${group} ASC NULLS LAST`);
+ORDER BY ${group} ASC NULLS ${includeMissingFirst?"FIRST":"LAST"}`);
 }
 
 // The worker bounds previews after sorting. Widget limits belong to the
@@ -58,13 +74,21 @@ ORDER BY ${group} ASC NULLS LAST`);
 export function dashboardSQL(table, widget, filters = []) {
   const columns = goldColumns(table);
   const {kind, op, group, measure, sort, limit} = widget || {};
-  if (!["counter", "bar", "line", "table"].includes(kind)) throw Error("Choose a dashboard widget.");
+  if (!["counter", "bar", "line", "table", "pivot", "scatter"].includes(kind)) throw Error("Choose a dashboard widget.");
   if (!["count", "distinct", "sum", "avg", "min", "max"].includes(op)) throw Error("Choose a calculation.");
   if (!["value", "label", "recent"].includes(sort)) throw Error("Choose a sort order.");
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw Error("Show between 1 and 100 items.");
   const dimension = group === null ? null : field(columns, group);
   const metric = measure === null ? null : field(columns, measure);
-  const source = "\nFROM " + relation(table) + " AS g" + where(columns, filters);
+  const filtered = where(columns, filters);
+  const source = "\nFROM " + fromDashboard(table) + " AS g" + filtered;
+  if (kind === "scatter") {
+    if (group === measure || !numeric(columns.get(group)) || !numeric(columns.get(measure)))
+      throw Error("Choose two different numeric fields for the scatter plot.");
+    const complete = (filtered ? "\n  AND " : "\nWHERE ") + dimension + " IS NOT NULL AND " + metric + " IS NOT NULL";
+    return checked("SELECT " + dimension + " AS x, " + metric + " AS y" + source + complete +
+      "\nORDER BY " + dimension + (sort === "recent" ? " DESC" : " ASC") + ", " + metric);
+  }
   if (kind === "table") {
     const fields = columns.size <= 150 ? "*" :
       "\n  " + table.columns.slice(0, 150).map(([name]) => field(columns, name)).join(",\n  ");
@@ -82,12 +106,29 @@ export function dashboardSQL(table, widget, filters = []) {
   }
   if (kind === "counter") return checked("SELECT " + value + " AS value" + source);
   if (!dimension) throw Error("Choose a column to group the chart by.");
+  const label = asLabel(dimension, columns.get(group));
+  if (kind === "pivot") {
+    const other = field(columns, widget.split);
+    if (widget.split === group) throw Error("Choose different row and column fields.");
+    return checked(`SELECT
+  ${label} AS label,
+  ${asLabel(other, columns.get(widget.split))} AS category,
+  ${value} AS value${source}
+GROUP BY ${dimension}, ${other}
+ORDER BY ${dimension} ${sort === "recent" ? "DESC" : "ASC"} NULLS LAST, ${other} ASC NULLS LAST`);
+  }
+  let second = "";
+  if (widget.secondMeasure !== undefined) {
+    if (!["sum", "avg", "min", "max"].includes(op) || widget.secondMeasure === measure ||
+        !numeric(columns.get(widget.secondMeasure))) throw Error("Choose another numeric measure.");
+    second = ",\n  " + op + "(" + field(columns, widget.secondMeasure) + ") AS second_value";
+  }
 
   const order = (sort === "value" ? "value DESC NULLS LAST, " : "") +
     dimension + (sort === "recent" ? " DESC" : " ASC") + " NULLS LAST";
   return checked(`SELECT
-  ${asLabel(dimension, columns.get(group))} AS label,
-  ${value} AS value${source}
+  ${label} AS label,
+  ${value} AS value${second}${source}
 GROUP BY ${dimension}
 ORDER BY ${order}`);
 }

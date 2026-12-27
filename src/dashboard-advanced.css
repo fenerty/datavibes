@@ -1,0 +1,26 @@
+.dashHint {display:block;margin-top:6px;color:var(--quiet);font-size:12px;overflow-wrap:anywhere}
+#dashInspector textarea {display:block;width:100%;margin-top:5px;resize:vertical;border:1px solid var(--edge);
+  white-space:pre-wrap;overflow-wrap:anywhere;
+  padding:7px 9px;border-radius:4px;font:400 13px/1.55 var(--ui);background:var(--surface);color:var(--ink)}
+#dashInspector textarea:focus-visible {outline:2px solid var(--focus);outline-offset:1px}
+.dashNarrative {font-size:14px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+.dashMatrix table {width:max-content;min-width:100%}
+.dashMatrix th {font-family:var(--ui);text-align:right;white-space:pre-wrap;max-width:180px;overflow-wrap:anywhere}
+.dashMatrix th:first-child {text-align:left;left:0;z-index:2;max-width:min(32cqw,180px)}
+.dashMatrix tbody th {top:auto;background:var(--surface);border-top:1px solid var(--rule);font-weight:500;z-index:1}
+.dashMatrix tbody tr:hover th {background:var(--fog)}
+.dashMatrix td:empty {background:var(--hover)}
+.dashMatrix .dashHint,.dashScatter .dashHint {text-align:center}
+.dashScatter circle {cursor:crosshair;opacity:.8}
+.dashScatter circle:is(:focus-visible,:hover) {opacity:1;stroke:var(--ink);stroke-width:2;r:6}
+.dashPlot:has(.plotLegend) {height:auto}
+.dashPlot {--secondary:#b75e07}
+.tone-orange .dashPlot,.tone-rose .dashPlot {--secondary:#1473c9}
+:root[data-theme=dark] .dashPlot {--secondary:#f69f47}
+:root[data-theme=dark] :is(.tone-orange,.tone-rose) .dashPlot {--secondary:#63aff5}
+.dashPlot .plotSecondary {--tone:var(--secondary)}
+.plotLine.plotSecondary {stroke-dasharray:5 3}
+.plotLegend {display:flex;align-items:center;justify-content:center;gap:4px 16px;flex-wrap:wrap;font-size:12px}
+.plotLegend span {overflow-wrap:anywhere}
+.plotLegend span::before {content:"";display:inline-block;width:10px;height:10px;background:var(--tone);border-radius:2px;margin-right:5px}
+.dashTip {overflow-wrap:anywhere}

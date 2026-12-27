@@ -10,6 +10,12 @@ import { exportChangeNote, remapExport } from "./export-bindings.js";
 import {activeFilters,clonePage,matches,onPage,pageOf,remapControls} from "./dashboard-layout.js";
 import {pageStrip} from "./dashboard-pages.js";
 import {qualityScope} from "./catalog-impact.js";
+import {renderExtra} from "./dashboard-extra.js";
+import {bindDatasets,bindings,datasetTables,inputsOf} from "./dashboard-data.js";
+import {activeChip,advancedPicker,choiceText,scopeText} from "./dashboard-controls.js";
+import {contains,readChoice} from "./dashboard-choices.js";
+import {editDatasets,hasDatasetDraft} from "./dashboard-datasets.js";
+import {validateBoards} from "./dashboard-model.js";
 
 const info=text=>node("p",text,"dashMessage");
 function iconButton(name,fn,path,cls="") {
@@ -26,13 +32,25 @@ function iconButton(name,fn,path,cls="") {
   return b;
 }
 
-export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch,openQuery,openQuality,stop,startPipeline,saveProject,snapshot,changed,destination,checkpoint,beforeDelete,openVersions}) {
+export function dashboards(state,{table:catalogTable,install,runBatch,show:enter,updateTabs,queryBatch,openQuery,openQuality,stop,startPipeline,saveProject,snapshot,changed,destination,checkpoint,beforeDelete,openVersions}) {
   const root=$("dashboard"),head=$("dashHead"),filters=$("dashFilters"),canvas=$("dashGrid");
   const status=$("dashStatus"),panel=$("dashInspector");
   const plots=plotArea();
+  const dataPane=node("div",null,"dvData");
+  dataPane.hidden=true;
+  root.append(dataPane);
+  function closeData(){
+    dataPane.hidden=true;
+    dataPane.replaceChildren();
+    $("dashBody").hidden=false;
+  }
   const board=()=>state.boards?.items[state.boards.active];
+  const catalog=()=>state.catalog.concat(datasetTables(board()));
+  const table=key=>key.startsWith("dataset.")?datasetTables(board()).find(t=>keyOf(t)===key):catalogTable(key);
+  const control=ref=>board().filters.find(f=>bindings(f).some(b=>matches(b,ref)));
+  const defaults=current=>current?.filters.flatMap(f=>f.initial===undefined?[]:[{source:f.source,column:f.column,value:f.initial}]) || [];
   const names=()=>state.boards?.items.map(item=>item.name) || [];
-  let editing=false,selected=0,values=[],results=[],generation=0,dragged;
+  let editing=false,selected=0,values=[],results=[],generation=0,dragged,loaded=false;
   const pages=$("dashPages");
   const card=index=>canvas.querySelector('[data-widget="'+index+'"]');
   const selections=()=>activeFilters(board(),values);
@@ -85,13 +103,15 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
     }
   }
   function configureFilter(current,old) {
-    editFilter(state.catalog,current,def=>{
-      if (old && !matches(def,old)) values=values.filter(v=>!matches(v,old));
+    editFilter(catalog(),current,def=>{
+      values=values.filter(v=>!(old && matches(v,old) && (!matches(def,old) || def.mode!==old.mode)) &&
+        !def.mappings?.some(m=>matches(m,v)));
       refresh({filter:def});
     },old);
   }
 
   function leave() {
+    closeData();
     generation++;
     plots.clear();
     dragged=undefined;
@@ -105,7 +125,7 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
   }
   function restore(saved,keepSelections=false) {
     leave();
-    if (!keepSelections) values=[];
+    if (!keepSelections) values=defaults(saved?.items[saved.active]);
     state.boards=saved;
     selected=0;
   }
@@ -133,7 +153,7 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
   function choose(index) {
     state.boards.active=index;
     editing=false;
-    values=[];
+    values=defaults(board());
     selected=0;
     show();
   }
@@ -190,8 +210,39 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
     title.className="dashName";
     title.onchange=()=>choose(Number(title.value));
     const settings=iconButton("Dashboard settings",manage,"M3 10h1m5.5 0h1M16 10h1","dashMore");
+    const mode=node("div",null,"dvMode");
+    const canvasTab=button("Canvas",()=>{
+      if(dataPane.hidden) return;
+      closeData();renderHeader();
+      head.querySelector(".dvMode button").focus();
+    });
+    const dataTab=button("Data",()=>{
+      if(!dataPane.hidden) return;
+      dataPane.hidden=false;
+      $("dashBody").hidden=true;
+      renderHeader();
+      editDatasets(dataPane,current,state.catalog,{runBatch,stop,apply(datasets,resetExport){
+        const next={...current,datasets};
+        if(resetExport) delete next.exportSettings;
+        if(!datasets.length) delete next.datasets;
+        validateBoards({active:0,items:[next]},state.catalog);
+        const workspace=snapshot(),items=state.boards.items.map(b=>b===current?next:b);
+        const {jobs}=state.project;
+        const candidate=recipe({...state.project,jobs:jobs && {...jobs,runs:[]}},state.catalog,
+          {...workspace,boards:{...state.boards,items}});
+        if(new Blob([JSON.stringify(candidate,null,2)]).size>maxProjectBytes)
+          throw Error("The project would exceed 2 MB. Shorten the dataset SQL or other drafts.");
+        if(resetExport) delete current.exportSettings;
+        if(datasets.length) current.datasets=datasets;else delete current.datasets;
+        closeData();changed();refresh();
+      }});
+    });
+    canvasTab.setAttribute("aria-pressed",String(dataPane.hidden));
+    dataTab.setAttribute("aria-pressed",String(!dataPane.hidden));
+    mode.append(canvasTab,dataTab);
     const tools=node("div",null,"dashRow dashTools");
     const toggle=button(editing?"Done":"Edit",()=>{
+      closeData();
       editing=!editing;
       if(!editing) checkpoint("Edited "+current.name);
       renderHeader();
@@ -199,21 +250,22 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
       $("dashEdit").focus({preventScroll:true});
     },"dashPrimary");
     toggle.id="dashEdit";
-    if (editing) {
-      const add=button("Add visualization",()=>addWidget(state.catalog,current,item=>{
+    if (editing && dataPane.hidden) {
+      const add=button("Add visualization",()=>addWidget(catalog(),current,item=>{
         if (pageOf(current)) item.page=current.page;
         selected=current.widgets.push(item)-1;
         refresh({reveal:true});
       }),"dashAdd");
       const filter=button("Add filter",()=>configureFilter(current),"dashAdd");
       add.disabled=current.widgets.length>=16;
-      filter.disabled=current.filters.length>=4 || !current.widgets.length;
+      filter.disabled=current.filters.length>=4 || !current.widgets.some(w=>w.kind!=="text");
       tools.append(add,filter);
-    } else {
+    } else if(!editing) {
       const share=button("Export HTML",()=>exportDashboard({
         board:current,results,values:selections(),table,queryBatch,stop,storeExport,saveProject,qualityIssues,openQuality
       }));
       share.id="dashExport";
+      share.disabled=!loaded;
       if (current.exportSettings) {
         share.className="hasExport";
         share.title="Review saved export · "+current.exportSettings.title;
@@ -224,12 +276,27 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
     for (const b of tools.querySelectorAll(".dashAdd")) b.setAttribute("aria-label",b.textContent);
     const row=node("div",null,"dashRow dashTitle");
     row.append(title,settings);
-    head.replaceChildren(row,tools);
+    head.replaceChildren(row,...(editing?[mode]:[]),tools);
+    if(dataPane.hidden && hasDatasetDraft(current))
+      head.append(node("small","Unapplied dataset draft · "+(editing?"Data":"Edit → Data")+" to resume in this tab","dvDraft"));
     root.classList.toggle("dashEditing",editing);
   }
 
   function setFilter(def,value,mark) {
+    def=control(def) || def;
     const old=values.find(f=>matches(f,def));
+    if(mark && def.mode==="multi"){
+      const items=new Set(old?.value || []);
+      if(!items.delete(value)) items.add(value);
+      value=items.size?[...items]:undefined;
+    }else if(mark && def.mode==="range"){
+      const day=value?.slice(0,10);
+      value=old && old.value.from===day && old.value.to===day?undefined:{from:day,to:day};
+    }
+    if(value!==undefined && def.mode){
+      try {value=readChoice(value,def.mode);}
+      catch(e){modal("Check filter",info(e.message));action("Done",dismiss);return;}
+    }
     values=values.filter(f=>!matches(f,def));
     if (value!==undefined && !(mark && old?.value===value))
       values.push({source:def.source,column:def.column,value});
@@ -238,11 +305,10 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
   function filterChoice(def,answer) {
     const old=values.find(f=>matches(f,def));
     const choices=answer?.rows?.map(([value])=>value) || [];
-    if (answer?.more && !choices.includes(null)) choices.push(null);
     if (old && !choices.includes(old.value)) choices.unshift(old.value);
-    const pick=select([["","All"],...choices.map((v,i)=>[i,category(v)])],
+    const pick=def.mode?advancedPicker(board(),def,old,answer,editing,value=>setFilter(def,value)):select([["","All"],...choices.map((v,i)=>[i,category(v)])],
       old?choices.indexOf(old.value):"");
-    if (answer?.more) pick.add(new Option("Enter exact value…","other"));
+    if (!def.mode && answer?.more) pick.add(new Option("Enter exact value…","other"));
     pick.onchange=()=>{
       if (pick.value==="other") {
         pick.value=old?choices.indexOf(old.value):"";
@@ -254,12 +320,13 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
       } else setFilter(def,pick.value===""?undefined:choices[Number(pick.value)]);
     };
     const wrap=node("div",null,"dashChoice");
-    const used=board().widgets.some(w=>w.source===def.source);
-    const multi=board().widgets.some(w=>w.source!==def.source);
+    const used=board().widgets.some(w=>w.kind!=="text" && bindings(def).some(b=>w.source===b.source));
+    const multi=!def.mappings && board().widgets.some(w=>w.kind!=="text" && w.source!==def.source);
     const title=(multi?def.source+" · ":"")+labelOf(def.column)+(used?"":" (unused)");
     pick.disabled=!used;
     wrap.append(field(title,pick));
-    wrap.title="Applies to "+def.source+(answer?.more?" · First 200 choices":"");
+    wrap.title=scopeText(board(),def)+(answer?.more?" · First 200 choices":"");
+    pick.setAttribute("aria-description",wrap.title);
     if (answer?.error) wrap.append(node("span",answer.error,"warning"));
     if (def.targets) {
       const n=def.targets.length;
@@ -267,6 +334,9 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
       scope.title="Applies to "+def.targets.map(i=>board().widgets[i].title).join(", ");
       pick.setAttribute("aria-description",scope.title);
       wrap.firstChild.before(scope);
+      wrap.classList.add("scoped");
+    }else if(def.mappings){
+      wrap.prepend(node("small",bindings(def).length+" datasets","dashScoped"));
       wrap.classList.add("scoped");
     }
     if (editing && used) wrap.append(iconButton("Edit filter "+title,()=>configureFilter(board(),def),
@@ -280,14 +350,22 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
   }
   // Read the same live results as Catalog. One source can feed several
   // charts, and the author's export can select a different set of charts.
-  const qualityIssues=widgets=>qualityScope(state,widgets);
+  const qualityIssues=widgets=>qualityScope(state,widgets.filter(w=>w.kind!=="text")
+    .flatMap(w=>inputsOf(board(),w.source).map(source=>({source}))));
   function renderFilters() {
     const current=board();
     filters.replaceChildren(...current.filters.map((f,i)=>filterChoice(f,results[i])));
-    for (const def of values.filter(f=>!current.filters.some(d=>matches(f,d)))) {
-      filters.append(button(def.source+" · "+def.column+" = "+category(def.value)+" ×",()=>setFilter(def,undefined),"dashChip"));
+    if(values.length){
+      const strip=node("div",null,"dashRow dvActive");
+      strip.setAttribute("role","group");
+      strip.setAttribute("aria-label","Active filters");
+      for (const value of values) {
+        const def=control(value) || value;
+        strip.append(activeChip(current,def,value.value,()=>setFilter(def,undefined)));
+      }
+      strip.append(button("Reset filters",()=>{values=[];refresh({reset:true});},"linkAction"));
+      filters.append(strip);
     }
-    if (values.length) filters.append(button("Reset filters",()=>{values=[];refresh({reset:true});},"linkAction"));
     const sources=new Set(current.widgets.map(w=>w.source));
     const {issues,summary}=qualityIssues(onPage(current).map(i=>current.widgets[i]));
     for (const {table,target,label,failed} of issues) {
@@ -307,7 +385,7 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
     if (sources.size<=1) {
       const source=[...sources][0] || current.source;
       const about=node("span",source,"dashSource");
-      about.title=state.project.demo?"Synthetic cycling example":"Saved Gold view";
+      about.title=source.startsWith("dataset.")?"Dashboard dataset":state.project.demo?"Synthetic cycling example":"Saved Gold view";
       filters.append(about);
     }
   }
@@ -320,7 +398,7 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
     const rowCount=n=>n.toLocaleString()+(n===1?" row":" rows");
     let source=w.source;
     if (result.error) source+=" · "+result.error;
-    else if (materialization?.mode==="live") source+=" · Live Gold view";
+    else if (materialization?.mode==="live") source+=w.source.startsWith("dataset.")?" · Dashboard query":" · Live Gold view";
     else if (materialization) {
       const {mode,rows}=materialization;
       source+=" · "+(mode==="built"?"Built":"Reused")+" Gold in memory · "+rowCount(rows)+" before dashboard filters";
@@ -345,10 +423,10 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
     const tool=iconButton("Inspect data and SQL for "+w.title,()=>inspect(index),
       "M7 6l-4 4 4 4m6-8 4 4-4 4m-2-10L9 16","dashInspect");
     heading.append(title);
-    const applied=usedFilters(index);
-    const ignored=selections().filter(f=>f.source===w.source && f.targets && !f.targets.includes(index));
+    const applied=w.kind==="text"?[]:usedFilters(index);
+    const ignored=w.kind==="text"?[]:selections().filter(f=>f.source===w.source && f.targets && !f.targets.includes(index));
     if (applied.length || ignored.length) {
-      const details=[...applied.map(f=>labelOf(f.column)+" = "+category(f.value)),
+      const details=[...applied.map(f=>labelOf(f.column)+" = "+choiceText(f.value)),
         ...ignored.map(f=>"Ignores "+labelOf(f.column))];
       const badge=iconButton("Filters for "+w.title,()=>{
         const lines=details.map(text=>node("p",text,"dashFilterLine"));
@@ -398,6 +476,11 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
         if (!e.target.closest("button")) selectTile(index);
       };
     }
+    if(w.kind==="text"){
+      tool.hidden=true;
+      card.append(renderExtra(w));
+      return card;
+    }
     if (!result || result.error) {
       card.append(info(result?.error || "Waiting for data"));
       tool.disabled=!result?.sql;
@@ -408,21 +491,25 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
     const parts=[];
     if (w.kind==="counter") {
       const value=rows[0]?.[0]??null;
-      const amount=node("strong",displayValue(value),"dashNumber");
+      const amount=node("strong",displayValue(value,w.format),"dashNumber");
       amount.title=value===null?"No value":String(value);
       card.append(amount);
       parts.push(value===null?"No value":describeMetric(w));
     } else if (!rows.length) {
       card.append(info("No matching rows"));
+    } else if (w.kind==="scatter" || w.kind==="pivot"){
+      card.append(renderExtra(w,rows,clipped,plots));
+      if(editing || board().widgets.some(item=>item.source!==w.source)) card.append(node("small",w.source,"dashFoot"));
+      return card;
     } else if (w.kind==="table") {
       card.append(grid(result.fields,rows,result.types));
       parts.push((clipped?"First ":"")+rows.length+(rows.length===1?" row":" rows"));
       if (table(w.source).columns.length>150) parts.push("First 150 columns");
     } else {
       if (w.sort==="recent") rows.reverse();
-      const choice=values.find(f=>f.source===w.source && f.column===w.group);
-      const selected=choice?rows.findIndex(row=>row[0]===choice.value):-1;
-      const chart={...w,selected,pointAction:()=>editing?"Edit "+w.title:"Filter "+w.source+" by "+w.group};
+      const choice=usedFilters(index).find(f=>f.column===w.group);
+      const selectedIndices=choice?rows.flatMap(([v],i)=>contains(choice.value,v)?[i]:[]):[];
+      const chart={...w,selected:selectedIndices[0]??-1,selectedIndices,pointAction:()=>editing?"Edit "+w.title:"Filter "+w.source+" by "+w.group};
       card.append(plots.chart(chart,rows,(value,_,keyboard)=>editing?selectTile(index):
         setFilter({source:w.source,column:w.group},value,{index,value,keyboard})));
       parts.push(describeMetric(w)+" by "+w.group.replaceAll("_"," "));
@@ -488,7 +575,7 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
     if (!editing) return panel.replaceChildren();
     const current=board();
     const {widgets}=current;
-    inspector(current,selected,state.catalog,{
+    inspector(current,selected,catalog(),{
       card,
       movePage(index,page) {
         widgets[index].page=page;
@@ -506,7 +593,7 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
           if (current.filters.some(f=>f.targets?.includes(selected))) renderFilters();
           return;
         }
-        if (setting==="source") values=remapControls(current,widgets,values);
+        if (setting==="source" || setting==="kind") values=remapControls(current,widgets,values);
         if (["limit","width","color"].includes(setting)) renderTiles();
         else refresh({setting});
       },
@@ -526,13 +613,19 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
   }
   async function refresh({setting,filter,reveal,pageFocus,mark,reset,removed}={}) {
     const token=++generation;
+    loaded=false;
     const current=board();
     if (!onPage(current).includes(selected)) selected=onPage(current)[0] ?? -1;
     const jobs=[];
     const plans=[...current.filters,...current.widgets].map((item,i)=>{
+      if(item.kind==="text" || item.mode==="range") return {};
       try {
-        const source=table(item.source);
-        const sql=item.kind?dashboardSQL(source,item,usedFilters(i-current.filters.length)):optionsSQL(source,item.column);
+        if(!item.kind){
+          const options=bindings(item).map(f=>optionsSQL(table(f.source),f.column,true));
+          jobs.push(...options);
+          return {options};
+        }
+        const sql=dashboardSQL(table(item.source),item,usedFilters(i-current.filters.length));
         jobs.push(sql);
         return {sql};
       } catch(e) {return {error:e.message};}
@@ -548,9 +641,24 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
     // Keep Tab one step from Stop while the rest of the dashboard is inert.
     status.focus({preventScroll:true});
     try {
+      if(current.datasets?.length){
+        await runBatch((_,closed,worker)=>bindDatasets({items:[current]},msg=>worker.request(msg)),"Checking dashboard datasets…");
+        if(generation!==token) return;
+      }
       const data=await queryBatch(jobs);
       if (generation!==token) return;
-      results=plans.map(item=>({...item,...data.get(item.sql)}));
+      results=plans.map(item=>{
+        if(!item.options) return {...item,...data.get(item.sql)};
+        const answers=item.options.map(sql=>data.get(sql));
+        const error=answers.find(a=>a.error);
+        if(error) return error;
+        const choices=new Set(answers.flatMap(a=>a.rows.map(([v])=>v)));
+        const missing=choices.delete(null);
+        const rows=[...choices].slice(0,200).map(v=>[v]);
+        if(missing) rows.push([null]);
+        return {rows,more:choices.size>200 || answers.some(a=>a.more)};
+      });
+      loaded=true;
       status.hidden=true;
       renderHeader();
       renderPages();
@@ -584,7 +692,7 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
     if (mark?.keyboard && plots.focus(card(mark.index)?.querySelector(".dashPlot"),mark.value)) return;
     if (filter || reset) {
       const i=filter?current.filters.findIndex(f=>matches(f,filter)):-1;
-      const pick=filters.querySelectorAll("select")[i];
+      const pick=filters.querySelectorAll(".dashChoice :is(select,.dvPickerButton)")[i];
       const target=pick || filters.querySelector("select:enabled,.dashChip") || $("dashEdit");
       target.focus({preventScroll:!!mark && !mark.keyboard});
     }
@@ -595,6 +703,7 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
       head.querySelector(editing && !current.widgets.length?".dashAdd":".dashName").focus();
   }
   function show(deferred=false) {
+    closeData();
     updateTabs();
     root.hidden=false;
     root.classList.toggle("dashEditing",editing);
