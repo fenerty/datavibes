@@ -185,6 +185,43 @@ test("invalid parameters and Stop cannot leave an eligible success or trigger mo
   assert.equal(tasks[0].attempts,1);
 });
 
+test("saved queries and SQL notebooks preview wide results without access to session views",{timeout:90000},async()=>{
+  const {withSession}=require("../cli/runner.cjs");
+  const project={sources:[],views:[]};
+  await withSession(project,async({request,catalog})=>{
+    const previews=[];
+    async function run(sql){
+      const items=[
+        {type:"Query",id:randomUUID(),name:"Saved query",source:{original:sql}},
+        {type:"Notebook",id:randomUUID(),name:"SQL notebook",source:{cells:[{type:"sql",source:sql}]}}
+      ];
+      const sources=await workflowSources({project,catalog,items});
+      const tasks=sources.map(({name,kind,target,revision})=>({name,kind,target,revision,id:randomUUID()}));
+      const workflow={id:randomUUID(),name:"Check both sources",tasks};
+      const outcomes=[];
+      await executeWorkflow({workflow,project,catalog,items,report:t=>outcomes.push(t.status),
+        async request(message){
+          const reply=await request(message);
+          if(message.op==="run") previews.push([reply.columnCount,reply.fields.length,reply.rows[0].length]);
+          return reply;
+        }});
+      return outcomes;
+    }
+
+    const wide="SELECT "+Array.from({length:1024},(_,i)=>i+" AS c"+i).join(",");
+    assert.deepEqual(await run(wide),["succeeded","succeeded"]);
+    assert.deepEqual(previews,[[1024,150,150],[1024,150,150]]);
+    assert.deepEqual(await run(wide+",1 AS extra"),["failed","failed"]);
+    await assert.rejects(request({op:"run",sql:wide}),/150 columns/);
+
+    await request({op:"sessionView",name:"scratch",sql:"SELECT 1 AS id"});
+    const sql="SELECT * FROM session.scratch";
+    assert.equal((await request({op:"run",sql,interactive:true})).rows.length,1);
+    assert.deepEqual(await run(sql),["failed","failed"]);
+    assert.equal(previews.length,2);
+  });
+});
+
 test("the real offline worker handles saved batches, notebook reads and monthly checks without drafts",{
   timeout:90000
 },async t=>{

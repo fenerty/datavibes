@@ -68,7 +68,7 @@ async function waitForRetry(delay,stopped){
 // definition, then use only the normal restricted SQL worker operations.
 async function execute(source,catalog,request,values){
   const {kind,target,definition}=source;
-  const run=sql=>request({op:"run",sql,parameters:markerNames(sql).map(name=>values.get(name))});
+  const run=sql=>request({op:"run",sql,workflow:true,parameters:markerNames(sql).map(name=>values.get(name))});
   if(kind==="query"){
     const {statements}=await request({op:"statements",sql:definition.original});
     for(const [i,statement] of statements.entries()){
