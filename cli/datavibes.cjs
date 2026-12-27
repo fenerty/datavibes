@@ -19,6 +19,7 @@ const commands = {
   grade:     {flags:["submission"], description:"Compare --submission FILE or DIR with the private exercise."},
   shortcut:  {flags:["trust","python","out"], description:"Create a launcher in dist/ with --out NAME.cmd (Windows) or NAME.command (POSIX), --trust and optional --python PATH."},
   launch:    {flags:["trust","python","pin"], description:"Open Jobs for one reviewed datavibes.job.json with --trust and optional --python PATH."},
+  notebook:  {flags:["trust","python"], description:"Open an offline Python notebook window. Use notebook --trust --python ABSOLUTE_PATH without a project directory."},
   python:    {flags:["file","table","trust","python","format","replace","input"], description:"Run a reviewed --file SCRIPT with --trust and publish --table bronze.name. See docs/PYTHON.md."},
   dbt:       {flags:["target","file"], description:"Import compiled SQL from --target target with optional --file dbt.json."},
   run:       {flags:["out","replace"], description:"Run local SQL tasks and write a workspace with checks and history. Optional --out name.datavibes.json."},
@@ -49,7 +50,7 @@ function parse(args) {
   const {values, positionals, tokens} = parseArgs({args, options:opts, allowPositionals:true, tokens:true});
   const [command, folder] = positionals;
   if (values.help || !args.length || command === "help") return {help:true};
-  if (!Object.hasOwn(commands, command) || positionals.length !== 2)
+  if (!Object.hasOwn(commands, command) || positionals.length !== (command==="notebook"?1:2))
     throw Error("Expected a command and directory. Run --help for usage.");
   const used = new Set();
   for (const token of tokens) {
@@ -59,6 +60,7 @@ function parse(args) {
       throw Error("Unexpected or repeated --" + name + " for " + command + ".");
     used.add(name);
   }
+  if(command==="notebook") return {command,...values};
   if (["launch","shortcut"].includes(command) && !values.trust)
     throw Error("Review the job, Python and dbt files before launching with --trust.");
   if (command==="python" && (!values.trust || !values.file || !values.table))
@@ -112,6 +114,7 @@ async function run(args) {
   const {dir, command, replace} = opts;
   if (command==="shortcut") return require("./shortcut.cjs").createShortcut(opts);
   if (command==="launch") return require("./launcher.cjs").launchJob(opts);
+  if (command==="notebook") return require("./notebook-window.cjs").launchNotebook(opts);
   if (command==="runs") return require("./jobs.cjs").runs(opts);
   if (["run","dbt","python"].includes(command)) return require("./jobs.cjs").job(opts);
   if (command === "init") return init(dir, opts.example);

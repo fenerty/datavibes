@@ -45,12 +45,14 @@ function metadata(row) {
 }
 
 // The workspace supplies the reviewed, source-only projection. Persist only
-// these five fields as JSON, never structured-clone a file, handle or draft.
-function item({id,type,name,folder,source}) {
+// approved fields as JSON, never structured-clone a file, handle or draft.
+function item({id,type,name,folder,source,cellIds}) {
   if (!uuid(id) || !["Query","Notebook","Dashboard"].includes(type) ||
       typeof name!=="string" || !name.trim() || name.length>80 || typeof folder!=="string" || folder.length>8400 ||
       !source || Object.getPrototypeOf(source)!==Object.prototype) throw Error();
-  return {id,type,name,folder,source};
+  if(cellIds!==undefined && (type!=="Notebook" || !Array.isArray(cellIds) || cellIds.length!==source.cells?.length ||
+    !cellIds.every(uuid) || new Set(cellIds).size!==cellIds.length)) throw Error();
+  return {id,type,name,folder,source,...(cellIds?{cellIds}:{})};
 }
 
 function manifest({at,label,pinned,items},resolve) {

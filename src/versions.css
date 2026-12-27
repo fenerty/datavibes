@@ -1,5 +1,21 @@
 #dialog:has(.versionPanel) {width:min(1100px,95vw)}
 .versionPanel {min-width:0;font-size:14px}
+.versionHeader .field {flex:1;min-width:0}
+.versionHeader .field :is(select,input) {max-width:100%;text-overflow:ellipsis}
+.gitBar,.gitEntry {display:flex;align-items:center;gap:8px}
+.gitBar {border-bottom:1px solid var(--rule);padding:4px 0 10px;margin-bottom:8px;justify-content:space-between;font-size:13px}
+.gitList {border-right:1px solid var(--rule);padding-right:8px}
+.gitEntry button {flex:1;min-width:0}
+.gitEntry input[type=checkbox] {flex:none;width:16px;height:16px}
+.gitPreview,.gitPaths {min-width:0;max-height:43vh;overflow:auto;overflow-wrap:anywhere}
+.gitPaths,.gitDiff summary {font:12px/1.7 var(--mono)}
+.gitDiff summary {cursor:pointer;margin:8px 0;color:var(--blue)}
+.gitDiff pre {max-height:27vh}
+@media(max-width:750px) {
+  .versionHeader:has(.field) {display:block}
+  .gitList {border:0;border-bottom:1px solid var(--rule);margin-bottom:8px}
+  .gitPreview {max-height:none}
+}
 .versionHeader,.versionTabs {display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .versionHeader>div {margin-right:auto;overflow-wrap:anywhere}
 .versionHeader strong {font-weight:600;font-size:16px}

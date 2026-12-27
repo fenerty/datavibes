@@ -4,6 +4,7 @@ import { prepareParameters } from "./parameters.js";
 import { engineError, locate, preflight } from "./interactive-sql.js";
 import { readRenames } from "./field-map.js";
 import { dashboardGold } from "./dashboard-gold.js";
+import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-table.js";
 
 // The build prepends DuckDB's blocking browser bindings. This worker owns one
 // immutable set of sources and views. A change or Stop creates a new worker.
@@ -106,7 +107,7 @@ import { dashboardGold } from "./dashboard-gold.js";
     return tokens.offsets.filter((_, i) => tokens.types[i] !== duckdb.TokenType.COMMENT);
   }
 
-  function validate(input, layer = "gold", parameters, interactive = false) {
+  function validate(input, layer = "gold", parameters, interactive = false, python = false) {
     // DuckDB token offsets count UTF-8 bytes. Ignore comments while locating
     // the optional final terminator. Never split quoted text at semicolons.
     const offsets = tokenOffsets(input);
@@ -147,7 +148,10 @@ import { dashboardGold } from "./dashboard-gold.js";
         const key = schema + "." + name;
         if (schema==="session" && !(interactive && sessionViews.has(key)))
           throw Error("Session views are only available in the current interactive session. Create the view again or use a saved view.");
-        if (node.catalog_name || !(schema ? catalog.has(key) || (interactive && sessionViews.has(key)) : scope.has(name)))
+        if (key==="python.result" && !python)
+          throw Error("Publish python.result in this notebook before reading it from a SQL cell.");
+        if (node.catalog_name || !(schema ? catalog.has(key) || (interactive && sessionViews.has(key)) ||
+            (python && key==="python.result") : scope.has(name)))
           throw Error("Use a table from the catalog with its layer, such as bronze.rides, or a WITH name.");
         if (schema === "gold" && layer === "silver")
           throw Error("Silver views can use only Bronze and earlier Silver tables.");
@@ -186,8 +190,8 @@ import { dashboardGold } from "./dashboard-gold.js";
     return Array.from({length:meta.numRows}, (_, i) => [names.get(i), types.get(i)]);
   }
 
-  function inspect(input, limit, parameters, interactive) {
-    const parsed = validate(input, "gold", parameters, interactive);
+  function inspect(input, limit, parameters, interactive, python) {
+    const parsed = validate(input, "gold", parameters, interactive, python);
     const from = " FROM (\n" + parsed.sql + "\n)";
     const allColumns=describe("SELECT *" + from, limit, undefined, parsed.values, parsed.source);
     return {...parsed, from, allColumns};
@@ -494,17 +498,75 @@ import { dashboardGold } from "./dashboard-gold.js";
     };
   }
 
-  function run({sql:input, guided = false, status:filter, inspectChecks = false, parameters, interactive}, dashboard = false) {
+  // DuckDB executes the selected statement once, with the caller's bindings.
+  // Bound the materialized bytes before copying strings out of the engine.
+  function snapshot(parsed, fields, types) {
+    validateTable({fields,types,rows:[]});
+    const names=fields.map((_,i)=>"c"+i);
+    queryWithValues("CREATE TABLE python.snapshot AS SELECT COLUMNS(*)::VARCHAR"+parsed.from+
+      " AS dv_input("+names.join(",")+") LIMIT "+(maxRows+1),parsed.values,parsed.source);
+    const size=names.map(name=>"coalesce(strlen("+name+"),0)").join("+");
+    const summary=connection.query("SELECT count(*),sum("+size+")::BIGINT FROM python.snapshot");
+    if (Number(scalar(summary))>maxRows || Number(summary.getChildAt(1).get(0))>maxTableBytes)
+      throw Error("Share up to 10,000 rows, 32 columns and 4 MiB with Python.");
+    const result=connection.query("SELECT * FROM python.snapshot");
+    const vectors=fields.map((_,i)=>result.getChildAt(i));
+    const rows=Array.from({length:result.numRows},(_,i)=>vectors.map(v=>v.get(i)));
+    return validateTable({fields,types,rows});
+  }
+
+  // Nothing from the notebook becomes a catalog entry or session view.
+  // Even a failed statement discards the temporary schema and both tables.
+  function notebook({op,sql,parameters,table,capture}) {
+    const query={sql,parameters,interactive:true};
+    const python=op!=="notebook" || table!=null;
+    if (!python && !capture) return run(query);
+    connection.query("BEGIN");
+    try {
+      connection.query("CREATE SCHEMA python");
+      if (python) {
+        const {fields,types,rows}=validateTable(table);
+        // Only allowlisted types and quoted identifiers enter SQL. All values
+        // travel in one bound JSON array. CAST every row, including unseen ones.
+        const columns=fields.map((field,i)=>"r["+(i+1)+"]::"+types[i]+" AS "+quote(field));
+        try {
+          queryWithValues("CREATE TABLE python.result AS SELECT "+columns.join(",")+
+            " FROM (SELECT unnest(?::JSON::VARCHAR[][]) AS r)",[JSON.stringify(rows)]);
+        } catch {
+          throw Error("A Python value does not fit its declared SQL type.");
+        }
+        if (op==="validateNotebookTable") return {valid:true};
+        if (op==="notebookParquet") {
+          // Parquet has no native 128-bit integer. Never let COPY round one.
+          if (types.some(type=>type==="HUGEINT" || type==="UHUGEINT"))
+            throw Error("Publish 128-bit Python integers as text to keep them exact in Parquet.");
+          return copyParquet("python.result");
+        }
+      }
+      return run(query,false,{python,capture:capture===true});
+    } finally {
+      connection.query("ROLLBACK");
+    }
+  }
+
+  function run({sql:input, guided = false, status:filter, inspectChecks = false, parameters, interactive}, dashboard = false, cell) {
     const start = performance.now();
     if (filter !== undefined && (guided !== true || !statusNames.includes(filter)))
       throw Error("Choose a valid status for the guided preview.");
     if (guided && parameters?.length) throw Error("Use parameters in the SQL editor or a SQL cell.");
     const editor=interactive===true && !guided && !dashboard;
-    const parsed = inspect(input, guided === true || editor ? catalogWidth : previewWidth, parameters, editor);
+    const limit=cell?.capture?maxColumns:guided===true || editor?catalogWidth:previewWidth;
+    const parsed = inspect(input,limit,parameters,editor,cell?.python);
     const {sql, depends, from, allColumns, values} = parsed;
     const preview = guided === true ? guidedPreview(from, allColumns, filter, inspectChecks===true) : null;
     const columns = preview?.columns ?? allColumns.slice(0,previewWidth);
     const fields = columns.map(([name]) => name), types = columns.map(([, type]) => type);
+    if (cell?.capture) {
+      const data=snapshot(parsed,fields,types);
+      const rows=data.rows.slice(0,previewSize).map(row=>row.map((v,i)=>display(v,types[i])));
+      return {fields,types,rows,more:data.rows.length>previewSize,snapshot:data,
+        ms:Math.round(performance.now()-start),depends};
+    }
     // Let DuckDB render exact decimals, timestamps, and nested types. Avoid
     // passing them through Arrow's JS numbers before the user sees them.
     const prepared = dashboard && gold.prepare(parsed);
@@ -562,10 +624,14 @@ import { dashboardGold } from "./dashboard-gold.js";
 
   function exportParquet({sql:input, parameters, interactive}) {
     const {sql, values, source} = validate(input, "gold", parameters, interactive===true);
-    // Export the original, full, typed query. The display projection and
-    // preview limit never enter COPY. Drop the write buffer even on failure.
+    return copyParquet("(\n" + sql + "\n)", values, source);
+  }
+
+  // Copy only a validated query or the fixed typed Python table. The preview
+  // limit never enters COPY. Drop the write buffer even on failure.
+  function copyParquet(relationSQL, values, source) {
     try {
-      queryWithValues("COPY (\n" + sql + "\n) TO '" + output + "' (FORMAT PARQUET)", values, source);
+      queryWithValues("COPY " + relationSQL + " TO '" + output + "' (FORMAT PARQUET)", values, source);
       return {bytes:db.copyFileToBuffer(output)};
     } finally {
       db.dropFile(output);
@@ -583,6 +649,8 @@ import { dashboardGold } from "./dashboard-gold.js";
         postMessage(result);
       } else if (status === "ready" && data.op === "run") {
         postMessage(run(data));
+      } else if (status === "ready" && (data.op==="notebook" || data.op==="validateNotebookTable")) {
+        postMessage(notebook(data));
       } else if (status === "ready" && data.op === "statements") {
         postMessage(preflight(data.sql,tokenOffsets(data.sql),validate));
       } else if (status === "ready" && data.op === "sessionView") {
@@ -601,8 +669,10 @@ import { dashboardGold } from "./dashboard-gold.js";
         postMessage({canonicalSql:sql, allColumns});
       } else if (status === "ready" && data.op === "profile") {
         postMessage(profile(data));
-      } else if (status === "ready" && data.op === "export") {
-        const result = exportParquet(data);
+      } else if (status === "ready" && (data.op==="export" || data.op==="notebookParquet")) {
+        if (data.op==="notebookParquet" && Object.keys(data).some(k=>k!=="op" && k!=="table"))
+          throw Error("Export only a published Python table.");
+        const result = data.op==="export" ? exportParquet(data) : notebook(data);
         postMessage(result, [result.bytes.buffer]);
       } else {
         throw Error("The worker isn't ready for that operation.");

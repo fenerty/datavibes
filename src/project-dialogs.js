@@ -1,6 +1,6 @@
 import { $, action, button, dismiss, download, field, modal, node, picker, problem, select, textbox } from "./ui.js";
 import { examples, maxProjectBytes, parseRecipe, projectDocument } from "./project.js";
-import { projectName } from "./workspace.js";
+import { projectName, hasPython } from "./workspace.js";
 import { folderPicker, matchSummary } from "./folder-picker.js";
 import {refreshFiles,reviewHeaders} from "./refresh-files.js";
 
@@ -33,6 +33,7 @@ function inventory(spec) {
   info.append(node("span",counts.join(" · ")));
   if (spec.jobs) info.append(note("Review job history and SQL checks before sharing. Checks run only when you choose Run now in Jobs."));
   if (spec.annotations) info.append(note("Descriptions, tags, and expectations are plain text. Review them before sharing."));
+  if (hasPython(w)) info.append(note("Notebook Python is saved as plain text. Review it before sharing. Variables, results and approval stay out of the project."));
   if (w?.organizer) info.append(note("Folder names, saved queries and unfinished edits are plain text. Opening the project never runs saved queries or notebook cells."));
   else if (w?.notebook) info.append(note("Notebook SQL and notes are plain text. Opening the project never runs its cells."));
   if (w) {
@@ -245,10 +246,10 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
     modal("Project",node("h3",state.project.name || (state.project.demo?"Cycling example":"Local workspace"),"projectName"),
       note(saving.description()));
     const menu=node("div",null,"menu");
-    if (!window.localJobs) menu.append(button("Home",home),button(saving.remembered?"Workspace preferences":"Remember workspace",remember));
+    if (!(window.localJobs || window.localNotebook)) menu.append(button("Home",home),button(saving.remembered?"Workspace preferences":"Remember workspace",remember));
     menu.append(button("Save project",saveProject),button("Open project",openProject),
       button("Version history",()=>openVersions()),
-      button("Autosave and recovery",()=>saving.settings()),...(window.localJobs?[]:[button("Recovery copies",()=>saving.copies())]),
+      button("Autosave and recovery",()=>saving.settings()),...((window.localJobs || window.localNotebook)?[]:[button("Recovery copies",()=>saving.copies())]),
       button(state.project.folder?"Manage folder":"Connect folder",()=>folder()),
       ...(state.project.folder?[button("Refresh folder",()=>folder(true))]:[]),
       ...(!state.project.demo && state.project.sources.some(s=>!s.pattern)?[button("Refresh files",replaceFiles)]:[]),
@@ -256,7 +257,7 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
         modal("Replace this session?",note("This clears the current workspace, including folders, saved queries, notebooks, dashboards and drafts."));
         action("Load example",()=>install(examples(),{replace:true}),"accent");
       }),button("Clear workspace",()=>{
-        modal("Clear workspace?",note(window.localJobs?"Remove the current workspace and stop file autosave. The approved local job, history and saved files remain available.":"Remove the current workspace and all unsaved changes from this tab. Source files and project files stay on disk. Clear stops automatic saving. Forget remembered workspaces in Home and delete recovery copies separately."));
+        modal("Clear workspace?",note((window.localJobs || window.localNotebook)?"Remove the current workspace and stop file autosave. Your saved files remain available.":"Remove the current workspace and all unsaved changes from this tab. Source files and project files stay on disk. Clear stops automatic saving. Forget remembered workspaces in Home and delete recovery copies separately."));
         action("Clear workspace",()=>{dismiss();reset();},"accent");
       }));
     $("content").append(menu);

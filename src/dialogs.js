@@ -56,7 +56,7 @@ export function dialogs(state, options) {
       node("h3","Start with your files"),
       note("Import CSV or Parquet into Bronze. Use Pipeline to prepare a Silver view and summarize it in Gold. Run previews after making changes. Save the project to keep your settings, drafts, and views."),
       node("h3","Privacy and limits"),
-      note(window.localJobs?"This temporary Jobs window has no crash recovery. Save edits to a file. Reviewed Python and dbt code runs with your permissions. Check where your job folder syncs.":"This early build is for public or synthetic data. The app runs in your browser without a remote query service. Autosave and crash recovery start off. Manage plain-text browser copies under Project → Recovery copies. Extensions, device caches and folder sync are outside the app’s control."),
+      note((window.localJobs || window.localNotebook)?"This temporary window has no crash recovery. Save edits to a file. Reviewed Python and dbt code runs with your permissions. Check where your job folder syncs.":"This early build is for public or synthetic data. The app runs in your browser without a remote query service. Autosave and crash recovery start off. Manage plain-text browser copies under Project → Recovery copies. Extensions, device caches and folder sync are outside the app’s control."),
       note("Queries have a 60-second timeout. Large scans, sorts, and exports may exceed memory. Exports run the full SQL again, so time-dependent results can change."),
       note("Engine · DuckDB "+(state.version || "starting")));
     action("Open-source notices",()=>download(binary("notices"),"datavibes-notices.txt"));

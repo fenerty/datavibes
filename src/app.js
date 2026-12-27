@@ -353,7 +353,7 @@ async function install(project,{
     builder.start();
   } else if (replace && project.demo && !expected) {
     state.drafts = demoQueries.map(d=>({...d,original:d.sql}));
-    selectDraft(0,true);
+    selectDraft(0,!window.localNotebook);
   } else if (current()) {
     queryTable();
   } else {
@@ -1019,6 +1019,7 @@ window.addEventListener("pagehide",()=>{recent.cancel();reset(false);});
 window.addEventListener("pageshow",event=>{if (event.persisted) {
   reset();
   if (local) showPanel("jobs");
+  else if(window.localNotebook) showPanel("notebook");
   else recent.start().catch(problem).finally(saving.discover);
 }});
 if (/Mac|iPhone|iPad/.test(navigator.platform)) {
@@ -1027,4 +1028,5 @@ if (/Mac|iPhone|iPad/.test(navigator.platform)) {
 }
 reset();
 if (local) showPanel("jobs");
+else if(window.localNotebook) install(examples(),{replace:true}).then(()=>showPanel("notebook")).catch(problem);
 else recent.start().catch(problem).finally(saving.discover);

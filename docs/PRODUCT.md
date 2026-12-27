@@ -32,9 +32,11 @@ Help a person find the right field in the catalog while typing. Run an explicitl
 
 Make failed and successful work easy to find in Query history. A person should be able to inspect a run, open exactly what ran in a new tab, repair an error, or measure a fresh plan against current inputs. Identify preview limits and separate estimates from actual operator counts. Keep input values and history out of project files and local checkpoints.
 
-## SQL notebook
+## Notebooks
 
 Create a named notebook from New or Workspace. Return to the active one via Notebook. A person can write a question in a text cell, compare several SQL approaches and inspect the results directly below each query. Keep the compact catalog and familiar shortcuts in reach. Give a failed cell focus, mark any skipped results stale and make it easy to fix and rerun. Saving the entire workspace keeps the working notes and unfinished SQL. A separate Save as view action adds a definition to Silver or Gold.
+
+Let people edit and exchange Python source from any notebook without installing a runtime. Run Python only in a dedicated [opt-in local window](PYTHON-NOTEBOOKS.md) with the user's interpreter. Keep the familiar cell controls, explicit code review, session variables, a bounded typed SQL exchange and a deliberate way to keep the published table as Parquet. Project files carry code without results or authority. Never require Python for the SQL experience.
 
 ## Pipeline builder
 

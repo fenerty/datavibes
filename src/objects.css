@@ -20,7 +20,13 @@
 .folder-toggle[aria-expanded=true]::before,#createObject::after,.file-link[aria-expanded=true]::before {transform:rotate(45deg);vertical-align:3px}
 #objectBody {padding:20px 26px;overflow-wrap:anywhere}
 .object-head {align-items:flex-start;flex-wrap:wrap}
-#versionHistory {margin-left:auto;flex:none}
+#gitChanges {margin-left:auto;flex:none}
+@media(max-width:550px) {
+  #objectPath {flex-basis:100%}
+  .object-head {gap:6px}
+  .object-head #gitChanges {margin-left:0}
+  .object-head :is(#gitChanges,#versionHistory,#createObject) {padding-inline:7px;font-size:12px}
+}
 #objectPath {flex-wrap:wrap;gap:2px 10px;min-height:32px}
 #objectPath button {padding:0;color:var(--blue);font-size:14px;text-align:left}
 #objectPath button::after {content:"/";color:var(--quiet);margin-left:10px}

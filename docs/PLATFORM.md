@@ -40,7 +40,9 @@ DuckDB-Wasm executes the local SQL in a single worker. You can test join cardina
 
 ## Can I use dbt or Python?
 
-Yes. Try the [four-order lab](JOBS-EXAMPLE.md) with [dbt and the DuckDB adapter](https://github.com/duckdb/dbt-duckdb). An agent can invoke [one reviewed Python script](PYTHON.md), import [compiled dbt SQL and compatible tests](DBT.md), run the job and publish an editable workspace. In **Jobs**, follow task dependencies, select a failing assertion, inspect current SQL and try a change. Each CLI job updates a local history file. There is no hosted orchestrator.
+Yes. For exploration, the [local notebook window](PYTHON-NOTEBOOKS.md) runs reviewed Python cells with state between runs. Choose a SQL result to send and publish a table back. A downloaded Parquet file can become Bronze. There is no managed runtime, remote compute, shared cluster, package installer or automatic Python execution on refresh.
+
+For repeatable jobs, try the [four-order lab](JOBS-EXAMPLE.md) with [dbt and the DuckDB adapter](https://github.com/duckdb/dbt-duckdb). An agent can invoke [one reviewed Python script](PYTHON.md), import [compiled dbt SQL and compatible tests](DBT.md), run the job and publish an editable workspace. In **Jobs**, follow task dependencies, select a failing assertion, inspect current SQL and try a change. Each CLI job updates a local history file. There is no hosted orchestrator.
 
 Python runs in your own interpreter. It can access files, credentials and the network with your privileges. The optional [Jobs window](LAUNCHER.md) runs reviewed Python and a native dbt build in temporary working directories. Jinja and project hooks run with that same trust. You install packages separately. A materialized output starts a new column lineage boundary. Job records can show the declared inputs to a Python task but cannot determine what arbitrary Python did with each column. The browser runs local SQL only.
 

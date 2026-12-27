@@ -2,7 +2,7 @@ import { $, action, button, dialogSignal, modal, node, picker, problem } from ".
 import { folderPicker, listFiles } from "./folder-picker.js";
 
 // A path under a shared domain cannot isolate IndexedDB or file capabilities.
-export const isolated=window.top===window && !window.localJobs && [
+export const isolated=window.top===window && !(window.localJobs || window.localNotebook) && [
   "https://datavibes.apf.fyi","http://datavibes.localhost:41731"
 ].includes(location.origin);
 const reusable=isolated && typeof window.showOpenFilePicker==="function";

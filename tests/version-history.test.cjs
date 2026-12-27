@@ -5,7 +5,7 @@ const path=require("node:path");
 const {pathToFileURL}=require("node:url");
 const {chromium}=require("playwright");
 const {captureObjects}=require("../scripts/capture-objects.cjs");
-const {versionItems,readArchive,changedSpan}=require("../src/version-source.js");
+const {versionItems,readArchive,changedSpan,describeSource}=require("../src/version-source.js");
 const {objectIdentity}=require("../src/identity.js");
 
 test("source versions use saved SQL, typed definitions and validated document fields only",()=>{
@@ -29,8 +29,32 @@ test("source versions use saved SQL, typed definitions and validated document fi
   assert.throws(()=>read(first,first));
   assert.throws(()=>read({...first,id:"-".repeat(36)}));
   assert.throws(()=>read({...first,type:"Python"}));
-  assert.throws(()=>read({...first,type:"Notebook",source:{name:"A",active:0,cells:[{type:"python",source:"1"}]}}));
+  assert.throws(()=>read({...first,type:"Notebook",source:{name:"A",active:0,cells:[{type:"scala",source:"1"}]}}));
   assert.deepEqual(changedSpan("x\ny\nz","x\nz"),[[["x"],["y"],["z"]],[["x"],[],["z"]]]);
+});
+
+test("source history tracks Python edits by cell identity without restoring runtime state",()=>{
+  const book={name:"Rides",active:2,cells:[{type:"text",source:"## Totals"},
+    {type:"sql",source:"SELECT 91 AS miles"},{type:"python",source:"miles = sql_rows[0]['miles']"}]};
+  const w={drafts:[],notebook:book},identity=objectIdentity();
+  const before=versionItems(w,identity)[0];
+  const cell=book.cells[2];
+  cell.source+="\nmiles / 7";
+  Object.assign(cell,{trusted:true,session:"PRIVATE_ID",table:["PRIVATE_ROW"],output:"PRIVATE_RESULT"});
+  const after=versionItems(w,identity)[0];
+  assert.deepEqual(after.cellIds,before.cellIds);
+  assert.equal(after.source.active,0);
+  assert.equal(after.source.cells[2].source,cell.source);
+  assert.match(describeSource(after),/Cell 3 · PYTHON\nmiles =/);
+  assert.deepEqual(changedSpan(describeSource(before),describeSource(after))[1][1],["miles / 7"]);
+  assert.doesNotMatch(JSON.stringify(after),/PRIVATE|trusted/);
+  const archive=item=>readArchive(JSON.stringify({format:"datavibes-source-v1",items:[item]}));
+  const raw=structuredClone(after);
+  Object.assign(raw.source.cells[2],{runOnOpen:true,token:"PRIVATE_KEY",output:"PRIVATE_ROWS"});
+  assert.deepEqual(archive(raw),[after]);
+  assert.throws(()=>archive({...raw,cellIds:[...raw.cellIds.slice(0,2),raw.id]}),/cell ID/);
+  raw.source.cells[2].type="shell";
+  assert.throws(()=>archive(raw),/workspace/);
 });
 
 async function setup(t){

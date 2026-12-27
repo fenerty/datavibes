@@ -96,11 +96,15 @@ export function enhanced(w) {
   return !!w && (w.identity!==undefined || w.drafts.some(d=>d.viz) || versionedObjects(w).some(item=>item.viz));
 }
 
+export function hasPython(w) {
+  return !!w && [w.notebook,...(w.organizer?.notebooks || [])].some(b=>b?.cells.some(c=>c.type==="python"));
+}
+
 export function readNotebook(value) {
   const book=record(value);
   const cells=list(book.cells,maxNotebookCells,1).map(cell=>{
     record(cell);
-    const next={type:choice(cell.type,["sql","text"]),source:text(cell.source)};
+    const next={type:choice(cell.type,["sql","text","python"]),source:text(cell.source)};
     return next.type==="sql"?readViz(cell,next):next;
   });
   const notebook={name:notebookName(book.name),cells,active:position(book.active,cells.length)};

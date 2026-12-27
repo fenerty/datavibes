@@ -68,6 +68,21 @@ Star queries, notebooks and dashboards in **Workspace** to find them under **Fav
 - Choose **Download object** or **Download version** to review and save source to a `.version.json` file. When history is off, start with **Export source**. Choose **Import version** to inspect one file or compare two by document ID without saving history. Select an object to restore as a copy. Dashboards need compatible Gold fields. Check SQL references before running any copied code.
 - Source files can reveal private information through names, folder paths inside the project, SQL, chart fields and notes. They omit working query edits, file connections, query results, parameter values and dashboard publication settings.
 
+### Review changes with local Git
+
+Under **Workspace → Git changes**, select a base, inspect the file changes and choose which documents to include. The first patch starts from an empty folder. Later, compare with the matching saved version or the previous Git base. Choose **Review patch → Download patch**. Save the full project after your first patch so document IDs survive reopening. See the [Cycling example](site/guide/index.html#git-review).
+
+Keep downloads outside Git. Use a dedicated, clean local repository you control with LF files, no linked folders, filters, hooks or automatic conversions. For a new repository, run `git init` in an empty directory and `git config --local core.autocrlf false` there. From a trusted Datavibes source checkout with Node installed, substitute absolute paths for REPO and PATCH. Stop on **any** error. Keep both paths unchanged during review and application.
+
+```sh
+node cli/check-patch.cjs "REPO" "PATCH"
+git -C "REPO" apply --check "PATCH"
+git -C "REPO" apply "PATCH"
+git -C "REPO" status --short
+```
+
+The local checker verifies paths and the old file contents of changes. [Git apply](https://git-scm.com/docs/git-apply) updates the working tree. Inspect the changed files in your Git client before staging or committing. **Download base** keeps the selected changes together with unchanged objects from the previous base. Save this private file outside the repository for the next comparison. If your checkout diverges, reconcile it before generating another patch. Datavibes does not connect to a remote or read Git history.
+
 ## Write and revisit SQL
 
 In the cycling example, choose **New → SQL query**. Try this query, or follow the [illustrated walkthrough](https://datavibes.apf.fyi/guide/#editor).
@@ -89,14 +104,24 @@ Choose **Number** beside **max_miles**, enter **15** and press **Run**. Look for
 - **Save query** saves the full document and parameter types. **Compare** and **Restore saved SQL** include type changes. Download the entire workspace or remember it to keep the definitions across visits. Re-enter values after closing the document or reopening the workspace. Parameter values are excluded from the project. A full Parquet export can contain them.
 - **Query history** lists the latest 100 editor and notebook runs in this session. Search by SQL or source. In Query details, choose **Show all … runs** to see identical SQL across saved names and notebooks. Remove **Same SQL ×** to return to the list. You can filter by status and select a run for details. **Open in editor** opens the exact statement in a fresh draft. **Measure plan** reruns it on the current data with fresh parameter values. The plan distinguishes actual rows from estimates. **Clear history** leaves your open work intact. Opening a different workspace or closing the browser tab clears history.
 
-## Work in a SQL notebook
+## Work in a notebook
 
 Choose **New → Notebook**. Name it, press Enter and run `SELECT * FROM gold.weekly_miles` in the cycling example. Add SQL with **+ Code** or write a note with **+ Text**. [Compare the three ways of counting rides](https://datavibes.apf.fyi/guide/#notebook) in the visual guide.
 
-- **Ctrl+Enter** or **⌘+Enter** runs the current cell. **Shift+Enter** runs and advances. **Run all** runs nonempty SQL cells in order until the first error or **Stop**. A skipped previous result is marked stale.
+- **Ctrl+Enter** or **⌘+Enter** runs the current cell. **Shift+Enter** runs and advances. **Run all** runs nonempty code cells in order until the first error or **Stop**. A skipped previous result is marked stale.
 - The cell menu moves, inserts and deletes cells. Use **Save as view** to create a Silver or Gold definition from a query. The ordinary **Save** action keeps the notebook in your project.
-- Run a range from the cell menu, navigate to a failure from the outline and rerun from the repaired cell. Text cells render a limited Markdown subset. Notebook import and download use SQL and Markdown sources in .ipynb format. Outputs and executable content from other languages are never loaded.
+- Run a range from the cell menu, navigate to a failure from the outline and rerun from the repaired cell. Text cells render a limited Markdown subset. Notebook import and download use SQL, Python and Markdown sources in .ipynb format. Outputs are ignored. Imports never run.
 - Return to the current notebook with **Notebook** or choose another in **Workspace**. Each project supports up to 12 notebooks with up to 100 cells of 16,000 characters each. Switching notebooks clears previous results. Use one read-only SELECT or WITH statement per SQL cell. Every preview shows up to 200 rows. Large runs can clear earlier previews to limit memory. Run a cell again to see its results.
+
+### Optional local Python
+
+Select **Python** in a code cell to write and save it anywhere. Running Python requires a dedicated [local notebook window](docs/PYTHON-NOTEBOOKS.md). From a trusted, built checkout, choose your own absolute interpreter path and run
+
+```sh
+node cli/datavibes.cjs notebook --trust --python "PATH_TO_PYTHON"
+```
+
+The first approved run starts Python with your operating system permissions, including file and network access. Review every cell. To try the [Cycling notebook](https://datavibes.apf.fyi/guide/#native-python), use **⋯ → Run for Python** in a SQL cell, work with `sql_rows` in Python, then `publish(rows)` and query `python.result` in SQL. **Python · Ready** offers restart, clear outputs and a complete Parquet download. The standard browser app has no interpreter connection.
 
 ## Explore the catalog
 
@@ -265,7 +290,7 @@ Folder CSV expects consistent line endings within each file. Quoted empty text a
 
 The full workspace includes saved view definitions, visual settings, active step or editor selection, and original and edited SQL, including inactive drafts. Editing an earlier step keeps the prior downstream workflow under **Other pipelines**. Each download is a separate snapshot. All automatic saving options start off.
 
-Project files are plain text, limited to 2 MB. They omit source files, rows, and cached results. Names, patterns, filters, SQL, and catalog annotations can still contain private values. Saving only definitions keeps views, schemas, and any annotations, and leaves out dashboards, export settings, visual steps, and drafts. This build reads versions 1–15. Version 15 supports chart preferences and revision IDs. Version 14 preserves required export rules. Version 13 records dashboard pages or explicit filter targets, including saved export targets. Version 12 records renamed fields or a grouped join setting. Version 11 keeps query and notebook parameter definitions. Without those features, a full workspace with folders, named queries, multiple notebooks or the Workspace browser open uses version 10. Other saves keep the earliest applicable version, including version 9 for a single notebook. Definitions-only saves omit workspace items and jobs. Opening or recovering a project never runs named queries or notebook cells. Check the full workspace for private names, checks and run details before sharing.
+Project files are plain text, limited to 2 MB. They omit source files, rows, and cached results. Names, patterns, filters, code, and catalog annotations can still contain private values. Saving only definitions keeps views, schemas, and any annotations, and leaves out dashboards, export settings, visual steps, and drafts. This build reads versions 1–16. Version 16 stores Python cell source as plain text. Version 15 supports chart preferences and revision IDs. Version 14 preserves required export rules. Version 13 records dashboard pages or explicit filter targets, including saved export targets. Version 12 records renamed fields or a grouped join setting. Version 11 keeps query and notebook parameter definitions. Without those features, a full workspace with folders, named queries, multiple notebooks or the Workspace browser open uses version 10. Other saves keep the earliest applicable version, including version 9 for a single notebook. Definitions-only saves omit workspace items and jobs. Opening or recovering a project never runs named queries or notebook cells. Check the full workspace for private names, checks and run details before sharing.
 
 ## Protect work as you edit
 

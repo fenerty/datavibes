@@ -21,7 +21,7 @@ export function parameterBar(root,changed) {
     }
     const names=new Set();
     for (const item of document.cells || [document]) {
-      if (item.type==="text") continue;
+      if (item.type && item.type!=="sql") continue;
       const sql=item.source??item.sql;
       let entry=cache.get(item);
       if (entry?.sql!==sql) {

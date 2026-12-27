@@ -241,7 +241,7 @@ export function recentWorkspaces(state,{objects,saving,form,snapshot,install}) {
     return install(examples(),{replace:true});
   }
   $("home").onclick=()=>home();
-  if (window.localJobs) {
+  if ((window.localJobs || window.localNotebook)) {
     $("home").hidden=true;
     const logo=node("div",null,"brand vibeType");
     logo.append(...$("home").childNodes);

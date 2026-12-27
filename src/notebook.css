@@ -64,7 +64,24 @@
 .nb-run:disabled {cursor:default}
 .nb-more {font-size:18px;line-height:1}
 .nb-cell .codebox {border:0;box-shadow:none;border-radius:0 0 7px 7px;min-height:42px;max-height:420px}
-.nb-cell[data-type="sql"] :is(.nb-strip,.codebox) {background:color-mix(in srgb,var(--blue) 3%,var(--surface))}
+.nb-cell:not([data-type="text"]) :is(.nb-strip,.codebox) {background:color-mix(in srgb,var(--blue) 3%,var(--surface))}
+#nbPython {font-size:12px;white-space:nowrap;display:flex;align-items:center;gap:6px}
+#nbPython::before {content:"";width:7px;height:7px;border-radius:50%;background:var(--quiet)}
+#nbPython.connected::before {background:var(--teal)}
+.nb-stdout,.pythonSource {margin:0;white-space:pre-wrap;font:13px/1.6 var(--mono);overflow-wrap:anywhere;overflow:auto;max-height:220px}
+#dialog:has(.pythonReview) :is(h3,p) {overflow-wrap:anywhere}
+#dialog:has(.pythonReview) #actions {flex-wrap:wrap}
+.pythonReview {max-height:42vh;overflow:auto}
+.pythonReview pre.pythonSource {max-height:none}
+.pythonReview strong {display:block;margin:12px 0 4px}
+.nb-cell[data-type="python"] .nb-strip {min-height:36px}
+.nb-cell .nb-status {overflow-wrap:anywhere;min-width:0}
+.nb-cell .nb-strip select {flex:none}
+@media(max-width:760px) {
+  .nb-head:has(#nbPython:not([hidden])) {flex-wrap:wrap}
+  #nbPython {order:1;flex-basis:100%;justify-content:flex-start;min-height:25px;padding-block:3px}
+  .nb-cell[data-type="python"] .nb-strip select {width:76px}
+}
 .nb-cell .codebox pre,.nb-cell textarea {padding:5px 10px 12px;font:13px/21px var(--mono);border:0}
 .nb-lines {text-align:right;min-width:42px;color:var(--quiet)}
 .nb-syntax,.nb-cell textarea {width:100%;height:100%;position:absolute;inset:0;overflow:auto}
