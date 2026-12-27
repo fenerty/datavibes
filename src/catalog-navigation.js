@@ -1,4 +1,4 @@
-import {$,button} from "./dom.js";
+import {$,button,node} from "./dom.js";
 import {keyOf} from "./project.js";
 
 // One result per relation. Prefer an exact column match over a substring
@@ -36,7 +36,8 @@ const labels={columns:"Overview",lineage:"Lineage",quality:"Quality",profile:"Pr
 
 // A short, session-only trail for following links across relations and
 // returning from a specific rule, SQL draft or chart. Never restore results.
-export function catalogNavigation({state,drawCatalog,showPanel,openQuery,boards,busy}) {
+export function catalogNavigation({state,drawCatalog,showPanel,openQuery,boards,busy,
+  snapshot,identity,runBatch,openRun,openWorkflow}) {
   let field,selected,trail=[];
   function reset() {
     selected=field=undefined;
@@ -85,12 +86,33 @@ export function catalogNavigation({state,drawCatalog,showPanel,openQuery,boards,
       return back;
     }
     function inspectQuery(draft,run,check) {
-      const from={...origin(),column:check.column,rule:check.type};
-      openQuery(draft,run);
+      const from=check?{...origin(),column:check.column,rule:check.type}:origin();
+      // Opening a saved source always makes a new draft. Even an equal
+      // query in another tab can have its own input types and values.
+      openQuery(draft,run,!check);
       if (state.drafts[state.active]?.sql===draft.sql) {
         const back=returnFrom($("context"),from);
         if (run) back.focus();
       }
+    }
+    function inspectTask(item) {
+      const from=origin();
+      if(item.run) openRun(item.run.id,item.index);
+      else openWorkflow(item.job.id,item.task.id);
+      returnFrom($("jobsBody"),from);
+    }
+    function lineageTrail(){
+      if(!trail.length) return;
+      const path=node("div",null,"lineageTrail");
+      path.setAttribute("aria-label","Lineage path");
+      const label=item=>item.key+(item.column?"."+item.column:"");
+      trail.forEach((item,i)=>{
+        path.append(button(label(item),()=>{
+          if(!busy()) visit(trail.splice(i)[0]);
+        },"catalogText"),node("span","›"));
+      });
+      path.append(node("strong",label(origin())));
+      return path;
     }
     async function inspectChart({board,index,kind}) {
       const from=origin();
@@ -110,6 +132,7 @@ export function catalogNavigation({state,drawCatalog,showPanel,openQuery,boards,
       target.scrollIntoView({block:"nearest"});
     }
     return {column:field,rule,selectColumn:name=>{field=name;},follow,inspectQuery,inspectChart,
+      snapshot,identity,runBatch,inspectTask,lineageTrail,
       back:trail.length?backLink(trail.at(-1),()=>{if (!busy()) visit(trail.pop());}):null};
   }
   return {reset,start,context};

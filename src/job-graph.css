@@ -34,4 +34,4 @@
   border-radius:5px 5px 0 0; background:currentColor;
 }
 .jobNodeType {color:var(--quiet)}
-.jobNodeType small {margin-left:auto;font:400 12px/17px var(--ui);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.jobNodeType small {margin-left:auto;flex-shrink:0;font:400 12px/17px var(--ui);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

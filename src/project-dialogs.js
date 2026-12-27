@@ -28,9 +28,11 @@ function inventory(spec) {
   if (w?.boards) counts.push(count(w.boards.items.length,"dashboard"));
   const exports=w?.boards?.items.filter(b=>b.exportSettings).length;
   if (spec.jobs?.runs.length) counts.push(count(spec.jobs.runs.length,"job run"));
+  if (spec.jobs?.workflows?.length) counts.push(count(spec.jobs.workflows.length,"saved job"));
   if (spec.jobs?.checks.length) counts.push(count(spec.jobs.checks.length,"SQL check"));
   if (exports) counts.push(count(exports,"saved export"));
   info.append(node("span",counts.join(" · ")));
+  if (spec.jobs?.workflows?.length) info.append(note("Saved jobs stay idle when opening a project. Review tasks and source revisions before running them."));
   if (spec.jobs) info.append(note("Review job history and SQL checks before sharing. Checks run only when you choose Run now in Jobs."));
   if (spec.annotations) info.append(note("Descriptions, tags, and expectations are plain text. Review them before sharing."));
   if (hasPython(w)) info.append(note("Notebook Python is saved as plain text. Review it before sharing. Variables, results and approval stay out of the project."));
@@ -92,8 +94,9 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
     },"accent");
     function refresh() {
       try {
-        const {spec,json}=build();
+        const {spec,json,omittedRuns}=build();
         content.replaceChildren(inventory(spec),
+          ...(omittedRuns?[note("The oldest "+(omittedRuns===1?"run is":omittedRuns+" runs are")+" omitted from this copy to stay within 2 MB. All job definitions are included.")]:[]),
           note(spec.sample?"The cycling files reconnect automatically.":spec.inputs.some(t=>t.pattern)?
             "Includes filename patterns and matching rules. Reconnect the folder once on open. Any separate files still need individual selection.":spec.inputs.length?
             "Keep your files separately. Reconnect them or choose new exports next time.":"You can reopen this project without source files."),

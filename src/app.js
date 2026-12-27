@@ -79,7 +79,9 @@ const openQuality=(key,column,rule)=>explorer.start(key,"quality",column,rule);
 const boards=dashboards(state,{table,install,updateTabs:()=>objects.updateTabs(),queryBatch,openQuery,openQuality,show:()=>showPanel("dashboard"),changed:saving.changed,
   checkpoint,beforeDelete:(type,item)=>versions.beforeDelete(type,item),openVersions,
   destination:()=>objects.destination(),stop:()=>job?.close(),startPipeline:()=>$("pipeline").click(),saveProject:form.saveProject,snapshot});
-const explorer=catalogNavigation({state,drawCatalog,showPanel,openQuery,boards,busy:()=>!!job});
+const explorer=catalogNavigation({state,snapshot,identity,runBatch,
+  openWorkflow(id,task){showPanel("jobs");jobs.openWorkflow(id,task);},
+  openRun(id,index){showPanel("jobs");jobs.openRun(id,index);},drawCatalog,showPanel,openQuery,boards,busy:()=>!!job});
 const builder = pipeline(state,{execute,install,dropResult,showSQL,enterEditor:()=>showPanel("editor"),
   openProject:form.saveProject,showLineage:key=>{state.selected=key;drawCatalog();showPanel("lineage");},
   importFiles:form.importFiles,createDashboard:boards.create});
@@ -115,7 +117,7 @@ async function taskInputs(sql,target) {
   if (target) checkEdges(state.catalog,target,depends);
   return depends;
 }
-const jobs=createJobs(state,{local,run:attempts.perform,taskInputs,install,changed:saving.changed,
+const jobs=createJobs(state,{local,openSource:objects.openSource,snapshot,identity,runBatch,run:attempts.perform,taskInputs,install,changed:saving.changed,
   stop(){attempts.stop();job?.close();},choose,openQuery,
   openQuality,
   load:()=>openHistory(state,()=>{jobs.show();saving.changed();})});
@@ -288,7 +290,7 @@ async function install(project,{
     // Preserve document identity for in-memory parameters. Rebind the
     // pipeline and discard old results, without serializing input values.
     if (sameProject) restored.drafts=state.drafts;
-    if (replace) attempts.reset();
+    if (replace) {attempts.reset();jobs.resetEvidence();}
     if (replace && !sameProject) {
       state.lastFullSQL=null;
       versions.reset();

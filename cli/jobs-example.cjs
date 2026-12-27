@@ -2,10 +2,12 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 // Source files only. The CLI task or a confirmed launcher run prepares Bronze.
-function jobsExample(dir, project, write) {
+function jobsExample(dir, project, write, example="jobs") {
   project.name = "Order totals";
-  for (const folder of ["models","tests"]) fs.mkdirSync(path.join(dir, folder));
-  write("prepare.py", `"""Write one line per item sold. The first argument is the staged output."""
+  const python=[{file:"prepare.py",table:"bronze.orders",format:"parquet"}];
+  const source=example==="dbt-job"?"data/orders.parquet":"data/python/orders.parquet";
+  if(example==="dbt-job") project.inputs.push({name:"orders",file:source});
+  else write("prepare.py", `"""Write one line per item sold. The first argument is the staged output."""
 import sys
 import duckdb
 
@@ -22,6 +24,11 @@ with duckdb.connect() as db:
     """)
     orders.write_parquet(sys.argv[1])
 `);
+  if(example==="python-job"){
+    write("datavibes.job.json",JSON.stringify({version:2,name:"Prepare orders",python},null,2)+"\n");
+    return;
+  }
+  for (const folder of ["models","tests"]) fs.mkdirSync(path.join(dir, folder));
   write("dbt_project.yml", `name: order_lab
 version: '1.0'
 config-version: 2
@@ -40,7 +47,7 @@ flags:
   write("models/order_totals.sql", `select order_id,
        sum(quantity)::integer as units,
        sum(quantity * unit_price)::decimal(12, 2) as order_total
-from read_parquet('data/python/orders.parquet')
+from read_parquet('${source}')
 group by order_id
 `);
   write("models/schema.yml", `version: 2
@@ -78,13 +85,12 @@ where a.copies is distinct from 1 or r.order_id is null
    or a.units is distinct from r.units or a.total is distinct from r.total
 `);
   write("datavibes.job.json", JSON.stringify({
-    version:1, name:"Order refresh",
-    python:[{file:"prepare.py",table:"bronze.orders",format:"parquet"}],
+    ...(example==="dbt-job"?{version:2,name:"Build order totals"}:{version:1,name:"Order refresh",python}),
     dbt:{profile:"order_lab",files:["dbt_project.yml","models/order_totals.sql","models/schema.yml",
       "tests/order_totals_match.sql","dbt.json"]}
   },null,2)+"\n");
   write("dbt.json", JSON.stringify({
-    parquet:{"data/python/orders.parquet":"bronze.orders"},
+    parquet:{[source]:"bronze.orders"},
     models:{"model.order_lab.order_totals":"gold.order_totals"}
   },null,2)+"\n");
 }

@@ -34,13 +34,13 @@ function invoke({dir, executable, profile, signal}, home) {
     // removing any private files or letting the caller discard the stage.
     let failed = false;
     child.on("error", () => { failed = true; });
-    child.once("close", code => resolve(!failed && code === 0));
+    child.once("close", (code,signal) => resolve(failed || signal ? null : code));
   });
 }
 
 // Only called on a fresh, explicitly authorized stage. Native dbt runs
 // with the caller's privileges, including any hooks in the reviewed code.
-async function buildDbt({dir, executable, profile, signal}) {
+async function buildDbt({dir, executable, profile, signal, onResults}) {
   if (!validProfile(profile)) throw Error("Invalid local dbt profile name.");
   if (!executable) throw Error("Choose a trusted Python interpreter for dbt.");
   interpreter(dir, executable);
@@ -53,8 +53,12 @@ async function buildDbt({dir, executable, profile, signal}) {
     const local = {type:"duckdb", path:":memory:", threads:1};
     fs.writeFileSync(path.join(home, "profiles.yml"),
       JSON.stringify({[profile]:{target:"local", outputs:{local}}}), {flag:"wx", mode:0o600});
-    const completed = await invoke({dir, executable, profile, signal}, home);
-    if (!completed || signal?.aborted) throw Error();
+    const code = await invoke({dir, executable, profile, signal}, home);
+    // A failing test can make dbt exit nonzero while still producing valid
+    // evidence. Never read a pre-existing target or an interrupted build.
+    if (signal?.aborted || !Number.isInteger(code)) throw Error();
+    onResults?.();
+    if (code !== 0) throw Error();
     input(dir, "target/manifest.json", 32_000_000);
     input(dir, "target/run_results.json", 16_000_000);
   } catch {

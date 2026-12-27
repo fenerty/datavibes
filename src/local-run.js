@@ -1,12 +1,22 @@
 import {$,action,button,dismiss,modal,node,picker,problem} from "./ui.js";
 import {addRun,readHistory} from "./job-model.js";
 import {parseRecipe} from "./project.js";
+import {jobGraph,types} from "./job-graph.js";
 import {originalId} from "./job-session.js";
 
 // Present only in the launcher. The fixed job is independent of any project
 // or history the user may open in this workspace.
 export function localRun(host,{install,lock,unlock}) {
-  const {name,folder,steps,definitions,inputs,runs}=host.info;
+  const {name,folder,steps,definitions,inputs,runs,dbt=true,fingerprint}=host.info;
+  const mode=steps.length?(dbt?"Python and dbt":"Python"):"dbt";
+  const revision=fingerprint?.slice(0,12);
+  const stages=steps.map(step=>({...step,kind:"python",name:step.file,stage:step.format.toUpperCase()+" output"}));
+  if(dbt) stages.push({kind:"dbt",name:"dbt build",stage:"Models and tests"});
+  stages.push({kind:"sql",name:"Validate workspace",stage:"DuckDB"});
+  // The reviewed plan runs serially. These edges show execution order,
+  // distinct from table references observed by the SQL worker.
+  stages.forEach((stage,i)=>Object.assign(stage,{taskId:String(i),after:i?[String(i-1)]:[]}));
+  let selected=stages[0];
   let records=readHistory({version:1,runs}), latest, message="",running=false;
   const note=node("p",null,"jobHint");
   note.setAttribute("role","status");
@@ -32,12 +42,52 @@ export function localRun(host,{install,lock,unlock}) {
       item.append(node("strong","Python"),node("code",file+" → "+table));
       list.append(item);
     }
-    for (const [kind,text] of [["dbt build","Models and tests · DuckDB in memory"],["SQL","Check tables, expectations and dashboards"]]) {
+    const checks=[["SQL","Check tables, expectations and dashboards"]];
+    if(dbt) checks.unshift(["dbt build","Build models and run tests in DuckDB"]);
+    for (const [kind,text] of checks) {
       const item=node("li");
       item.append(node("strong",kind),node("span",text));
       list.append(item);
     }
     return list;
+  }
+  function design(container){
+    const inspector=node("section",null,"jobInspector");
+    inspector.setAttribute("aria-label","Task details");
+    const pick=task=>{
+      selected=task;
+      const fields=node("dl");
+      function field(label,value){
+        const dd=node("dd");
+        dd.append(node("span",value,"jobKey"));
+        fields.append(node("dt",label),dd);
+      }
+      field("Type",types[task.kind]);
+      if(task.file){
+        field("Script",task.file);
+        field("Inputs",task.inputs.join(", ") || "No Bronze inputs");
+        field("Output",task.table+" · "+task.format.toUpperCase());
+      }
+      if(task.kind==="dbt"){
+        field("Command","dbt build");
+        field("Target","DuckDB · In memory");
+      }
+      if(task.after.length) field("Runs after",stages[task.after[0]].name);
+      if(revision) field("Plan revision",revision);
+      const hint=task.kind==="python"?"Runs once with your local interpreter. The script writes a new Bronze table.":
+        task.kind==="dbt"?"Runs a fresh build and tests. SQL replay is recorded separately.":
+        "Checks the staged tables, quality rules, assertions and dashboards before saving a result.";
+      inspector.replaceChildren(node("h3","Task details"),node("strong",task.name),fields,node("p",hint,"jobHint"),
+        node("p","To change a task, edit the files on disk, review them and relaunch.","jobHint"));
+      inspector.scrollTop=0;
+    };
+    const graph=jobGraph(stages,selected,pick);
+    pick(selected);
+    const split=node("div",null,"jobSplit wfDesign");
+    split.append(graph,inspector);
+    const title=node("h3","Tasks");
+    title.append(node("span",stages.length,"catalogCount"));
+    container.replaceChildren(title,split);
   }
   function confirm(label,id,handler) {
     action("Cancel",dismiss);
@@ -49,11 +99,11 @@ export function localRun(host,{install,lock,unlock}) {
   }
   function review() {
     const inventory=node("details",null,"projectReview");
-    inventory.append(node("summary","Job files"),node("pre",
+    inventory.append(node("summary","Job files"+(revision?" · Revision "+revision:"")),node("pre",
       ["Definitions",...definitions,...(inputs.length?["","Inputs",...inputs]:[])].join("\n"),"readout"));
     modal("Run local job?",node("h3",name,"projectName"),plan(),
-      node("p","This uses the latest inputs in "+folder+" and the reviewed files on disk. Edits in this window stay separate."),
-      node("p","Python and dbt run with your account’s file and network access. Only run code you trust."),
+      node("p","This uses the latest inputs in "+folder+" and the reviewed files on disk. Edits in this window stay separate.","jobLocation"),
+      node("p",mode+(mode==="Python and dbt"?" run":" runs")+" with your account’s file and network access. Only run code you trust."),
       node("p","A successful run saves a new project and copies of its Bronze tables under runs/. Run history is saved in the job folder."),inventory);
     confirm("Run job","confirmJob",execute);
   }
@@ -109,5 +159,5 @@ export function localRun(host,{install,lock,unlock}) {
     if (running) note.textContent=e.detail+"…";
   });
   update();
-  return {name,plan,note,open,review,add,get runs(){return records;}};
+  return {name,mode,design,plan,note,open,review,add,get runs(){return records;}};
 }

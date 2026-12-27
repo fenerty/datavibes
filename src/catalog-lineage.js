@@ -1,8 +1,10 @@
 import {$,button,field,node,select} from "./dom.js";
 import {keyOf} from "./project.js";
 import {catalogImpact} from "./catalog-impact.js";
+import {showImpact} from "./impact-panel.js";
 
-export function lineage({inspect,t,state,follow,showPanel,column,inspectChart,source},labels) {
+export function lineage(context,labels) {
+  const {inspect,t,state,follow,showPanel,column,inspectChart,source,lineageTrail}=context;
   const toolbar = node("div",null,"catalogRow");
   const selected = t.columns.some(([key])=>key===column) ? column : "";
   const picker = select([["","All columns"],...t.columns.map(([key])=>[key,key])],selected);
@@ -86,6 +88,8 @@ export function lineage({inspect,t,state,follow,showPanel,column,inspectChart,so
   }
   counts.append(node("strong","Downstream"));
   count(new Set(outputs.map(item=>item.table)).size+trace.related.length,"view",trace.related.length);
+  const path=lineageTrail();
+  if(path) inspect.append(path);
   inspect.append(toolbar,counts,graph);
   if (!trace.complete) inspect.append(node("p",
     "Partial lineage. Some expressions could not be resolved. Check the SQL for other inputs.","catalogCaution"));
@@ -138,7 +142,9 @@ export function lineage({inspect,t,state,follow,showPanel,column,inspectChart,so
     const path=[item.name,item.page,item.title].filter(Boolean).join(" / ");
     return entry(path,(kind[item.kind] || "Chart")+" · "+detail(item)+suffix,()=>inspectChart(item));
   });
-  if (areas.childElementCount) inspect.append(areas);
+  areas.hidden=!areas.childElementCount;
+  inspect.append(areas);
+  showImpact(context,{trace,counts,areas,entry,table:key,column:selected || undefined});
   if (trace.related.length) {
     const more=node("details",null,"projectReview impactRelated");
     more.append(node("summary","Other dependent views · "+trace.related.length),

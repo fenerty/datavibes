@@ -1,0 +1,90 @@
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const {randomUUID}=require("node:crypto");
+const {workflowOrder,readWorkflow,readWorkflows,workflowSources,workflowInputs}=require("../src/workflow-model.js");
+const {versionItems}=require("../src/version-source.js");
+const {objectIdentity}=require("../src/identity.js");
+const {readJobs}=require("../src/job-model.js");
+
+const task=(name,overrides={})=>({id:randomUUID(),name,kind:"sql",target:"bronze.rides",
+  revision:"a".repeat(64),after:[],condition:"success",retries:0,delayMs:0,...overrides});
+const job=(tasks,name="Daily rides")=>({id:randomUUID(),name,tasks});
+const pinned=source=>task(source.name,{kind:source.kind,target:source.target,revision:source.revision});
+
+test("saved jobs preserve display order and validate the entire dependency graph on load",()=>{
+  const ingest=task("Scan"),quality=task("Quality",{kind:"quality",after:[ingest.id]});
+  const report=task("Count",{after:[quality.id]}),checks=job([report,quality,ingest]);
+  const daily=job([task("Scan")],"Monthly count");
+  const value={checks:[],runs:[],workflows:[checks,daily]};
+  assert.deepEqual(readJobs(JSON.parse(JSON.stringify(value))),value);
+  assert.deepEqual(workflowOrder(checks.tasks),[ingest,quality,report]);
+  assert.throws(()=>readWorkflows([checks,checks]),/distinct/);
+  assert.throws(()=>readWorkflows([checks,job([ingest]," DAILY RIDES ")]),/distinct/);
+  assert.throws(()=>readWorkflow(job([quality])),/missing/);
+  assert.throws(()=>readWorkflow(job([report,quality,{...ingest,after:[report.id]}])),/cycle/);
+  assert.throws(()=>readWorkflow(job([{...ingest,after:[ingest.id]}])),/cycle/);
+  assert.throws(()=>readWorkflow(job([ingest,{...quality,after:[ingest.id,ingest.id]}])),/distinct/);
+  assert.throws(()=>readWorkflow(job([ingest,{...quality,name:"scan"}])),/distinct/);
+  assert.throws(()=>readWorkflow(job([ingest,{...quality,id:ingest.id}])),/distinct/);
+});
+
+test("only bounded immutable references can be stored in task definitions",()=>{
+  const valid=task("Read",{retries:2,delayMs:5000});
+  assert.deepEqual(readWorkflow(job([valid])).tasks,[valid]);
+  for(const invalid of [{name:""},{name:"x".repeat(81)},{name:"Leak\nvalue"},{sql:"DELETE"},
+    {kind:"python"},{kind:"dbt"},{kind:"quality"},{target:"session.result"},{target:"bronze.x/y"},
+    {kind:"query",target:"wrong"},{revision:""},{revision:"a".repeat(65)},{after:"string"},
+    {condition:"failed"},{condition:"manual"},{parameters:[{value:"secret"}]}, {retries:2.1},
+    {delayMs:5001},{delayMs:-1},{retries:3},{retries:-1},{delayMs:"10"}])
+    assert.throws(()=>readWorkflow(job([{...valid,...invalid}])));
+  assert.throws(()=>readWorkflow({...job([valid]),command:"run"}));
+  assert.throws(()=>readWorkflow(job([])));
+  const tasks=Array.from({length:32},(_,i)=>task("Read "+i));
+  assert.equal(readWorkflow(job(tasks)).tasks.length,32);
+  assert.throws(()=>readWorkflow(job([...tasks,valid])));
+  const jobs=Array.from({length:12},(_,i)=>job([task("Read")],"Daily "+i));
+  assert.equal(readWorkflows(jobs).length,12);
+  assert.throws(()=>readWorkflows([...jobs,job([valid])]));
+});
+
+test("pin only saved source with its typed inputs and stable object identity",async()=>{
+  const identity=objectIdentity();
+  identity.enable();
+  const query={folder:0,title:"Query",sql:"SELECT :draft",original:"SELECT :month",
+    parameters:[{name:"draft",type:"text"}],originalParameters:[{name:"month",type:"date"}]};
+  const note={type:"text",source:"SELECT :note"};
+  const notebook={name:"Rides",cells:[note,{type:"sql",source:"SELECT :month, :n"}],active:0,
+    parameters:[{name:"month",type:"date"},{name:"n",type:"number"}]};
+  const source=async()=>workflowSources({project:{},catalog:[],items:versionItems({drafts:[query,
+    {title:"Unsaved",sql:"SELECT :draft2",original:"SELECT :draft2"}],notebook},identity)});
+  const sources=await source();
+  assert.equal(sources.length,2);
+  const tasks=["query","notebook"].map(kind=>pinned(sources.find(s=>s.kind===kind)));
+  const config=job(tasks);
+  assert.deepEqual(workflowInputs(config,sources),notebook.parameters);
+  assert.doesNotMatch(JSON.stringify(config),/SELECT|draft|:month/);
+  query.sql="SELECT :new_draft";
+  notebook.active=1;
+  assert.deepEqual(workflowInputs(config,await source()),notebook.parameters);
+  query.original="SELECT :new_draft";
+  const changedQuery=await source();
+  assert.throws(()=>workflowInputs(config,changedQuery),/changed/);
+  query.original="SELECT :month";
+  notebook.cells[1].source+=" + 1";
+  const updated=await source();
+  assert.throws(()=>workflowInputs(config,updated),/changed/);
+  notebook.cells.push({type:"python",source:"print(1)"});
+  const mixed=await source();
+  assert.equal(mixed.length,1);
+  assert.throws(()=>workflowInputs(config,mixed),/SQL-only/);
+});
+
+test("job inputs merge by name, reject inconsistent types, and enforce the shared limit",async()=>{
+  const item=(n,type,sql="SELECT :n")=>({id:randomUUID(),type:"Query",name:"Q"+n,
+    source:{original:sql,originalParameters:[{name:"n",type}]}});
+  const sources=await workflowSources({project:{},catalog:[],items:[item(1,"date"),item(2,"number")]});
+  assert.throws(()=>workflowInputs(job(sources.map(pinned)),sources),/same type/);
+  const many=await workflowSources({project:{},catalog:[],items:[
+    item(3,"text","SELECT "+Array.from({length:33},(_,i)=>":item_"+i).join(","))]});
+  assert.throws(()=>workflowInputs(job(many.map(pinned)),many),/32/);
+});

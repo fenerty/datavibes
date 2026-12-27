@@ -15,7 +15,7 @@ async function capture(browser, group) {
   const page = await context.newPage();
   page.setDefaultTimeout(20000);
   // Keep real elapsed durations for task timelines.
-  if (group!=="jobs") await page.clock.setFixedTime(new Date("2026-03-31T15:00:00Z"));
+  if (!["jobs","workflows"].includes(group)) await page.clock.setFixedTime(new Date("2026-03-31T15:00:00Z"));
   const issues = [];
   page.on("pageerror",e=>issues.push(e.message));
   context.on("request",req=>{

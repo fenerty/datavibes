@@ -1,5 +1,5 @@
 import { runTrial } from "./eval-trial.js";
-import { createColumnTracer } from "./column-lineage.js";
+import { createColumnTracer, sqlReferences } from "./column-lineage.js";
 import { prepareParameters } from "./parameters.js";
 import { engineError, locate, preflight } from "./interactive-sql.js";
 import { readRenames } from "./field-map.js";
@@ -429,10 +429,30 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
       const {sql, depends, root} = validate(input, layer);
       const view = addRelation(layer, name, sql, depends);
       gold.register(layer + "." + name, sql, depends);
-      view.lineage = traceColumns(root, view.columns);
+      view.lineage = traceColumns(root, view.columns, view);
     }
     if (checkViews === true) scanViews();
     return {version:scalar(connection.query("SELECT version()")), catalog:[...catalog.values()], folderStats};
+  }
+
+  // Resolve source references with the existing parser and marker policy.
+  // Never bind real parameter values, describe, plan or run these reads.
+  function impact(items) {
+    if(!Array.isArray(items) || items.length>24) throw Error("Review up to 24 sources at once.");
+    return items.map(input=>{
+      const matches=[];
+      try {
+        preflight(input,tokenOffsets(input),(sql,layer,parameters)=>{
+          const {root,depends}=validate(sql,layer,parameters);
+          matches.push({depends,...sqlReferences(root,catalog)});
+        });
+        return {matches};
+      } catch {
+        // A broken statement or an unknown session relation must not
+        // prevent reviewing other documents. Do not return diagnostics.
+        return {matches,incomplete:true};
+      }
+    });
   }
 
   function scanViews(only) {
@@ -549,14 +569,16 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     }
   }
 
-  function run({sql:input, guided = false, status:filter, inspectChecks = false, parameters, interactive}, dashboard = false, cell) {
+  function run({sql:input, guided = false, status:filter, inspectChecks = false, parameters, interactive, workflow}, dashboard = false, cell) {
     const start = performance.now();
     if (filter !== undefined && (guided !== true || !statusNames.includes(filter)))
       throw Error("Choose a valid status for the guided preview.");
     if (guided && parameters?.length) throw Error("Use parameters in the SQL editor or a SQL cell.");
-    const editor=interactive===true && !guided && !dashboard;
-    const limit=cell?.capture?maxColumns:guided===true || editor?catalogWidth:previewWidth;
-    const parsed = inspect(input,limit,parameters,editor,cell?.python);
+    // A job can preview the same columns as its source without inheriting session views.
+    const widePreview=(interactive===true || workflow===true) && !guided && !dashboard;
+    const allowSession=widePreview && interactive===true && workflow!==true;
+    const limit=cell?.capture?maxColumns:guided===true || widePreview?catalogWidth:previewWidth;
+    const parsed = inspect(input,limit,parameters,allowSession,cell?.python);
     const {sql, depends, from, allColumns, values} = parsed;
     const preview = guided === true ? guidedPreview(from, allColumns, filter, inspectChecks===true) : null;
     const columns = preview?.columns ?? allColumns.slice(0,previewWidth);
@@ -572,7 +594,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     const prepared = dashboard && gold.prepare(parsed);
     const source = prepared ? " FROM (\n" + prepared.sql + "\n)" : from;
     let query = preview?.query ?? "SELECT left(COLUMNS(*)::VARCHAR, 100001)" + source;
-    if (editor && allColumns.length>previewWidth) {
+    if (widePreview && allColumns.length>previewWidth) {
       const aliases=allColumns.map((_,i)=>"dv_col_"+i);
       query="SELECT "+aliases.slice(0,previewWidth).map(alias=>"left("+alias+"::VARCHAR, 100001)").join(",")+
         source+" AS dv_input("+aliases.join(",")+")";
@@ -589,7 +611,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
       }));
     const reply = {fields, types, rows, more:result.numRows > previewSize,
       ms:Math.round(performance.now() - start), depends};
-    if (editor && allColumns.length>previewWidth) reply.columnCount=allColumns.length;
+    if (widePreview && allColumns.length>previewWidth) reply.columnCount=allColumns.length;
     if (preview) Object.assign(reply, {canonicalSql:sql, allColumns, stats:preview.stats});
     if (dashboard) reply.materialization = prepared?.materialization ?? {mode:"live"};
     return reply;
@@ -653,6 +675,8 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
         postMessage(notebook(data));
       } else if (status === "ready" && data.op === "statements") {
         postMessage(preflight(data.sql,tokenOffsets(data.sql),validate));
+      } else if (status === "ready" && data.op === "impact") {
+        postMessage({sources:impact(data.items)});
       } else if (status === "ready" && data.op === "sessionView") {
         postMessage(sessionView(data));
       } else if (status === "ready" && data.op === "dashboard") {

@@ -6,6 +6,8 @@ const {runPython} = require("./python.cjs");
 const {buildDbt} = require("./dbt-build.cjs");
 const {importDbt} = require("./dbt.cjs");
 const {recordJob,runs} = require("./jobs.cjs");
+const {withSession} = require("./runner.cjs");
+const {executeTasks} = require("../src/job-runner.js");
 const manifest = require("./manifest.cjs");
 const files = require("./files.cjs");
 
@@ -41,19 +43,38 @@ function publish(root,project,catalog,records) {
   }
 }
 
-// Only show failed node identifiers from the fresh build. A dbt error
-// message, compiled query or stack trace can contain source values.
-function reportDbtFailure(dir,report) {
-  let results;
-  try { ({results}=JSON.parse(files.text(dir,"target/run_results.json",16_000_000))); }
-  catch { return; }
-  if (!Array.isArray(results)) return;
-  for (const row of results.slice(0,1024)) {
-    const id=/^(model|test)\.[A-Za-z0-9_]+\.([a-z_][a-z0-9_]{0,1023})(?:\.[a-z0-9]+)?$/i.exec(row?.unique_id);
-    if (id && ["error","fail"].includes(row.status)) report({kind:id[1]==="test"?"test":"dbt",
-      name:id[2].slice(0,63),status:"failed",durationMs:0,
-      detail:"Failed during dbt build. Review this model or test and the current inputs. No result was published."});
+// Read only after the trusted process exits in a fresh target. Never copy
+// messages, compiled SQL, failure values or exception output from the artifact.
+function buildTasks(dir) {
+  const run=JSON.parse(files.text(dir,"target/run_results.json",16_000_000));
+  if (run?.args?.which!=="build" || !Array.isArray(run.results) || run.results.length>1024)
+    throw Error("Expected fresh dbt build results.");
+  const tasks=[],seen=new Set();
+  for (const row of run.results) {
+    const key=row?.unique_id;
+    const id=typeof key==="string" && /^(model|test)\.[A-Za-z0-9_]+\.([a-z_][a-z0-9_]{0,1023})(?:\.[a-z0-9]+)?$/i.exec(key);
+    if (!id || seen.has(key)) continue;
+    seen.add(key);
+    const test=id[1]==="test";
+    if (!test && !["error","fail"].includes(row.status)) continue;
+    const passed=test && row.status==="pass" && row.failures===0;
+    const status=passed?"succeeded":["warn","skipped"].includes(row.status)?"skipped":"failed";
+    const ms=typeof row.execution_time==="number" ? Math.round(row.execution_time*1000) : 0;
+    const detail=status==="failed"?"Failed during dbt build. Review the model or test and the current inputs.":
+      status==="skipped"?(row.status==="warn"?"dbt reported a warning. A passing test is required.":"dbt skipped this test."):undefined;
+    tasks.push({kind:test?"nativeTest":"dbt",name:id[2].slice(0,63),status,
+      durationMs:Number.isSafeInteger(ms) && ms>0 ? ms : 0,detail});
   }
+  return tasks;
+}
+
+async function validateSql(dir,signal,report,validated) {
+  const project=manifest.read(dir);
+  await withSession({...project,signal,checkViews:false,redactErrors:true},async ({catalog,request})=>{
+    const {ok}=await executeTasks({project,catalog,request,report,stopped:()=>signal.aborted});
+    if (!ok) throw Error("Workspace validation failed.");
+    validated(project,catalog);
+  });
 }
 
 function localJob({dir,python,trust,pin}) {
@@ -70,13 +91,16 @@ function localJob({dir,python,trust,pin}) {
   async function run(signal,progress) {
     let stage;
     try {
-      // The dbt run includes Python preparation and local verification.
-      // Keep the ordinary version 8 history vocabulary.
-      const response=await recordJob({dir:root,kind:"dbt",label:name,trigger:"Workspace"},async report=>{
-        let task,detail,started;
+      const response=await recordJob({dir:root,kind:dbt?"dbt":"python",label:name,trigger:"Workspace"},async log=>{
+        let task,detail,started,failed=false;
+        function report(item) {
+          if (item.status==="failed") failed=true;
+          log(item);
+        }
+        const native=item=>report({...item,revision:plan.fingerprint});
         function step(kind,name,hint) {
           signal.throwIfAborted();
-          task={kind,name};
+          task={kind,name,...(kind==="sql"?{}:{revision:plan.fingerprint})};
           detail=hint;
           started=Date.now();
           progress(name);
@@ -84,6 +108,7 @@ function localJob({dir,python,trust,pin}) {
         function record(status) {
           report({...task,status,durationMs:Math.max(0,Date.now()-started),
             detail:status==="failed" ? (signal.aborted?"Stopped by user.":detail) : undefined});
+          task=null;
         }
         try {
           step("sql","Prepare inputs","Check source files and available space. Review changed definitions and reopen Jobs.");
@@ -99,32 +124,44 @@ function localJob({dir,python,trust,pin}) {
               if (outcome) {
                 if (signal.aborted) Object.assign(outcome,{status:"failed",detail:"Stopped by user."});
                 else if (outcome.status==="succeeded") outcome.detail="Prepared "+format.toUpperCase()+" in the temporary job directory.";
-                report(outcome);
+                native(outcome);
                 task=null;
               }
             }
           }
-          step("dbt","dbt build","Check the dbt models, tests and local Python environment. The build failed or timed out.");
+          step("sql","Restore workspace","Check the approved inputs, generated files and SQL definitions.");
           stage.restoreManifest();
-          try { await buildDbt({dir,executable,profile:dbt.profile,signal}); }
-          catch (error) {
-            if (!signal.aborted) reportDbtFailure(dir,report);
-            throw error;
+          let tasks=[];
+          if (dbt) {
+            step("dbt","dbt build","Check the dbt models, tests and local Python environment. The build failed or timed out.");
+            try {
+              await buildDbt({dir,executable,profile:dbt.profile,signal,onResults:()=>{tasks=buildTasks(dir);}});
+              signal.throwIfAborted();
+              record("succeeded");
+            } catch (error) {
+              record("failed");
+              throw error;
+            } finally {
+              if (!signal.aborted) for (const item of tasks) native(item);
+            }
           }
-          signal.throwIfAborted();
-          record("succeeded");
-          step("sql","Validate workspace","Check dbt mappings, supported SQL, catalog rules and dashboards.");
+          step("sql","Validate workspace",dbt?"Check dbt mappings, test results and workspace SQL.":
+            "Check the workspace SQL, catalog expectations and dashboards.");
           let publishResult;
-          await importDbt({dir,target:"target",file:"dbt.json",signal},report,(project,catalog)=>{
+          function validated(project,catalog) {
             publishResult=records=>publish(root,project,catalog,records);
-          });
+          }
+          if (dbt) {
+            if (tasks.some(item=>item.status!=="succeeded")) throw Error("Resolve failed or incomplete dbt results.");
+            await importDbt({dir,target:"target",file:"dbt.json",signal},report,validated);
+          } else await validateSql(dir,signal,report,validated);
           signal.throwIfAborted();
           return {summary:{},publish(records){
             signal.throwIfAborted();
             result=publishResult(records);
           }};
         } catch (e) {
-          if (task) record("failed");
+          if (task && !failed) record("failed");
           throw e;
         }
       });
@@ -133,7 +170,7 @@ function localJob({dir,python,trust,pin}) {
       stage?.dispose();
     }
   }
-  return {info:{name,steps,definitions,inputs,folder:path.basename(root),runs:history()},run,
+  return {info:{name,steps,dbt:!!dbt,fingerprint:plan.fingerprint,definitions,inputs,folder:path.basename(root),runs:history()},run,
     result:()=>result, fingerprint:plan.fingerprint};
 }
 

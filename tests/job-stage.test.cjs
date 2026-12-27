@@ -127,7 +127,7 @@ test("reject ambient configuration, path escapes, conflicting bindings and unord
   const first = config.python[0];
   write("raw/items.csv","ok");
   for (const extra of [
-    {version:2}, {trust:true}, {python:[]}, {data:null}, {data:["raw/items.csv","raw/items.csv"]},
+    {version:3}, {trust:true}, {python:[]}, {data:null}, {data:["raw/items.csv","raw/items.csv"]},
     {data:["../items.csv"]}, {data:["raw/../raw/items.csv"]}, {data:["target/a.csv"]},
     {data:["data/python/orders.parquet"]}, {data:["profiles.yml"]},
     {python:[first,first]}, {python:[{...first,command:"python"}]}, {python:[{...first,inputs:["bronze.orders"]}]},
@@ -144,6 +144,56 @@ test("reject ambient configuration, path escapes, conflicting bindings and unord
   assert.throws(()=>prepare(config,{...doc,views:[extra]}),/dbt.files/);
   write("prepare.py",Buffer.alloc(1_000_001));
   assert.throws(()=>prepare(),/oversized/);
+});
+
+test("v1 requires both stages, v2 accepts one or both but rejects empty or implicit settings",async t=>{
+  const {config,prepare}=await fixture(t);
+  const {python,dbt,name}=config;
+  const both=prepare({...config,version:2});
+  assert.deepEqual(both.dbt,dbt);
+  assert.equal(both.python.length,1);
+  assert.notEqual(both.fingerprint,prepare().fingerprint);
+  for (const options of [
+    {version:1,python},{version:1,dbt},{version:2},{version:2,python:[]},{version:2,python:[],dbt},
+    {version:2,python:null,dbt},{version:2,python,dbt:null},{version:2,python,dbt:false},
+    {version:2,dbt,python:[{...python[0],args:["--run"]}]},{version:2,python,trust:true}
+  ]) assert.throws(()=>prepare({name,...options}));
+});
+
+test("standalone stages pin only their own executable definitions and restore the full project",async t=>{
+  const {config,doc,prepare,stage,write}=await fixture(t);
+  const {python,dbt,name}=config;
+  const py=prepare({name,version:2,python});
+  assert.equal(py.dbt,undefined);
+  assert.ok(!py.definitions.includes("dbt.json"));
+  write("models/order_totals.sql","select 1");
+  const a=stage(py);
+  assert.ok(!fs.existsSync(path.join(a.dir,"models")));
+  assert.throws(a.restoreManifest,/outputs/);
+  write("prepare.py","# edited");
+  assert.throws(py.stage,/restart/);
+  const only={name,version:2,dbt};
+  assert.throws(()=>prepare(only),/Bronze inputs/);
+  const input="data/python/orders.parquet";
+  doc.inputs.push({name:"orders",file:input});
+  write(input,"first");
+  const build=prepare(only);
+  assert.deepEqual(build.python,[]);
+  assert.deepEqual(build.inputs,[input]);
+  write("prepare.py","# ignored");
+  write(input,"second");
+  const b=stage(build);
+  assert.ok(!fs.existsSync(path.join(b.dir,"prepare.py")));
+  assert.equal(fs.readFileSync(path.join(b.dir,input),"utf8"),"second");
+  b.restoreManifest();
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(b.dir,"datavibes.json"))),doc);
+  write("dbt.json","{}");
+  assert.throws(build.stage,/restart/);
+  for (const map of [{},{sources:{source:"bronze.extra"}},{parquet:{"data/other.parquet":"bronze.orders"}},
+      {parquet:{[input]:"bronze.other"}},{parquet:null}]) {
+    write("dbt.json",JSON.stringify(map));
+    assert.throws(()=>prepare(only),/Map dbt/);
+  }
 });
 
 test("deny linked inputs, including a folder replacement after launch",async t=>{

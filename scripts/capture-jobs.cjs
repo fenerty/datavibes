@@ -101,6 +101,8 @@ async function captureJobs({page,open,shot}) {
       await shot("jobs-confirm",local,local);
       await local.click("#confirmJob");
       await local.locator("#openResult").waitFor({timeout:90000});
+      await local.locator(".jobTasks tr").filter({hasText:"Fresh dbt test"}).getByRole("button").click();
+      assert.match(await local.locator(".jobInspector").innerText(),/Fresh dbt test/);
       await shot("jobs-result",local,local);
       await local.click("#openResult");
       await local.click("#confirmResult");
@@ -110,6 +112,51 @@ async function captureJobs({page,open,shot}) {
       await local.close();
       await done;
     }
+
+    // Two standalone reviewed plans, joined only by an explicit file copy.
+    const {init}=require("../cli/init.cjs");
+    const {localJob}=require("../cli/local-job.cjs");
+    const {openWindow}=require("../cli/launcher.cjs");
+    const prepare=path.join(root,"prepare-orders"),build=path.join(root,"build-orders");
+    await init(prepare,"python-job");
+    await init(build,"dbt-job");
+    async function launchStep(dir,inspect){
+      const task=localJob({dir,trust:true,python});
+      const {page:win,done}=await openWindow(task,{headless:true});
+      win.on("pageerror",e=>errors.push(e.message));
+      win.on("request",r=>{if(/^https?:/.test(r.url())) errors.push("External request");});
+      try {
+        await win.setViewportSize({width:1360,height:850});
+        await win.emulateMedia({colorScheme:"light",reducedMotion:"reduce"});
+        await inspect(win,task);
+        assert.deepEqual(errors,[]);
+      } finally {
+        await win.close();
+        await done;
+      }
+    }
+    async function runStep(win){
+      await win.click("#runNow");
+      await win.click("#confirmJob");
+      await win.locator("#openResult").waitFor({timeout:90000});
+    }
+    await launchStep(prepare,async(win,task)=>{
+      await win.locator(".wfNav").getByRole("button",{name:"Tasks"}).click();
+      await win.locator(".jobInspector").getByText("prepare.py").first().waitFor();
+      assert.doesNotMatch(await win.locator("#jobs").innerText(),/dbt build/);
+      await shot("jobs-python-plan",win,win);
+      await runStep(win);
+      assert.deepEqual(JSON.parse(task.result().json).jobs.runs[0].tasks.map(t=>t.kind),["python","sql"]);
+      fs.copyFileSync(task.result().files()[0],path.join(build,"data/orders.parquet"),fs.constants.COPYFILE_EXCL);
+    });
+    await launchStep(build,async(win,task)=>{
+      await runStep(win);
+      const log=JSON.parse(task.result().json).jobs.runs[0].tasks;
+      assert.deepEqual(log.map(t=>t.kind),["dbt","nativeTest","sql","dbt","test"]);
+      await win.locator(".jobTasks tr").filter({hasText:"SQL replay"}).getByRole("button").click();
+      assert.match(await win.locator(".jobInspector").innerText(),/compiled test SQL/);
+      await shot("jobs-dbt-replay",win,win);
+    });
   } finally {
     fs.rmSync(root,{recursive:true,force:true});
   }

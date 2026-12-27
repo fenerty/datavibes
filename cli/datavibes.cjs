@@ -13,7 +13,7 @@ const {catalogImpact} = require("../src/catalog-impact.js");
 const {runProfile} = require("../src/catalog-profile.js");
 
 const commands = {
-  init:      {flags:["example"], description:"Create a new directory. Try --example rides, high-street or jobs."},
+  init:      {flags:["example"], description:"Create a new directory. Try --example rides, high-street, jobs, python-job or dbt-job."},
   exercise:  {flags:["example","init","table"], description:"Use --example high-street, parcel-run, or daylight. Or --init on your solved project."},
   pack:      {flags:["out"], description:"Write only learner materials to a new --out directory."},
   grade:     {flags:["submission"], description:"Compare --submission FILE or DIR with the private exercise."},

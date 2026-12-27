@@ -4,6 +4,7 @@
   grid-column:2/-1; border:1px solid var(--rule); border-radius:9px; background:var(--surface);
   container:jobs / inline-size; overflow-wrap:anywhere; --jobPad:18px;
 }
+.jobLocation {overflow-wrap:anywhere}
 .jobPlan {margin:10px 0 20px;list-style:none;padding:0;border:1px solid var(--rule);border-radius:6px;overflow-wrap:anywhere}
 .jobPlan li {display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;padding:10px 12px}
 .jobPlan li+li {border-top:1px solid var(--rule)}

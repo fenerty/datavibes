@@ -130,6 +130,11 @@
           </figure>
         </div>
         <div class="step">
+          <h3>Return to a saved job</h3>
+          <p>Open the full project and choose <strong>Jobs</strong>. Switch from <strong>Workspace validation</strong> to <strong>Weekly ride report</strong>. Inspect the earlier attempts in <strong>Runs</strong> or review sources in <strong>Tasks</strong>. Enter a fresh value with <strong>Run now</strong>. Reopening clears permission to reuse earlier successes.</p>
+          <p>Run history keeps up to 25 recent runs across the project. Near the 2 MB file limit, <strong>Save project</strong> tells you how many older runs the copy will omit. Your job definitions take priority.</p>
+        </div>
+        <div class="step">
           <h3>Keep the comparison in view</h3>
           <p>Choose the sliders beside <strong>Distance band</strong>. In the Overview group, select <strong>Only this page</strong>, then uncheck <strong>Sum of miles by distance band</strong>. Leave just the two counters checked. Choose <strong>Apply → Done</strong>.</p>
           <figure>
@@ -394,6 +399,16 @@
             <figcaption>Both Gold checks now pass. Silver still contains six rows. Look for <strong>Checks not run</strong> until you run them again. The duplicate remains. To require a check before sharing, edit it and select <strong>Block dashboard export</strong>. Run checks again. An affected download waits for a pass, even if a previous job succeeded.</figcaption>
           </figure>
         </div>
+        <div class="step" id="workspace-impact">
+          <h3>Who uses this column?</h3>
+          <p>Start in a fresh cycling example. Under <strong>Workspace → Create → Query</strong>, name your query <strong>Accepted miles</strong>. Save <code>SELECT sum(dv_value) AS miles FROM silver.rides WHERE dv_status = 'accepted'</code>. Create a notebook called <strong>Long rides</strong> with one cell, <code>SELECT ride_id FROM silver.rides WHERE dv_value &gt;= 20</code>.</p>
+          <p>Under <strong>Jobs → + Create job</strong>, name the job <strong>Weekly report</strong>. Set the first task to <strong>SQL query → Accepted miles</strong>, name it <strong>Total distance</strong> and select <strong>Create job → Run now → Run job</strong>.</p>
+          <p>Search for <code>silver.rides.dv_value</code> and open the column. Choose <strong>Lineage → Find workspace uses</strong>. Expand <strong>1 run reference</strong> to see what actually ran.</p>
+          <figure>
+            <a href="images/catalog-uses.png" target="_blank" rel="noopener"><img src="images/catalog-uses.png" width="1440" height="990" loading="lazy" alt="Lineage for dv_value shows a query that sums miles, a notebook that filters rides, and a reference from a completed job task."></a>
+            <figcaption>The query uses the value. The notebook uses it to filter rows, even though its result contains only IDs. Open a saved match to inspect the source or follow the run to see its recorded revision. Unresolved SQL and native code need manual review.</figcaption>
+          </figure>
+        </div>
       </section>
       <section id="evals">
         <div class="step">
@@ -520,7 +535,7 @@ LIMIT 8</code></pre>
         <div class="step">
           <h2><span>09</span> Run local jobs</h2>
           <p class="lead">How can a register show four orders when the export contains six rows? Follow each line from a Python task through a dbt model to a check against the register.</p>
-          <p>To run Python and dbt from one button, skip to <a href="#local-job">Run the entire job</a>. To try SQL alone, select <strong>Jobs → Run now</strong> in the cycling example. For this exercise, follow the <a href="https://github.com/fenerty/datavibes/blob/main/docs/JOBS-EXAMPLE.md">order lab setup</a> to create a project with Python and dbt. You can also find the commands under <strong>Jobs → Python and dbt</strong>.</p>
+          <p>To design a job in your browser, try the <a href="#job-designer">weekly ride report</a>. To run Python and dbt from one button, skip to <a href="#local-job">Run the entire job</a>. To try SQL alone, select <strong>Jobs → Run now</strong> in the cycling example. For this exercise, follow the <a href="https://github.com/fenerty/datavibes/blob/main/docs/JOBS-EXAMPLE.md">order lab setup</a> to create a project with Python and dbt. You can also find the commands under <strong>Jobs → Python and dbt</strong>.</p>
           <p>Choose <strong>Project → Open project</strong>. Review <code>order-lab.datavibes.json</code>, reconnect <code>data/python/orders.parquet</code> and choose <strong>Open without preview</strong>. Under <strong>Jobs</strong>, select <strong>Prepare bronze.orders</strong>.</p>
           <figure>
             <a href="images/jobs-python.png" target="_blank" rel="noopener"><img src="images/jobs-python.png" width="1360" height="850" loading="lazy" alt="Jobs shows the Python task that produced bronze.orders and its link to the current input."></a>
@@ -532,7 +547,7 @@ LIMIT 8</code></pre>
           <h3>Trace the order totals</h3>
           <p>Select <strong>Import dbt project</strong>, then <strong>gold.order_totals</strong>. The input, output and current model SQL appear under <strong>Task details</strong>. Choose <strong>Open in SQL editor → Run</strong>.</p>
           <figure>
-            <a href="images/jobs-dbt.png" target="_blank" rel="noopener"><img src="images/jobs-dbt.png" width="1360" height="850" loading="lazy" alt="The dbt import lists the Bronze scan, Gold model and passing dbt test. Task details show the input table and editable aggregation SQL."></a>
+            <a href="images/jobs-dbt.png" target="_blank" rel="noopener"><img src="images/jobs-dbt.png" width="1360" height="850" loading="lazy" alt="The dbt import lists the Bronze scan, Gold model and passing SQL replay. Task details show the input table and editable aggregation SQL."></a>
             <figcaption>Each receipt combines its item lines. Four orders account for 11 units and $78.00. The test compares the units and total for each order.</figcaption>
           </figure>
           <p>Try a common mistake. Change <code>sum(quantity * unit_price)</code> to <code>sum(unit_price)</code>. Select <strong>Save as view → Replace view</strong>. Return to <strong>Jobs</strong> and choose <strong>Run now</strong>.</p>
@@ -561,6 +576,31 @@ LIMIT 8</code></pre>
           <p>If the files or dependencies change, or you reopen the project, choose <strong>Run full SQL</strong> when prompted. Use <strong>Stop run</strong> to interrupt a running job. A stopped attempt cannot supply reusable results.</p>
           <aside><strong>Partial</strong> means a repair did not rerun every task. Review reused tasks, then choose <strong>Run now</strong> for a full SQL check, or <strong>Check workspace</strong> inside the native Jobs window. Use <strong>Open history</strong> to review a newer <code>datavibes.runs.json</code> from the CLI. A full project save keeps recent runs and SQL checks.</aside>
         </div>
+        <div class="step" id="job-designer">
+          <h3>Build a weekly ride report</h3>
+          <p>Start in a fresh cycling example. Choose <strong>Workspace → Create → Query</strong>, name it <strong>Distance threshold</strong> and save this SQL. Keep <strong>:minimum</strong> as Text so you can try a bad value later.</p>
+          <pre><code>SELECT sum(dv_value)::INT AS miles FROM silver.rides
+WHERE dv_status = 'accepted'
+  AND dv_value &gt;= CAST(:minimum AS INTEGER)</code></pre>
+          <p>Create a notebook named <strong>Daily totals</strong> with one SQL cell.</p>
+          <pre><code>SELECT weekday, sum(dv_value) AS miles FROM silver.rides
+WHERE dv_status = 'accepted' GROUP BY weekday</code></pre>
+          <ol>
+            <li>Choose <strong>Jobs → + Create job</strong>. Name it <strong>Weekly ride report</strong>. Choose <strong>Table scan → silver.rides</strong>, name the task <strong>Check rides</strong> and select <strong>Create job</strong>.</li>
+            <li>Choose <strong>+ Add task → SQL query → Distance threshold</strong>. Name it <strong>Filter distance</strong>, check <strong>Check rides</strong> under <strong>Depends on</strong> and choose <strong>1 retry</strong> with a 200 ms delay. Select <strong>Add task</strong>.</li>
+            <li>Add <strong>SQL notebook → Daily totals</strong>. Keep the name and make it depend on <strong>Filter distance</strong>.</li>
+            <li>Add <strong>Table scan → gold.weekly_miles</strong>. Name it <strong>Inspect weekly view</strong>. Make it depend on <strong>Filter distance</strong> and set <strong>Run if → At least one failed</strong>.</li>
+          </ol>
+          <figure>
+            <a href="images/jobs-design.png" target="_blank" rel="noopener"><img src="images/jobs-design.png" width="1440" height="990" loading="lazy" alt="The task graph branches after Filter distance. Its inspector shows saved SQL, dependencies, retry policy and delay."></a>
+            <figcaption>Select a task to inspect its revision. After changing the saved SQL, review and accept the new revision in Tasks before running again. The job checks each source independently. Arrows control execution order.</figcaption>
+          </figure>
+          <p>Choose <strong>Run now</strong>, enter <code>5</code> and select <strong>Run job</strong>. Repeat with <code>10</code>, <code>15</code>, <code>20</code> and finally <code>ten</code>. Under <strong>Runs → Matrix</strong>, select the failed cell in the last column.</p>
+          <figure>
+            <a href="images/jobs-matrix.png" target="_blank" rel="noopener"><img src="images/jobs-matrix.png" width="1440" height="990" loading="lazy" alt="Five job runs with the last Filter distance task selected. Daily totals skipped while Inspect weekly view succeeded."></a>
+            <figcaption>The cast fails twice. Only the failure branch continues. Choose <strong>Run now</strong> with a number for a fresh pass. Repair requires the original inputs. Save the full project to keep both the graph and run history.</figcaption>
+          </figure>
+        </div>
         <div class="step" id="local-job">
           <h3>Run the entire job</h3>
           <p>Follow the <a href="https://github.com/fenerty/datavibes/blob/main/docs/LAUNCHER.md">one-time setup</a> for the order lab. Review the code and create a shortcut. Double-click it to open a dedicated window on <strong>Jobs</strong>. The ordinary web app and offline download run SQL only.</p>
@@ -572,12 +612,32 @@ LIMIT 8</code></pre>
         </div>
         <div class="step">
           <h3>Open the completed result</h3>
-          <p>Follow the run through the dbt build, model and test. Choose <strong>Open latest result → Open result</strong> to load the last success from this session. Its Bronze files connect automatically. Check for four orders in the SQL editor.</p>
+          <p>Select <strong>order_totals_match</strong> on the <strong>Fresh dbt test</strong> row. The native build ran that test. A second row named <strong>order_totals_match</strong> shows the separate <strong>SQL replay</strong> against the local tables. Choose <strong>Open latest result → Open result</strong> to load the last success from this session. Its Bronze files connect automatically. Check for four orders in the SQL editor.</p>
           <figure>
-            <a href="images/jobs-result.png" target="_blank" rel="noopener"><img src="images/jobs-result.png" width="1360" height="850" loading="lazy" alt="Jobs lists five successful tasks from the Python step through the order totals check, with Open latest result available."></a>
+            <a href="images/jobs-result.png" target="_blank" rel="noopener"><img src="images/jobs-result.png" width="1360" height="850" loading="lazy" alt="Jobs lists six successful tasks. The selected Fresh dbt test and the SQL replay have the same test name."></a>
             <figcaption>Each success gets its own folder under <code>runs/</code>. A failure leaves earlier results in place. Select the failed task for details.</figcaption>
           </figure>
           <p>Use <strong>Check workspace</strong> to test your edits. <strong>Run job</strong> always uses the reviewed files on disk. Save edits to a file before closing this temporary window.</p>
+        </div>
+        <div class="step" id="standalone-tasks">
+          <h3>Run Python and dbt independently</h3>
+          <p>Use two new folders and the same <a href="https://github.com/fenerty/datavibes/blob/main/docs/LAUNCHER.md#run-one-native-stage">trusted environment</a>. Create the Python starter first.</p>
+          <pre><code>node cli/datavibes.cjs init .work/prepare-orders --example python-job</code></pre>
+          <p>Review <code>prepare.py</code>, <code>datavibes.json</code> and <code>datavibes.job.json</code>. Only after review, launch the job.</p>
+          <pre><code>node cli/datavibes.cjs launch .work/prepare-orders --trust</code></pre>
+          <p>Choose <strong>Jobs → Tasks</strong>. Select <strong>prepare.py</strong> to see the script, output table and plan revision. Choose <strong>Run job</strong> and confirm. The Python starter uses DuckDB for Python and needs no dbt installation.</p>
+          <figure>
+            <a href="images/jobs-python-plan.png" target="_blank" rel="noopener"><img src="images/jobs-python-plan.png" width="1360" height="850" loading="lazy" alt="The Python-only Tasks tab connects prepare.py to Validate workspace. The inspector identifies the bronze.orders Parquet output."></a>
+            <figcaption>After success, find <code>orders.parquet</code> under <code>.work/prepare-orders/runs/</code> in the folder for this run. It contains six order lines. Close the window.</figcaption>
+          </figure>
+          <p>Now start with those lines already on disk. Create the dbt starter.</p>
+          <pre><code>node cli/datavibes.cjs init .work/build-orders --example dbt-job</code></pre>
+          <p>Copy <code>orders.parquet</code> into <code>.work/build-orders/data/</code>. Review the manifests, mappings, dbt configuration, model and test. Launch the new job, then choose <strong>Run job</strong> and confirm.</p>
+          <pre><code>node cli/datavibes.cjs launch .work/build-orders --trust</code></pre>
+          <figure>
+            <a href="images/jobs-dbt-replay.png" target="_blank" rel="noopener"><img src="images/jobs-dbt-replay.png" width="1360" height="850" loading="lazy" alt="The dbt-only run shows an earlier fresh test and the selected SQL replay with its local exception table."></a>
+            <figcaption>Select <strong>SQL replay</strong> to inspect the local check. This job reads the Parquet file directly. It never calls <code>prepare.py</code>. Update the data for next month at the same path. Changes to code or mappings require a new review and launch.</figcaption>
+          </figure>
         </div>
       </section>
       <section id="notebook">

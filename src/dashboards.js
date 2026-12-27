@@ -173,7 +173,9 @@ export function dashboards(state,{table,install,show:enter,updateTabs,queryBatch
     if (settings) {
       const workspace=snapshot();
       const items=workspace.boards.items.map(b=>b===current?{...b,exportSettings:settings}:b);
-      const candidate=recipe(state.project,state.catalog,{...workspace,boards:{...workspace.boards,items}});
+      // Run history is expendable when saving a project close to the size limit.
+      const {jobs}=state.project;
+      const candidate=recipe({...state.project,jobs:jobs && {...jobs,runs:[]}},state.catalog,{...workspace,boards:{...workspace.boards,items}});
       if (new Blob([JSON.stringify(candidate,null,2)]).size>maxProjectBytes)
         throw Error("These settings would exceed the 2 MB project limit. Try fewer linked groups or shorter labels.");
       current.exportSettings=settings;

@@ -8,11 +8,11 @@ const {openWindow}=require("../cli/launcher.cjs");
 const {localJob}=require("../cli/local-job.cjs");
 const {startRun}=require("../src/job-model.js");
 
-async function fixture(t) {
+async function fixture(t,example="jobs") {
   const temp=fs.mkdtempSync(path.join(os.tmpdir(),"dv-launch-"));
   t.after(()=>fs.rmSync(temp,{recursive:true,force:true,maxRetries:3}));
   const dir=path.join(temp,"Order lab");
-  await run(["init",dir,"--example","jobs"]);
+  await run(["init",dir,"--example",example]);
   const file=name=>path.join(dir,name);
   const opts={dir,trust:true,python:process.env.DV_TEST_PYTHON||process.execPath};
   return {dir,file,opts};
@@ -37,6 +37,8 @@ test("launch requires trust and refuses changed definitions before starting a wi
   await assert.rejects(run(["launch",dir]),/--trust/);
   assert.throws(()=>localJob({...opts,trust:false}),/--trust/);
   const job=localJob(opts);
+  assert.equal(job.info.dbt,true);
+  assert.equal(job.info.fingerprint,job.fingerprint);
   fs.appendFileSync(file("prepare.py"),"\n# different\n");
   await assert.rejects(run(["launch",dir,"--trust","--python",opts.python,"--pin",job.fingerprint]),/changed/);
   const result=await job.run(new AbortController().signal,()=>{});
@@ -90,6 +92,36 @@ test("only a real confirmation can run the selected job and closing the window c
   assert.equal(stops,2);
 });
 
+for (const mode of ["Python","dbt"]) {
+  test("the "+mode+" plan and confirmation show only the reviewed stages", {timeout:45000},async t=>{
+    const {file,opts}=await fixture(t,mode.toLowerCase()+"-job");
+    if (mode==="dbt") fs.writeFileSync(file("data/orders.parquet"),"preview only");
+    const job=localJob(opts);
+    job.run=()=>assert.fail("preview cannot execute the job");
+    const page=await windowFor(t,job);
+    const nav=page.locator(".wfNav");
+    assert.match(await nav.innerText(),new RegExp("Local plan · "+mode));
+    await nav.getByRole("button",{name:"Tasks",exact:true}).click();
+    const plan=await page.locator(".jobDetails").innerText();
+    assert.match(plan,/Validate workspace/);
+    const expected=mode==="dbt"?/dbt build/:/prepare\.py/;
+    const omitted=mode==="dbt"?/prepare\.py|Python/:/dbt build|dbt\.json/;
+    assert.match(plan,expected);
+    assert.doesNotMatch(plan,omitted);
+    assert.ok(plan.includes(job.fingerprint.slice(0,12)));
+    await page.click("#runNow");
+    await page.locator("#dialog summary").click();
+    const dialog=await page.locator("#dialog").innerText();
+    assert.match(dialog,expected);
+    assert.doesNotMatch(dialog,omitted);
+    assert.ok(dialog.includes(job.fingerprint.slice(0,12)));
+    assert.match(dialog,/file and network access/);
+    await page.keyboard.press("Escape");
+    assert.equal(job.result(),undefined);
+    assert.ok(!fs.existsSync(file("datavibes.runs.json")));
+  });
+}
+
 test("a real Jobs click builds the order workspace, opens all files and preserves success across a failed retry",
   {timeout:160000,skip:!process.env.DV_TEST_PYTHON},async t=>{
     const {file,opts}=await fixture(t);
@@ -106,8 +138,12 @@ test("a real Jobs click builds the order workspace, opens all files and preserve
     const first=fs.readFileSync(json,"utf8");
     const record=JSON.parse(first).jobs.runs[0];
     assert.equal(record.status,"succeeded");
-    assert.deepEqual(record.tasks.map(t=>t.kind),["python","dbt","sql","dbt","test"]);
+    assert.deepEqual(record.tasks.map(t=>t.kind),["python","dbt","nativeTest","sql","dbt","test"]);
+    assert.ok(record.tasks.slice(0,3).every(item=>item.revision===job.fingerprint));
+    assert.equal(record.tasks[2].name,"order_totals_match");
+    assert.equal(record.tasks[2].output,undefined);
     assert.equal(record.tasks.at(-1).name,"order_totals_match");
+    assert.equal(record.tasks.at(-1).output,"gold.order_totals_match_exceptions");
     assert.equal(fs.existsSync(file("data/python/orders.parquet")),false);
     assert.equal(fs.existsSync(file("target")),false);
     assert.equal(fs.existsSync(file("dbt-import")),false);
@@ -118,6 +154,16 @@ test("a real Jobs click builds the order workspace, opens all files and preserve
     assert.match(await page.inputValue("#sql"),/order_totals"/);
     assert.equal(await page.locator("#results tbody tr").count(),4);
     await page.click("#jobsNav");
+    const tests=page.locator(".jobTasks").getByRole("button",{name:"order_totals_match",exact:true});
+    assert.equal(await tests.count(),2);
+    const inspector=page.locator(".jobInspector");
+    await tests.first().click();
+    assert.match(await inspector.innerText(),/Fresh dbt test/);
+    assert.ok((await inspector.innerText()).includes(job.fingerprint.slice(0,12)));
+    assert.equal(await inspector.getByRole("button",{name:"View exceptions"}).count(),0);
+    await tests.last().click();
+    assert.match(await inspector.innerText(),/compiled test SQL/);
+    assert.equal(await inspector.getByRole("button",{name:"View exceptions"}).count(),1);
     await page.getByRole("button",{name:"Check workspace"}).click();
     await page.locator(".jobRuns tbody tr").nth(1).waitFor();
     assert.match(await page.locator(".jobRuns tbody tr").first().innerText(),/Succeeded/);
@@ -141,7 +187,7 @@ test("a real Jobs click builds the order workspace, opens all files and preserve
     await page.locator(".jobRuns tbody tr").nth(3).waitFor();
     assert.equal(await page.locator(".jobRuns tbody tr").first().locator(".jobState.partial").innerText(),"Partial");
     assert.match(await page.locator(".jobScope").innerText(),/3 succeeded · 1 reused.*Choose Check workspace/s);
-    assert.match(await page.locator("#jobs .jobHint").first().innerText(),/Partial repair/);
+    assert.match(await page.locator("#jobs .jobHint[role=status]").innerText(),/Partial repair/);
     assert.equal(job.result().id,id);
     assert.equal(fs.readFileSync(json,"utf8"),first);
     assert.deepEqual(fs.readdirSync(file("runs")),[id]);
