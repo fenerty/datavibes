@@ -1,0 +1,46 @@
+.dvActive {flex-basis:100%;gap:5px;min-width:0}
+.dvApplied {display:flex;align-items:center;max-width:min(360px,100%);border:1px solid var(--edge);border-radius:6px}
+.dvApplied button {min-width:0;border:0;color:var(--blue);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.dvApplied .dashChip {flex:none;padding-inline:8px;font-size:16px}
+.dvScope,.dvSelection {overflow-wrap:anywhere}
+.dvScope summary {color:var(--blue);cursor:pointer;font:500 13px/20px var(--ui);padding-left:22px}
+.dvScope ul {padding-inline-start:20px;font-size:13px;line-height:1.6}
+#dialog:is(:has(.dvPicker),:has(.dashScope),:has(.dvSelection)) .bar {flex-wrap:nowrap}
+#dialog:is(:has(.dvPicker),:has(.dashScope)) #actions {position:sticky;bottom:-20px;background:var(--surface);padding-block:8px;border-top:1px solid var(--rule)}
+.dvTargets .scopeList {max-height:min(230px,24vh)}
+.dvPicker {display:grid;gap:12px;max-width:100%;overflow-wrap:anywhere}
+.dvDatePair .field {flex:1;min-width:135px}
+.dvValues {max-height:260px;overflow:auto;border:1px solid var(--rule);border-radius:6px}
+.dvValues label {display:flex;gap:8px;padding:7px 10px;align-items:center}
+.dvValues label:hover,.dvValues label:focus-within {background:var(--wash)}
+.dvValues input,.dvPicker label input[type=checkbox] {width:16px;flex:none;margin:0}
+.dvMapping:empty {display:none}
+.dvPickerButton {display:block;position:relative;width:100%;margin-top:5px;height:34px;padding-right:28px;min-width:min(190px,100%);max-width:240px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;font-weight:400;text-align:left}
+.dvPickerButton::after {content:"";position:absolute;top:50%;right:10px;width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-70%) rotate(45deg)}
+.dvDraft {color:var(--quiet);font-size:13px}
+.dvMode {display:flex;border-radius:6px;padding:3px;gap:2px;background:var(--wash)}
+.dvMode button {border:1px solid transparent;background:transparent;padding:4px 12px;color:var(--muted)}
+.dvMode button[aria-pressed=true] {border-color:var(--edge);background:var(--surface);color:var(--ink);box-shadow:0 1px 2px #14243412}
+.dvData {display:grid;grid-template-columns:215px minmax(0,1fr);min-height:490px}
+.dvData nav {padding:16px 12px;border-right:1px solid var(--rule);display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:5px;min-width:0}
+.dvData nav strong {padding-inline:7px;text-align:left}
+.dvData nav button {text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:0}
+.dvData nav button[aria-pressed=true] {background:var(--wash);color:var(--blue)}
+.dvQuery {min-width:0;padding:16px;display:flex;flex-direction:column;gap:14px}
+.dvQuery .field {flex:1;min-width:min(215px,100%)}
+.dvQuery .field :is(select,input) {display:block;margin-top:5px;width:100%;padding:7px 10px}
+.dvQuery textarea {display:block;width:100%;min-height:180px;padding:12px 16px;line-height:1.6;font-family:var(--mono);resize:vertical;background:var(--surface);color:var(--ink);border:1px solid var(--edge);border-radius:5px;white-space:pre-wrap;overflow-wrap:anywhere}
+.dvQuery .dashRow {align-items:flex-end}
+.dvResult {overflow:auto;max-height:330px;min-width:0}
+.dvData small {color:var(--quiet);font-size:13px;line-height:1.45}
+.dvData .dvStatus.warning {color:var(--rust);font-weight:600;overflow-wrap:anywhere}
+@media(max-width:800px){
+ .dvData {display:block}
+ .dvPickerButton {max-width:100%;min-width:0}
+ .dashChoice:has(.dvPickerButton) {flex-basis:210px}
+ #dialog:is(:has(.dvPicker),:has(.dashScope)) #actions {bottom:-14px}
+ .dvData nav {flex-direction:row;overflow:auto;align-items:center;border:0;border-bottom:1px solid var(--rule);padding:8px}
+ .dvData nav button {max-width:185px;flex:none}
+ .dvQuery {padding:12px}
+ .dvMode {order:3}
+}

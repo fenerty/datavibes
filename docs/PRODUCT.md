@@ -70,6 +70,10 @@ Let a person drop monthly exports into one folder and update all related tables 
 
 After saving Gold, let a person pick a table and start with a dashboard they can use immediately. Support more than one named dashboard. In Edit, provide field and calculation choices, counters, comparisons, trends, and detail tables. Keep the layout and source of each visualization visible. Allow inspection of the generated query and a path into the SQL editor. Make filters work across visualizations using the same table. Show scope, missing values, and display limits clearly.
 
+Separate dataset authoring from layout on Data and Canvas. Let a beginner select a Gold view and preview the generated read-only query. Let an analyst refine the same query privately, share it across charts within this dashboard, and apply a checked change. Support two measures with units, pivot tables, scatterplots and plain text. Keep each preview bounded. Make missing pairs visible.
+
+Let a date range or a set of exact values apply to different fields in different datasets. Show affected charts and fixed comparisons. Allow clearing one selection or all of them. Only keep defaults the author explicitly saves. Keep reviewed HTML exports independent of later interactive changes.
+
 Use page tabs within a dashboard to separate a summary from its details. Keep the current selection when switching pages. Let authors choose which visualizations respond across pages and keep fixed comparisons visible. Explain the effect of each filter on the visualization and in its SQL. Support the same design through the CLI.
 
 Refresh the visible dashboard with the rest of the lakehouse. Reopening a project should restore the dashboard designs and active selection without storing chart data. A failed refresh, cancelled change, or incompatible view replacement must leave the last working dashboard available.

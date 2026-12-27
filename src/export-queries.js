@@ -1,4 +1,7 @@
 import { dashboardSQL } from "./dashboard-sql.js";
+import {shareable} from "./dashboard-model.js";
+import {contains,valueMode} from "./dashboard-choices.js";
+import {bindings} from "./dashboard-data.js";
 import { makeSnapshot, projectWidget } from "./share-model.js";
 
 export function scopeFor(board,selected,values) {
@@ -17,7 +20,7 @@ function sameTargets(a,b) {
 
 export function sameScope(a,b) {
   return a.length===b.length && a.every(f=>b.some(g=>
-    f.source===g.source && f.column===g.column && f.value===g.value && sameTargets(f.targets,g.targets)));
+    f.source===g.source && f.column===g.column && JSON.stringify(f.value)===JSON.stringify(g.value) && sameTargets(f.targets,g.targets)));
 }
 
 // Keep a saved link independent of later edits to the private dashboard.
@@ -25,8 +28,8 @@ export function sameScope(a,b) {
 export function driverTargets(board,index,selected,saved) {
   const {source,group}=board.widgets[index];
   const targets=index===saved?.driver ? saved.driverTargets :
-    board.filters.find(f=>f.source===source && f.column===group)?.targets;
-  return targets?.filter(i=>i!==index && selected.some(item=>item.index===i));
+    board.filters.find(f=>bindings(f).some(b=>b.source===source && b.column===group))?.targets;
+  return targets?.filter(i=>i!==index && board.widgets[i].source===source && selected.some(item=>item.index===i));
 }
 
 export function differentLinks(board,selected,settings) {
@@ -53,7 +56,7 @@ function applies(f,widget,index) {
 // zero for every affected metric. Never silently replace the saved value.
 export function conflicts(board,driver,targets,widgets,filters,value) {
   const {source,group}=board.widgets[driver];
-  return filters.some(f=>f.source===source && f.column===group && f.value!==value &&
+  return filters.some(f=>f.source===source && f.column===group && !contains(f.value,value) &&
     widgets.some(({index})=>index!==driver && (!targets || targets.includes(index)) &&
       applies(f,board.widgets[index],index)));
 }
@@ -67,7 +70,7 @@ function query(table,widget,filters,index) {
 export async function savedAnswers({board,table},settings,editing,run) {
   const selected=new Set(settings.widgets.map(item=>item.index));
   const plans=board.widgets.map((widget,i)=>{
-    if (widget.kind==="table" || (!editing && !selected.has(i))) return null;
+    if (!shareable(widget) || (!editing && !selected.has(i))) return null;
     try { return query(table,widget,settings.filters,i); }
     catch (error) {
       if (selected.has(i)) throw error;
@@ -109,7 +112,10 @@ export async function buildSnapshot(context,settings,answers,run) {
   const choices=driver===null?[]:groupPositions(base[driver].rows,groups);
   if (choices.includes(-1))
     throw Error("A linked group is missing, ambiguous, or outside the chart limit. Edit settings to review the groups.");
-  const checks=filters.map(f=>groupCheck(table,f));
+  // Calendar bounds need not coincide with records. Exact labels, including
+  // every private multi-selection, must still resolve unambiguously.
+  const checks=filters.flatMap(f=>valueMode(f.value)==="range"?[]:
+    [f.value].flat().map(value=>groupCheck(table,{...f,value})));
   const plans=[];
   if (driver!==null) {
     const {source,group}=board.widgets[settings.driver];

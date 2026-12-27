@@ -205,15 +205,19 @@ The following smaller manifest works with the files from the rides exercise.
 
 | Field | Values and defaults |
 | --- | --- |
-| `title`, `kind` | Required title and one of `counter`, `line`, `bar`, `table`. |
+| `title`, `kind` | Required title and one of `counter`, `line`, `bar`, `table`, `pivot`, `scatter`, `text`. |
 | `page` | Optional zero-based page index when the dashboard declares `pages`. Defaults to 0. |
 | `source` | Qualified Gold name. Defaults to the board's source. |
-| `op`, `measure` | Choose `count` for rows, `distinct` with a column, or `sum`, `avg`, `min`, `max` with a numeric column. Omit both for a table. |
-| `group` | Required grouping column for bars and lines. Optional table sort column. Omit for counters. |
+| `op`, `measure` | Choose `count` for rows, `distinct` with a column, or `sum`, `avg`, `min`, `max` with a numeric column. Omit both for tables and text. Scatter uses a numeric Y `measure` without an `op`. |
+| `group`, `split` | Group bars and lines by `group`. Pivot rows use `group` and columns use a different field named by `split`. Scatter requires a numeric X `group` distinct from Y. Tables may use `group` for sorting. |
+| `secondMeasure`, `format` | Bars and lines can compare two numeric measures on one scale with `sum`, `avg`, `min` or `max`. Use `usd`, `eur`, `gbp` or `percent` for displayed values (scatter Y only). A ratio of 1 displays as 100%. |
+| `text` | Required for a text widget. Up to 2,000 plain characters, independent of data and filters. |
 | `sort`, `limit` | Use `value`, `label`, or `recent`. Set 1–100 displayed items. Defaults are 10 bars by value, 30 line points by recency, and 25 table rows. |
 | `width`, `color` | Choose `third`, `half`, or `full` and `blue`, `teal`, `purple`, `orange`, or `rose`. |
 
-A dropdown is a column name or an object with `column`, optional `source` and optional `targets`. By default it affects all widgets on its Gold source across all pages. A counter counts Gold rows, so use a sum of a precomputed count when each Gold row represents a group.
+Pivot tables and scatter plots default to 100 pairs sorted by row or X. Use `label` for ascending or `recent` for descending. Pivots display up to 20 columns. Manifest sources must be saved Gold views. Add dashboard SQL datasets in the browser or define a reusable Gold view in the manifest.
+
+A filter is a column name or an object with `column`, optional `source` and optional `targets`. By default it affects all data widgets on its Gold source across all pages. The `count` operation counts Gold rows. If each row already represents a group, use `sum` on the precomputed count.
 
 ### Dashboard pages and scoped filters
 
@@ -234,7 +238,29 @@ In a version 1 manifest, the following dashboard opens on Overview. Selecting a 
 }
 ```
 
-Use up to eight unique page names of at most 60 characters. The dashboard’s `page` selects its opening tab. Widget and dashboard page numbers start at zero. Each `targets` list must contain one or more distinct zero-based indexes into the entire `widgets` array. All targets must use the filter’s Gold source. Update these indexes when editing the manifest by hand. The browser remaps them when you rearrange widgets. Pages or scoped filters produce a version 13 workspace. The author reviews and saves HTML export settings separately in the browser.
+Use up to eight unique page names of at most 60 characters. The dashboard’s `page` selects its opening tab. Widget and dashboard page numbers start at zero. Each `targets` list must contain one or more distinct zero-based indexes into the entire `widgets` array. Include at least one data widget for each linked source and no other sources. Update these indexes when editing the manifest by hand. The browser remaps them when you rearrange widgets. Pages or scoped filters require at least version 13. The author reviews and saves HTML export settings separately in the browser.
+
+### Linked controls and charts
+
+For two saved views, link equivalent fields with `mappings`. Choose one field per source. An optional `initial` value is saved in plain text. Use a single exact string or null by default, 1–32 unique strings or nulls for `multi`, or inclusive calendar dates for `range` on DATE or TIMESTAMP fields. These settings and richer charts produce version 19 workspaces from the same version 1 manifest.
+
+```json
+{
+  "name": "Borough trips", "source": "gold.trips",
+  "filters": [
+    {"column":"borough","mode":"multi","initial":["Queens","Brooklyn"],
+     "mappings":[{"source":"gold.totals","column":"district"}]},
+    {"column":"pickup_date","mode":"range","initial":{"from":"2026-03-01","to":"2026-03-07"}}
+  ],
+  "widgets": [
+    {"title":"Daily fares and tips","kind":"line","op":"sum","group":"pickup_date","measure":"fare","secondMeasure":"tips","format":"usd"},
+    {"title":"Trips by day","kind":"pivot","op":"sum","measure":"trips","group":"borough","split":"pickup_date"},
+    {"title":"All dates","kind":"counter","source":"gold.totals","op":"sum","measure":"trips"}
+  ]
+}
+```
+
+Text, pivot, scatter, formatted values and two-series charts stay in the workspace. Use an unformatted counter or single-series bar or line for standalone HTML sharing.
 
 ## Troubleshooting imports
 

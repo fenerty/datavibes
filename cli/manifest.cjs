@@ -20,9 +20,17 @@ function list(items, limit, label, min = 0) {
 
 function board({name, source, filters = [], widgets, pages, page}) {
   const design = list(widgets, 16, "widgets", 1).map(w => {
-    shape(w, ["title","source","kind","measure","group","op","sort","limit","width","color","page"], "widget");
+    shape(w, ["title","source","kind","measure","group","op","sort","limit","width","color","page",
+      "secondMeasure","format","split","text"], "widget");
     const {kind} = w;
-    if (kind !== "table" && !w.op) throw Error("Specify an op for " + w.title + ".");
+    if (!["table","scatter","text"].includes(kind) && !w.op) throw Error("Specify an op for " + w.title + ".");
+    if (kind !== "pivot" && w.split !== undefined) throw Error("Only a pivot table uses split.");
+    if (kind !== "text" && w.text !== undefined) throw Error("Only text widgets use text.");
+    if (kind === "text" && (w.op !== undefined || w.group !== undefined || w.measure !== undefined ||
+        (w.source !== undefined && w.source !== source)))
+      throw Error("A text widget has no query. Omit op, group, measure and source.");
+    if (kind === "scatter" && w.op !== undefined) throw Error("Scatter shows individual rows. Omit op.");
+    if (["pivot","scatter"].includes(kind) && w.sort === "value") throw Error("Use label or recent for this chart.");
     if (kind === "table" && (w.op !== undefined || w.measure !== undefined))
       throw Error("A table shows rows. Omit op and measure.");
     if (w.op === "count" && w.measure != null) throw Error("Count counts rows. Omit measure.");
@@ -30,18 +38,23 @@ function board({name, source, filters = [], widgets, pages, page}) {
     return {
       source, group:null, measure:null, op:"count", color:"blue",
       sort:kind === "bar" ? "value" : kind === "line" ? "recent" : "label",
-      width:kind === "counter" ? "third" : kind === "table" ? "full" : "half",
-      limit:kind === "table" ? 25 : kind === "line" ? 30 : 10, ...w
+      width:kind === "counter" ? "third" : ["table","text","pivot"].includes(kind) ? "full" : "half",
+      limit:kind === "table" ? 25 : kind === "line" ? 30 : ["pivot","scatter"].includes(kind) ? 100 : 10, ...w
     };
   });
   const dropdowns = list(filters, 4, "filters").map(filter => {
     if (typeof filter === "string") return {source, column:filter};
-    shape(filter, ["source","column","targets"], "filter");
+    shape(filter, ["source","column","targets","mode","mappings","initial"], "filter");
+    if (filter.mappings !== undefined)
+      for (const mapping of list(filter.mappings,15,"filter mappings",1))
+        shape(mapping, ["source","column"], "mapping");
+    if (filter.mode === "range" && filter.initial !== undefined)
+      shape(filter.initial, ["from","to"], "date range");
     return {source, ...filter};
   });
   const fields = new Set();
-  for (const f of dropdowns) {
-    if (!design.some(w => w.source === f.source)) throw Error("A filter must target a widget's Gold view.");
+  for (const filter of dropdowns) for (const f of [filter,...(filter.mappings || [])]) {
+    if (!design.some(w => w.kind !== "text" && w.source === f.source)) throw Error("A filter must target a widget's Gold view.");
     const key = JSON.stringify([f.source, f.column]);
     if (fields.has(key)) throw Error("Duplicate dashboard filter.");
     fields.add(key);

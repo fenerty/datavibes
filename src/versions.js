@@ -2,6 +2,7 @@ import {$,node,action,button,select,field,textbox,modal,dismiss,dialogSignal,dow
 import {listHistories,getHistory,saveVersion,deleteHistory,removeVersion} from "./version-store.js";
 import {changedSpan,describeSource,dependencies,maxArchiveBytes,readArchive,sourceFor,versionItems} from "./version-source.js";
 import {reviewGit} from "./git-review.js";
+import {bindDatasets} from "./dashboard-data.js";
 
 const note=text=>node("p",text,"versionNote");
 const time=at=>new Date(at).toLocaleString();
@@ -12,7 +13,7 @@ const byId=items=>new Map(items.map(x=>[x.id,x]));
 const retention="Up to 25 versions or 10 MiB per history. Older unpinned versions, including deleted items, expire first.";
 const privacy="Includes saved queries, notebooks and dashboard designs. SQL, names and notes may contain private values. No query drafts, results, source files or export settings.";
 
-export function versionHistory({state,snapshot,identity,objects,changed}){
+export function versionHistory({state,snapshot,identity,objects,changed,runBatch}){
   let connection;
   const current=()=>versionItems(snapshot(),identity);
   const label=()=>state.project.name || (state.project.demo?"Cycling":"Workspace");
@@ -206,7 +207,12 @@ export function versionHistory({state,snapshot,identity,objects,changed}){
       const tables=dependencies(item,state.catalog);
       review.textContent=tables.length?"Uses current tables · "+tables.join(", "):"SQL stays idle. Review table references before running.";
     } catch(e){problem(e);return;}
-    action("Restore as copy",()=>{
+    const signal=dialogSignal();
+    action("Restore as copy",async()=>{
+      if(item.type==="Dashboard" && source.datasets?.length){
+        await runBatch((_,closed,worker)=>bindDatasets({items:[source]},msg=>worker.request(msg)),"Checking dataset columns…");
+        if(signal.aborted) return;
+      }
       objects.importObject(item.type,source,name.value.trim());
     },"accent");
     name.select();

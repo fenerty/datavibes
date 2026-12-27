@@ -1,5 +1,6 @@
 import { lineageFor } from "./catalog-model.js";
 import { keyOf } from "./project.js";
+import {bindings,datasetFor} from "./dashboard-data.js";
 
 // A referenced table can affect row membership even when none of its values
 // are projected. Keep this walk separate from the worker's value lineage.
@@ -72,6 +73,9 @@ function widgetFields(widget, source) {
     return [widget.group, ...source.columns.slice(0,150).map(([field]) => field)];
   const fields = widget.kind === "counter" ? [] : [widget.group];
   if (widget.op !== "count") fields.push(widget.measure);
+  if(widget.kind==="scatter") fields.push(widget.measure);
+  if(widget.split) fields.push(widget.split);
+  if(widget.secondMeasure) fields.push(widget.secondMeasure);
   return fields;
 }
 
@@ -139,17 +143,25 @@ export function catalogImpact({catalog, annotations = [], boards}, table, column
   for (const [board,layout] of (boards?.items ?? []).entries()) {
     const name = layout.name;
     const exported = new Set(layout.exportSettings?.widgets.map(w => w.index));
+    // Private SQL can project new names or alter row membership. Do not
+    // claim a particular column is read without column-level proof.
+    function use(key,names){
+      const d=datasetFor(layout,key);
+      if(!d) return match([[key,names]]);
+      const via=d.depends.filter(k=>depth.has(k)).sort((a,b)=>depth.get(a)-depth.get(b))[0];
+      if(via) return {via,depth:depth.get(via),scope:scoped?"possible":"table"};
+    }
     for (const [index,widget] of layout.widgets.entries()) {
       const {source,title,kind} = widget;
-      if (!depth.has(source)) continue;
-      const hit = match([[source,widgetFields(widget,tables.get(source))]]);
+      if (kind==="text" || !(depth.has(source) || datasetFor(layout,source))) continue;
+      const hit = use(source,widgetFields(widget,tables.get(source) || datasetFor(layout,source)));
       const page=layout.pages?.[widget.page ?? 0];
       if (hit) charts.push({board,name,index,title,kind,...(page?{page}:{}),...hit,...(exported.has(index) ? {exported:true} : {})});
     }
     // Only the field binding belongs here. A stored choice can be sensitive.
     for (const [kind,list] of [["filter",layout.filters],["exportFilter",layout.exportSettings?.filters]]) {
       for (const [index,filter] of (list ?? []).entries()) {
-        const hit = match([[filter.source,[filter.column]]]);
+        const hit = bindings(filter).map(f=>use(f.source,[f.column])).find(Boolean);
         if (hit) charts.push({board,name,index,title:filter.column,kind,...hit});
       }
     }

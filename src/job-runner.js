@@ -1,13 +1,25 @@
 import {workflowRevision} from "./workflow-model.js";
 import {validateBoards} from "./dashboard-model.js";
+import {bindings,bindDatasets,datasetTables} from "./dashboard-data.js";
+import {activeFilters} from "./dashboard-layout.js";
 import {dashboardSQL, optionsSQL} from "./dashboard-sql.js";
 import {runQuality} from "./catalog-model.js";
 import {checkInputs,failedBaseline,prepareExecution,reusedDetail} from "./job-repair.js";
 
 export async function validateDashboard(layout,catalog,request) {
-  const table = item => catalog.find(t => t.layer+"."+t.name === item.source);
-  for (const f of layout.filters) await request({op:"run", sql:optionsSQL(table(f), f.column)});
-  for (const w of layout.widgets) await request({op:"run", sql:dashboardSQL(table(w), w)});
+  await bindDatasets({items:[layout]},request);
+  const sources=catalog.concat(datasetTables(layout));
+  const table = item => sources.find(t => t.layer+"."+t.name === item.source);
+  const choices=[];
+  for (const f of layout.filters){
+    if(f.mode!=="range") for(const b of bindings(f)) await request({op:"run", sql:optionsSQL(table(b),b.column)});
+    if(f.initial!==undefined) choices.push({...f,value:f.initial});
+  }
+  const filters=activeFilters(layout,choices);
+  for (const [i,w] of layout.widgets.entries()) if(w.kind!=="text"){
+    const scope=filters.filter(f=>f.source===w.source && (!f.targets || f.targets.includes(i)));
+    await request({op:"run", sql:dashboardSQL(table(w),w,scope)});
+  }
 }
 
 export async function validateCheck({name,sql},request) {

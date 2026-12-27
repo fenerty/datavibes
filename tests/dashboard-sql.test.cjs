@@ -105,6 +105,26 @@ test("selecting floating zero includes both signs grouped into the same chart ma
   assert.deepEqual(rows(dashboardSQL(readings, counter, [{column:"raw", value:"0.0"}])), [["1"]]);
 });
 
+test("pivot and two-series charts aggregate the full source, scatter keeps filtered row pairs", () => {
+  const daily=view("daily",`SELECT i % 3 AS x, (i * .25)::DECIMAL(10,2) AS cost,
+    CASE WHEN i%4=0 THEN NULL ELSE i%2 END AS zone, (i%2)::INT AS "day"
+    FROM range(300) t(i)`);
+  const pivot={...chart,kind:"pivot",group:"zone",split:"day",measure:"cost",sort:"label",limit:1};
+  assert.deepEqual(rows(dashboardSQL(daily,pivot)),rows(
+    "SELECT zone, day, SUM(cost) FROM gold.daily GROUP BY zone, day ORDER BY zone NULLS LAST, day"));
+  const plot={...chart,group:"zone",measure:"cost",secondMeasure:"x",sort:"label"};
+  for (const op of ["sum","avg","min","max"]) {
+    assert.deepEqual(rows(dashboardSQL(daily,{...plot,op})),rows(
+      `SELECT zone, ${op}(cost), ${op}(x) FROM gold.daily GROUP BY zone ORDER BY zone NULLS LAST`));
+  }
+  const scatter={...chart,kind:"scatter",op:"count",group:"zone",measure:"cost",sort:"label"};
+  assert.deepEqual(rows(dashboardSQL(daily,scatter,[{column:"x",value:"2"}])),rows(
+    "SELECT zone, cost FROM gold.daily WHERE zone IS NOT NULL AND x=2 ORDER BY zone, cost"));
+  for (const invalid of [{...plot,secondMeasure:"cost"},{...plot,secondMeasure:"missing"},
+    {...plot,op:"count"},{...pivot,split:"zone"},{...scatter,measure:"zone"},{...scatter,kind:"text"}])
+    assert.throws(()=>dashboardSQL(daily,invalid));
+});
+
 test("tables preserve Gold data types, project up to 150 fields, and sort on a later column", () => {
   const fields = Array.from({length:150}, (_, i) => "i + " + i + " AS c" + i);
   const wide = view("wide", "SELECT " + fields.join(", ") + ", i AS ordering FROM range(3) t(i)");

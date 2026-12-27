@@ -1,7 +1,9 @@
 import { numeric } from "./dashboard-sql.js";
+import {bindings,datasetTables,readDatasets} from "./dashboard-data.js";
+import {dateField,readChoice,valueMode} from "./dashboard-choices.js";
 
-// Only copy design settings. Exact choices are allowed exclusively in
-// explicitly saved exports. Never persist result rows or filter menus.
+// Only copy design settings. Exact choices require a saved default or
+// an explicitly saved export. Never persist result rows or filter menus.
 function check(valid) {
   if (!valid) throw Error("Invalid dashboard settings. Check the dashboard and widget definitions.");
 }
@@ -12,7 +14,7 @@ function label(value, max) {
 }
 
 function source(value) {
-  check(typeof value === "string" && /^gold\.[a-z_][a-z0-9_]{0,62}$/.test(value));
+  check(typeof value === "string" && /^(?:gold|dataset)\.[a-z_][a-z0-9_]{0,62}$/.test(value));
   return value;
 }
 
@@ -33,16 +35,18 @@ function targets(indices, widgets, key, included, driver) {
   const seen = new Set();
   return Array.from(indices, index => {
     check(Number.isInteger(index) && index >= 0 && index < widgets.length && index !== driver);
-    check(!seen.has(index) && widgets[index].source === key && (!included || included.has(index)));
+    check(!seen.has(index) && widgets[index].kind!=="text" &&
+      (Array.isArray(key)?key.includes(widgets[index].source):widgets[index].source===key) &&
+      (!included || included.has(index)));
     seen.add(index);
     return index;
   });
 }
 
-function readWidget(widget, pages) {
+function readWidget(widget, pages, boardSource) {
   check(widget && typeof widget === "object" && !Array.isArray(widget));
   const {kind, op, sort, limit, width, color, measure, group} = widget;
-  check(["counter","bar","line","table"].includes(kind));
+  check(["counter","bar","line","table","pivot","scatter","text"].includes(kind));
   check(["count","distinct","sum","avg","min","max"].includes(op));
   check(["value","label","recent"].includes(sort));
   check(Number.isInteger(limit) && limit >= 1 && limit <= 100);
@@ -51,8 +55,30 @@ function readWidget(widget, pages) {
   if (measure !== null) column(measure);
   if (group !== null) column(group);
   check(kind === "table" || op === "count" || measure !== null);
-  check((kind !== "bar" && kind !== "line") || group !== null);
+  check(!["bar","line","pivot","scatter"].includes(kind) || group !== null);
   const item = {title:label(widget.title, 120), source:source(widget.source), kind, measure, group, op, sort, limit, width, color};
+  if (kind === "text") {
+    check(group === null && measure === null && op === "count");
+    check(typeof widget.text === "string" && widget.text.length <= 2000 && !widget.text.includes("\0"));
+    // Notes belong to the canvas. A previous source selection must never
+    // keep a query or secondary Gold view in use after converting to text.
+    item.source = boardSource;
+    item.text = widget.text;
+  }
+  if (kind === "pivot") {
+    item.split = column(widget.split);
+    check(group !== item.split);
+  }
+  if (kind === "scatter") check(measure !== null && measure !== group && op === "count");
+  if (widget.secondMeasure !== undefined) {
+    check(["bar","line"].includes(kind) && ["sum","avg","min","max"].includes(op));
+    item.secondMeasure = column(widget.secondMeasure);
+    check(item.secondMeasure !== measure);
+  }
+  if (widget.format !== undefined) {
+    check(kind !== "table" && kind !== "text" && ["usd","eur","gbp","percent"].includes(widget.format));
+    item.format = widget.format;
+  }
   if (widget.page !== undefined) item.page = pageIndex(widget.page, pages);
   return item;
 }
@@ -63,6 +89,8 @@ function exactChoice(value) {
   check(value === null || (typeof value === "string" && value.length <= 4096 && !value.includes("\0")));
   return value;
 }
+
+export const shareable=w=>["counter","bar","line"].includes(w.kind) && !w.secondMeasure && !w.format;
 
 export function readExportSettings(value, widgets) {
   check(value && typeof value === "object" && !Array.isArray(value));
@@ -75,7 +103,7 @@ export function readExportSettings(value, widgets) {
     const index = item?.index;
     check(Number.isInteger(index) && index >= 0 && index < widgets.length && !included.has(index));
     const widget = widgets[index];
-    check(["counter","bar","line"].includes(widget.kind));
+    check(shareable(widget));
     included.add(index);
     sources.add(widget.source);
     return {index, title:label(item.title, 120)};
@@ -95,7 +123,8 @@ export function readExportSettings(value, widgets) {
     const field = key+"\0"+name;
     check(sources.has(key) && !fields.has(field));
     fields.add(field);
-    const item = {source:key, column:name, value:exactChoice(filter.value)};
+    const item = {source:key, column:name};
+    try {item.value=readChoice(filter.value);} catch {check(false);}
     if (filter.targets !== undefined) item.targets = targets(filter.targets, widgets, key, included);
     return item;
   });
@@ -114,18 +143,38 @@ function readBoard(board) {
     pages = Array.from(board.pages, value => label(value, 60));
     check(new Set(pages.map(name => name.normalize("NFC").toLowerCase())).size === pages.length);
   } else check(board.page === undefined);
-  const widgets = Array.from(board.widgets, w => readWidget(w, pages));
+  const widgets = Array.from(board.widgets, w => readWidget(w, pages, board.source));
   const filters = Array.from(board.filters, f => {
     const item = {source:source(f?.source), column:column(f.column)};
-    if (f.targets !== undefined) item.targets = targets(f.targets, widgets, item.source);
+    if(f.mode!==undefined){
+      check(["multi","range"].includes(f.mode));
+      item.mode=f.mode;
+    }
+    if(f.initial!==undefined) item.initial=readChoice(f.initial,item.mode || "single");
+    if(f.mappings!==undefined){
+      check(Array.isArray(f.mappings) && f.mappings.length>0 && f.mappings.length<16);
+      item.mappings=Array.from(f.mappings,m=>({source:source(m?.source),column:column(m.column)}));
+    }
+    const keys=bindings(item).map(b=>b.source);
+    check(new Set(keys).size===keys.length);
+    if (f.targets !== undefined) {
+      item.targets = targets(f.targets, widgets, keys);
+      check(keys.every(key=>item.targets.some(i=>widgets[i].source===key)));
+    }
     return item;
   });
   for (const f of filters) {
     // A legacy board can repeat a global dropdown. A scoped dropdown
     // must be the only control for its source and column.
-    if (f.targets) check(!filters.some(g => g !== f && g.source === f.source && g.column === f.column));
+    if (f.targets || f.mappings || f.mode || f.initial!==undefined)
+      for(const b of bindings(f)) check(!filters.some(g=>g!==f &&
+        bindings(g).some(c=>c.source===b.source && c.column===b.column)));
   }
   const design = {name:label(board.name, 80), source:source(board.source), widgets, filters};
+  check(design.source.startsWith("gold."));
+  if(board.datasets!==undefined) design.datasets=readDatasets(board.datasets);
+  for(const item of [...widgets,...filters.flatMap(bindings)])
+    if(item.source.startsWith("dataset.")) check(design.datasets?.some(d=>"dataset."+d.name===item.source));
   if (pages.length) {
     design.pages = pages;
     design.page = board.page === undefined ? 0 : pageIndex(board.page, pages);
@@ -150,8 +199,13 @@ export function readBoards(value) {
 export function validateBoards(boards, catalog) {
   if (boards === undefined) return;
   const design = readBoards(boards);
-  const gold = new Map(catalog.filter(t => t.layer === "gold").map(t => ["gold."+t.name, t]));
+  const sources = catalog.filter(t => t.layer === "gold").map(t => ["gold."+t.name, t]);
   for (const board of design.items) {
+    const gold = new Map(sources);
+    for(const t of datasetTables(board)){
+      t.depends.forEach(requireSource);
+      gold.set("dataset."+t.name,t);
+    }
     function requireSource(key) {
       const table = gold.get(key);
       if (!table) throw Error("Dashboard “"+board.name+"” needs the saved view "+key+".");
@@ -163,17 +217,26 @@ export function validateBoards(boards, catalog) {
       return field[1];
     }
     requireSource(board.source);
-    for (const filter of board.filters) requireColumn(filter.source, filter.column);
+    function validateField(filter,mode){
+      const type=requireColumn(filter.source,filter.column);
+      if(mode==="range" && !dateField(type))
+        throw Error("Use a date or timestamp field for “"+filter.column+"”.");
+    }
+    for (const filter of board.filters) for(const field of bindings(filter)) validateField(field,filter.mode);
     // A chart selection can restrict a field without a dashboard dropdown.
-    for (const filter of board.exportSettings?.filters || []) requireColumn(filter.source, filter.column);
+    for (const filter of board.exportSettings?.filters || []) validateField(filter,valueMode(filter.value));
     for (const widget of board.widgets) {
       const {source, group, measure, op, kind} = widget;
       requireSource(source);
-      if (group !== null) requireColumn(source, group);
-      if (measure === null) continue;
-      const type = requireColumn(source, measure);
-      if (kind !== "table" && op !== "count" && op !== "distinct" && !numeric(type))
-        throw Error("Widget “"+widget.title+"” needs a numeric column for “"+measure+"” in "+source+".");
+      function axis(name, number) {
+        const type = requireColumn(source, name);
+        if (number && !numeric(type))
+          throw Error("Widget “"+widget.title+"” needs a numeric column for “"+name+"” in "+source+".");
+      }
+      if (group !== null) axis(group, kind === "scatter");
+      if (measure !== null) axis(measure, kind === "scatter" || (kind !== "table" && op !== "count" && op !== "distinct"));
+      if (widget.split !== undefined) requireColumn(source, widget.split);
+      if (widget.secondMeasure !== undefined) axis(widget.secondMeasure, true);
     }
   }
 }

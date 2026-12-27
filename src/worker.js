@@ -742,7 +742,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
   self.onmessage = async ({data}) => {
     try {
       // Give other workloads the worker's full memory budget.
-      if (!["dashboard","goldPreview","reuse","dependencies"].includes(data.op))
+      if (!["dashboard","dashboardDataset","goldPreview","reuse","dependencies"].includes(data.op))
         gold.clear(data.op==="run" && !data.interactive ? reusable : null);
       if (status === "new" && data.op === "start") {
         status = "starting";
@@ -767,6 +767,11 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
         postMessage({sources:impact(data.items)});
       } else if (status === "ready" && data.op === "sessionView") {
         postMessage(sessionView(data));
+      } else if (status === "ready" && data.op === "dashboardDataset") {
+        const {sql,allColumns,depends}=inspect(data.sql,150);
+        if(!depends.length || !depends.every(key=>key.startsWith("gold.")))
+          throw Error("Choose one or more saved Gold views for this dataset.");
+        postMessage({sql,columns:allColumns,depends});
       } else if (status === "ready" && data.op === "dashboard") {
         postMessage(dashboardQuery(data.sql));
       } else if (status === "ready" && data.op === "scan" && typeof data.key === "string") {

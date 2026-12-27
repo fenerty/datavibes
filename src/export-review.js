@@ -1,6 +1,7 @@
 import { $, action, button, dismiss, download, modal, node, problem } from "./ui.js";
 import { binary } from "./engine.js";
 import { category } from "./dashboard-chart.js";
+import {choiceLabel} from "./dashboard-choices.js";
 import { readExportSettings } from "./dashboard-model.js";
 import { serializeSnapshot } from "./share-model.js";
 import { exact, groups, valueTable, viewName } from "./share-display.js";
@@ -28,12 +29,12 @@ export function scopeNote({board,values},settings) {
   scope.append(node("strong",filters.length?"Filters used for this export":"All rows · No export filters"));
   const titles=targets=>widgets.filter(w=>targets.includes(w.index))
     .map(w=>reviewTitle(board,widgets,w)).join(", ");
-  for (const f of filters) scope.append(node("div",f.source+" · "+f.column+" = "+category(f.value)+
+  for (const f of filters) scope.append(node("div",f.source+" · "+f.column+" = "+choiceLabel(f.value,category)+
     (f.targets?" · Applies only to "+titles(f.targets):"")));
   if (settings.driverTargets)
     scope.append(node("div","Linked groups update only "+titles(settings.driverTargets)+"."));
   else if (different && settings.driver!=null)
-    scope.append(note("Linked groups update all other selected visualizations on the same Gold table."));
+    scope.append(note("Linked groups update all other selected visualizations on the same dataset."));
   if (different) {
     scope.classList.add("different");
     scope.append(note("Your dashboard has different filters. This export uses the selection shown here."));
@@ -64,7 +65,7 @@ function inventory(view,board,items) {
 
 function remember(context,settings,status) {
   const {board,storeExport,saveProject}=context;
-  if (settings.filters.length>64 || [...settings.groups,...settings.filters.map(f=>f.value)]
+  if (settings.filters.length>64 || [...settings.groups,...settings.filters.flatMap(f=>f.value).filter(v=>typeof v==="string")]
     .some(value=>value!==null && (value.length>4096 || value.includes("\0"))))
     throw Error("Save up to 64 filters, with up to 4,096 characters per filter value or linked group.");
   storeExport(readExportSettings(settings,board.widgets));

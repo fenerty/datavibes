@@ -1,4 +1,5 @@
 import {readBoards,validateBoards} from "./dashboard-model.js";
+import {dashboardInputs} from "./dashboard-data.js";
 import {objectName,readNotebook,readDraft} from "./workspace.js";
 
 // Projecting an explicit list keeps drafts, the current page, publish
@@ -14,8 +15,8 @@ export function sourceFor(type,item) {
     return {name,cells,active:0,...(parameters?{parameters}:{})};
   }
   if(type!=="Dashboard") throw Error("Choose a query, notebook or dashboard.");
-  const {name,source,widgets,filters,pages}=readBoards({active:0,items:[item]}).items[0];
-  return {name,source,widgets,filters,...(pages?{pages,page:0}:{})};
+  const {name,source,widgets,filters,pages,datasets}=readBoards({active:0,items:[item]}).items[0];
+  return {name,source,widgets,filters,...(datasets?{datasets}:{}),...(pages?{pages,page:0}:{})};
 }
 
 export function versionItems(w,identity){
@@ -42,7 +43,7 @@ export function dependencies(item,catalog){
   const source=sourceFor(item.type,item.source);
   if(item.type==="Dashboard"){
     validateBoards({active:0,items:[source]},catalog);
-    return [...new Set([source.source,...source.widgets.map(w=>w.source),...source.filters.map(f=>f.source)])];
+    return dashboardInputs(source);
   }
   return [];
 }
