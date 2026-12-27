@@ -136,6 +136,8 @@ Rebuild a snapshot from the full current set on demand. Read matched bytes into 
 
 Stage every affected table, saved view, and workspace binding in a candidate session. Compare each file with the saved schema and preserve column order. Validate saved view results as well as definitions. Review changes and counts, including removals, before replacing the session. A failed or cancelled refresh leaves the current worker, controls, and answers intact. The app never watches a folder or writes to it.
 
+Scan every new standalone input in the candidate before adding it or replacing the current project. A sample cannot rule out a late parser failure. Report the affected table without forwarding a failing row from the parser.
+
 ## Consistency across workflows
 
 Keep each SQL document’s native editing history isolated. A duplicate can have exactly the same text as its source. A blank draft can also follow a deletion. Reattach the shared textarea at document switches and when restoring or regenerating text. Keep its listeners and let normal typing use the browser’s Undo stack. Preserve the position in each notebook cell after the new cells have been laid out.

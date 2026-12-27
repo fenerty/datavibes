@@ -876,6 +876,7 @@ SELECT count(*) AS rides FROM silver.rides WHERE dv_status = 'accepted';</code><
           <p class="lead">Build the 91-mile answer from two separate CSV files. Then refresh one file after a column changes name. You can do both without writing SQL.</p>
           <h3>Check the columns before importing</h3>
           <p>In your own project, <strong>Add to workspace</strong> keeps your other tables. To replace the project, save your work first and choose <strong>Start new workspace</strong> before selecting files. The cycling demo opens directly in replacement mode.</p>
+          <p>The preview shows a sample. Import checks each new file through its last row before switching projects. If a file fails, your current project stays open. Check the separator, quotes and number of fields, then select the corrected file.</p>
           <p>Download <code>rides-01.csv</code> and <code>rides-02.csv</code> from the <a href="#refresh">practice files in chapter 4</a>. Keep the filenames as shown. Save any open work and start from the <a href="#build">cycling example</a>.</p>
           <ol>
             <li>Choose <strong>Workspace → Create → Folder</strong> and name it <strong>Field rides</strong>. Then choose <strong>New → Add data → Choose CSV or Parquet files</strong>. Select both files together.</li>

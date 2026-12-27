@@ -265,7 +265,10 @@ async function install(project,{
     if (folderPlan) project=await snapshotFolder(project,folderPlan,AbortSignal.any([scan.signal,dialogSignal()]));
     const fingerprint=folderPlan?await manifestKey(project.sources):null;
     const {catalog,version,folderStats=[]} = await candidate.start(project,expected,!!folderPlan || fileRefresh,reviewHeaders,!!folderPlan);
-    if (fileRefresh) for (const source of project.sources) {
+    // A valid preview can hide a malformed row near the end of a file.
+    // Validate every new standalone input before retiring the live session.
+    // Folder snapshots are already read in full by the folder loader.
+    if (fileRefresh || (imported && !folderPlan)) for (const source of project.sources) {
       if (!state.project.sources.includes(source)) await candidate.request({op:"scan",key:"bronze."+source.name});
     }
     const annotations=validateAnnotations(project.annotations,catalog);

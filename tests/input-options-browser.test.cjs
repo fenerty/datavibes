@@ -94,6 +94,43 @@ test("CSV conversions protect text IDs, validate late rows and keep each file in
   assert.deepEqual(JSON.parse(await save()).inputs.map(t=>t.name),["visits"]);
 });
 
+test("a late CSV parse failure keeps the current views and rejects the entire import without echoing rows",
+  {timeout:120000},async t=>{
+  const {page,dialog,command,open,save,file,choose}=await fixture(t);
+  await open();
+  const valid="id,value\n001,42\n";
+  await page.click("#import");
+  await choose(file("old.csv",valid));
+  await command("Import to Bronze");
+  await page.click("#next:enabled");
+  await page.getByLabel("Silver view name").fill("old_prepared");
+  await page.click("#next:enabled");
+  await page.click("#next:enabled");
+  await page.locator("#finish").waitFor();
+  const before=JSON.parse(await save());
+  assert.deepEqual(before.views.map(v=>v.layer),["silver","gold"]);
+
+  // The bad row is past both the preview and DuckDB's dialect sample.
+  const bad=file("broken.csv","id,value\n"+"111,222\n".repeat(80000)+
+    "333,PRIVATE_ROW,555\n"+"777,888\n".repeat(10000));
+  for (const replace of [true,false]) {
+    await page.click("#import");
+    if (replace) await dialog.getByLabel("Start new workspace").check();
+    await choose(replace?bad:[file("other.csv",valid),bad]);
+    await dialog.locator(".import-preview tbody td").first().waitFor();
+    await command(replace?"Start new and import":"Import to Bronze");
+    await page.waitForFunction(()=>!document.querySelector("#dialog").open || !document.querySelector("#error").hidden);
+    assert.equal(await dialog.isVisible(),true);
+    assert.match(await dialog.locator("#error").innerText(),/Could not read bronze\.broken/);
+    assert.doesNotMatch(await dialog.innerText(),/PRIVATE_ROW/);
+    await command("Cancel");
+    const after=JSON.parse(await save());
+    assert.deepEqual(after.inputs,before.inputs);
+    assert.deepEqual(after.views,before.views);
+    assert.deepEqual(after.workspace.pipeline,before.workspace.pipeline);
+  }
+});
+
 test("new folder fields require scope review, keep saved columns and overlap semantics, and reopen with the plan",
   {timeout:150000},async t=>{
   const {page,dialog,command,open,save,choose,button}=await fixture(t);

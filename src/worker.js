@@ -529,6 +529,9 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
       try {
         connection.query("SELECT bit_xor(hash(*COLUMNS(*))) FROM " + relation(layer, name));
       } catch (error) {
+        // Parser diagnostics may include the entire offending record.
+        if (layer==="bronze") throw Error("Could not read bronze."+name+
+          ". Check the file format and, for CSV, the separator, field counts, quotes, and line endings.");
         throw Error("Could not refresh " + layer + "." + name + ". " + engineError(error).message);
       }
     }
