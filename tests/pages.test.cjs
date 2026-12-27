@@ -98,6 +98,7 @@ test("the project page has working local assets, keyboard demo, and distribution
   assert.deepEqual(await files("#branch-files a[download]"),require("../scripts/capture-branches.cjs").samples);
   assert.deepEqual(await files("#reader-files a[download]"),{"rides-01.csv":january,"rides-02.csv":february});
   assert.deepEqual(await files("a[download]:not(#branch-files a,#reader-files a)"),{
+    "borough-trips.datavibes.json":require("../scripts/dashboard-example.cjs").example.toString(),
     ...require("../scripts/capture-reports.cjs").samples,
     ...require("../scripts/capture-folder.cjs").practiceFiles,
     ...require("../scripts/capture-pipeline.cjs").samples
