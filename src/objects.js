@@ -100,7 +100,7 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
           return problem(error);
         }
       }
-      changed();
+      changed(true);
       renderRows();
       const next=$("objectRows").querySelectorAll(".object-star");
       (next[at] || next[at-1] || $("objectScope").querySelector("[aria-pressed=true]")).focus();
@@ -188,7 +188,7 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     find.value=typeFilter.value="";
     showPanel("workspace");
     rowButtons.get(item)?.focus();
-    changed(type==="Query");
+    changed(true);
     checkpoint("Restored "+name+" as a copy");
     return item;
   }
@@ -214,7 +214,7 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     const name=suggested("Notebook",current,"Untitled notebook");
     open("Notebook",{name,folder:current,cells:[{type:notebook.language,source:""}],active:0});
     $("notebookName").select();
-    changed();
+    changed(true);
     checkpoint("Created "+name);
   }
   function importBook(source) {
@@ -228,7 +228,7 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     dismiss();
     open("Notebook",item);
     $("notebookName").select();
-    changed();
+    changed(true);
     checkpoint("Imported "+name);
   }
   function renameBook(book,name) {
@@ -246,7 +246,7 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
       const name=type==="Notebook"?notebookName(input.value):objectName(input.value);
       check(type,id,name,except);
       save(name);
-      changed(type==="Query");
+      changed(true);
       checkpoint(({Save:"Saved",Create:"Created",Duplicate:"Duplicated",Rename:"Renamed"})[verb]+" "+name);
     },"accent");
     input.onkeydown=e=>{if (e.key==="Enter" && !e.isComposing) submit.click();};
@@ -299,7 +299,7 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
   }
   function refresh() {
     dismiss();
-    changed();
+    changed(true);
     render();
   }
   function rename(type,item) {
@@ -327,11 +327,12 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     action("Move",()=>{
       const id=Number(dest.value);
       check(type,id,label(item),item);
+      const moved=id!==parent(item);
       if (type==="Folder") item.parent=id;
       else item.folder=id;
       choices();
       dismiss();
-      browse(id);
+      browse(id,moved);
       checkpoint("Moved "+label(item));
     },"accent");
   }
@@ -411,14 +412,15 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
       return {rank,button:b};
     });
   }
-  function browse(id) {
+  // A move also opens its destination. Ordinary browsing only updates position.
+  function browse(id,moved=false) {
     current=id;
     scope="All";
     for (const f of ancestors(id)) expanded.add(f.id);
     find.value=typeFilter.value="";
     render();
     $("objectPath").querySelector("h2").focus({preventScroll:true});
-    changed();
+    changed(moved);
   }
   function treeRow(root,id,depth) {
     const row=node("div",null,"folder-row");

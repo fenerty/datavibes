@@ -151,6 +151,33 @@ test("connecting a directory honors the workspace folder choice, including when 
   }
 });
 
+test("query moves and deletions invalidate a workspace download, navigation does not", {timeout:60000},async t=>{
+  const {page,create,browse,open,action,dialog,command,save}=await fresh(t);
+  const status=page.locator("#queryStatus");
+  await create("Folder","Cycling");
+  await create("Query","Keep");
+  await create("Query","Move me");
+  await save();
+  await browse();
+  await page.locator("#objectPath").getByRole("button",{name:"Workspace",exact:true}).click();
+  await open("Keep");
+  assert.equal(await status.innerText(),"Download requested");
+  await action("Move me","Move");
+  await dialog.getByLabel("Destination").selectOption("0");
+  await command("Move");
+  await open("Keep");
+  assert.equal(await status.innerText(),"Download again");
+  await save();
+  await action("Move me","Delete");
+  await page.keyboard.press("Escape");
+  await open("Keep");
+  assert.equal(await status.innerText(),"Download requested");
+  await action("Move me","Delete");
+  await command("Delete");
+  await open("Keep");
+  assert.equal(await status.innerText(),"Download again");
+});
+
 test("organize, duplicate and restore independent queries without losing unfinished edits or running on open",
   {timeout:90000},async t=>{
   const {page,dialog,command,sql,tab,create,nameObject,open,action,save,reopen}=await fresh(t);
