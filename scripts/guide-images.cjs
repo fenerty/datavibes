@@ -6,7 +6,7 @@ module.exports = {
   transfer: ["chart-copy","chart-widget"],
   editor: ["editor-completion","editor-previous","editor-parameter","editor-history","editor-plan","editor-results","editor-chart"],
   resume: ["remember-workspace","recent-workspaces"],
-  objects: ["workspace-objects","query-saving","compare-query","version-history"],
+  objects: ["workspace-objects","workspace-search","query-saving","compare-query","version-history"],
   git: ["git-changes"],
   notebook: ["notebook","notebook-error","notebook-chart"],
   python: ["notebook-python"],

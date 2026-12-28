@@ -1,3 +1,4 @@
+import {editorText} from "./chart-dashboard.js";
 import { $, node, field, button, select, textbox, modal, action, dismiss, problem, disclosure, download, dialogSignal } from "./ui.js";
 import { objectName, equalName, notebookName, maxFolders, maxNotebooks, maxDrafts } from "./workspace.js";
 import { captureSession, readSession, applyPosition } from "./session-tabs.js";
@@ -14,7 +15,7 @@ const sort=(a,b)=>label(a).localeCompare(label(b),undefined,{numeric:true});
 // The workspace is an index over the real editor documents. Never synchronize
 // a second copy of the SQL or look up a document by its display name.
 export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,changed,positions,rememberPosition,closeQuery,
-  validateWorkspace,workingChart,identity,versions,beforeDelete,checkpoint,historyOn}) {
+  validateWorkspace,workingChart,selectMatch,identity,versions,beforeDelete,checkpoint,historyOn}) {
   const find=$("objectFind"), typeFilter=$("objectType"), tabs=$("openTabs");
   let current=0, folders=[], inactive=[], opened=[], expanded=new Set(), panel, deferredQuery;
   let favorites=new Set(),recent=[],savedLinks,scope="All";
@@ -417,6 +418,28 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
       return {rank,button:b};
     });
   }
+  // Only the saved query definition and notebook sources belong in search.
+  // Resolve each hit against its document, never its title or tab position.
+  function* sources() {
+    for (const item of state.drafts.filter(named)) yield {
+      type:"Query",name:label(item),path:path(parent(item)),text:item.original,
+      compare:item.original!==item.sql,
+      reveal(hit) {
+        dismiss();
+        if (panel!=="editor" || draft()!==item || document.querySelector(".workbench.building")) open("Query",item);
+        if (item.original!==item.sql) compare(hit);
+        else selectMatch(hit);
+      }
+    };
+    for (const item of books()) for (const [i,cell] of item.cells.entries()) yield {
+      type:"Notebook",name:label(item),path:path(parent(item)),text:cell.source,cell:i+1,
+      reveal(hit) {
+        dismiss();
+        if (panel!=="notebook" || notebook.snapshot()!==item) open("Notebook",item);
+        notebook.reveal(cell,hit);
+      }
+    };
+  }
   // A move also opens its destination. Ordinary browsing only updates position.
   function browse(id,moved=false) {
     current=id;
@@ -684,7 +707,8 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     changed(true);
     checkpoint("Saved "+item.title);
   };
-  $("compareQuery").onclick=()=>{
+  $("compareQuery").onclick=()=>compare();
+  function compare(hit) {
     const item=draft();
     const box=node("div",null,"sql-compare");
     const saved=item.original.split("\n"), working=item.sql.split("\n");
@@ -697,7 +721,12 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
       const side=node("div");
       const pre=node("pre",null,"readout");
       const last=lines.length-end;
-      if (start>=last) pre.textContent=lines.join("\n");
+      if (hit && lines===saved) {
+        const sql=editorText(item.original);
+        const mark=node("mark",sql.slice(hit.start,hit.end),"searchHit");
+        mark.tabIndex=-1;
+        pre.append(sql.slice(0,hit.start),mark,sql.slice(hit.end));
+      } else if (start>=last) pre.textContent=lines.join("\n");
       else {
         if (start) pre.append(lines.slice(0,start).join("\n")+"\n");
         pre.append(node("mark",lines.slice(start,last).join("\n")));
@@ -710,6 +739,11 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     }
     modal("Compare · "+item.title,box,node("p",dirty(item)?
       "Restoring replaces your working edits. Your data and catalog views stay unchanged.":"Working SQL matches the saved query."));
+    if (hit) {
+      const target=box.querySelector(".searchHit");
+      target.focus({preventScroll:true});
+      target.scrollIntoView({block:"nearest",inline:"nearest"});
+    }
     if (dirty(item)) action("Restore saved SQL",()=>{
       item.sql=item.original;
       item.parameters=item.originalParameters;
@@ -741,6 +775,6 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     const item=items.find(doc=>identity.id(doc)===target);
     if(item) open(type,item);
   }
-  return {openSource,snapshot,restore,show,search,edit,dirty,renameBook,newBook,importBook,updateTabs,session,resume,destination,
+  return {openSource,snapshot,restore,show,search,sources,edit,dirty,renameBook,newBook,importBook,updateTabs,session,resume,destination,
     folderPath:()=>path(current),copyName,importObject,bookmarks,validateCurrent:()=>validateWorkspace(w=>w)};
 }

@@ -57,6 +57,18 @@ async function captureObjects({page,shot,open,history=true}) {
     ["Monthly reviews","Weekly miles","Ride notes","Weekly overview"]);
   await shot("workspace-objects");
 
+  await page.keyboard.press("Control+k");
+  await command("Code & notes");
+  await dialog.getByRole("searchbox").fill("ride");
+  const source=dialog.locator("#matches .sourceResult");
+  assert.equal(await source.count(),2);
+  assert.match(await source.first().innerText(),/Weekly miles[\s\S]*Line 2/);
+  assert.match(await source.last().innerText(),/Ride notes[\s\S]*Cell 1/);
+  await shot("workspace-search",dialog);
+  await source.last().click();
+  assert.equal(await page.locator(".nb-cell textarea").evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),"ride");
+  await browse();
+
   await objects.getByRole("button",{name:"Actions for Weekly miles"}).click();
   await objects.getByRole("button",{name:"Duplicate",exact:true}).click();
   await dialog.getByLabel("Name",{exact:true}).fill("Short rides");

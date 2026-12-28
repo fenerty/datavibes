@@ -145,3 +145,7 @@ Observe people trying it with public or synthetic data. Can they explain why a t
 ### Compare measures at the same level of detail
 
 A visual Gold summary can show several named results side by side. Let a new user calculate sales, distinct orders and average line amount without writing SQL. Make grouping, null handling and the effect of duplicate lines clear. Preserve custom SQL, older summaries and separate pipeline branches.
+
+### Find a definition
+
+Keep quick navigation by name. In the same search dialog, let the user deliberately look inside saved query definitions and notebook cells, including those without open tabs. Show the matching line and location. Keep any unsaved SQL, and never run code on navigation.

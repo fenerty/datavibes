@@ -699,7 +699,26 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
       node("p","Save the entire workspace to keep your notebook. Results stay in this tab. Use the cell menu to save SQL as a view."));
   };
   disclosure($("newMenu"),$("newItems"));
-  return {show,restore,invalidate,get language(){return python.language;},snapshot:()=>book,remember,session,resume,
+  function reveal(cell,hit) {
+    focus(cell);
+    const input=view(cell).input;
+    gotoError(input,{location:hit});
+    if (cell.type==="text" && input.scrollHeight>input.clientHeight) {
+      // Notes wrap. Measure the prefix at the editor's width so a match in
+      // a long paragraph is visible even when there are no newline characters.
+      const mirror=node("div",input.value.slice(0,hit.start));
+      const marker=node("span","\u200b");
+      const style=getComputedStyle(input);
+      Object.assign(mirror.style,{position:"fixed",visibility:"hidden",font:style.font,lineHeight:style.lineHeight,
+        whiteSpace:"pre-wrap",overflowWrap:"break-word",width:input.clientWidth+"px",padding:style.padding,boxSizing:"border-box"});
+      mirror.append(marker);
+      document.body.append(mirror);
+      input.scrollTop=marker.offsetTop-input.clientHeight/2;
+      mirror.remove();
+    }
+    input.scrollIntoView({block:"nearest"});
+  }
+  return {show,restore,invalidate,reveal,get language(){return python.language;},snapshot:()=>book,remember,session,resume,
     closeTab(item) {
       inputs.forget(item);
       if (item===book && (item.parameters || window.localNotebook)) restore(item);

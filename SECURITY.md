@@ -133,3 +133,7 @@ Review the complete inventory. Titles may come from private field names. An iden
 ## Reporting
 
 Report suspected vulnerabilities privately through [GitHub private vulnerability reporting](https://github.com/fenerty/datavibes/security/advisories/new). Never post personal data, credentials, or a working exploit. A browser version, build identifier, and synthetic reproduction help verify a fix.
+
+### Workspace search
+
+Code & notes searches saved SQL and current notebook source in memory. It displays short excerpts that can contain literals and personal notes. Switch to Names & catalog or close the dialog before sharing the screen. The search does not read files, result rows, notebook outputs, query history, or live parameter values. It never runs a match or sends a search request.
