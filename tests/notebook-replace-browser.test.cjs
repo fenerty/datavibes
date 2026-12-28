@@ -218,3 +218,29 @@ test("replace starts at the selected occurrence and never silently reselects ski
   await button("Replace 1 match").click();
   assert.deepEqual(await sources(),["SELECT 'abc'","SELECT 'fixed'"]);
 });
+
+test("undo restores all 32 renamed parameter types without restoring entered values",async t=>{
+  const {page,editor,search,replace,button,undo}=await notebook(t);
+  const names=Array.from({length:32},(_,i)=>"old"+i);
+  const sql="SELECT "+names.map(name=>":"+name).join(", ");
+  await editor(0).fill(sql);
+  const fields=page.locator("#nbParameters select");
+  const types=()=>fields.evaluateAll(items=>items.map(el=>el.value));
+  const values=()=>page.locator("#nbParameters input").evaluateAll(items=>items.map(el=>el.value));
+  await fields.evaluateAll(items=>items.forEach((el,i)=>{
+    el.value=i%2?"date":"number";
+    el.dispatchEvent(new Event("change",{bubbles:true}));
+  }));
+  await page.getByLabel("Value for old0",{exact:true}).fill("74251");
+  await search("old");
+  await replace("new");
+  await button("Replace 32 matches").click();
+  assert.equal(await editor(0).inputValue(),sql.replaceAll("old","new"));
+  assert.deepEqual(await types(),names.map(()=>"text"));
+  assert.deepEqual(await values(),names.map(()=>""));
+  await undo.click();
+  assert.equal(await editor(0).inputValue(),sql);
+  assert.deepEqual(await types(),names.map((_,i)=>i%2?"date":"number"));
+  assert.deepEqual(await values(),names.map(()=>""));
+  assert.deepEqual(await page.evaluate(()=>window.statements),[]);
+});

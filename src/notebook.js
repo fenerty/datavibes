@@ -674,7 +674,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
       changed();
     }
   };
-  function applyChanges(origin,edits,undo=false) {
+  function applyChanges(origin,edits,undo=false,priorParameters) {
     if (origin!==book || running) throw Error("Reopen Find in the current notebook.");
     const updates=new Map();
     for (const {cell,before,after,viz} of edits) {
@@ -683,7 +683,11 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
       updates.set(cell,{...cell,source:undo?before:after,viz:undo?viz:undefined});
     }
     const next=book.cells.map(cell=>updates.get(cell) || cell);
-    validateChanges({...book,cells:next,parameters:inputs.preview(book,next)});
+    // A batch can replace the entire set of parameters. The bounded cache
+    // for ordinary typing cannot hold both sets. Save only names and types.
+    const previous=book.parameters?.map(({name,type})=>({name,type}));
+    const parameters=undo?priorParameters:inputs.preview(book,next);
+    validateChanges({...book,cells:next,parameters});
     dismiss();
     invalidateUndo();
     const restore=[];
@@ -702,6 +706,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
       ui.update();
       if (cell.type==="text") ui.renderNote();
     }
+    book.parameters=parameters;
     refresh();
     const first=edits[0].cell;
     focus(first,first.type==="text");
@@ -709,7 +714,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
     else {
       undoButton=button("Undo",()=>{
         if (!feedback.contains(undoButton) || running) return;
-        try {applyChanges(origin,restore,true);}
+        try {applyChanges(origin,restore,true,previous);}
         catch (error) {feedback.textContent=error.message;}
       });
       feedback.replaceChildren("Updated "+edits.length+(edits.length===1?" cell. ":" cells. "),undoButton);
