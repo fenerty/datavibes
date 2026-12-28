@@ -83,7 +83,10 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
       const {json}=build();
       state.project.name=name.value.trim();
       download(json,filename(state.project.name));
-      if (kind.value==="workspace") checkpoint("Saved project");
+      if (kind.value==="workspace") {
+        saving.downloadRequested();
+        checkpoint("Saved project");
+      }
       saving.changed();
       // Edge may briefly report a collapsed selection when a pointer-initiated
       // download returns focus, even though typing still replaces the range.
@@ -96,6 +99,7 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
       try {
         const {spec,json,omittedRuns}=build();
         content.replaceChildren(inventory(spec),
+          ...(spec.workspace && saving.lastDownload?[note(saving.lastDownload)]:[]),
           ...(omittedRuns?[note("The oldest "+(omittedRuns===1?"run is":omittedRuns+" runs are")+" omitted from this copy to stay within 2 MB. All job definitions are included.")]:[]),
           note(spec.sample?"The cycling files reconnect automatically.":spec.inputs.some(t=>t.pattern)?
             "Includes filename patterns and matching rules. Reconnect the folder once on open. Any separate files still need individual selection.":spec.inputs.length?

@@ -188,7 +188,7 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     find.value=typeFilter.value="";
     showPanel("workspace");
     rowButtons.get(item)?.focus();
-    changed();
+    changed(type==="Query");
     checkpoint("Restored "+name+" as a copy");
     return item;
   }
@@ -246,7 +246,7 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
       const name=type==="Notebook"?notebookName(input.value):objectName(input.value);
       check(type,id,name,except);
       save(name);
-      changed();
+      changed(type==="Query");
       checkpoint(({Save:"Saved",Create:"Created",Duplicate:"Duplicated",Rename:"Renamed"})[verb]+" "+name);
     },"accent");
     input.onkeydown=e=>{if (e.key==="Enter" && !e.isComposing) submit.click();};
@@ -654,8 +654,10 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     $("reset").hidden=named(item);
     $("compareQuery").hidden=!named(item);
     $("saveQuery").disabled=named(item) && !dirty(item);
+    $("queryStatus").hidden=!named(item) && !!item.note && !dirty(item);
+    $("queryStatus").firstElementChild.hidden=named(item);
     if (named(item)) $("context").textContent=dirty(item)?
-      "Working edits · Save query to replace the saved SQL.":"Saved in "+path(item.folder)+" · Save project to keep a local copy.";
+      "Working edits · Save query to replace the saved SQL.":"Saved SQL · "+path(item.folder)+(historyOn()?" · Version history on":"");
     const selected=tabs.querySelector('[aria-pressed=true]');
     if (selected && panel==="editor") {
       selected.setAttribute("aria-label",selected.title+(dirty(item)?" · Edited":""));
@@ -670,7 +672,7 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     item.original=item.sql;
     item.originalParameters=item.parameters;
     edit();
-    changed();
+    changed(true);
     checkpoint("Saved "+item.title);
   };
   $("compareQuery").onclick=()=>{
@@ -704,7 +706,7 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
       item.parameters=item.originalParameters;
       dismiss();
       selectDraft(state.active);
-      changed();
+      changed(true);
     },"accent");
   };
   function show(name) {

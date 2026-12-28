@@ -49,3 +49,12 @@ header:has(#saveStatus:not([hidden])) #import {white-space:nowrap}
 @media(forced-colors:active) {
   #saveStatus::before {border:1px solid ButtonText}
 }
+
+/* Keep the query revision and its lifetime independent of run messages. */
+.queryNote {display:flex;align-items:baseline;gap:3px 12px;flex-wrap:wrap}
+.queryNote #context {flex:1 1 240px;min-width:0;overflow-wrap:anywhere;margin:6px 0 0}
+.queryNote #context:empty {display:none}
+#queryStatus {margin:5px 0 0 auto;border:0;background:none;padding:3px 0;font-size:13px;color:var(--blue);overflow-wrap:anywhere}
+#queryStatus span span {white-space:nowrap}
+#queryStatus:hover {text-decoration:underline}
+.building .queryNote {display:none}

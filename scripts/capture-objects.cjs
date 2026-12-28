@@ -68,6 +68,8 @@ async function captureObjects({page,shot,open,history=true}) {
   await tab("Short rides");
   assert.equal(await editor.inputValue(),working);
   await run(36);
+  assert.equal(await page.innerText("#queryStatus"),"This tab only");
+  await shot("query-saving");
   await page.click("#compareQuery");
   assert.deepEqual(await dialog.locator(".sql-compare pre").allTextContents(),[saved,working]);
   await shot("compare-query");
