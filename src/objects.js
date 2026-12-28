@@ -14,7 +14,7 @@ const sort=(a,b)=>label(a).localeCompare(label(b),undefined,{numeric:true});
 // The workspace is an index over the real editor documents. Never synchronize
 // a second copy of the SQL or look up a document by its display name.
 export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,changed,positions,rememberPosition,closeQuery,
-  validateWorkspace,identity,versions,beforeDelete,checkpoint,historyOn}) {
+  validateWorkspace,workingChart,identity,versions,beforeDelete,checkpoint,historyOn}) {
   const find=$("objectFind"), typeFilter=$("objectType"), tabs=$("openTabs");
   let current=0, folders=[], inactive=[], opened=[], expanded=new Set(), panel, deferredQuery;
   let favorites=new Set(),recent=[],savedLinks,scope="All";
@@ -678,6 +678,8 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     if (!named(item)) return createQuery(item);
     item.original=item.sql;
     item.originalParameters=item.parameters;
+    const chart=workingChart(item);
+    if(chart) item.viz=chart;
     edit();
     changed(true);
     checkpoint("Saved "+item.title);

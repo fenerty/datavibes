@@ -10,13 +10,17 @@ export const dashboardInputs=board=>[...new Set([board.source,
   ...board.widgets.filter(w=>w.kind!=="text").flatMap(w=>inputsOf(board,w.source)),
   ...board.filters.flatMap(f=>bindings(f).flatMap(b=>inputsOf(board,b.source)))])];
 
+export function checkDatasetName(name,ids){
+  if(typeof name!=="string" || !/^[a-z_][a-z0-9_]{0,62}$/.test(name) || ids.has(name))
+    throw Error("Use a unique dataset name of up to 63 lowercase letters, digits or underscores. Start with a letter or underscore.");
+}
+
 export function readDatasets(list){
   if(!Array.isArray(list) || list.length>8) throw Error("Use up to eight datasets per dashboard.");
   const ids=new Set();
   return Array.from(list,d=>{
     const {name,sql,columns,depends}=d || {};
-    if(typeof name!=="string" || !/^[a-z_][a-z0-9_]{0,62}$/.test(name) || ids.has(name))
-      throw Error("Use a unique dataset name of up to 63 lowercase letters, digits or underscores. Start with a letter or underscore.");
+    checkDatasetName(name,ids);
     ids.add(name);
     if(typeof sql!=="string" || !sql.trim() || sql.length>12000 || sql.includes("\0"))
       throw Error("Use one read-only query of up to 12,000 characters.");

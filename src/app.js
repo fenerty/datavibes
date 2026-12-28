@@ -14,6 +14,7 @@ import { attachCompletion } from "./completion.js";
 import { parameterBar } from "./parameter-bar.js";
 import { queryHistory } from "./query-history.js";
 import { keyOf, examples, demoQueries, queryOf, recipe, maxProjectBytes, quoted, projectDocument } from "./project.js";
+import {addChart,editorText} from "./chart-dashboard.js";
 import {resultPane} from "./result-pane.js";
 import {gotoError} from "./editor-error.js";
 import {objectIdentity} from "./identity.js";
@@ -89,6 +90,7 @@ const builder = pipeline(state,{execute,install,runBatch,dropResult,showSQL,ente
 const positions=new WeakMap();
 const objects=workspaceObjects(state,{boards,notebook,showPanel,selectDraft,changed:saving.changed,positions,rememberPosition,
   identity,versions:openVersions,checkpoint,beforeDelete:(type,item)=>versions.beforeDelete(type,item),historyOn:()=>versions.enabled,
+  workingChart:item=>editorText(item.sql)===result?.sql?result.workingChart:undefined,
   validateWorkspace:transform=>projectDocument(state.project,state.catalog,identity.stamp(transform(snapshot()))),
   closeQuery(item){
     inputs.forget(item);
@@ -207,10 +209,17 @@ function dropResult(message="Run to see the results.") {
 function renderResult(asChart=false) {
   $("chart").setAttribute("aria-pressed",String(asChart));
   $("chart").textContent = asChart?"Table":"Chart";
-  const pipeline=builder.active;
+  const pipeline=builder.active,shown=result;
   const owner=pipeline || result.selection || result.batch?null:state.drafts[state.active];
   $("results").replaceChildren(pipeline && asChart?chart(result):resultPane(result,owner,saving.changed,{
-    fullExport:!pipeline,pipeline,statuses:result.stats?.statuses}));
+    fullExport:!pipeline,pipeline,statuses:result.stats?.statuses,
+    addChart:(kind,measure)=>addChart(state,{
+      draft:owner,result:shown,kind,measure,current:()=>panel==="editor" && result===shown && editor.value===editorText(shown.sql),
+      runBatch,hasSessionViews:!!sessionTables().length,stop:()=>job?.close(),destination:()=>objects.destination(),
+      check:boards=>projectDocument(state.project,state.catalog,identity.stamp({...snapshot(),panel:"dashboard",boards})),
+      commit:boards.receiveChart
+    })
+  }));
 }
 function showResult(data,sql,status) {
   result = {...data,sql,status};

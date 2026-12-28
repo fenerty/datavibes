@@ -149,6 +149,10 @@ Try the [illustrated catalog exercise](https://datavibes.apf.fyi/guide/#catalog)
 
 ## Build a dashboard
 
+From a saved SQL query, run the whole statement and choose **Bar** or **Line → Add to dashboard**. Select a new or existing dashboard and page. Choose how to aggregate the measure by the first column. The dashboard uses all rows returned by the SQL, including any SQL limits, and displays up to 100 groups. Preview conditions and sorting stay in the editor. [Try the three cycling totals](https://datavibes.apf.fyi/guide/#chart-to-dashboard).
+
+Use one parameter-free query over saved Gold views. Adding a chart checks all rows and creates an independent SQL dataset. Edit the visualization in the inspector and its SQL under **Data**. Existing filters and saved exports keep their original scope. Link or include the new dataset explicitly.
+
 Dashboards automatically build small Gold tables in the tab’s memory so filters and charts can reuse the same results. Open **&lt;/&gt;** on a widget to see how it ran and compare the unfiltered Gold row count with the query result. Larger tables and time-dependent queries use the live view. Your SQL stays editable.
 
 After changing a file on disk, choose **Refresh** and apply the change. The visible dashboard rebuilds automatically. Other dashboards pick up new data or saved SQL changes when you open them. The temporary tables stay out of project files and browser storage. There is no background file watcher.

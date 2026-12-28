@@ -12,7 +12,7 @@ import { onPage,pageNames,pageOf } from "./dashboard-layout.js";
 const options=columns=>columns.map(([name])=>[name,name]);
 const sources=catalog=>catalog.filter(t=>t.layer==="gold" || t.layer==="dataset").map(t=>[keyOf(t),keyOf(t)]);
 const rows=[["","Count rows"]];
-const named=(title,names)=>{
+export const dashboardName=(title,names)=>{
   const name=title.trim();
   if (!name || name.length>80 || /[\x00-\x1f\x7f]/.test(name)) throw Error("Enter a dashboard name up to 80 characters.");
   if (names.some(n=>equalName(n,name))) throw Error("Choose a different dashboard name.");
@@ -56,7 +56,7 @@ export function createBoard(catalog,preferred,names,destination,save) {
   modal("Create dashboard",field("Gold table",source),field("Dashboard name",title),
     field("Destination",destination),field("Start with",layout),form);
   action("Create dashboard",()=>{
-    const name=named(title.value,names);
+    const name=dashboardName(title.value,names);
     const table=catalog.find(t=>keyOf(t)===source.value);
     const board=form.hidden?{source:source.value,name,widgets:[],filters:[]}:
       suggested(table,name,measure.value || null,group.value || null);
@@ -84,7 +84,7 @@ export function manageBoard(board,catalog,others,change,remove,versions) {
   },"remove");
   action("Version history",versions);
   action("Apply",()=>{
-    board.name=named(name.value,others);
+    board.name=dashboardName(name.value,others);
     board.source=source.value;
     if(applyMode.value) board.applyMode=applyMode.value;
     else delete board.applyMode;

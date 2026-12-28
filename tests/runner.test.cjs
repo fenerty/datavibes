@@ -15,6 +15,30 @@ test("the CLI shares the exact workspace worker and modules under a restricted C
   }
 });
 
+test("only an explicit dashboard copy checks every Gold result column beyond the preview", {timeout:90000}, async () => {
+  const views = [
+    {layer:"silver", name:"source", sql:"SELECT i AS id, CASE WHEN i=9999 THEN 'PRIVATE_CAST' ELSE '1' END AS raw FROM range(10000) AS t(i)"},
+    {layer:"gold", name:"rides", sql:"SELECT * FROM silver.source"}
+  ];
+  await withSession({sources:[],views}, async ({request}) => {
+    const op="dashboardDataset";
+    const sql="SELECT id, id % 10 AS miles, raw::INTEGER AS detail FROM gold.rides";
+    const columns=[["id","BIGINT"],["miles","BIGINT"],["detail","INTEGER"]];
+    const depends=["gold.rides"];
+    assert.equal((await request({op:"run",sql})).more,true);
+    assert.deepEqual(await request({op,sql}),{sql,columns,depends});
+    await assert.rejects(request({op,sql,checkRows:true}),error=>{
+      assert.match(error.message,/validate all dataset rows/);
+      assert.doesNotMatch(error.message,/PRIVATE_CAST/);
+      return true;
+    });
+    const limited=sql+" LIMIT 300";
+    assert.deepEqual(await request({op,sql:limited+"; -- end",checkRows:true}),{sql:limited,columns,depends});
+    for (const invalid of ["SELECT 1","SELECT * FROM silver.source"])
+      await assert.rejects(request({op,sql:invalid,checkRows:true}),/saved Gold views/);
+  });
+});
+
 test("headless CLI preserves input order, SQL policy, and complete typed Parquet results", {timeout:90000}, async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(),"datavibes-runner-"));
   const file = name => path.join(dir,name);

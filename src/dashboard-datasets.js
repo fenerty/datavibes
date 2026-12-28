@@ -7,7 +7,7 @@ import {keyOf,queryOf} from "./project.js";
 // in this tab across trips to the canvas, never in a saved project.
 const drafts=new WeakMap();
 export const hasDatasetDraft=board=>drafts.has(board);
-export function editDatasets(container,board,catalog,{runBatch,stop,apply}){
+export function editDatasets(container,board,catalog,{runBatch,stop,apply,preferred}){
   const tables=catalog.filter(t=>t.layer==="gold");
   const items=board.datasets || [];
   const nav=node("nav"),body=node("div",null,"dvQuery");
@@ -20,7 +20,8 @@ export function editDatasets(container,board,catalog,{runBatch,stop,apply}){
     return {name,sql:queryOf(starter),key:board.source};
   };
   const existing=d=>({item:d,name:d.name,sql:d.sql,key:d.depends[0]});
-  let current=drafts.get(board) || (items.length?existing(items[0]):blank());
+  const first=items.find(d=>datasetKey(d)===preferred) || items[0];
+  let current=drafts.get(board) || (first?existing(first):blank());
   function choose(next){
     if(current.item===next.item) return;
     const change=()=>{drafts.delete(board);current=next;render();};
