@@ -902,8 +902,13 @@ WHERE dv_status = 'accepted'
             <a href="images/editor-history.png" target="_blank" rel="noopener"><img src="images/editor-history.png" width="1360" height="680" loading="lazy" alt="Query history shows one failed statement, a five-row ride list and two one-row totals. Query details shows the selected SQL and the max_miles parameter type."></a>
             <figcaption>History keeps the SQL you ran. Opening a selection brings back just that statement, even when the saved query contains both.</figcaption>
           </figure>
+          <p>Choose <strong>Measure plan</strong> and enter <strong>15</strong>. Review the statement before running it again. You can also start from <strong>Query plan</strong> beside a result, where the app reuses that result’s parameter values.</p>
+          <figure>
+            <a href="images/editor-plan.png" target="_blank" rel="noopener"><img src="images/editor-plan.png" width="1360" height="680" loading="lazy" alt="Measure query plan shows the ride total SQL, the 201-row output limit and a fresh max_miles value of 15 before the rerun."></a>
+            <figcaption>The plan measures a new run on current data. The output limit still allows a full scan. Choose Cancel to leave the query idle.</figcaption>
+          </figure>
           <ol>
-            <li>Choose <strong>Measure plan</strong>, enter <strong>15</strong> and confirm. History keeps the type but discards the value. Using 15 repeats the earlier short-ride filter on the current data. Select a step to see its measured time and rows out. <strong>Estimated Cardinality</strong>, when available, is DuckDB’s prediction.</li>
+            <li>Choose <strong>Rerun and measure</strong>. Select a step to see its measured time and rows out. <strong>Estimated Cardinality</strong>, when available, is DuckDB’s prediction.</li>
             <li>Close the plan and choose <strong>Open in editor</strong>. The statement opens in a new tab with <strong>Number</strong> selected and the value blank. Your original <strong>Ride distances</strong> tab still holds both statements.</li>
             <li>Back in <strong>Query history</strong>, change <strong>All statuses</strong> to <strong>Failed</strong>. Select the first attempt to see the error about <code>distance</code>. You can reopen it to try the fix again.</li>
           </ol>

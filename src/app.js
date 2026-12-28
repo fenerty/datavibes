@@ -892,10 +892,7 @@ editor.onkeydown = e => {
   }
 };
 $("run").onclick = () => job?job.close():runEditor();
-$("queryPlan").onclick = () => {
-  profiler.open();
-  execute("profile",result.sql,undefined,{parameters:result.parameters});
-};
+$("queryPlan").onclick = () => historyPanel.measure(result.sql,{parameters:result.parameters});
 function closePlan() {
   if (job && !job.closed) job.close();
   $("planGuide").close();
