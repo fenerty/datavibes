@@ -238,11 +238,11 @@
               <textarea id="sql" aria-label="SQL query" maxlength="16000" aria-describedby="context" wrap="off" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off"></textarea>
             </div>
           </div>
-          <div class="hint"><button id="insertParameter" aria-haspopup="dialog">+ Parameter</button><span id="completeHint">Ctrl + Space to complete</span><span id="shortcut">Ctrl + Enter to run</span></div>
+          <div class="hint"><button id="insertParameter" aria-haspopup="dialog">+ Parameter</button><button id="formatSQL" aria-keyshortcuts="Control+Shift+F Meta+Shift+F" title="Format SQL (Ctrl/⌘ + Shift + F)">Format SQL</button><span id="completeHint">Ctrl + Space to complete</span><span id="shortcut">Ctrl + Enter to run</span></div>
           <div id="flowPreview" role="group" aria-label="Step preview" hidden></div>
           <div id="flowInput" hidden></div>
           <div class="resultsbar">
-            <h2>Results</h2><span role="status" id="metrics"></span>
+            <h2>Results</h2><span id="previousRun" role="status" hidden></span><span role="status" id="metrics"></span>
             <div class="buttons" id="resultTools" hidden>
                 <button id="nameResult" title="Reuse this query as a read-only view in the current session">Session view</button>
               <button id="resultLineage" hidden>Lineage</button>

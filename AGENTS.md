@@ -20,6 +20,8 @@ Use branches and focused commits. Document architecture changes first and update
 4. Bring the branch up to date. Verify the required GitHub checks passed on the reviewed revision and all conversations are resolved. Squash-merge the PR. Never push directly to `main`.
 5. Follow the merged commit through the main build and Pages deployment. Check the live app against the tested build, exercise a relevant workflow with synthetic data, and verify the guide. Report the PR, deployed revision, checks and any remaining gaps. Complete this before starting the next dependent phase. A versioned offline release is a separate step under [Publishing](CONTRIBUTING.md#publishing).
 
+For UI changes, follow the [everyday workflow checks](CONTRIBUTING.md#review-checklist). Have the reviewer try an adjacent task without the scripted path. Report failures and the boundaries of what was tested.
+
 ## Visual guide
 
 Treat the [visual guide](site/guide/index.html) as part of every UI or UX change. Before committing, compare the affected steps, labels, layout, and results with the running app. Update the guide and recapture affected screenshots with the [local workflow](CONTRIBUTING.md#visual-guide). Include these in the same change or PR. For a new workflow, add a reproducible synthetic example. Name the chapters checked in the PR or commit, or explain briefly why the change has no guide impact. Never capture a personal workspace.

@@ -1,3 +1,4 @@
+import {formatInput,formatShortcut} from "./format-action.js";
 import {localRun} from "./local-run.js";
 import {createJobs} from "./jobs.js";
 import {openHistory} from "./job-history.js";
@@ -90,11 +91,11 @@ const builder = pipeline(state,{execute,install,runBatch,dropResult,showSQL,ente
 const positions=new WeakMap();
 const objects=workspaceObjects(state,{boards,notebook,showPanel,selectDraft,changed:saving.changed,positions,rememberPosition,
   identity,versions:openVersions,checkpoint,beforeDelete:(type,item)=>versions.beforeDelete(type,item),historyOn:()=>versions.enabled,
-  workingChart:item=>editorText(item.sql)===result?.sql?result.workingChart:undefined,
+  workingChart:item=>!previous() && editorText(item.sql)===result?.sql?result.workingChart:undefined,
   validateWorkspace:transform=>projectDocument(state.project,state.catalog,identity.stamp(transform(snapshot()))),
   closeQuery(item){
     inputs.forget(item);
-    if (item===state.drafts[state.active] && item.parameters) dropResult();
+    if (item===state.drafts[state.active]) dropResult();
   }});
 const versions=versionHistory({state,snapshot,identity,objects,changed:saving.changed,runBatch});
 $("nbVersions").onclick=()=>openVersions("Notebook",notebook.snapshot());
@@ -169,7 +170,7 @@ function busy(active, message) {
   }
   $("content").inert=active;
   $("statementTabs").inert=$("results").inert=$("nameResult").disabled=active;
-  $("queryParameters").inert=$("queryHistory").inert=$("insertParameter").disabled=active;
+  $("queryParameters").inert=$("queryHistory").inert=$("insertParameter").disabled=$("formatSQL").disabled=active;
   if (active) dismissCompletion();
   $("openTabs").inert=$("objectBrowser").inert=active;
   $("fileTree").inert=$("toggleFiles").disabled=active;
@@ -195,7 +196,19 @@ function busy(active, message) {
   }
 }
 
+const previous=()=>!$("previousRun").hidden;
+function keepPreview(message) {
+  if (builder.active || !result && $("statementTabs").hidden) return false;
+  const badge=$("previousRun");
+  badge.hidden=false;
+  if (badge.textContent!==message) badge.textContent=message;
+  $("editor").classList.add("previous");
+  $("details").textContent="Previous run ↗";
+  return true;
+}
 function dropResult(message="Run to see the results.") {
+  $("editor").classList.remove("previous");
+  $("previousRun").hidden=true;
   result = null;
   $("statementTabs").replaceChildren();
   $("statementTabs").hidden=$("executedInputs").hidden=true;
@@ -212,9 +225,9 @@ function renderResult(asChart=false) {
   const pipeline=builder.active,shown=result;
   const owner=pipeline || result.selection || result.batch?null:state.drafts[state.active];
   $("results").replaceChildren(pipeline && asChart?chart(result):resultPane(result,owner,saving.changed,{
-    fullExport:!pipeline,pipeline,statuses:result.stats?.statuses,
+    previous,fullExport:!pipeline,pipeline,statuses:result.stats?.statuses,
     addChart:(kind,measure)=>addChart(state,{
-      draft:owner,result:shown,kind,measure,current:()=>panel==="editor" && result===shown && editor.value===editorText(shown.sql),
+      draft:owner,result:shown,kind,measure,current:()=>!previous() && panel==="editor" && result===shown && editor.value===editorText(shown.sql),
       runBatch,hasSessionViews:!!sessionTables().length,stop:()=>job?.close(),destination:()=>objects.destination(),
       check:boards=>projectDocument(state.project,state.catalog,identity.stamp({...snapshot(),panel:"dashboard",boards})),
       commit:boards.receiveChart
@@ -236,7 +249,7 @@ function showResult(data,sql,status) {
   $("chart").hidden = !builder.active || !measures(data).length || data.rows.length<2;
   $("metrics").textContent = (data.more?"First 200 rows":data.rows.length+(data.rows.length===1?" row":" rows"))+" · "+data.ms+" ms";
   $("details").hidden = $("queryPlan").hidden = false;
-  $("details").textContent = data.depends.length+" input"+(data.depends.length===1?"":"s")+" ↗";
+  $("details").textContent = previous()?"Previous run ↗":data.depends.length+" input"+(data.depends.length===1?"":"s")+" ↗";
   if (builder.active) builder.show(data,status);
   else $("lesson").hidden = !(sql===demoQueries[0].sql && state.tutorial?.every(v=>state.project.views.includes(v))
     && data.rows.map(row=>row[1]).join(",")==="104,91,78");
@@ -457,7 +470,7 @@ async function execute(op="run",sql=editor.value,status,{parameters,record,selec
   catch (e) { problem(e); return; }
   job = active;
   busy(true,op==="export"?"Writing all rows…":"Running query…");
-  if (op==="run") dropResult("Running…");
+  if (op==="run" && !keepPreview("Previous run · Running…")) dropResult("Running…");
   if (op==="sample") $("sample").append(" ",button("Stop",()=>active.close()));
   try {
     if (active!==engine) {
@@ -500,6 +513,7 @@ async function execute(op="run",sql=editor.value,status,{parameters,record,selec
         sample.scrollLeft=Math.max(0,cells[0].getBoundingClientRect().left-sample.getBoundingClientRect().left-16);
       }
     } else {
+      dropResult();
       showResult({...data,parameters,selection},sql,status);
       if (selection) $("metrics").prepend("Selection · ");
       if (record && state.drafts[state.active].folder===undefined)
@@ -516,7 +530,7 @@ async function execute(op="run",sql=editor.value,status,{parameters,record,selec
     if (op==="run") {
       if (record && state.drafts[state.active].folder===undefined)
         $("context").textContent="Edit the query or open Query history to review earlier runs.";
-      dropResult("The query did not complete.");
+      if (!keepPreview("Previous run · Run failed")) dropResult("The query did not complete.");
       if (record) locateFailure(error,selection?editor.selectionStart:0);
     }
     if (op==="sample") $("sample").replaceChildren();
@@ -545,17 +559,25 @@ async function runStatements(statements,active,bindings,selection) {
       break;
     }
   }
+  // A failed first statement produced no replacement preview.
+  if (results[0].error && keepPreview("Previous run · Run failed")) {
+    locateFailure(results[0].error,origin+results[0].start);
+    return problem(results[0].error);
+  }
+  dropResult();
   function select(index) {
     const {data,sql,error,start}=results[index];
-    $("notice").hidden=true;
-    if (state.drafts[state.active].folder===undefined) $("context").textContent=selection?"Showing results for the selected SQL.":"";
+    if (!previous()) $("notice").hidden=true;
+    if (!previous() && state.drafts[state.active].folder===undefined) $("context").textContent=selection?"Showing results for the selected SQL.":"";
     for (const [i,b] of [...tabs.children].entries()) b.setAttribute("aria-pressed",String(i===index));
     if (!error) return showResult(data,sql);
     result=null;
     $("lesson").hidden=$("resultTools").hidden=$("details").hidden=$("queryPlan").hidden=$("executedInputs").hidden=true;
     $("metrics").textContent="Stopped at statement "+(index+1)+" of "+statements.length;
-    locateFailure(error,origin+start);
-    $("results").replaceChildren(node("p",error.message,"warning"));
+    if (!previous()) locateFailure(error,origin+start);
+    const warning=node("p",error.message,"warning");
+    warning.setAttribute("role","alert");
+    $("results").replaceChildren(warning);
   }
   tabs.hidden=false;
   for (const [i,row] of results.entries()){
@@ -854,7 +876,7 @@ $("sql").oninput = () => {
   objects.edit();
   $("notice").hidden = true;
   $("saveView").disabled = !editor.value.trim();
-  dropResult();
+  if (!keepPreview("Previous run · SQL edited")) dropResult();
 };
 function selectedSQL() {
   if (diagnostic && diagnostic.draft===state.drafts[state.active] &&
@@ -880,7 +902,10 @@ function runEditor() {
   }
   let parameters;
   try {parameters=inputs.bind(sql);}
-  catch (error) {dropResult("Check the parameter values and run again.");return problem(error);}
+  catch (error) {
+    if (!keepPreview("Previous run · Check parameters")) dropResult("Check the parameter values and run again.");
+    return problem(error);
+  }
   const record=historyPanel.start(sql,state.drafts[state.active].title,parameters,!!selection);
   return execute("run",sql,undefined,{parameters,record,selection:!!selection});
 }
@@ -895,14 +920,20 @@ $("queryParameters").onkeydown=async e=>{
       e.target.focus({preventScroll:true});
   }
 };
+$("formatSQL").onclick=()=>formatInput(editor);
 editor.onkeydown = e => {
+  if (!builder.active && formatShortcut(e)) {
+    e.preventDefault();
+    if (!job) formatInput(editor);
+    return;
+  }
   if ((e.ctrlKey || e.metaKey) && e.key==="Enter") {
     e.preventDefault();
     if (!job && !$("run").disabled) runEditor();
   }
 };
 $("run").onclick = () => job?job.close():runEditor();
-$("queryPlan").onclick = () => historyPanel.measure(result.sql,{parameters:result.parameters});
+$("queryPlan").onclick = () => !previous() && historyPanel.measure(result.sql,{parameters:result.parameters});
 function closePlan() {
   if (job && !job.closed) job.close();
   $("planGuide").close();
@@ -910,10 +941,10 @@ function closePlan() {
 }
 $("closePlan").onclick = closePlan;
 $("planGuide").oncancel = e=>{e.preventDefault();closePlan();};
-$("download").onclick = () => execute("export",result.sql,undefined,{parameters:result.parameters});
+$("download").onclick = () => !previous() && execute("export",result.sql,undefined,{parameters:result.parameters});
 $("chart").onclick = () => renderResult($("chart").getAttribute("aria-pressed")!=="true");
 $("nameResult").onclick=()=>{
-  if (!result || job) return;
+  if (!result || job || previous()) return;
   const {sql}=result;
   const name=textbox("my_result");
   modal("Create session view",field("View name",name),
@@ -933,12 +964,12 @@ $("nameResult").onclick=()=>{
   name.select();
 };
 $("details").onclick = () => modal("Query details",
-  node("p","DuckDB "+state.version+" · "+result.ms+" ms · "+(result.more?"First 200 rows":result.rows.length+" rows shown")+
+  node("p","DuckDB "+state.version+" · "+result.ms+" ms · "+(result.more?"First 200 rows":result.rows.length+(result.rows.length===1?" row shown":" rows shown"))+
     (result.status?" · Filtered to "+result.status:"")+
     (result.allColumns?" · "+result.fields.length+" of "+result.allColumns.length+" columns":"")),
   node("h3","Direct inputs"),node("p",result.depends.join(", ") || "No catalog tables"),
   node("h3",result.status?"Base query before the preview filter":result.selection?"Executed selection":"Executed SQL"),node("pre",result.sql,"readout"),
-  node("p","Parquet export reruns the full query with all columns and their original data types."));
+  node("p",previous()?"These rows belong to a previous run. Run the current SQL to export.":"Parquet export reruns the full query with all columns and their original data types."));
 $("newQuery").onclick = () => openQuery({title:"New query "+(state.drafts.length+1),sql:"",target:state.selected});
 $("reset").onclick = () => {
   const draft = state.drafts[state.active];

@@ -47,6 +47,13 @@ WHERE dv_status = 'accepted'
   assert.deepEqual(await results.allTextContents(),["Mon","30","Tue","25","Thu","13","Sat","10","Sun","13"]);
 
   await page.setViewportSize({width:1360,height:850});
+  await sql.press("Control+Shift+f");
+  assert.notEqual(await sql.inputValue(),rows);
+  await page.locator("#previousRun:visible").waitFor();
+  assert.equal(await results.count(),10);
+  await shot("editor-previous");
+  await sql.press("Control+z");
+  assert.equal(await sql.inputValue(),rows);
   const both=rows+"\n\n"+sum;
   await sql.fill(both);
   await kind.selectOption("number");

@@ -76,7 +76,8 @@ test("editor preserves earlier results after a failed statement, reuses a view a
   const [file]=await Promise.all([page.waitForEvent("download"),pane.getByRole("button",{name:"CSV"}).click()]);
   assert.match(fs.readFileSync(await file.path(),"utf8"),/^ride_id,miles\r\n003,13(\.0+)?$/);
   await run("SELECT 1; DROP TABLE invalid");
-  assert.equal(await pane.locator("td").count(),0);
+  assert.equal(await pane.locator("tbody tr").count(),1);
+  assert.match(await page.locator("#previousRun").innerText(),/Run failed/);
   assert.equal(await page.locator("#statementTabs button").count(),0);
   assert.deepEqual(errors,[]);
 });

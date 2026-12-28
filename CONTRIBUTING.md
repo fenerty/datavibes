@@ -7,6 +7,7 @@ Use a short-lived branch from main. Make focused commits. Open a pull request wi
 ## Review checklist
 
 - For UI or UX changes, complete the [visual guide review](#visual-guide) in the same change. Include the affected chapters in the PR or commit.
+- Test everyday use before following the guide. Ask a reviewer to complete one adjacent task without scripted clicks. Try the expected shortcut, edit after success, make a mistake, inspect prior output, undo, retry, switch tabs and return. Check focus, visible actions and stale data at each transition. For a parity claim, name the documented behavior or observed comparison. Record untested steps and gaps in the PR. Add a regression for each fix.
 - Compare the workflow with the portfolio on desktop and check narrow layouts, keyboard use, and both themes. Inspect error and empty states.
 - Reconcile input, accepted, excluded, and exported counts. Preserve leading zeroes and exact decimals. Exercise duplicates, conflicting identifiers, missing values, cancellation, invalid SQL, and results longer than the preview.
 - Compare dashboard figures to full Gold queries, including groups outside the preview. Test linked filters, fixed comparisons across pages, keyboard selection, edits, reset, folder refresh, and project reopen. Check that only explicitly saved export restrictions and linked groups persist. Test a group that changes rank and another that disappears. Keep temporary filter choices, results, and generated HTML out of the project.

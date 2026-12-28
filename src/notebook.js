@@ -1,3 +1,4 @@
+import {formatInput,formatShortcut} from "./format-action.js";
 import { $, node, button, select, paint, modal, disclosure, picker, field, dialogSignal, action, dismiss, download } from "./ui.js";
 import { insertText } from "./dom.js";
 import { readNotebookSource,writeNotebookSource } from "./notebook-source.js";
@@ -44,7 +45,7 @@ function previews(changed) {
     }
     sizes.set(ui,size);
     ui.output.hidden=false;
-    ui.output.append(resultPane(data,cell,changed));
+    ui.output.append(resultPane(data,cell,changed,{previous:()=>ui.root.classList.contains("stale")}));
     ui.output.firstChild.setAttribute("aria-label","Cell "+ui.ordinal.textContent+" results");
   }
   return {clear,render,reset:()=>sizes.clear()};
@@ -390,6 +391,10 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
     const ui=view(cell), command=e.target===ui.root;
     if (!command && e.target!==ui.input) return;
     const key=e.key.toLowerCase(), at=index(cell);
+    if (cell.type==="sql" && formatShortcut(e)) {
+      e.preventDefault();
+      return formatInput(ui.input);
+    }
     if (key==="enter" && (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) {
       e.preventDefault();
       return run([cell],e.shiftKey || e.altKey,e.altKey);
@@ -438,7 +443,9 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
     const save=button("Save as view",()=>{more.focus();saveView(cell.source);});
     const bind=button("Run for Python",()=>run([cell],false,false,true));
     const add=offset=>insert(index(cell)+offset);
-    list.append(above,from,below,bind,save,button("Insert above",()=>add(0)),button("Insert below",()=>add(1)),up,down,
+    const format=button("Format SQL",()=>formatInput(input));
+    format.title=mod+" + Shift + F";
+    list.append(above,from,below,bind,save,format,button("Insert above",()=>add(0)),button("Insert below",()=>add(1)),up,down,
       button("Delete cell",()=>remove(cell)));
     menu.append(more,list);
     disclosure(more,list);
@@ -498,7 +505,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
     function update() {
       const sql=cell.type==="sql";
       root.dataset.type=cell.type;
-      save.hidden=!sql;
+      save.hidden=format.hidden=!sql;
       bind.hidden=!sql || !window.localNotebook;
       play.hidden=syntax.hidden=lines.hidden=cell.type==="text";
       input.spellcheck=false;
@@ -682,6 +689,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
     const shortcuts=node("dl",null,"nb-keys");
     for (const [keys,description] of [
       ["Ctrl + Space","Complete SQL from the catalog"],[":name","Use a parameter across SQL cells"],
+      [mod+" + Shift + F","Format SQL or a selection"],
       [mod+" + Enter","Run the current cell"],["Shift + Enter","Run and advance"],["Alt + Enter","Run and insert below"],
       ["Esc / Enter","Select or edit a cell"],["Alt + ↑ / ↓","Go to the previous or next cell"],
       ["Alt + Shift + ↑ / ↓","Move the cell"],["Esc then A / B","Insert above or below"],[mod+" + S","Save the project"]
