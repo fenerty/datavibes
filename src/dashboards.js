@@ -147,6 +147,27 @@ export function dashboards(state,{table:catalogTable,install,runBatch,show:enter
     editing=!item.widgets.length;
     enter();
   }
+  async function receiveChart(existing,next){
+    if(existing){
+      // Preserve tab, bookmark and history identity.
+      Object.assign(existing,next);
+      if(existing!==board()) values=defaults(existing);
+      state.boards.active=state.boards.items.indexOf(existing);
+    }else{
+      const items=state.boards?.items || [];
+      state.boards={items:[...items,next],active:items.length};
+      values=[];
+    }
+    selected=next.widgets.length-1;
+    editing=true;
+    changed(true);
+    await enter();
+    if(root.hidden || !editing || board()!==(existing || next) || !status.hidden) return;
+    if(matchMedia("(max-width: 800px)").matches){
+      card(selected)?.scrollIntoView({block:"start"});
+      card(selected)?.querySelector(".tileEdit")?.focus({preventScroll:true});
+    }else focusInspector();
+  }
   function create(key) {
     createBoard(state.catalog,key,names(),destination(),append);
   }
@@ -234,7 +255,7 @@ export function dashboards(state,{table:catalogTable,install,runBatch,show:enter
       dataPane.hidden=false;
       $("dashBody").hidden=true;
       renderHeader();
-      editDatasets(dataPane,current,state.catalog,{runBatch,stop,apply(datasets,resetExport){
+      editDatasets(dataPane,current,state.catalog,{runBatch,stop,preferred:current.widgets[selected]?.source,apply(datasets,resetExport){
         const next={...current,datasets};
         if(resetExport) delete next.exportSettings;
         if(!datasets.length) delete next.datasets;
@@ -775,5 +796,5 @@ export function dashboards(state,{table:catalogTable,install,runBatch,show:enter
     }
     return refresh();
   }
-  return {open,create,restore,show,leave,card,reveal};
+  return {open,create,restore,show,leave,card,reveal,receiveChart};
 }

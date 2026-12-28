@@ -957,6 +957,20 @@ ORDER BY ride_id</code></pre>
           </figure>
           <p>Use <strong>Remove chart</strong> beside the measure to clear the chart settings and return to the rows. The SQL stays intact.</p>
         </div>
+        <div class="step" id="chart-to-dashboard">
+          <h3>Copy a Gold chart to a dashboard</h3>
+          <p>Start in a fresh tab with the opening Cycling query, <strong>Did I ride 100 miles?</strong> Save it as <strong>Ride counting rules</strong>. Choose <strong>Run → Bar → Add to dashboard</strong>.</p>
+          <p>Keep <strong>Create new dashboard</strong>. Name it <strong>Weekly review</strong>, set the widget title to <strong>Miles by counting rule</strong> and keep <strong>Sum</strong>. You can also choose an existing dashboard and page.</p>
+          <figure>
+            <a href="images/chart-copy.png" target="_blank" rel="noopener"><img src="images/chart-copy.png" width="1360" height="850" loading="lazy" alt="Add to dashboard shows Weekly review, the dataset name ride_counting_rules and the Sum aggregation."></a>
+            <figcaption>The dashboard groups all query rows by the first column. Repeated labels combine. Preview filters and sorting stay in the editor. Use one saved query over Gold views without parameters or temporary views.</figcaption>
+          </figure>
+          <p>Choose <strong>Add to dashboard</strong>. Compare the three results. Counting each ride ID once gives 91 miles. Counting every row gives 104, and counting each distance once gives 78.</p>
+          <figure>
+            <a href="images/chart-widget.png" target="_blank" rel="noopener"><img src="images/chart-widget.png" width="1360" height="850" loading="lazy" alt="The new bar chart is selected and the dashboard inspector shows Sum of miles grouped by counting_rule."></a>
+            <figcaption>Edit the widget in the inspector or open Data to edit its SQL independently. Return to Canvas and choose Done. For an existing dashboard, link filters to the new dataset and review any changes to a saved export separately.</figcaption>
+          </figure>
+        </div>
       </section>
       <section id="pipeline">
         <div class="step">

@@ -57,7 +57,15 @@ export function resultPane(data,owner,changed,options={}) {
     mode=label;save();render();
   }));
   function save(){
-    if (!editable()) return;
+    if (!editable()){
+      // Keep the working preview separate from the last saved query.
+      if(owner && owner.sql===sql && options.addChart){
+        if(mode==="Table"){
+          if(data.workingChart) data.workingChart.table=true;
+        }else data.workingChart=unique(measure)?{kind:mode,field:fields[measure]}:undefined;
+      }
+      return;
+    }
     if (mode==="Table") {
       if (!owner.viz || owner.viz.table) return;
       owner.viz={...owner.viz,table:true};
@@ -164,6 +172,8 @@ export function resultPane(data,owner,changed,options={}) {
       label.append(pick);
       const controls=node("div",null,"chartControls");
       controls.append(label);
+      if(options.addChart && !options.pipeline)
+        controls.append(button("Add to dashboard",()=>options.addChart(mode,fields[measure])));
       if(chartDef && available) controls.append(remove);
       function draw(){
         const filtered={...data,rows:shown};

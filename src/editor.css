@@ -157,3 +157,15 @@
  .workbench nav .workspaceViews {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px}
  .workbench nav .workspaceViews button {width:100%;padding:0 2px;font-size:12px;height:30px;min-height:30px}
 }
+
+#content .chartTransfer {display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+#content .chartTransfer :is(.field,p) {margin:0}
+#content .chartTransfer p {font-size:13px;line-height:1.4}
+#dialog:has(.chartTransfer) #actions {flex-wrap:wrap;gap:8px}
+#actions :is(.transferStatus,#error) {flex-basis:100%;margin:0;max-height:22dvh;overflow:auto}
+.transferStatus:empty {display:none}
+@media (max-width:520px) {
+  #content .chartTransfer,#content .chartTransfer .dashCreate {gap:8px}
+  #content .chartTransfer :is(input:not([type=checkbox]),select) {padding:5px 8px;margin-top:2px}
+  #dialog:has(.chartTransfer) #actions {bottom:-14px;margin-top:6px;padding-block:8px}
+}

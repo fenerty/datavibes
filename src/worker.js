@@ -518,16 +518,20 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     });
   }
 
+  // A count alone can skip expressions such as casts. Consume every
+  // value in a scalar aggregate without returning the rows to JS.
+  function scanValues(from) {
+    connection.query("SELECT bit_xor(hash(*COLUMNS(*)))" + from);
+  }
+
   function scanViews(only) {
     const entries=only===undefined ? catalog.values() : [catalog.get(only)];
     for (const entry of entries) {
       if (!entry) throw Error("Select an existing table to scan.");
       const {layer,name}=entry;
       if (only===undefined && layer==="bronze") continue;
-      // A count alone can skip expressions such as casts. Consume every
-      // value in a scalar aggregate without returning the rows to JS.
       try {
-        connection.query("SELECT bit_xor(hash(*COLUMNS(*))) FROM " + relation(layer, name));
+        scanValues(" FROM " + relation(layer, name));
       } catch (error) {
         // Parser diagnostics may include the entire offending record.
         if (layer==="bronze") throw Error("Could not read bronze."+name+
@@ -768,9 +772,15 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
       } else if (status === "ready" && data.op === "sessionView") {
         postMessage(sessionView(data));
       } else if (status === "ready" && data.op === "dashboardDataset") {
-        const {sql,allColumns,depends}=inspect(data.sql,150);
+        const {sql,allColumns,depends,from}=inspect(data.sql,150);
         if(!depends.length || !depends.every(key=>key.startsWith("gold.")))
           throw Error("Choose one or more saved Gold views for this dataset.");
+        // Only Add to dashboard requests a full scan. Rebinding a saved
+        // dataset on open or refresh still checks just the definition.
+        if (data.checkRows===true) {
+          try { scanValues(from); }
+          catch { throw Error("Could not validate all dataset rows. Check conversions and expressions beyond the preview."); }
+        }
         postMessage({sql,columns:allColumns,depends});
       } else if (status === "ready" && data.op === "dashboard") {
         postMessage(dashboardQuery(data.sql));
