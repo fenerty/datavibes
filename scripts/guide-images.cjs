@@ -14,7 +14,7 @@ module.exports = {
   jobs: ["jobs-python","jobs-dbt","jobs-failure","jobs-repair","jobs-compare","jobs-confirm","jobs-result","jobs-python-plan","jobs-dbt-replay"],
   workspace: ["workspace", "prepare", "gold", "dashboard", "edit", "export", "project"],
   reports: ["report-pages","report-scope","report-filtered","report-gold","report-refresh"],
-  datasets: ["report-dataset","report-fields","report-mapped"],
+  datasets: ["report-dataset","report-fields","report-mapped","report-pending"],
   visuals: ["report-visuals"],
   protection: ["saving-settings", "recovery-review"],
   folder: ["import", "folder", "refresh", "reopen"],

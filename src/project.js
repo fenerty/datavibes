@@ -8,7 +8,7 @@ import { validatePattern } from "./folder-files.js";
 import { readAnnotations, validateAnnotations } from "./catalog-model.js";
 
 export const maxProjectBytes = 2_000_000;
-export const maxProjectVersion = 19;
+export const maxProjectVersion = 20;
 export const keyOf = t => t.layer + "." + t.name;
 export const quoted = name => '"' + name.replaceAll('"', '""') + '"';
 export const queryOf = t => "SELECT " + (t.columns.length > 150
@@ -32,6 +32,7 @@ export function validateName(name) {
 
 function dashboardVersion(boards) {
   if (!boards) return 0;
+  if (boards.items.some(b=>b.applyMode==="manual")) return 20;
   if(boards.items.some(advancedBoard)) return 19;
   if (boards.items.some(b => b.pages || b.filters.some(f => f.targets) ||
       b.exportSettings?.driverTargets || b.exportSettings?.filters.some(f => f.targets))) return 13;
@@ -72,10 +73,9 @@ export function recipe(project, catalog, workspace) {
 }
 
 function projectVersion(base,saved) {
-  if(dashboardVersion(saved?.boards)===19) return 19;
-  if(pipelineOptions(base,saved)) return 18;
   const {inputs,jobs,annotations=[]}=base;
   return Math.max(
+    pipelineOptions(base,saved)?18:0,
     extendedJobs(jobs)?17:hasPython(saved)?16:enhanced(saved)?15:0,
     dashboardVersion(saved?.boards),
     inputs.some(t=>t.renames) || groupedJoin(saved)?12:0,
@@ -219,6 +219,7 @@ export function parseRecipe(text) {
   if (data.version<17 && (data.version===16)!==hasPython(workspace)) throw Error("Python cells require project version 16.");
   if (data.version<16 && (data.version===15)!==enhanced(workspace)) throw Error("Chart views and object IDs require version 15.");
   const dashboardFormat=dashboardVersion(workspace.boards);
+  if ((data.version===20)!==(dashboardFormat===20)) throw Error("Project version 20 requires a dashboard with manual filtering. Earlier versions cannot include one.");
   if ((data.version===19)!==(dashboardFormat===19)) throw Error("Advanced dashboards require project version 19.");
   if (data.version<14 && (data.version===13)!==(dashboardFormat===13))
     throw Error("Dashboard pages and scoped filters require version 13. Older designs use an earlier version.");

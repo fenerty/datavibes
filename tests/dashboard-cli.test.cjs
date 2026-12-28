@@ -3,7 +3,7 @@ const assert=require("node:assert/strict");
 const fs=require("node:fs"),path=require("node:path"),os=require("node:os");
 const {pathToFileURL}=require("node:url");
 const {chromium}=require("playwright");
-const {read}=require("../cli/manifest.cjs");
+const {read,validate}=require("../cli/manifest.cjs");
 const {run}=require("../cli/datavibes.cjs");
 const {parseRecipe}=require("../src/project.js");
 
@@ -30,6 +30,43 @@ test("manifest rejects dataset SQL, unknown mapped fields and incompatible widge
   for(const widget of [{...line,text:"hidden"},{...line,split:"borough"},{...pivot,split:undefined},
     {...scatter,op:"sum"},{...text,group:"borough"},{...text,source:"dataset.x"}])
     assert.throws(()=>parse({...board,widgets:[widget],filters:[]}));
+});
+
+test("manual filtering accepts exact single defaults and rejects runtime choices",async ()=>{
+  const widget={kind:"counter",title:"Trips",op:"count"};
+  const parse=fields=>read(".",JSON.stringify({version:1,name:"Demo",inputs:[],dashboards:[
+    {name:"Trips",source:"gold.trips",widgets:[widget],applyMode:"manual",...fields}
+  ]}),{allowEmpty:true});
+  for (const applyMode of [null,false,"immediate","Manual",["manual"]])
+    assert.throws(()=>parse({applyMode}),/applyMode/);
+  assert.throws(()=>parse({pending:[]}),/Unknown dashboard field/);
+  assert.throws(()=>parse({filters:[{column:"borough",value:"Queens"}]}),/Unknown filter field/);
+  const catalog=[{layer:"gold",name:"trips",columns:[["borough","VARCHAR"]]}];
+  for (const initial of [null,"NULL","","O'Brien"]) {
+    const project=parse({filters:[{column:"borough",initial}]});
+    assert.equal(project.boards.items[0].filters[0].initial,initial);
+    const statements=[];
+    await validate(project,{catalog,request:async ({sql})=>statements.push(sql)});
+    const expected=initial===null?"IS NULL":"= '"+initial.replaceAll("'","''")+"'";
+    assert.ok(statements.at(-1).includes(expected),statements.at(-1));
+  }
+});
+
+test("CLI builds an editable v20 workspace with a manual dashboard and scoped default",{timeout:90000},async t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),"dv-manual-"));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const dir=path.join(root,"rides"),file=path.join(dir,"datavibes.json");
+  await run(["init",dir,"--example","rides"]);
+  const manifest=JSON.parse(fs.readFileSync(file,"utf8"));
+  const layout=manifest.dashboards[0];
+  layout.applyMode="manual";
+  layout.filters=[{column:"distance_band",targets:[0],initial:"Under 15 mi"}];
+  fs.writeFileSync(file,JSON.stringify(manifest));
+  const {output}=await run(["build",dir,"--json"]);
+  const doc=parseRecipe(fs.readFileSync(output,"utf8"));
+  assert.equal(doc.version,20);
+  assert.equal(doc.workspace.boards.items[0].applyMode,"manual");
+  assert.deepEqual(doc.workspace.boards.items[0].filters,[{source:layout.source,...layout.filters[0]}]);
 });
 
 test("CLI Gold dashboard opens offline with linked defaults and editable richer charts",{timeout:90000},async t=>{

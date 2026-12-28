@@ -1,3 +1,10 @@
+.dvApply {align-self:flex-end;max-width:100%;font-size:12px;color:var(--quiet)}
+.dvApply .dashRow {gap:5px}
+.dvApply button:not(.linkAction) {min-height:34px}
+.dvChanged :is(select,.dvPickerButton) {border-color:var(--blue);background:var(--wash)}
+.dashChoice:has(.dvMissing) {flex-wrap:wrap}
+.dvMissing {flex-basis:100%;font-size:12px;color:var(--rust)}
+.dvActive .linkAction + .linkAction {margin-inline-start:10px}
 .dvActive {flex-basis:100%;gap:5px;min-width:0}
 .dvApplied {display:flex;align-items:center;max-width:min(360px,100%);border:1px solid var(--edge);border-radius:6px}
 .dvApplied button {min-width:0;border:0;color:var(--blue);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}

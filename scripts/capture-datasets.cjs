@@ -68,5 +68,30 @@ async function captureDatasets({page,open,shot}){
   assert.deepEqual(await board.locator(".dashNumber").evaluateAll(items=>items.map(n=>n.title)),["726","44","3737"]);
   await page.evaluate(()=>window.scrollTo(0,0));
   await shot("report-mapped");
+  const mode=async value=>{
+    await click(board,"Dashboard settings");
+    await dialog.getByLabel("Apply filters").selectOption(value);
+    await command("Apply");
+  };
+  const controls=board.locator("#dashFilters");
+  const totals=()=>board.locator(".dashNumber").evaluateAll(items=>items.map(n=>n.title));
+  await mode("manual");
+  await controls.locator(".dvPickerButton").first().click();
+  await dialog.getByLabel("Queens",{exact:true}).uncheck();
+  await command("Done");
+  await controls.locator(".dvPickerButton").last().click();
+  await dialog.getByLabel("End date").fill("2026-03-03");
+  await command("Done");
+  assert.deepEqual(await totals(),["726","44","3737"]);
+  assert.equal(await board.locator("#dashExport").isDisabled(),true);
+  await shot("report-pending");
+  await click(controls,"Apply");
+  await ready();
+  assert.deepEqual(await totals(),["335","16","3737"]);
+  await click(controls,"Reset to defaults");
+  await click(controls,"Apply");
+  await ready();
+  assert.deepEqual(await totals(),["726","44","3737"]);
+  await mode("");
 }
 module.exports={captureDatasets};
