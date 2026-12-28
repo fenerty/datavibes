@@ -52,19 +52,31 @@ export function queryHistory({open,profile,editor}) {
     }
     origin=null;
   }
-  function measure(entry) {
-    if (!entry.types?.length) return profile(entry.sql);
-    const bar=node("div",null,"parameter-bar");
-    const inputs=parameterBar(bar,()=>{});
-    inputs.show({sql:entry.sql,parameters:entry.types});
-    modal("Measure query plan",node("p","Enter fresh values for this rerun. History keeps parameter types only."),bar);
+  function measure(sql,{parameterTypes,parameters}) {
+    const review=[
+      node("p","Rerun this statement on current data. Output is limited to 201 rows. The query may still scan every input row."),
+      node("pre",sql,"readout")
+    ];
+    let inputs;
+    if (parameterTypes?.length) {
+      const bar=node("div",null,"parameter-bar");
+      inputs=parameterBar(bar,()=>{});
+      inputs.show({sql,parameters:parameterTypes});
+      review.push(node("p","Enter fresh values. History keeps parameter types only."),bar);
+    } else if (parameters?.length) {
+      review.push(node("p","This rerun uses the parameter values from this result."));
+    }
+    modal("Measure query plan",...review);
     action("Cancel",dismiss);
-    action("Measure plan",()=>{
-      const parameters=inputs.bind(entry.sql);
+    action("Rerun and measure",()=>{
+      const values=inputs?inputs.bind(sql):parameters;
       dismiss();
-      profile(entry.sql,parameters);
+      profile(sql,values);
     },"accent");
-    bar.querySelector("input").focus();
+    // Keep the scope visible on short screens. Tab reaches offscreen inputs.
+    const first=$("content").querySelector("input");
+    if (first && first.getBoundingClientRect().bottom<=$("dialog").getBoundingClientRect().bottom)
+      first.focus({preventScroll:true});
   }
   function inspect(entry,link) {
     origin?.closest("tr")?.removeAttribute("aria-selected");
@@ -103,7 +115,7 @@ export function queryHistory({open,profile,editor}) {
     }
     const actions=node("div",null,"history-line");
     actions.append(button("Open in editor",()=>open(entry),"accent"));
-    if (entry.status==="Finished") actions.append(button("Measure plan",()=>measure(entry)));
+    if (entry.status==="Finished") actions.append(button("Measure plan",()=>measure(entry.sql,{parameterTypes:entry.types})));
     detail.hidden=false;
     detail.replaceChildren(head,info);
     if (entry.error) detail.append(node("pre",entry.error,"history-error"));
@@ -171,5 +183,5 @@ export function queryHistory({open,profile,editor}) {
     action("Clear history",()=>{reset();dismiss();show();search.focus();},"remove");
   };
   detail.onkeydown=e=>{if (e.key==="Escape") close();};
-  return {start,show,reset};
+  return {start,show,reset,measure};
 }

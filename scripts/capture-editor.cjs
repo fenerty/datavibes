@@ -79,7 +79,8 @@ WHERE dv_status = 'accepted'
   await shot("editor-history");
   await detail.getByRole("button",{name:"Measure plan"}).click();
   await page.locator("#dialog").getByLabel("Value for max_miles").fill("15");
-  await command("Measure plan");
+  await shot("editor-plan");
+  await command("Rerun and measure");
   await page.locator("#planSummary",{hasText:"Measured rerun"}).waitFor();
   await page.click("#closePlan");
 

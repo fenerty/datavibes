@@ -131,6 +131,37 @@ test("blank Run actions explain what to do without creating empty history entrie
   assert.equal(await page.locator("#historyList tbody tr").count(),0);
 });
 
+test("results and history both require confirmation before profiling a bounded rerun",async t=>{
+  const {page,editor,dialog,cmd}=await session(t);
+  const sql="SELECT i FROM range(273) AS t(i)";
+  await editor.fill(sql);
+  await page.click("#run");
+  await page.locator("#results tbody td").first().waitFor();
+  const plan=page.locator("#queryPlan");
+  async function check(trigger,escape) {
+    await trigger.click();
+    assert.equal(await dialog.locator("pre").textContent(),sql);
+    assert.match(await dialog.innerText(),/current data.*201 rows.*scan/s);
+    assert.equal(await page.locator("#planGuide").isVisible(),false);
+    if (escape) await page.keyboard.press("Escape");
+    else await cmd("Cancel");
+    assert.ok(await trigger.evaluate(e=>e===document.activeElement));
+    assert.equal(await page.locator("#planGuide").isVisible(),false);
+  }
+  await check(plan,false);
+  assert.equal(await page.locator("#results tbody tr").count(),200);
+  await page.click("#historyNav");
+  await page.locator("#historyList .history-link").click();
+  const measure=page.locator("#historyDetail").getByRole("button",{name:"Measure plan"});
+  await check(measure,true);
+  await measure.click();
+  await cmd("Rerun and measure");
+  await page.locator("#planSummary",{hasText:"Measured rerun · Output limited to 201 rows"}).waitFor();
+  assert.match(await page.innerText("#planTree"),/201 rows/);
+  await page.click("#closePlan");
+  assert.equal(await page.locator("#historyList .history-link").count(),1);
+});
+
 test("selection runs exactly one statement for two periods, with independent bounds for history and measured plans",
   {timeout:90000},async t=>{
   const {page,editor,cmd,type,value,result}=await session(t);
@@ -154,6 +185,10 @@ test("selection runs exactly one statement for two periods, with independent bou
   await editor.evaluate(e=>e.setSelectionRange(0,0));
   assert.match(await page.innerText("#metrics"),/Selection/);
   await page.click("#queryPlan");
+  assert.equal(await page.textContent("#dialog pre"),sql);
+  assert.match(await page.innerText("#dialog"),/parameter values from this result/);
+  assert.doesNotMatch(await page.innerText("#dialog"),/2026-03-01|unused/);
+  await cmd("Rerun and measure");
   await page.locator("#planSummary",{hasText:"Measured rerun"}).waitFor();
   assert.doesNotMatch(await page.locator("#planDetail code").innerText(),/^(EXECUTE|EXPLAIN_ANALYZE)$/);
   await page.click("#closePlan");
@@ -163,9 +198,17 @@ test("selection runs exactly one statement for two periods, with independent bou
   await runs.first().click();
   assert.equal(await page.locator("#historyDetail .history-sql").textContent(),sql);
   assert.doesNotMatch(await page.innerText("#queryHistory"),/2026-02-01|2026-03-01|unused/);
-  await page.locator("#historyDetail").getByText("Measure plan",{exact:true}).click();
+  const measure=page.locator("#historyDetail").getByText("Measure plan",{exact:true});
+  await page.setViewportSize({width:568,height:320});
+  await measure.click();
+  assert.ok(await page.locator("#dialog").evaluate(d=>
+    d.scrollTop===0 && document.activeElement.getBoundingClientRect().bottom<=d.getBoundingClientRect().bottom));
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({width:1280,height:800});
+  await measure.click();
+  assert.ok(await page.locator("#dialog input").evaluate(e=>e===document.activeElement));
   await page.locator("#dialog input").fill("2026-03-01");
-  await cmd("Measure plan");
+  await cmd("Rerun and measure");
   await page.locator("#planSummary",{hasText:"Measured rerun"}).waitFor();
   await page.click("#closePlan");
   await page.locator("#historyDetail").getByText("Open in editor").click();

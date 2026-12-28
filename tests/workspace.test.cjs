@@ -59,6 +59,7 @@ test("one local project from Bronze to Gold, download, clear, and reopen", {time
   await page.goto(url);
   assert.deepEqual((await result()).map(r=>r[1]),["104","91","78"]);
   await hit("#queryPlan");
+  await page.getByRole("button",{name:"Rerun and measure"}).click();
   await page.locator("#planBody:visible, #planStatus.warning").first().waitFor();
   assert.ok(await page.locator(".planNode").count()>0, await page.locator("#planStatus").textContent());
   await hit("#closePlan");
