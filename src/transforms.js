@@ -105,17 +105,93 @@ FROM checked
 ORDER BY dv_source, dv_row`;
 }
 
-/**
- * Count rows, sum, or average. If a measure is chosen, count valid and
- * invalid values among the rows in scope. A sum of no valid values is NULL.
- * Acceptance filtering requires an explicit rule and the complete Silver markers.
- */
-export function goldSQL(table, {measure = "", group = "", group2 = "", operation, period = "none", checked = false} = {}) {
+export const maxAggregates=8;
+export const maxAggregateAlias=64;
+export const aggregateOperations=Object.freeze(["sum","avg","min","max","count","values","distinct"]);
+
+// A draft can have an empty or duplicate output name while the user types.
+// Extract only the controls. Check names against all outputs on generation.
+export function readAggregates(items) {
+  if (!Array.isArray(items) || !items.length || items.length>maxAggregates)
+    throw Error("Choose one to eight calculations.");
+  return Array.from(items,(item,i)=>{
+    const {operation,measure,as}=item || {};
+    if (!aggregateOperations.includes(operation)) throw Error("Choose a calculation for row "+(i+1)+".");
+    if (typeof measure!=="string" || measure.includes("\0") || measure.length>16000 ||
+        (operation==="count")!==(measure===""))
+      throw Error(operation==="count"?"Count rows takes no measure.":"Choose a measure for calculation "+(i+1)+".");
+    if (typeof as!=="string" || as.length>maxAggregateAlias || as.includes("\0"))
+      throw Error("Use an output name of up to 64 characters for calculation "+(i+1)+".");
+    return {operation,measure,as};
+  });
+}
+
+function aggregateSQL(table,columns,groups,items,filter,grouped) {
+  const names=new Set(groups.map(g=>g.name.toLowerCase()));
+  function label(name,aggregateIndex) {
+    const key=name.toLowerCase();
+    let message;
+    if (!name) message="Enter an output name for calculation "+(aggregateIndex+1)+".";
+    else if (/[\x00-\x1f\x7f]/.test(name)) message="Remove control characters from the output name.";
+    else if (names.has(key)) message="Choose a different output name. “"+name+"” is already used in this summary.";
+    if (message) {
+      const error=Error(message);
+      error.aggregateIndex=aggregateIndex;
+      throw error;
+    }
+    names.add(key);
+    return quote(name);
+  }
+  const inputs=groups.map(g=>g.expr+" AS "+g.alias);
+  const outputs=groups.map(g=>g.alias+" AS "+quote(g.name));
+  const diagnostics=[],fields=new Map();
+  for (const [i,{operation,measure,as}] of readAggregates(items).entries()) {
+    const name=as.trim();
+    const alias=label(name,i);
+    if (operation==="count") {
+      outputs.push("count(*) AS "+alias);
+      continue;
+    }
+    if (!columns.has(measure)) throw Error("Choose a measure from the selected table for calculation "+(i+1)+".");
+    // Counts retain the native value (including leading zeroes on text IDs).
+    // Reuse one conversion per numeric field regardless of the operations.
+    const numeric=operation!=="values" && operation!=="distinct";
+    const key=(numeric?"number:":"raw:")+measure;
+    if (!fields.has(key)) {
+      const field="dv_measure_"+(fields.size+1);
+      const expr=numeric?decimal(measure,columns.get(measure)):quote(measure);
+      inputs.push(expr+" AS "+field);
+      fields.set(key,field);
+    }
+    const field=fields.get(key);
+    if (numeric) {
+      outputs.push(operation+"("+field+") AS "+alias);
+      diagnostics.push("count(*) FILTER (WHERE "+field+" IS NULL) AS "+label(name+"_invalid_count",i));
+    } else {
+      outputs.push("count("+(operation==="distinct"?"DISTINCT ":"")+field+") AS "+alias);
+    }
+  }
+  const source="FROM "+relation(table)+filter;
+  const measured=inputs.length?"WITH measured AS (\n  SELECT\n    "+inputs.join(",\n    ")+"\n  "+source+"\n)\n":"";
+  const sql=measured+"SELECT\n  "+[...outputs,...diagnostics].join(",\n  ")+"\n"+
+    (measured?"FROM measured":source)+grouped;
+  if (sql.length>16000) throw Error("Choose fewer calculations or shorter names to fit 16,000 characters.");
+  return sql;
+}
+
+// Older single calculations must regenerate the exact saved SQL. All
+// calculations share one row scope and the same grouping expressions.
+export function goldSQL(table, settings = {}) {
+  const {measure = "", group = "", group2 = "", operation, period = "none", checked = false, aggregates} = settings;
   const columns = schema(table);
-  if (!["sum", "avg", "min", "max", "count"].includes(operation))
-    throw Error("Choose sum, average, minimum, maximum, or count.");
-  if ((operation !== "count" || measure !== "") && !columns.has(measure))
-    throw Error("Choose a measure from the selected table.");
+  if (aggregates===undefined) {
+    if (!["sum", "avg", "min", "max", "count"].includes(operation))
+      throw Error("Choose sum, average, minimum, maximum, or count.");
+    if ((operation !== "count" || measure !== "") && !columns.has(measure))
+      throw Error("Choose a measure from the selected table.");
+  } else if (operation!==undefined || settings.measure!==undefined) {
+    throw Error("Use only the list of calculations for this summary.");
+  }
   if (group !== "" && !columns.has(group)) throw Error("Choose a group from the selected table.");
   if (group2 !== "" && (!group || group===group2 || !columns.has(group2)))
     throw Error("Choose a different column for the second group.");
@@ -131,6 +207,7 @@ export function goldSQL(table, {measure = "", group = "", group2 = "", operation
   const reserved = new Set(["total", "average", "minimum", "maximum", "row_count", "valid_count", "invalid_count"]);
   const groups = group ? [{expr:groupExpr, name:group, alias:"dv_group"}] : [];
   if (group2) groups.push({expr:quote(group2), name:group2, alias:"dv_group_2"});
+  if (aggregates!==undefined) return aggregateSQL(table,columns,groups,aggregates,filter,grouped);
   // Preserve an actual "group_value" field in either position when the
   // other field collides with an aggregate alias such as "total".
   const taken=new Set(groups.map(g=>g.name.toLowerCase()));

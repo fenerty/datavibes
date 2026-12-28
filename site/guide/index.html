@@ -1078,8 +1078,19 @@ ORDER BY ride_id</code></pre>
           <p>Check <code>right_matches</code> and <code>invalid_amounts</code>. Sale <code>01</code> has two matching refunds and both amounts are valid. Sale <code>02</code> has no match, so its refund total is <code>NULL</code>.</p>
           <ol>
             <li>Choose <strong>Prepare data</strong>, leave the rows unchanged and choose <strong>Save Silver &amp; continue</strong>.</li>
-            <li>Set <strong>Calculation</strong> to <strong>Sum</strong> and <strong>Measure</strong> to <code>sale_amount</code>. Choose <strong>Run</strong> and check for <strong>$18 in sales</strong>. Choose <strong>Save Gold</strong>.</li>
+            <li>Set <strong>Calculation</strong> to <strong>Sum</strong> and <strong>Measure</strong> to <code>sale_amount</code>. Choose <strong>Run</strong> and check for <strong>$18 in sales</strong>.</li>
           </ol>
+          <h3>Compare three measures in one summary</h3>
+          <ol>
+            <li>Choose <strong>+ Add aggregation</strong>. The original sum becomes the first row. Set its <strong>Output name</strong> to <code>sales</code>.</li>
+            <li>In the second row choose <strong>Count distinct</strong> and <code>sale_id</code>. Name it <code>orders</code>. Count distinct ignores duplicate identifiers and skips nulls.</li>
+            <li>Add another aggregation. Choose <strong>Average</strong> and <code>sale_amount</code>, then name it <code>average_sale</code>. Leave <strong>Group by</strong> on <strong>All rows</strong> and choose <strong>Run</strong>.</li>
+          </ol>
+          <figure>
+            <a href="images/pipeline-measures.png" target="_blank" rel="noopener"><img src="images/pipeline-measures.png" width="1440" height="1060" loading="lazy" alt="Three editable Gold calculations next to generated SQL return 18 in sales, 2 orders and an average sale of 9."></a>
+            <figcaption>Each Silver row represents one sale after grouping the refunds. That makes $18 divided by two sales a $9 average. With several rows per order, an average of line amounts answers a different question.</figcaption>
+          </figure>
+          <p>Both invalid counts should be zero. Missing or unreadable numbers are excluded from the calculation and included in that measure’s invalid count. Choose <strong>Save Gold</strong>.</p>
           <p><a href="#share">Save the entire workspace</a> to keep the join settings and both views for your next refresh.</p>
         </div>
         <div class="step" id="pipeline-branches">

@@ -1,5 +1,6 @@
 import { readBoards } from "./dashboard-model.js";
 import { validName } from "./parameters.js";
+import { readAggregates } from "./transforms.js";
 
 // Only plain project fields cross the file boundary. Never spread objects
 // from disk into a live step, a draft, or a worker message.
@@ -190,6 +191,7 @@ function readFilter(value) {
 
 function readStep(value,i) {
   const s=record(value);
+  requireValue(i===2 || s.aggregates===undefined);
   const step={customSql:s.customSql===null?null:text(s.customSql)};
   if (i===0) {
     const others=list(s.others,1024).map(k=>text(k,72));
@@ -229,8 +231,14 @@ function readStep(value,i) {
     step.group2=text(s.group2);
     requireValue(step.group2 && s.group && step.group2!==s.group);
   }
-  return {...step,operation:choice(s.operation,["count","sum","avg","min","max"]),measure:text(s.measure),
-    group:text(s.group),period:choice(s.period,["none","day","month","year"]),checked:flag(s.checked)};
+  if (s.aggregates!==undefined) {
+    requireValue(s.operation===undefined && s.measure===undefined);
+    step.aggregates=readAggregates(s.aggregates);
+  } else {
+    step.operation=choice(s.operation,["count","sum","avg","min","max"]);
+    step.measure=text(s.measure);
+  }
+  return {...step,group:text(s.group),period:choice(s.period,["none","day","month","year"]),checked:flag(s.checked)};
 }
 
 function readPipeline(value) {
@@ -295,6 +303,7 @@ export function snapshotPipeline({steps,index,expanded,graph}) {
       filter:{name:s.filter.name,op:s.filter.op,value:s.filter.value},
       ...(s.filter2?{logic:s.logic,filter2:readFilter(s.filter2)}:{}),
       dedup:{key:s.dedup.key??"",measure:s.dedup.measure??""}};
-    return {...step,operation:s.operation,measure:s.measure,group:s.group,...(s.group2?{group2:s.group2}:{}),period:s.period,checked:s.checked};
+    const summary=s.aggregates===undefined?{operation:s.operation,measure:s.measure}:{aggregates:readAggregates(s.aggregates)};
+    return {...step,...summary,group:s.group,...(s.group2?{group2:s.group2}:{}),period:s.period,checked:s.checked};
   })};
 }
