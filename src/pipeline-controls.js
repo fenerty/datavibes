@@ -1,6 +1,6 @@
 import { $, button, field, node, select, textbox } from "./ui.js";
 import { keyOf } from "./project.js";
-import { markers } from "./transforms.js";
+import { markers, maxAggregates, maxAggregateAlias } from "./transforms.js";
 import { sourceSQL, prepareSQL, summarySQL } from "./pipeline-sql.js";
 
 const modes = [["single","One table"],["append","Append rows"],["left","Left join"],["inner","Inner join"]];
@@ -10,6 +10,12 @@ const comparisons = [["eq","Equals"],["neq","Does not equal"],["contains","Conta
 const conversions = [["keep","Original type"],["text","Text"],["trim","Trim spaces"],["number","Decimal"],
   ["integer","Whole number"],["date","Date"],["timestamp","Date and time"]];
 const calculations = [["count","Count rows"],["sum","Sum"],["avg","Average"],["min","Minimum"],["max","Maximum"]];
+const counts=[["values","Count values"],["distinct","Count distinct"]];
+const functions=[...calculations,...counts];
+const labels={count:"row_count",sum:"total",avg:"average",min:"minimum",max:"maximum",values:"value_count",distinct:"distinct_count"};
+// Reopened names and user edits are explicit. Only suggest a new alias
+// while the user is still choosing a function on a freshly added row.
+const automaticNames=new WeakSet();
 const periods = [["none","Exact value"],["day","Day"],["month","Month"],["year","Year"]];
 const option = value => [value,value];
 const names = table => table.columns.map(([name])=>option(name));
@@ -220,6 +226,84 @@ export function summaryStep(table,stats,checkedMeasure) {
     group:"",period:"none",stats,checked,checkedMeasure};
 }
 
+// A single legacy calculation keeps its original SQL and project format
+// until the user adds another calculation or chooses a field count.
+function aggregateControls(box,s,opts,change) {
+  const fallback=s.checkedMeasure?"dv_value":opts[0][0];
+  function focus(i) {
+    change(true);
+    box.querySelectorAll(".aggregateRow")[i]?.querySelector("select").focus();
+  }
+  function fresh(operation,measure,others=[]) {
+    const used=new Set([s.group,s.group2,...others.map(a=>a.as)].filter(Boolean).map(a=>a.trim().toLowerCase()));
+    const base=labels[operation];
+    let as=base;
+    for (let i=2;used.has(as);i++) as=base+"_"+i;
+    const item={operation,measure:operation==="count"?"":measure,as};
+    automaticNames.add(item);
+    return item;
+  }
+  function convert(operation) {
+    s.aggregates=[fresh(operation,s.measure || fallback)];
+    delete s.measure;
+    delete s.operation;
+  }
+  if (!s.aggregates) {
+    box.append(choice("Calculation",functions,s.operation,v=>{
+      if (v==="distinct" || v==="values") {
+        convert(v);
+        focus(0);
+      } else {s.operation=v;change(true);}
+    }));
+    if (s.operation!=="count")
+      box.append(choice("Measure",opts,s.measure,v=>{s.measure=v;change();}));
+  } else {
+    const list=s.aggregates;
+    for (const [i,a] of list.entries()) {
+      const row=node("fieldset",null,"aggregateRow");
+      const legend=node("legend","Aggregation "+(i+1));
+      const pair=node("div",null,"joinPair");
+      const fn=choice("Function",functions,a.operation,v=>{
+        if (automaticNames.has(a)) a.as=fresh(v,a.measure,list.filter(x=>x!==a)).as;
+        a.operation=v;
+        a.measure=v==="count"?"":a.measure || fallback;
+        focus(i);
+      });
+      pair.append(fn);
+      if (a.operation!=="count") pair.append(choice("Column",opts,a.measure,v=>{a.measure=v;change();}));
+      const alias=textbox(a.as);
+      alias.maxLength=maxAggregateAlias;
+      alias.oninput=()=>{
+        automaticNames.delete(a);
+        // Spreadsheet headers can include pasted tabs. Keep a single-line name.
+        if (/[\x00-\x1f\x7f]/.test(alias.value)) alias.value=alias.value.replace(/[\x00-\x1f\x7f]/g," ");
+        a.as=alias.value;
+        change();
+        if (alias.matches(":focus[aria-invalid=true]"))
+          row.scrollIntoView({block:"nearest",inline:"nearest"});
+      };
+      row.append(legend,pair,field("Output name",alias));
+      if (list.length>1) {
+        const remove=button("Remove aggregation",()=>{
+          list.splice(i,1);
+          focus(Math.min(i,list.length-1));
+        },"removeAggregate");
+        remove.title="Remove aggregation "+(i+1);
+        row.append(remove);
+      }
+      box.append(row);
+    }
+  }
+  if (s.aggregates?.length===maxAggregates) box.append(hint("Limit of "+maxAggregates+" aggregations per summary."));
+  else box.append(button("+ Add aggregation",()=>{
+    if (!s.aggregates) convert(s.operation);
+    s.aggregates.push(fresh("count","",s.aggregates));
+    focus(s.aggregates.length-1);
+  },"stepLink addAggregate"));
+  if (s.aggregates?.some(a=>a.operation==="distinct" || a.operation==="values"))
+    box.append(hint("Count values skips NULL. Count distinct also skips duplicates."));
+}
+
 function summarize(box,s,change) {
   const opts = names(s.table);
   if (s.checkedMeasure) {
@@ -236,9 +320,7 @@ function summarize(box,s,change) {
     const scope = accepted===undefined?"Accepted rows only":accepted.toLocaleString()+" of "+s.stats.total.toLocaleString()+" rows accepted";
     box.append(hint(scope+(s.checkedMeasure?" · dv_value comes from "+s.checkedMeasure:"")));
   }
-  box.append(choice("Calculation",calculations,s.operation,v=>{s.operation=v;change(true);}));
-  if (s.operation!=="count")
-    box.append(choice("Measure",opts,s.measure,v=>{s.measure=v;change();}));
+  aggregateControls(box,s,opts,change);
   box.append(choice("Group by",[["","All rows"],...opts],s.group,v=>{
     s.group=v;
     s.period="none";
@@ -247,11 +329,12 @@ function summarize(box,s,change) {
   }));
   if (s.group) {
     box.append(choice("Group values by",periods,s.period,v=>{s.period=v;change(true);}));
-    if (s.period!=="none") box.append(hint("Unreadable dates appear together under NULL."));
+    if (s.period!=="none") box.append(hint("Use a calendar date. Missing or unreadable dates appear together under NULL."));
     if (opts.length>1) box.append(choice("Then by",[["","None"],...opts.filter(([name])=>name!==s.group)],
       s.group2 || "",v=>{if(v) s.group2=v;else delete s.group2;change();}));
   }
-  if (s.operation!=="count") box.append(hint("Invalid numbers are counted separately and excluded from the calculation."));
+  if ((s.aggregates || [s]).some(a=>["sum","avg","min","max"].includes(a.operation)))
+    box.append(hint("Numbers that are missing or invalid count toward the invalid total and are skipped in calculations."));
 }
 
 export function describeStep(index,s) {
@@ -262,6 +345,10 @@ export function describeStep(index,s) {
   if (index===1) {
     if (s.checking) return "Check "+s.dedup.key+" · "+s.dedup.measure;
     return (s.filtering?(s.filter2?"2 conditions · ":"Filtered · "):"")+s.columns.filter(c=>c.keep).length+" columns";
+  }
+  if (s.aggregates) {
+    const n=s.aggregates.length;
+    return n+(n===1?" measure":" measures")+" · "+(s.group2?"2 groups":s.group?"1 group":"All rows");
   }
   const what = s.checkedMeasure && s.measure==="dv_value"?s.checkedMeasure:s.measure;
   const group = s.period==="none"?s.group:s.period+" of "+s.group;
@@ -290,5 +377,6 @@ export function generate(index,s) {
     }
     return sql;
   }
+  if (s.aggregates) return summarySQL(s.table,s);
   return summarySQL(s.table,{...s,measure:s.operation==="count"?"":s.measure});
 }

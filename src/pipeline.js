@@ -12,7 +12,7 @@ const actions = ["Prepare data","Save Silver & continue","Save Gold"];
 const explanations = [
   "Choose a Bronze table or combine several. Expand an input to inspect its columns.",
   "Keep the original rows or apply rules below. Save the result as a Silver view.",
-  "Choose a calculation and, optionally, a group. Save the answer as a Gold view."
+  "Add calculations and group rows to create a Gold view."
 ];
 const labels = {accepted:"accepted",repeat:"repeat",conflict:"conflict",missing_key:"missing key",
   invalid_measure:"invalid number",other:"other"};
@@ -401,6 +401,26 @@ export function pipeline(state,{execute,install,runBatch,dropResult,showSQL,ente
     update();
     inputs();
   }
+  function markAggregateError(error) {
+    const rows=$("settings").querySelectorAll(".aggregateRow");
+    const invalid=error?.aggregateIndex;
+    const name=step().aggregates[invalid]?.as.trim().toLowerCase();
+    for (const [i,row] of rows.entries()) {
+      const alias=row.querySelector("input");
+      const failed=i===invalid || name && alias.value.trim().toLowerCase()===name;
+      row.querySelector(".warning")?.remove();
+      if (failed) {
+        const message=node("div",error.message,"warning");
+        message.id="aggregate-error-"+i;
+        row.append(message);
+        alias.setAttribute("aria-invalid","true");
+        alias.setAttribute("aria-describedby",message.id);
+      } else {
+        alias.removeAttribute("aria-invalid");
+        alias.removeAttribute("aria-describedby");
+      }
+    }
+  }
   function generateSQL(redraw=false) {
     const s = step();
     if (redraw) {
@@ -417,6 +437,7 @@ export function pipeline(state,{execute,install,runBatch,dropResult,showSQL,ente
     editor.scrollTop=editor.scrollLeft=0;
     if (editor.value!==s.sql || error) changed();
     else {update();inputs();}
+    if (s.aggregates) markAggregateError(error);
     if (error) {
       expand(true);
       dropResult("Complete the settings or write SQL to preview these rows.");
@@ -424,6 +445,7 @@ export function pipeline(state,{execute,install,runBatch,dropResult,showSQL,ente
     }
   }
   function edit() {
+    if (step().aggregates) markAggregateError();
     step().custom=true;
     changed();
   }
@@ -478,7 +500,17 @@ export function pipeline(state,{execute,install,runBatch,dropResult,showSQL,ente
     if (steps.slice(0,index+1).some(s=>s.custom)) inputs();
     const {total,statuses} = data.stats;
     const s = step();
-    if (index===2 && !s.custom && !s.group && data.rows.length===1) {
+    if (index===2 && !s.custom && s.aggregates && !s.group && data.rows.length===1) {
+      const answer=$("answer");
+      answer.replaceChildren();
+      for (const [i,a] of s.aggregates.entries()) {
+        if (i) answer.append(" · ");
+        const value=data.rows[0][i];
+        answer.append(a.as.trim()+" ",node("strong",value===null?"No valid numbers":String(value).replace(/(\.\d*?)0+$/,"$1").replace(/\.$/,"")));
+      }
+      if (s.checked) answer.append(" · Accepted rows only");
+      answer.hidden=false;
+    } else if (index===2 && !s.custom && !s.group && data.rows.length===1) {
       const value = data.rows[0][0];
       const metric = s.measure==="dv_value" && s.checkedMeasure ? s.checkedMeasure : s.measure;
       const answer = $("answer");

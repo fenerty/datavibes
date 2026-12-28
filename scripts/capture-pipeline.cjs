@@ -150,6 +150,23 @@ async function capturePipeline({page,shot,open}) {
   await page.click("#run");
   await ready();
   assert.equal(await page.locator("#answer strong").innerText(),"18 sale_amount");
+  const add=page.getByRole("button",{name:"+ Add aggregation"});
+  const metric=i=>page.locator("#settings .aggregateRow").nth(i-1);
+  await add.click();
+  await metric(1).getByLabel("Output name").fill("sales");
+  await metric(2).getByLabel("Function").selectOption("distinct");
+  await metric(2).getByLabel("Column").selectOption("sale_id");
+  await metric(2).getByLabel("Output name").fill("orders");
+  await add.click();
+  await metric(3).getByLabel("Function").selectOption("avg");
+  await metric(3).getByLabel("Column").selectOption("sale_amount");
+  await metric(3).getByLabel("Output name").fill("average_sale");
+  await page.click("#run");
+  await ready();
+  assert.deepEqual((await rows.locator("td").allTextContents()).map(Number),[18,2,9,0,0]);
+  await page.setViewportSize({width:1440,height:1060});
+  await page.locator("#builder").evaluate(el=>el.scrollTop=0);
+  await shot("pipeline-measures");
   await page.click("#next");
   await page.locator("#finish").waitFor();
 }

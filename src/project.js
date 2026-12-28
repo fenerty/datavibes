@@ -8,7 +8,7 @@ import { validatePattern } from "./folder-files.js";
 import { readAnnotations, validateAnnotations } from "./catalog-model.js";
 
 export const maxProjectBytes = 2_000_000;
-export const maxProjectVersion = 20;
+export const maxProjectVersion = 21;
 export const keyOf = t => t.layer + "." + t.name;
 export const quoted = name => '"' + name.replaceAll('"', '""') + '"';
 export const queryOf = t => "SELECT " + (t.columns.length > 150
@@ -46,6 +46,8 @@ function catalogVersion(annotations) {
 }
 
 const groupedJoin=w=>!!(w && [w.pipeline,...w.others].some(p=>p?.steps[0].rightSum));
+const hasAggregates=p=>p?.steps?.[2]?.aggregates!==undefined;
+const aggregateLists=w=>hasAggregates(w?.pipeline) || (Array.isArray(w?.others) && w.others.some(hasAggregates));
 
 function pipelineOptions({inputs,views},workspace){
   return inputs.some(s=>s.csv || s.ignoredColumns) || views.some(v=>v.reuse) ||
@@ -75,6 +77,7 @@ export function recipe(project, catalog, workspace) {
 function projectVersion(base,saved) {
   const {inputs,jobs,annotations=[]}=base;
   return Math.max(
+    aggregateLists(saved)?21:0,
     pipelineOptions(base,saved)?18:0,
     extendedJobs(jobs)?17:hasPython(saved)?16:enhanced(saved)?15:0,
     dashboardVersion(saved?.boards),
@@ -131,6 +134,8 @@ export function parseRecipe(text) {
       !Array.isArray(data.inputs) || !Array.isArray(data.views))
     throw Error("Choose a version 1 through "+maxProjectVersion+" datavibes project.");
   const w=data.workspace;
+  if ((data.version===21)!==aggregateLists(w))
+    throw Error("Project version 21 requires a list of summary calculations. Earlier versions cannot include one.");
   const placed=items=>Array.isArray(items) && items.some(item=>item?.folder!==undefined);
   if (data.version<10 && (w?.organizer!==undefined || w?.panel==="workspace" ||
       w?.notebook?.folder!==undefined || placed(w?.boards?.items) || placed(w?.drafts)))
@@ -219,8 +224,8 @@ export function parseRecipe(text) {
   if (data.version<17 && (data.version===16)!==hasPython(workspace)) throw Error("Python cells require project version 16.");
   if (data.version<16 && (data.version===15)!==enhanced(workspace)) throw Error("Chart views and object IDs require version 15.");
   const dashboardFormat=dashboardVersion(workspace.boards);
-  if ((data.version===20)!==(dashboardFormat===20)) throw Error("Project version 20 requires a dashboard with manual filtering. Earlier versions cannot include one.");
-  if ((data.version===19)!==(dashboardFormat===19)) throw Error("Advanced dashboards require project version 19.");
+  if (data.version<21 && (data.version===20)!==(dashboardFormat===20)) throw Error("Project version 20 requires a dashboard with manual filtering. Earlier versions cannot include one.");
+  if (data.version<21 && (data.version===19)!==(dashboardFormat===19)) throw Error("Advanced dashboards require project version 19.");
   if (data.version<14 && (data.version===13)!==(dashboardFormat===13))
     throw Error("Dashboard pages and scoped filters require version 13. Older designs use an earlier version.");
   if (data.version<13 && (data.version===12)!==(inputs.some(t=>t.renames) || groupedJoin(workspace)))

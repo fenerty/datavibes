@@ -1,7 +1,7 @@
 import {checkJoin} from "./pipeline-flow.js";
 import { keyOf, queryOf, examples, demoQueries } from "./project.js";
 import { sourceStep, prepareStep, summaryStep, generate } from "./pipeline-controls.js";
-import { blankPattern, markers, relation } from "./transforms.js";
+import { blankPattern, markers, readAggregates, relation } from "./transforms.js";
 
 function check(condition) {
   if (!condition) throw Error("The saved pipeline no longer matches its tables or columns. Check the project file.");
@@ -83,7 +83,8 @@ export async function rebind(saved,project,catalog,session,demo) {
       const has=name=>table.columns.some(([c])=>c===name);
       // Count rows does not reference the hidden measure selector. A parent
       // may safely remove its old default while keeping both grouping keys.
-      check(aggregate.operation==="count" || has(aggregate.measure));
+      const calculations=aggregate.aggregates ? readAggregates(aggregate.aggregates) : [aggregate];
+      check(calculations.every(a=>a.operation==="count" || has(a.measure)));
       check(!aggregate.group || has(aggregate.group));
       check(!aggregate.group2 || has(aggregate.group2));
       check(aggregate.period==="none" || aggregate.group);
@@ -93,7 +94,15 @@ export async function rebind(saved,project,catalog,session,demo) {
       const summary=summaryStep(table,{},measure);
       if (aggregate.group2) summary.group2=aggregate.group2;
       const {name,operation,group,period,checked}=aggregate;
-      Object.assign(summary,{name,operation,group,period,checked,measure:has(aggregate.measure)?aggregate.measure:summary.measure,saved:view(aggregate.saved,"gold")});
+      Object.assign(summary,{name,group,period,checked,saved:view(aggregate.saved,"gold")});
+      if (aggregate.aggregates) {
+        delete summary.operation;
+        delete summary.measure;
+        summary.aggregates=calculations;
+      } else {
+        summary.operation=operation;
+        if (has(aggregate.measure)) summary.measure=aggregate.measure;
+      }
       steps.push(applyEdit(summary,aggregate,2));
     }
   }

@@ -52,3 +52,13 @@
   #steps button.gold {padding-right:0}
   .input-details {max-height:none}
 }
+
+#settings .aggregateRow {position:relative;border:0;border-top:1px solid var(--rule);padding:6px 0 4px;margin:3px 0;min-width:0}
+#settings .aggregateRow legend {font-weight:600;padding:0 7px 0 0;font-size:13px}
+#settings .aggregateRow .field {margin-bottom:8px;font-size:12px}
+#settings .aggregateRow .field :is(input,select) {font-size:13px}
+#settings .aggregateRow .field:only-child {grid-column:1/-1}
+#settings .removeAggregate {position:absolute;right:0;top:-23px;color:var(--blue);font-size:12px;border:none;padding:3px 4px}
+#settings .addAggregate {margin:0 0 10px}
+#settings .aggregateRow [aria-invalid=true] {border-color:var(--rust)}
+#settings .aggregateRow .warning {font-size:12px;margin:-4px 0 8px}

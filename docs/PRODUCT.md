@@ -141,3 +141,7 @@ Start with one local workspace or CLI run and explicitly chosen files. Keep the 
 ## What would make this worth keeping?
 
 Observe people trying it with public or synthetic data. Can they explain why a total changed within a minute, create a view without help, and rerun an analysis without recreating the steps? Fix friction in those tasks before adding a connector. Measure through voluntary feedback and reproducible tests. Do not instrument private work.
+
+### Compare measures at the same level of detail
+
+A visual Gold summary can show several named results side by side. Let a new user calculate sales, distinct orders and average line amount without writing SQL. Make grouping, null handling and the effect of duplicate lines clear. Preserve custom SQL, older summaries and separate pipeline branches.
