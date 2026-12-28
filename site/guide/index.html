@@ -718,6 +718,16 @@ WHERE dv_status = 'accepted'</code></pre>
           </figure>
         </div>
         <div class="step">
+          <h3>Review a change across cells</h3>
+          <p>Press <strong>Ctrl+F</strong> or <strong>⌘+F</strong> in the notebook. The <strong>Notebook file</strong> menu also has <strong>Find and replace</strong>. Search for <code>dv_value</code>. Enter moves forward and Shift+Enter moves back. Choose a result to jump to that cell, or stay in the dialog to replace text.</p>
+          <p>Choose <strong>Replace</strong> and enter <code>round(dv_value, 1)</code>. Clear the checkbox beside <strong>Cell 3</strong> to keep the distinct-distance query unchanged.</p>
+          <figure>
+            <a href="images/notebook-find.png" target="_blank" rel="noopener"><img src="images/notebook-find.png" width="681" height="526" loading="lazy" alt="Three SQL matches. Cell 3 is unchecked. The two selected changes round dv_value to one decimal place."></a>
+            <figcaption>Check the old and new text before applying the edit. You can skip individual matches or a whole cell. An empty replacement deletes the selected text. After skipping a match, changing the search requires a new selection.</figcaption>
+          </figure>
+          <p>Choose <strong>Replace 2 matches</strong>. No code ran. The two edited cells now show stale results. Choose <strong>Undo</strong> above the cells before making another edit, then <strong>Run all</strong> to confirm the original numbers.</p>
+        </div>
+        <div class="step">
           <h3>Fix a cell and pick up where you left off</h3>
           <p>In the second SQL query, change <code>dv_value</code> to <code>distance</code> and choose <strong>Run all</strong> again. The failed cell points to the missing field. The last query still shows 91 from the previous run, marked <strong>Not run · stale</strong>.</p>
           <figure>

@@ -117,6 +117,7 @@ Choose **Number** beside **max_miles**, enter **15** and press **Run**. Look for
 
 Choose **New → Notebook**. Name it, press Enter and run `SELECT * FROM gold.weekly_miles` in the cycling example. Add SQL with **+ Code** or write a note with **+ Text**. [Compare the three ways of counting rides](https://datavibes.apf.fyi/guide/#notebook) in the visual guide.
 
+- **Ctrl+F** or **⌘+F** searches SQL, Python and text in the current notebook. Use Enter and Shift+Enter to move between matches. Expand **Replace**, review changes, skip cells or matches, then replace the current or selected occurrences. After exclusions, changing the search requires selecting matches again. Above 200 matches, narrow the search first. Use **Undo** or Ctrl/⌘+Z immediately to restore the source. Rerun edited cells to refresh output.
 - **Ctrl+Enter** or **⌘+Enter** runs the current cell. **Shift+Enter** runs and advances. **Run all** runs nonempty code cells in order until the first error or **Stop**. A skipped previous result is marked stale.
 - The cell menu moves, inserts and deletes cells. Use **Save as view** to create a Silver or Gold definition from a query. The ordinary **Save** action keeps the notebook in your project.
 - Run a range from the cell menu, navigate to a failure from the outline and rerun from the repaired cell. Text cells render a limited Markdown subset. Notebook import and download use SQL, Python and Markdown sources in .ipynb format. Outputs are ignored. Imports never run.

@@ -162,5 +162,19 @@ export function parameterBar(root,changed) {
       show(document);
     }
   }
-  return {show,bind,insert,forget};
+  // Compute a batch edit's prospective definitions without changing live
+  // parameter controls or taking a copy of the entered values.
+  function preview(document,cells) {
+    const names=new Set();
+    for (const cell of cells) if (cell.type==="sql") {
+      for (const key of markerNames(cell.source)) {
+        names.add(key);
+        if (names.size>limit) throw Error("Use up to 32 parameters per notebook.");
+      }
+    }
+    const list=[...names].filter(validName).map(name=>document.parameters?.find(p=>p.name===name) ||
+      {name,type:removed.get(document)?.get(name)??"text"});
+    return list.length?list:undefined;
+  }
+  return {show,bind,insert,forget,preview};
 }

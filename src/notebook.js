@@ -1,3 +1,4 @@
+import {findDialog} from "./notebook-find.js";
 import {formatInput,formatShortcut} from "./format-action.js";
 import { $, node, button, select, paint, modal, disclosure, picker, field, dialogSignal, action, dismiss, download } from "./ui.js";
 import { insertText } from "./dom.js";
@@ -51,11 +52,15 @@ function previews(changed) {
   return {clear,render,reset:()=>sizes.clear()};
 }
 
-export function createNotebook({runBatch,stop,saveView,rename,changed,historyPanel,getCatalog,importBook,checkpoint}) {
+export function createNotebook({runBatch,stop,saveView,rename,changed,historyPanel,getCatalog,importBook,checkpoint,validateChanges}) {
   const name=$("notebookName"), all=$("runAll"), cells=$("nbCells"), feedback=$("nbFeedback");
   const views=new WeakMap(), results=previews(changed);
   const outline=$("nbIndex"), steps=$("nbSteps"), toggle=$("nbOutline");
-  let book,running=false;
+  let book,running=false,undoButton;
+  function invalidateUndo(){
+    if (undoButton && feedback.contains(undoButton)) feedback.replaceChildren();
+    undoButton=null;
+  }
   const python=notebookPython({runBatch,clear:clearOutputs,stale:markStale,getBook:()=>book,view:cell=>views.get(cell),
     forgetTable(){
       for(const item of book.cells){
@@ -64,6 +69,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
       }
     }});
   function clearOutputs(){
+    invalidateUndo();
     for(const cell of book.cells){results.clear(view(cell));markOld(view(cell));}
     feedback.replaceChildren();
   }
@@ -269,6 +275,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
 
   async function run(selected,advance=false,forceInsert=false,capture=false) {
     if (running) return;
+    invalidateUndo();
     const queue=selected.filter(cell=>cell.type!=="text" && cell.source.trim());
     if (!queue.length && selected.length!==1) {
       feedback.textContent="No code to run in this range.";
@@ -378,6 +385,8 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
       reveal();
       return;
     }
+    if (!single && selected!==book.cells && document.activeElement===document.body && selected.length)
+      focus(selected[0],selected[0].type==="text");
     if (single) {
       if (!advance) return focus(selected[0]);
       const at=index(selected[0])+1;
@@ -522,7 +531,9 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
       if (cell.type!=="text") input.style.height="";
     }
     ui.update=update;
+    ui.renderNote=renderNote;
     kind.onchange=()=>{
+      invalidateUndo();
       python.edited(cell);
       ui.readsPython=ui.published=false;
       results.clear(ui);
@@ -539,8 +550,12 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
     root.onkeydown=e=>shortcut(e,cell);
     strip.onclick=e=>{if (e.target===strip || e.target===ordinal) focus(cell,true);};
     input.oninput=()=>{
+      // A native history event in another control can reach a cell without
+      // changing its text. Keep the reviewed edit undoable in that case.
+      if (cell.source===input.value) return;
+      invalidateUndo();
       python.edited(cell);
-      if(cell.source!==input.value) delete cell.viz;
+      delete cell.viz;
       cell.source=input.value;
       markOld(ui);
       update();
@@ -586,6 +601,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
     resumeVisible();
   }
   function restore(savedBook) {
+    invalidateUndo();
     python.reset();
     remember();
     for (const cell of book?.cells || []) views.delete(cell);
@@ -658,6 +674,67 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
       changed();
     }
   };
+  function applyChanges(origin,edits,undo=false) {
+    if (origin!==book || running) throw Error("Reopen Find in the current notebook.");
+    const updates=new Map();
+    for (const {cell,before,after,viz} of edits) {
+      if (!book.cells.includes(cell) || cell.source!==(undo?after:before))
+        throw Error("The notebook changed. Review the matches again.");
+      updates.set(cell,{...cell,source:undo?before:after,viz:undo?viz:undefined});
+    }
+    const next=book.cells.map(cell=>updates.get(cell) || cell);
+    validateChanges({...book,cells:next,parameters:inputs.preview(book,next)});
+    dismiss();
+    invalidateUndo();
+    const restore=[];
+    for (const edit of edits) {
+      const {cell}=edit,ui=view(cell);
+      if (!undo) restore.push({...edit,viz:cell.viz});
+      python.edited(cell);
+      cell.source=updates.get(cell).source;
+      if (updates.get(cell).viz) cell.viz=updates.get(cell).viz;
+      else delete cell.viz;
+      // Retire the native undo stack of each changed textarea so one
+      // Ctrl+Z cannot replay only part of a multi-cell edit.
+      ui.input.replaceWith(ui.input);
+      ui.input.value=cell.source;
+      markOld(ui);
+      ui.update();
+      if (cell.type==="text") ui.renderNote();
+    }
+    refresh();
+    const first=edits[0].cell;
+    focus(first,first.type==="text");
+    if (undo) feedback.textContent="Replacement undone.";
+    else {
+      undoButton=button("Undo",()=>{
+        if (!feedback.contains(undoButton) || running) return;
+        try {applyChanges(origin,restore,true);}
+        catch (error) {feedback.textContent=error.message;}
+      });
+      feedback.replaceChildren("Updated "+edits.length+(edits.length===1?" cell. ":" cells. "),undoButton);
+    }
+    changed(true);
+  }
+  function find() {
+    if (!book || running) return;
+    const input=view(current()).input;
+    const selection=input.value.slice(input.selectionStart,input.selectionEnd);
+    findDialog(book,selection.length<=500 && !selection.includes("\n")?selection:"",reveal,applyChanges,{cell:current(),start:input.selectionStart});
+  }
+  $("nbFind").onclick=find;
+  document.addEventListener("keydown",e=>{
+    if (!book || running || $("notebookPanel").hidden || document.querySelector("dialog[open]") ||
+        e.isComposing || e.altKey || e.shiftKey || !(e.ctrlKey || e.metaKey)) return;
+    if (e.key.toLowerCase()==="f") {
+      e.preventDefault();
+      find();
+    } else if (e.key.toLowerCase()==="z" && undoButton?.isConnected &&
+        (e.target===undoButton || cells.contains(e.target) && e.target.matches(".nb-cell,.nb-cell textarea"))) {
+      e.preventDefault();
+      undoButton.click();
+    }
+  });
   $("addSql").onclick=()=>insert(book.cells.length);
   $("addText").onclick=()=>insert(book.cells.length,blank("text"));
   disclosure($("nbFile"),$("nbFileMenu"));
@@ -688,6 +765,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
   $("nbHelp").onclick=()=>{
     const shortcuts=node("dl",null,"nb-keys");
     for (const [keys,description] of [
+      [mod+" + F","Find and replace across cells"],
       ["Ctrl + Space","Complete SQL from the catalog"],[":name","Use a parameter across SQL cells"],
       [mod+" + Shift + F","Format SQL or a selection"],
       [mod+" + Enter","Run the current cell"],["Shift + Enter","Run and advance"],["Alt + Enter","Run and insert below"],
@@ -720,6 +798,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
   }
   return {show,restore,invalidate,reveal,get language(){return python.language;},snapshot:()=>book,remember,session,resume,
     closeTab(item) {
+      if (item===book) invalidateUndo();
       inputs.forget(item);
       if (item===book && (item.parameters || window.localNotebook)) restore(item);
     },

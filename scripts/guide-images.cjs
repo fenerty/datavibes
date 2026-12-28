@@ -8,7 +8,7 @@ module.exports = {
   resume: ["remember-workspace","recent-workspaces"],
   objects: ["workspace-objects","workspace-search","query-saving","compare-query","version-history"],
   git: ["git-changes"],
-  notebook: ["notebook","notebook-error","notebook-chart"],
+  notebook: ["notebook","notebook-find","notebook-error","notebook-chart"],
   python: ["notebook-python"],
   impact: ["catalog-uses"],
   workflows: ["jobs-design","jobs-matrix"],

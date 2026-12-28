@@ -27,6 +27,24 @@ async function captureNotebook({page,shot,open}) {
   await page.evaluate(()=>scrollTo(0,0));
   assert.deepEqual(await sql.locator("td").allTextContents(),["104","78","91"]);
   await shot("notebook");
+
+  // Preview the change across the three active SQL cells. Keep the
+  // distinct-distance comparison as written and undo before continuing.
+  const dialog=page.locator("#dialog");
+  const command=name=>dialog.getByRole("button",{name,exact:true}).click();
+  await page.keyboard.press("Control+f");
+  await dialog.getByLabel("Find",{exact:true}).fill("dv_value");
+  await command("Replace");
+  await dialog.getByLabel("Replace with").fill("round(dv_value, 1)");
+  await dialog.getByLabel("Include cell 3").uncheck();
+  await shot("notebook-find",dialog);
+  await command("Replace 2 matches");
+  assert.equal(await sql.nth(1).locator("textarea").inputValue(),queries[1]);
+  assert.equal(await page.locator(".nb-cell.stale").count(),2);
+  await page.locator("#nbFeedback").getByRole("button",{name:"Undo"}).click();
+  assert.deepEqual(await sql.locator("textarea").evaluateAll(inputs=>inputs.map(el=>el.value)),queries);
+  await page.click("#runAll");
+  await page.locator('.nb-cell[data-state="done"]').nth(2).waitFor();
   await sql.nth(1).locator("textarea").fill(queries[1].replace("dv_value","distance"));
   await page.click("#runAll");
   await sql.nth(1).locator(".nb-error").waitFor();

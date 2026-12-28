@@ -137,3 +137,5 @@ Report suspected vulnerabilities privately through [GitHub private vulnerability
 ### Workspace search
 
 Code & notes searches saved SQL and current notebook source in memory. It displays short excerpts that can contain literals and personal notes. Switch to Names & catalog or close the dialog before sharing the screen. The search does not read files, result rows, notebook outputs, query history, or live parameter values. It never runs a match or sends a search request.
+
+Notebook replacement searches current source only. It can change Python source, SQL and Markdown. Review changed lines before running code. Replacement and Undo do not execute cells or authorize Python. Running native code still requires a separate review. Undo restores source and chart choices, never cleared parameter values, interpreter state or fresh outputs.
