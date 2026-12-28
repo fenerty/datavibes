@@ -172,6 +172,10 @@ function readBoard(board) {
   }
   const design = {name:label(board.name, 80), source:source(board.source), widgets, filters};
   check(design.source.startsWith("gold."));
+  if (board.applyMode !== undefined) {
+    if (board.applyMode !== "manual") throw Error('Use "manual" for dashboard applyMode or omit it for immediate filtering.');
+    design.applyMode = board.applyMode;
+  }
   if(board.datasets!==undefined) design.datasets=readDatasets(board.datasets);
   for(const item of [...widgets,...filters.flatMap(bindings)])
     if(item.source.startsWith("dataset.")) check(design.datasets?.some(d=>"dataset."+d.name===item.source));

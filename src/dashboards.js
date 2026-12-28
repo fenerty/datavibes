@@ -12,8 +12,8 @@ import {pageStrip} from "./dashboard-pages.js";
 import {qualityScope} from "./catalog-impact.js";
 import {renderExtra} from "./dashboard-extra.js";
 import {bindDatasets,bindings,datasetTables,inputsOf} from "./dashboard-data.js";
-import {activeChip,advancedPicker,choiceText,scopeText} from "./dashboard-controls.js";
-import {contains,readChoice} from "./dashboard-choices.js";
+import {activeChip,advancedPicker,applyBar,choiceText,scopeText} from "./dashboard-controls.js";
+import {contains,filterChanges,readChoice} from "./dashboard-choices.js";
 import {editDatasets,hasDatasetDraft} from "./dashboard-datasets.js";
 import {validateBoards} from "./dashboard-model.js";
 
@@ -51,6 +51,10 @@ export function dashboards(state,{table:catalogTable,install,runBatch,show:enter
   const defaults=current=>current?.filters.flatMap(f=>f.initial===undefined?[]:[{source:f.source,column:f.column,value:f.initial}]) || [];
   const names=()=>state.boards?.items.map(item=>item.name) || [];
   let editing=false,selected=0,values=[],results=[],generation=0,dragged,loaded=false;
+  // Only the applied set feeds the query planner, mark highlights and export reviews.
+  let pending;
+  const staged=()=>board().applyMode==="manual" && !editing;
+  const draftValues=()=>pending ?? values;
   const pages=$("dashPages");
   const card=index=>canvas.querySelector('[data-widget="'+index+'"]');
   const selections=()=>activeFilters(board(),values);
@@ -102,15 +106,20 @@ export function dashboards(state,{table:catalogTable,install,runBatch,show:enter
       canvas.setAttribute("aria-labelledby","dashPage"+pageOf(current));
     }
   }
-  function configureFilter(current,old) {
+  function configureFilter(current,old,suggestions) {
     editFilter(catalog(),current,def=>{
       values=values.filter(v=>!(old && matches(v,old) && (!matches(def,old) || def.mode!==old.mode)) &&
         !def.mappings?.some(m=>matches(m,v)));
+      if(old && old.initial!==def.initial && !def.mode){
+        values=values.filter(v=>!matches(v,def));
+        if(def.initial!==undefined) values.push({source:def.source,column:def.column,value:def.initial});
+      }
       refresh({filter:def});
-    },old);
+    },old,suggestions);
   }
 
   function leave() {
+    pending=undefined;
     closeData();
     generation++;
     plots.clear();
@@ -132,6 +141,7 @@ export function dashboards(state,{table:catalogTable,install,runBatch,show:enter
   function append(item) {
     const items=state.boards?.items || [];
     state.boards={items:[...items,item],active:items.length};
+    pending=undefined;
     values=[];
     selected=0;
     editing=!item.widgets.length;
@@ -153,6 +163,7 @@ export function dashboards(state,{table:catalogTable,install,runBatch,show:enter
   function choose(index) {
     state.boards.active=index;
     editing=false;
+    pending=undefined;
     values=defaults(board());
     selected=0;
     show();
@@ -161,7 +172,9 @@ export function dashboards(state,{table:catalogTable,install,runBatch,show:enter
     const {items,active}=state.boards;
     manageBoard(board(),state.catalog,names().filter((_,i)=>i!==active),()=>{
       renderHeader();
+      renderFilters();
       checkpoint("Updated "+board().name);
+      head.querySelector(".dashMore").focus();
     },async()=>{
       if (!await beforeDelete("Dashboard",board())) return;
       dismiss();
@@ -250,6 +263,7 @@ export function dashboards(state,{table:catalogTable,install,runBatch,show:enter
       $("dashEdit").focus({preventScroll:true});
     },"dashPrimary");
     toggle.id="dashEdit";
+    toggle.disabled=settings.disabled=!!pending;
     if (editing && dataPane.hidden) {
       const add=button("Add visualization",()=>addWidget(catalog(),current,item=>{
         if (pageOf(current)) item.page=current.page;
@@ -265,7 +279,7 @@ export function dashboards(state,{table:catalogTable,install,runBatch,show:enter
         board:current,results,values:selections(),table,queryBatch,stop,storeExport,saveProject,qualityIssues,openQuality
       }));
       share.id="dashExport";
-      share.disabled=!loaded;
+      share.disabled=!loaded || !!pending;
       if (current.exportSettings) {
         share.className="hasExport";
         share.title="Review saved export · "+current.exportSettings.title;
@@ -282,9 +296,27 @@ export function dashboards(state,{table:catalogTable,install,runBatch,show:enter
     root.classList.toggle("dashEditing",editing);
   }
 
+  function displayChoices(next,focus){
+    if(!staged()){
+      values=next;
+      return refresh(focus);
+    }
+    pending=filterChanges(values,next).length?next:undefined;
+    renderHeader();
+    renderFilters();
+    // A mark stays interactive on the last applied chart until Apply.
+    if(focus.mark && document.activeElement!==document.body) return;
+    focusFilter(focus.filter);
+  }
+  function focusFilter(filter,preventScroll=false){
+    const i=filter?board().filters.findIndex(f=>matches(f,filter)):-1;
+    const pick=filters.querySelectorAll(".dashChoice :is(select,.dvPickerButton)")[i];
+    const target=pick || filters.querySelector(".dashChoice :is(select,.dvPickerButton):enabled,.dashChip,.dvApply button:enabled") || $("dashEdit");
+    target.focus({preventScroll});
+  }
   function setFilter(def,value,mark) {
     def=control(def) || def;
-    const old=values.find(f=>matches(f,def));
+    const old=draftValues().find(f=>matches(f,def));
     if(mark && def.mode==="multi"){
       const items=new Set(old?.value || []);
       if(!items.delete(value)) items.add(value);
@@ -293,19 +325,26 @@ export function dashboards(state,{table:catalogTable,install,runBatch,show:enter
       const day=value?.slice(0,10);
       value=old && old.value.from===day && old.value.to===day?undefined:{from:day,to:day};
     }
-    if(value!==undefined && def.mode){
-      try {value=readChoice(value,def.mode);}
-      catch(e){modal("Check filter",info(e.message));action("Done",dismiss);return;}
+    if(value!==undefined){
+      try {value=readChoice(value,def.mode || "single");}
+      catch(e){
+        renderFilters();
+        modal("Check filter",info(e.message));
+        action("Done",()=>{dismiss();focusFilter(def);});
+        return;
+      }
     }
-    values=values.filter(f=>!matches(f,def));
+    const next=draftValues().filter(f=>!matches(f,def));
     if (value!==undefined && !(mark && old?.value===value))
-      values.push({source:def.source,column:def.column,value});
-    refresh({filter:def,mark});
+      next.push({source:def.source,column:def.column,value});
+    displayChoices(next,{filter:def,mark});
   }
   function filterChoice(def,answer) {
-    const old=values.find(f=>matches(f,def));
+    const old=draftValues().find(f=>matches(f,def));
     const choices=answer?.rows?.map(([value])=>value) || [];
-    if (old && !choices.includes(old.value)) choices.unshift(old.value);
+    const missing=old && def.mode!=="range" && answer?.rows && !answer.more &&
+      (def.mode==="multi"?old.value:[old.value]).some(v=>!choices.includes(v));
+    if (!def.mode && old && !choices.includes(old.value)) choices.unshift(old.value);
     const pick=def.mode?advancedPicker(board(),def,old,answer,editing,value=>setFilter(def,value)):select([["","All"],...choices.map((v,i)=>[i,category(v)])],
       old?choices.indexOf(old.value):"");
     if (!def.mode && answer?.more) pick.add(new Option("Enter exact value…","other"));
@@ -315,7 +354,7 @@ export function dashboards(state,{table:catalogTable,install,runBatch,show:enter
         const input=textbox("");
         input.maxLength=4096;
         modal("Filter "+def.column,field("Exact value",input),info("The picker lists the first 200 values."));
-        action("Apply",()=>{dismiss();setFilter(def,input.value);},"accent");
+        action(staged()?"Done":"Apply",()=>{dismiss();setFilter(def,input.value);},"accent");
         input.focus();
       } else setFilter(def,pick.value===""?undefined:choices[Number(pick.value)]);
     };
@@ -327,19 +366,27 @@ export function dashboards(state,{table:catalogTable,install,runBatch,show:enter
     wrap.append(field(title,pick));
     wrap.title=scopeText(board(),def)+(answer?.more?" · First 200 choices":"");
     pick.setAttribute("aria-description",wrap.title);
+    if(missing){
+      const warning=node("small",def.mode?"Some values missing":"Value missing","dvMissing");
+      warning.title="Selection retained. Choose a replacement or clear this filter.";
+      pick.setAttribute("aria-description",wrap.title+". "+warning.title);
+      wrap.append(warning);
+    }
+    if(pending && filterChanges(values,pending).some(({before,after})=>matches(before || after,def)))
+      wrap.classList.add("dvChanged");
     if (answer?.error) wrap.append(node("span",answer.error,"warning"));
     if (def.targets) {
       const n=def.targets.length;
       const scope=node("small",n+(n===1?" widget":" widgets"),"dashScoped");
       scope.title="Applies to "+def.targets.map(i=>board().widgets[i].title).join(", ");
-      pick.setAttribute("aria-description",scope.title);
+      pick.setAttribute("aria-description",scope.title+(missing?". Selection retained. Choose a replacement or clear this filter.":""));
       wrap.firstChild.before(scope);
       wrap.classList.add("scoped");
     }else if(def.mappings){
       wrap.prepend(node("small",bindings(def).length+" datasets","dashScoped"));
       wrap.classList.add("scoped");
     }
-    if (editing && used) wrap.append(iconButton("Edit filter "+title,()=>configureFilter(board(),def),
+    if (editing && used) wrap.append(iconButton("Edit filter "+title,()=>configureFilter(board(),def,choices),
       "M3 5h5m4 0h5M3 15h9m4 0h1M10 3a2 2 0 1 0 0 4 2 2 0 1 0 0-4M14 13a2 2 0 1 0 0 4 2 2 0 1 0 0-4","dashScopeButton"));
     if (editing) wrap.append(button("×",()=>{
       board().filters=board().filters.filter(f=>f!==def);
@@ -355,15 +402,29 @@ export function dashboards(state,{table:catalogTable,install,runBatch,show:enter
   function renderFilters() {
     const current=board();
     filters.replaceChildren(...current.filters.map((f,i)=>filterChoice(f,results[i])));
-    if(values.length){
+    const authored=defaults(current),draft=draftValues();
+    if(staged() && (current.filters.length || values.length || pending)){
+      const bar=applyBar(filterChanges(values,draft),()=>{
+        if(!pending) return;
+        values=pending;
+        pending=undefined;
+        refresh({reset:true});
+      },()=>displayChoices(values,{reset:true}));
+      filters.append(bar);
+    }
+    if(values.length || draft.length || authored.length){
       const strip=node("div",null,"dashRow dvActive");
       strip.setAttribute("role","group");
       strip.setAttribute("aria-label","Active filters");
+      if(pending) strip.append(node("small",values.length?"Applied":"Applied · All"));
       for (const value of values) {
         const def=control(value) || value;
         strip.append(activeChip(current,def,value.value,()=>setFilter(def,undefined)));
       }
-      strip.append(button("Reset filters",()=>{values=[];refresh({reset:true});},"linkAction"));
+      if(draft.length)
+        strip.append(button(authored.length || staged()?"Clear all":"Reset filters",()=>displayChoices([],{reset:true}),"linkAction"));
+      if(authored.length && filterChanges(authored,draft).length)
+        strip.append(button("Reset to defaults",()=>displayChoices(authored,{reset:true}),"linkAction"));
       filters.append(strip);
     }
     const sources=new Set(current.widgets.map(w=>w.source));
@@ -690,12 +751,7 @@ export function dashboards(state,{table:catalogTable,install,runBatch,show:enter
     if (!status.hidden) return status.querySelector("button").focus();
     if (setting) panel.querySelector('[data-setting="'+setting+'"]')?.focus({preventScroll:true});
     if (mark?.keyboard && plots.focus(card(mark.index)?.querySelector(".dashPlot"),mark.value)) return;
-    if (filter || reset) {
-      const i=filter?current.filters.findIndex(f=>matches(f,filter)):-1;
-      const pick=filters.querySelectorAll(".dashChoice :is(select,.dvPickerButton)")[i];
-      const target=pick || filters.querySelector("select:enabled,.dashChip") || $("dashEdit");
-      target.focus({preventScroll:!!mark && !mark.keyboard});
-    }
+    if (filter || reset) focusFilter(filter,!!mark && !mark.keyboard);
     if (removed) (card(selected)?.querySelector(".tileEdit") || head.querySelector(".dashAdd")).focus();
     if (reveal) focusInspector();
     if (pageFocus) pages.querySelector("[aria-selected=true]")?.focus();
@@ -703,6 +759,7 @@ export function dashboards(state,{table:catalogTable,install,runBatch,show:enter
       head.querySelector(editing && !current.widgets.length?".dashAdd":".dashName").focus();
   }
   function show(deferred=false) {
+    pending=undefined;
     closeData();
     updateTabs();
     root.hidden=false;

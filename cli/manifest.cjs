@@ -18,7 +18,7 @@ function list(items, limit, label, min = 0) {
   return items;
 }
 
-function board({name, source, filters = [], widgets, pages, page}) {
+function board({name, source, filters = [], widgets, pages, page, applyMode}) {
   const design = list(widgets, 16, "widgets", 1).map(w => {
     shape(w, ["title","source","kind","measure","group","op","sort","limit","width","color","page",
       "secondMeasure","format","split","text"], "widget");
@@ -59,7 +59,7 @@ function board({name, source, filters = [], widgets, pages, page}) {
     if (fields.has(key)) throw Error("Duplicate dashboard filter.");
     fields.add(key);
   }
-  return {name, source, widgets:design, filters:dropdowns, pages, page};
+  return {name, source, widgets:design, filters:dropdowns, pages, page, applyMode};
 }
 
 function source(dir) {
@@ -102,7 +102,7 @@ function read(dir, text = source(dir), {allowEmpty=false}={}) {
     return {name, sql:files.sql(dir, item.file)};
   });
   const items = list(dashboards, 12, "dashboards").map(item => {
-    shape(item, ["name","source","filters","widgets","pages","page"], "dashboard");
+    shape(item, ["name","source","filters","widgets","pages","page","applyMode"], "dashboard");
     unique("dashboard." + projectName(item.name));
     return board(item);
   });

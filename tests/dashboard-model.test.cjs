@@ -3,6 +3,8 @@ const assert = require("node:assert/strict");
 const {readBoards, readExportSettings, validateBoards} = require("../src/dashboard-model.js");
 const {readWorkspace} = require("../src/workspace.js");
 const {recipe, parseRecipe} = require("../src/project.js");
+const {sourceFor, readArchive} = require("../src/version-source.js");
+const {gitFiles} = require("../src/git-files.js");
 
 const source = "gold.sales";
 const region = 'Sales "region"';
@@ -52,6 +54,54 @@ test("save designs and the active dashboard without query results, filter values
   external.workspace.boards.items[0].filters[0].value = "EXCLUDED";
   external.workspace.boards.items[1].rows = [["EXCLUDED"]];
   assert.deepEqual(readProject(external), doc);
+});
+
+test("manual filtering on an inactive dashboard requires v20 and immediate filtering preserves legacy versions", () => {
+  const edited = structuredClone(workspace);
+  const first = edited.boards.items[0]; // The other dashboard is active.
+  first.applyMode = "manual";
+  for (const initial of [undefined, null, "", "NULL", "West"]) {
+    if (initial !== undefined) first.filters[0].initial = initial;
+    const doc = recipe(project, catalog, edited);
+    assert.equal(doc.version, 20);
+    assert.deepEqual(readProject(doc).workspace, edited);
+    for (const version of [4, 19]) assert.throws(() => readProject({...doc,version}), /version 20/);
+    delete first.applyMode;
+    const immediate = recipe(project, catalog, edited);
+    assert.equal(immediate.version, initial === undefined ? 4 : 19);
+    assert.deepEqual(readProject(immediate).workspace, edited);
+    assert.throws(() => readProject({...immediate,version:20}), /version 20/);
+    first.applyMode = "manual";
+  }
+  const reused = structuredClone(project);
+  reused.views[0].reuse = true;
+  const doc = recipe(reused, catalog, edited);
+  assert.equal(doc.version, 20);
+  assert.deepEqual(readProject(doc), doc);
+  assert.equal(recipe(reused, catalog).version, 18);
+  for (const invalid of ["immediate", "", false, null, 1, ["manual"], {}]) {
+    first.applyMode = invalid;
+    assert.throws(() => recipe(project, catalog, edited), /applyMode/);
+  }
+});
+
+test("projects, source versions and Git keep manual mode and exclude pending choices", () => {
+  const edited = structuredClone(workspace);
+  const first = edited.boards.items[0];
+  first.applyMode = "manual";
+  first.filters[0].initial = "East";
+  const saved = structuredClone(first);
+  first.pending = [{source,column:region,value:"EXCLUDED"}];
+  first.filters[0].value = "EXCLUDED";
+  const doc = recipe(project, catalog, edited);
+  assert.deepEqual(doc.workspace.boards.items[0], saved);
+  assert.deepEqual(sourceFor("Dashboard", first), saved);
+  const id = "11111111-1234-1234-1234-123456789012";
+  const item = {id,type:"Dashboard",folder:"",source:first};
+  const archive = readArchive(JSON.stringify({format:"datavibes-source-v1",items:[item]}));
+  assert.deepEqual(archive[0].source, saved);
+  const text = gitFiles([item]).get("datavibes/dashboards/"+id+".json");
+  assert.deepEqual(JSON.parse(text), {format:1,folder:"",...saved});
 });
 
 test("validate positions, limits and allowlisted settings with empty or full boards", () => {

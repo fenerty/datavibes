@@ -1,8 +1,9 @@
 import { equalName } from "./workspace.js";
 import {bindings} from "./dashboard-data.js";
-import {dateField} from "./dashboard-choices.js";
+import {dateField,readChoice} from "./dashboard-choices.js";
 import { $, action, button, dismiss, field, modal, node, select, textbox } from "./ui.js";
 import { caption, colors, dateType, formats, kinds, kindsFor, labelOf, operations, suggested, widget } from "./dashboard-presets.js";
+import { category } from "./dashboard-chart.js";
 import { numeric } from "./dashboard-sql.js";
 import { exportChangeNote, remapExport } from "./export-bindings.js";
 import { keyOf } from "./project.js";
@@ -71,7 +72,10 @@ export function manageBoard(board,catalog,others,change,remove,versions) {
   const name=textbox(board.name);
   const source=select(sources(catalog),board.source);
   name.maxLength=80;
+  const applyMode=select([["","Immediately"],["manual","With Apply button"]],board.applyMode || "");
   modal("Dashboard settings",field("Dashboard name",name),field("Default Gold table for new visualizations",source),
+    field("Apply filters",applyMode),
+    node("small","With an Apply button, viewers can change several filters at once. Edits preview immediately."),
     node("p","Save the project to keep layouts, datasets, filter defaults and reviewed export settings."));
   action("Delete dashboard",()=>{
     const target=board.exportSettings?"this dashboard and its saved export settings":"this dashboard";
@@ -82,6 +86,8 @@ export function manageBoard(board,catalog,others,change,remove,versions) {
   action("Apply",()=>{
     board.name=named(name.value,others);
     board.source=source.value;
+    if(applyMode.value) board.applyMode=applyMode.value;
+    else delete board.applyMode;
     dismiss();
     change();
   },"accent");
@@ -115,7 +121,7 @@ export function addWidget(catalog,board,add) {
 
 // An omitted target list follows the entire dataset, including future
 // visualizations. A custom selection always binds to specific widgets.
-export function editFilter(catalog,board,apply,current) {
+export function editFilter(catalog,board,apply,current,suggestions=[]) {
   const used=sources(catalog).filter(([key])=>board.widgets.some(w=>w.kind!=="text" && w.source===key) ||
     current && bindings(current).some(b=>b.source===key));
   const source=select(used,current?.source || (used.some(([key])=>key===board.source)?board.source:used[0][0]));
@@ -125,6 +131,13 @@ export function editFilter(catalog,board,apply,current) {
     (type.value!=="range" || dateField(kind)) &&
     !board.filters.some(f=>f!==current && bindings(f).some(b=>b.source===key && b.column===name)));
   let column,checks,mode,mapped=[];
+  const choices=current && !current.mode?[...new Set([current.initial,...suggestions].filter(v=>v!==undefined))]:[];
+  const initial=select([["","All"],...choices.map((v,i)=>[i,category(v)])],
+    current?.initial===undefined?"":choices.indexOf(current.initial));
+  const defaultField=field("Default value",initial);
+  defaultField.append(node("small"," Saved in plain text with the project."));
+  const sameSingle=()=>current && !current.mode && type.value==="single" &&
+    source.value===current.source && column.value===current.column;
   function fields(){
     return mapped.filter(m=>m.input.value).map(m=>({source:m.key,column:m.input.value}));
   }
@@ -148,7 +161,13 @@ export function editFilter(catalog,board,apply,current) {
       mapped.push({key,input});
       mappings.append(field("Map to "+key,input));
     }
-    area.replaceChildren(field("Filter field",column),mappings);
+    const controls=[field("Filter field",column),mappings];
+    if(current && !current.mode){
+      controls.push(defaultField);
+      column.onchange=()=>{defaultField.hidden=!sameSingle();};
+      column.onchange();
+    }
+    area.replaceChildren(...controls);
     scope(false);
   }
   function scope(changing) {
@@ -208,7 +227,9 @@ export function editFilter(catalog,board,apply,current) {
     if(type.value!=="single") def.mode=type.value;
     const links=fields();
     if(links.length) def.mappings=links;
-    if(current?.source===def.source && current.column===def.column && current.mode===def.mode && current.initial!==undefined)
+    if(sameSingle()){
+      if(initial.value!=="") def.initial=readChoice(choices[Number(initial.value)],"single");
+    }else if(current?.source===def.source && current.column===def.column && current.mode===def.mode && current.initial!==undefined)
       def.initial=current.initial;
     if (mode.value==="custom") {
       def.targets=checks.filter(c=>c.input.checked).map(c=>c.index).sort((a,b)=>a-b);

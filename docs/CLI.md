@@ -221,15 +221,16 @@ A filter is a column name or an object with `column`, optional `source` and opti
 
 ### Dashboard pages and scoped filters
 
-In a version 1 manifest, the following dashboard opens on Overview. Selecting a distance changes the total. The comparison chart and the detail table keep their full results.
+In a version 1 manifest, the following dashboard opens on Overview with the total for rides under 15 miles. Select another distance and choose **Apply** to update the total. The comparison chart and the detail table keep their full results.
 
 ```json
 {
   "name": "Ride report",
   "source": "gold.ride_log",
+  "applyMode": "manual",
   "pages": ["Overview", "Details"],
   "page": 0,
-  "filters": [{"column": "distance_band", "targets": [0]}],
+  "filters": [{"column": "distance_band", "targets": [0], "initial": "Under 15 mi"}],
   "widgets": [
     {"title": "Selected miles", "kind": "counter", "op": "sum", "measure": "miles"},
     {"title": "All distances", "kind": "bar", "op": "count", "group": "distance_band"},
@@ -238,11 +239,13 @@ In a version 1 manifest, the following dashboard opens on Overview. Selecting a 
 }
 ```
 
+Omit `applyMode` for immediate filtering. Set it to `"manual"` on a dashboard to stage changes together in the browser. Use **Reset to defaults** to restore the authored choices or **Clear all** to remove restrictions. **Apply** updates the widgets and **Cancel** discards pending changes. The CLI checks the defaults when it validates or builds a project. Only the design and its explicit defaults are saved. Any dashboard with manual filtering requires project version 20.
+
 Use up to eight unique page names of at most 60 characters. The dashboard’s `page` selects its opening tab. Widget and dashboard page numbers start at zero. Each `targets` list must contain one or more distinct zero-based indexes into the entire `widgets` array. Include at least one data widget for each linked source and no other sources. Update these indexes when editing the manifest by hand. The browser remaps them when you rearrange widgets. Pages or scoped filters require at least version 13. The author reviews and saves HTML export settings separately in the browser.
 
 ### Linked controls and charts
 
-For two saved views, link equivalent fields with `mappings`. Choose one field per source. An optional `initial` value is saved in plain text. Use a single exact string or null by default, 1–32 unique strings or nulls for `multi`, or inclusive calendar dates for `range` on DATE or TIMESTAMP fields. These settings and richer charts produce version 19 workspaces from the same version 1 manifest.
+For two saved views, link equivalent fields with `mappings`. Choose one field per source. An optional `initial` value is saved in plain text. Use a single exact string or null by default, 1–32 unique strings or nulls for `multi`, or inclusive calendar dates for `range` on DATE or TIMESTAMP fields. For a single value, omit `initial` to start with all rows, use `null` for missing values, or use `"NULL"` for the literal text. These settings and richer charts require at least project version 19. The manifest stays at version 1.
 
 ```json
 {

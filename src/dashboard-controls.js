@@ -116,7 +116,7 @@ export function advancedPicker(board,def,old,answer,editing,apply){
       dismiss();apply(undefined);
     });
     action("Cancel",dismiss);
-    action("Apply",()=>{
+    action(!editing && board.applyMode?"Done":"Apply",()=>{
       const next=readChoice(read(),def.mode);
       if(editing && remember.checked) def.initial=next;
       else if(editing) delete def.initial;
@@ -129,4 +129,29 @@ export function advancedPicker(board,def,old,answer,editing,apply){
   pick.setAttribute("aria-haspopup","dialog");
   pick.title=old?choiceText(old.value):pick.textContent;
   return pick;
+}
+
+export function applyBar(changes,apply,cancel){
+  const bar=node("div",null,"dashRow dvApply");
+  const commit=button("Apply",apply,"dashPrimary");
+  commit.disabled=!changes.length;
+  bar.append(commit);
+  if(changes.length){
+    const detail=button(changes.length+" pending",()=>{
+      const list=node("div",null,"dvSelection");
+      for(const {before,after} of changes){
+        const field=before || after;
+        list.append(node("strong",field.source+" · "+labelOf(field.column)),
+          node("p",(before?choiceText(before.value):"All")+" → "+(after?choiceText(after.value):"All")));
+      }
+      modal("Pending filter changes",list);
+      action("Close",dismiss);
+    },"linkAction");
+    detail.setAttribute("aria-haspopup","dialog");
+    const note=node("div",null,"dashRow");
+    note.setAttribute("role","status");
+    note.append(detail,node("span","· Charts show applied filters"));
+    bar.append(button("Cancel",cancel),note);
+  }
+  return bar;
 }

@@ -20,6 +20,7 @@ export function readChoice(value,mode=valueMode(value)){
       throw Error("Choose both dates. The end date must be on or after the start date.");
     return {from,to};
   }
+  if(typeof value==="string" && value.length>4096) throw Error("Choose a filter value of 4,096 characters or fewer.");
   if(mode!=="single" || !exact(value)) throw Error("Choose a valid filter value.");
   return value;
 }
@@ -31,3 +32,19 @@ export function choiceLabel(v,format){
 }
 export const contains=(v,label)=>Array.isArray(v)?v.includes(label):valueMode(v)==="range"?
   typeof label==="string" && label.slice(0,10)>=v.from && label.slice(0,10)<=v.to:v===label;
+
+// Compare by source and column. Reordering a multi-selection changes no rows.
+export function filterChanges(applied,next){
+  function same(a,b){
+    return Array.isArray(a)?Array.isArray(b) && a.length===b.length && a.every(v=>b.includes(v)):
+      a!==null && typeof a==="object"?a.from===b?.from && a.to===b?.to:a===b;
+  }
+  const changes=[];
+  for(const before of applied){
+    const after=next.find(v=>v.source===before.source && v.column===before.column);
+    if(!after || !same(before.value,after.value)) changes.push({before,after});
+  }
+  for(const after of next)
+    if(!applied.some(v=>v.source===after.source && v.column===after.column)) changes.push({after});
+  return changes;
+}
