@@ -12,6 +12,9 @@ export function impactSources(workspace,identity,jobs) {
     const title=folder?folder+" / "+name:name;
     if(type==="Query" && source.original.trim())
       documents.push({kind:"query",target,title,sql:source.original,parameters:source.originalParameters});
+    if(type==="Dashboard") for(const dataset of source.datasets ?? []){
+      documents.push({kind:"dataset",target,title:title+" / "+dataset.name,sql:dataset.sql,depends:dataset.depends});
+    }
     if(type==="Notebook") source.cells.forEach((cell,i)=>{
       if(!cell.source.trim()) return;
       if(cell.type==="python") native++;
@@ -68,12 +71,18 @@ export async function workspaceUses({workspace,identity,project,catalog,trace,ta
     const {sources}=await request({op:"impact",items:batch.map(d=>d.sql)});
     batch.forEach((doc,index)=>{
       const {matches,incomplete}=sources[index];
-      const hit=best(matches.map(match));
+      // If the worker cannot resolve a dataset, its declared inputs can
+      // suggest impact but cannot establish a column read.
+      const hit=best(matches.map(match)) ?? (incomplete && doc.kind==="dataset"
+        ? match({depends:doc.depends,partial:true}) : undefined);
       if(incomplete || matches.some(m=>m.partial)) unresolved.push(doc);
       if(!hit) return;
       found.push({...doc,...hit});
-      const key=byTarget(doc);
-      targets.set(key,best([targets.get(key),hit]));
+      // Every dataset is validated by its parent dashboard task, even
+      // without a widget. Several matches still identify just one task.
+      const key=byTarget(doc.kind==="dataset"?{kind:"dashboard",target:doc.target}:doc);
+      const evidence=doc.kind==="dataset" && !hit.possible ? {...hit,role:"Dataset reference"} : hit;
+      targets.set(key,best([targets.get(key),evidence]));
     });
   }
 
@@ -82,6 +91,7 @@ export async function workspaceUses({workspace,identity,project,catalog,trace,ta
   if(jobs.length){
     const links=await workflowSources({project,catalog,items});
     const byId=new Map(links.map(s=>[byTarget(s),s]));
+    const boardIds=workspace.boards?.items.map(board=>identity.id(board)) ?? [];
     for(const job of jobs) for(const task of job.tasks){
       const key=byTarget(task);
       const source=byId.get(key);
@@ -102,9 +112,9 @@ export async function workspaceUses({workspace,identity,project,catalog,trace,ta
       if(task.kind==="quality" || task.kind==="dashboard"){
         const impact=task.kind==="quality" ?
           trace.checks.filter(c=>c.table===task.target) :
-          trace.charts.filter(c=>c.name===source.name && c.kind!=="exportFilter");
+          trace.charts.filter(c=>boardIds[c.board]===task.target && c.kind!=="exportFilter");
         const row=impact.find(i=>i.scope!=="possible") ?? impact[0];
-        if(row) hit={via:row.via,role:row.scope==="possible"?"Possible row impact":"Source",possible:row.scope==="possible"};
+        if(row && (!hit || hit.possible)) hit={via:row.via,role:row.scope==="possible"?"Possible row impact":"Source",possible:row.scope==="possible"};
       }
       if(hit) tasks.push({...entry,...hit});
     }

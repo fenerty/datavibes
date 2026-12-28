@@ -7,6 +7,7 @@ const {catalogImpact}=require("../src/catalog-impact.js");
 const {objectIdentity}=require("../src/identity.js");
 const {createColumnTracer}=require("../src/column-lineage.js");
 const {workflowSources}=require("../src/workflow-model.js");
+const {widget}=require("../src/dashboard-presets.js");
 
 test("an opaque SEMI JOIN predicate preserves known projected values",()=>{
   const columns=[["id","INT"]];
@@ -73,6 +74,60 @@ test("workspace impact parses saved SQL without executing cells or using drafts,
     assert.ok(bad.every(r=>r.incomplete && !r.matches.length));
     assert.doesNotMatch(JSON.stringify(bad),/DELETE|no\.such_table/);
     assert.deepEqual((await request({op:"run",sql:"SELECT id FROM bronze.trips"})).rows,[["001"]]);
+  });
+});
+
+test("dashboard dataset uses include uncharted sources and match pinned jobs by board identity", {timeout:90000},async()=>{
+  const views=[
+    {layer:"gold",name:"sales",sql:"SELECT 10 AS net, 'West' AS region, 'A' AS code, 1 AS unrelated"},
+    {layer:"gold",name:"costs",sql:"SELECT 5 AS fee"},
+    {layer:"gold",name:"zones",sql:"SELECT 'West' AS region"}
+  ];
+  await withSession({sources:[],views},async({catalog,request})=>{
+    const dataset=async sql=>({name:"daily",...await request({op:"dashboardDataset",sql})});
+    const sales=await dataset("SELECT net AS amount, region AS district FROM gold.sales WHERE code='PRIVATE_LITERAL'");
+    const costs=await dataset("SELECT fee AS charge FROM gold.costs");
+    const source="gold.zones";
+    const active={name:"Summary",source,datasets:[sales],
+      widgets:[widget(catalog.find(t=>t.name==="zones"),"counter"),
+        widget({...sales,layer:"dataset"},"counter",{op:"sum",measure:"amount"})],
+      filters:[{source,column:"region",mappings:[{source:"dataset.daily",column:"district"}],targets:[0,1]}]};
+    const inactive={name:"Summary",folder:1,source,datasets:[costs],widgets:[],filters:[]};
+    const boards={active:0,items:[active,inactive]};
+    const workspace={drafts:[],organizer:{folders:[{id:1,name:"Archive"}]},boards};
+    const identity=objectIdentity(),project={views,jobs:{checks:[]}};
+    const {items}=impactSources(workspace,identity,project.jobs);
+    const links=await workflowSources({project,catalog,items});
+    const tasks=links.filter(s=>s.kind==="dashboard").map(({kind,target,revision,folder})=>
+      ({kind,target,revision,name:folder || "Current"}));
+    tasks.push({...tasks[0],name:"Stale",revision:"0".repeat(64)});
+    project.jobs.workflows=[{name:"Check reports",tasks}];
+    const impact=(table,column)=>workspaceUses({workspace,identity,project,catalog,table,column,
+      trace:catalogImpact({catalog,boards},table,column)},msg=>{
+      assert.equal(msg.op,"impact");
+      return request(msg);
+    });
+    for(const [table,column,board,role] of [
+      ["gold.sales","net",active,"Value"],["gold.sales","region",active,"Value"],
+      ["gold.sales","code",active,"Filter"],["gold.costs","fee",inactive,"Value"],
+      ["gold.costs",undefined,inactive,"Table reference"]
+    ]){
+      const {found,tasks,unresolved}=await impact(table,column);
+      assert.deepEqual(found.map(d=>[d.kind,d.target,d.role]),[["dataset",identity.id(board),role]]);
+      assert.deepEqual(tasks.map(d=>[d.task.target,d.role]),[[identity.id(board),"Dataset reference"]]);
+      assert.deepEqual(unresolved.map(d=>d.task?.name),["Stale"]);
+      assert.doesNotMatch(JSON.stringify(tasks),/SELECT|PRIVATE_LITERAL/);
+    }
+    assert.deepEqual((await impact("gold.sales","unrelated")).found,[]);
+    inactive.datasets=[await dataset("SELECT (SELECT max(fee) FROM gold.costs) AS peak")];
+    const partial=await impact("gold.costs","fee");
+    assert.ok(partial.unresolved.some(d=>d.kind==="dataset" && d.target===identity.id(inactive)));
+    assert.equal(partial.tasks.length,0);
+    // If the parser cannot bind a reference, saved inputs are only a hint.
+    inactive.datasets=[{...costs,sql:"SELECT fee FROM gold.missing"}];
+    const broken=await impact("gold.costs","fee");
+    assert.ok(broken.unresolved.some(d=>d.kind==="dataset" && d.target===identity.id(inactive)));
+    assert.deepEqual(broken.found.map(d=>d.role),["Possible row impact"]);
   });
 });
 

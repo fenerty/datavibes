@@ -17,7 +17,7 @@ test("offline Catalog follows CLI impact to an exact check and widget, then back
   const manifest = JSON.parse(fs.readFileSync(file("datavibes.json"),"utf8"));
   const table = "gold.ride_log";
   // Exercise an inactive dashboard and an unsupported scalar subquery.
-  manifest.dashboards.push({name:"Training",source:table,widgets:[
+  manifest.dashboards.push({name:"Training",source:table,filters:[{column:"miles",mode:"multi",targets:[1]}],widgets:[
     {kind:"counter",title:"Ride count",op:"count"},
     {kind:"bar",title:"Daily distance",op:"sum",measure:"miles",group:"ride_day"}
   ]});
@@ -83,6 +83,12 @@ test("offline Catalog follows CLI impact to an exact check and widget, then back
   const rule = page.locator(".catalogQuality tr.catalogSelected");
   assert.deepEqual((await rule.locator("td").allTextContents()).slice(0,4),["miles","At least 0","0","Passed"]);
   assert.equal(await rule.locator("button:focus").count(),1);
+  await back.click();
+  await expectField(table,"miles");
+
+  // The Training filter opens a picker button, not a legacy dropdown.
+  await charts.filter({hasText:"Training / miles"}).press("Enter");
+  await page.locator("#dashFilters .dvPickerButton:focus").waitFor();
   await back.click();
   await expectField(table,"miles");
 

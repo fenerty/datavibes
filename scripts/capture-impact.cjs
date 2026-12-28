@@ -1,4 +1,4 @@
-// Trace a projected value, a predicate and a job with a completed run in Cycling.
+// Trace a value, a predicate, an uncharted dataset and a completed job in Cycling.
 const assert=require("node:assert/strict");
 
 async function captureImpact({page,shot,open}) {
@@ -19,6 +19,23 @@ async function captureImpact({page,shot,open}) {
   await page.fill("#notebookName","Long rides");
   await page.press("#notebookName","Enter");
   await page.locator(".nb-cell textarea").fill("SELECT ride_id FROM silver.rides WHERE dv_value >= 20");
+
+  await page.click("#workspaceNav");
+  await page.click("#createObject");
+  await button(page.locator("#objectBrowser"),"Dashboard").click();
+  await dialog.getByLabel("Gold table").selectOption("gold.weekly_miles");
+  await dialog.getByLabel("Dashboard name").fill("Weekly totals");
+  await dialog.getByLabel("Start with").selectOption("empty");
+  await button(dialog,"Create dashboard").click();
+  const board=page.locator("#dashboard");
+  const sql="SELECT by_ride_id AS miles FROM gold.weekly_miles";
+  await button(board,"Data").click();
+  await board.getByLabel("Dataset name").fill("ride_miles");
+  await board.getByLabel("Dataset SQL").fill(sql);
+  await button(board,"Run preview").click();
+  assert.equal(await board.locator(".dvResult td").innerText(),"91");
+  await button(board,"Create dataset").click();
+  await page.locator("#dashboard:not([aria-busy]) .dashPageEmpty").waitFor();
 
   const jobs=page.locator("#jobsBody");
   await page.click("#jobsNav");
@@ -46,6 +63,17 @@ async function captureImpact({page,shot,open}) {
   const links=panel.locator(".impactLink");
   assert.match(await links.filter({hasText:"Accepted miles"}).first().innerText(),/Value/);
   assert.match(await links.filter({hasText:"Long rides"}).innerText(),/Filter/);
+  const dataset=links.filter({hasText:"ride_miles"});
+  await panel.getByRole("heading",{name:/Dashboard datasets/}).waitFor();
+  assert.match(await dataset.innerText(),/Value · gold\.weekly_miles\.by_ride_id/);
   await shot("catalog-uses");
+  await button(panel,"1 dataset").click();
+  await page.keyboard.press("Enter");
+  assert.equal(await dialog.locator("#title").innerText(),"Dashboard dataset");
+  assert.equal(await dialog.locator("pre").innerText(),sql);
+  await button(dialog,"Open copy in editor").click();
+  assert.equal(await page.inputValue("#sql"),sql);
+  await page.click("#catalogReturn");
+  assert.equal(await page.inputValue("#catalogTrace"),"dv_value");
 }
 module.exports={captureImpact};

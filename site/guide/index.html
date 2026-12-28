@@ -451,12 +451,14 @@
         <div class="step" id="workspace-impact">
           <h3>Who uses this column?</h3>
           <p>Start in a fresh cycling example. Under <strong>Workspace → Create → Query</strong>, name your query <strong>Accepted miles</strong>. Save <code>SELECT sum(dv_value) AS miles FROM silver.rides WHERE dv_status = 'accepted'</code>. Create a notebook called <strong>Long rides</strong> with one cell, <code>SELECT ride_id FROM silver.rides WHERE dv_value &gt;= 20</code>.</p>
+          <p>Choose <strong>Workspace → Create → Dashboard</strong>. Select <code>gold.weekly_miles</code>, name the dashboard <strong>Weekly totals</strong> and set <strong>Start with</strong> to <strong>Blank canvas</strong>. Choose <strong>Create dashboard → Data</strong>. Name the dataset <code>ride_miles</code> and replace its SQL with <code>SELECT by_ride_id AS miles FROM gold.weekly_miles</code>. Choose <strong>Run preview</strong>, check for 91 miles and select <strong>Create dataset</strong>. Leave the canvas empty.</p>
           <p>Under <strong>Jobs → + Create job</strong>, name the job <strong>Weekly report</strong>. Set the first task to <strong>SQL query → Accepted miles</strong>, name it <strong>Total distance</strong> and select <strong>Create job → Run now → Run job</strong>.</p>
-          <p>Search for <code>silver.rides.dv_value</code> and open the column. Choose <strong>Lineage → Find workspace uses</strong>. Expand <strong>1 run reference</strong> to see what actually ran.</p>
+          <p>Search for <code>silver.rides.dv_value</code> and open the column. Choose <strong>Lineage → Find workspace uses</strong>. Select <strong>1 run reference</strong> to see the recorded task revision.</p>
           <figure>
-            <a href="images/catalog-uses.png" target="_blank" rel="noopener"><img src="images/catalog-uses.png" width="1440" height="990" loading="lazy" alt="Lineage for dv_value shows a query that sums miles, a notebook that filters rides, and a reference from a completed job task."></a>
-            <figcaption>The query uses the value. The notebook uses it to filter rows, even though its result contains only IDs. Open a saved match to inspect the source or follow the run to see its recorded revision. Unresolved SQL and native code need manual review.</figcaption>
+            <a href="images/catalog-uses.png" target="_blank" rel="noopener"><img src="images/catalog-uses.png" width="1440" height="990" loading="lazy" alt="Lineage for dv_value shows a query, a notebook filter, the ride_miles dashboard dataset, a job task and its recorded run."></a>
+            <figcaption>The query sums miles. The notebook filters by distance. Under <strong>Dashboard datasets</strong>, <code>ride_miles</code> uses the value through <code>gold.weekly_miles.by_ride_id</code> even without a chart. Run history records table references. Unresolved SQL and native code need manual review.</figcaption>
           </figure>
+          <p>Select <strong>Weekly totals / ride_miles</strong>, or choose <strong>1 dataset</strong> and press Enter, to inspect the applied SQL. In <strong>Dashboard dataset</strong>, choose <strong>Open copy in editor</strong> to experiment without changing the dashboard. Choose <strong>Back to Lineage</strong> to return to <code>dv_value</code>.</p>
         </div>
       </section>
       <section id="evals">
