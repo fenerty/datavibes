@@ -33,6 +33,27 @@ test("source versions use saved SQL, typed definitions and validated document fi
   assert.deepEqual(changedSpan("x\ny\nz","x\nz"),[[["x"],["y"],["z"]],[["x"],[],["z"]]]);
 });
 
+test("source versions preserve the chart and show when the saved query opens on Table",()=>{
+  const sql="SELECT ride_id, miles FROM gold.rides";
+  const viz={kind:"Line",field:"miles"};
+  const query={title:"Distances",folder:0,sql,original:sql,viz};
+  const identity=objectIdentity();
+  const snapshot=()=>versionItems({drafts:[query]},identity)[0];
+  const before=snapshot();
+  assert.deepEqual(before.source.viz,viz);
+  query.viz={...viz,table:true};
+  const item=snapshot();
+  const archive=()=>readArchive(JSON.stringify({format:"datavibes-source-v1",items:[item]}));
+  const [after]=archive();
+  assert.deepEqual(after.source.viz,query.viz);
+  const changes=changedSpan(describeSource(before),describeSource(after));
+  assert.match(changes[1][1].join("\n"),/\bTable\b/);
+  for(const table of [null,1,"true",{}]){
+    item.source.viz.table=table;
+    assert.throws(archive,/Invalid workspace/);
+  }
+});
+
 test("source history tracks Python edits by cell identity without restoring runtime state",()=>{
   const book={name:"Rides",active:2,cells:[{type:"text",source:"## Totals"},
     {type:"sql",source:"SELECT 91 AS miles"},{type:"python",source:"miles = sql_rows[0]['miles']"}]};

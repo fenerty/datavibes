@@ -84,6 +84,7 @@ function readViz(source,target) {
   if (source.viz!==undefined) {
     const viz=record(source.viz);
     target.viz={kind:choice(viz.kind,["Line","Bar"]),field:text(viz.field)};
+    if (viz.table!==undefined && flag(viz.table)) target.viz.table=true;
   }
   return target;
 }

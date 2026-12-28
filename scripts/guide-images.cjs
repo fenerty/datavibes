@@ -3,7 +3,7 @@ module.exports = {
   branches: ["pipeline-pairs","pipeline-conditions","pipeline-dimensions","pipeline-branches","pipeline-compare","pipeline-path"],
   parsing: ["import-options","folder-fields"],
   pipeline: ["pipeline-schema","pipeline-source","pipeline-total","pipeline-mapping","pipeline-reconnect","pipeline-join","pipeline-grouped"],
-  editor: ["editor-completion","editor-parameter","editor-history","editor-results"],
+  editor: ["editor-completion","editor-parameter","editor-history","editor-results","editor-chart"],
   resume: ["remember-workspace","recent-workspaces"],
   objects: ["workspace-objects","compare-query","version-history"],
   git: ["git-changes"],

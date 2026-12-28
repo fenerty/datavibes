@@ -5,6 +5,11 @@
 .previewTools input {width:124px}
 .previewTools select {max-width:min(132px,100%);text-overflow:ellipsis}
 .previewTools button {border-color:transparent}
+.previewTools button[aria-description]::after {content:"";display:inline-block;width:5px;height:5px;margin:0 0 2px 5px;border-radius:50%;background:var(--blue)}
+.previewPane :is(.chartControls,.chartNotice:not(:empty)) {display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin-bottom:8px;font-size:12px;overflow-wrap:anywhere}
+.previewPane .chartControls .measure {flex-wrap:wrap;min-width:0;max-width:100%;margin:0}
+.previewPane .chartControls select {max-width:100%;min-width:0}
+.previewPane .chartNotice {color:var(--quiet)}
 .previewTools button[aria-pressed=true],#statementTabs button[aria-pressed=true] {background:var(--wash);color:var(--blue);border-color:var(--rule)}
 .previewTools span {font-size:12px;color:var(--quiet);margin-left:auto}
 .previewPane th button {font:inherit;padding:0;border:0;background:none;color:inherit}

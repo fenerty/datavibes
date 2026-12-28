@@ -26,7 +26,7 @@ Keep the active document visible in a Files sidebar with its siblings. Make favo
 
 ## SQL editor and query history
 
-Run up to ten checked statements in sequence. Keep earlier results visible after a failure and show which input tables were actually read. Use one bounded preview grid in the editor and notebook, with keyboard selection, filtering, export and chart preferences. Name a temporary read for reuse in this session.
+Run up to ten checked statements in sequence. Keep earlier results visible after a failure and show which input tables were actually read. Use one bounded preview grid in the editor and notebook, with keyboard selection, filtering, export and chart preferences. Name a temporary read for reuse in this session. Keep the last chart and measure when switching to Table. Removing the chart is a separate action.
 
 Help a person find the right field in the catalog while typing. Run an explicitly selected statement from a longer document without losing the rest of the draft. Show which result came from a selection. Make it possible to answer the same question for a new period, amount or category by changing a typed input. A saved query keeps the SQL and parameter types. Let notebook cells share inputs within a notebook.
 

@@ -54,6 +54,19 @@ test("Git projects only deterministic, selected definitions and retains cell ide
   assert.equal(gitFiles([initial]).get(bookPath+"003.md"),"# Rides\nWhy 91?\n");
 });
 
+test("opening a saved chart on Table changes only the Git query metadata",()=>{
+  const sql="SELECT day, sum(miles) AS total FROM gold.rides GROUP BY day";
+  const item={id:id(1),type:"Query",folder:"Trips",source:{
+    title:"Daily miles",sql,original:sql,viz:{kind:"Bar",field:"total"}
+  }};
+  const before=gitFiles([item]);
+  item.source.viz.table=true;
+  const after=gitFiles([item]);
+  const metadata=queryPath.replace(/\.sql$/,".json");
+  assert.deepEqual(gitChanges(before,after).map(c=>c.path),[metadata]);
+  assert.deepEqual(JSON.parse(after.get(metadata)).viz,{kind:"Bar",field:"total",table:true});
+});
+
 test("changing one SQL cell to Python replaces only its source file and notebook index",()=>{
   const initial=book("Rides");
   const base=gitFiles([initial]);
