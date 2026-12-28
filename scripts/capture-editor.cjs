@@ -1,4 +1,5 @@
 const assert=require("node:assert/strict");
+const {readFile}=require("node:fs/promises");
 
 // Chapter 13 keeps the ride list and the total together in a new query.
 async function captureEditor({page,open,shot}) {
@@ -102,6 +103,50 @@ WHERE dv_status = 'accepted'
   await page.locator("#results th button").last().click();
   assert.equal(await results.count(),10);
   await shot("editor-results");
+
+  // Save a chart on a single query. The earlier statement tabs are temporary.
+  await page.click("#newMenu");
+  await page.click("#newQuery");
+  const weekly=`SELECT weekday, dv_value::INT AS miles,
+       sum(dv_value) OVER (ORDER BY ride_id)::INT AS miles_so_far
+FROM silver.rides
+WHERE dv_status = 'accepted'
+ORDER BY ride_id`;
+  await sql.fill(weekly);
+  await page.click("#saveQuery");
+  const dialog=page.locator("#dialog");
+  await dialog.getByLabel("Name",{exact:true}).fill("Weekly progress");
+  await command("Save");
+  await page.click("#run");
+  await results.first().waitFor();
+  const pane=page.locator("#results");
+  const choice=name=>pane.getByRole("button",{name,exact:true});
+  const measure=pane.getByLabel("Chart measure");
+  await choice("Line").click();
+  await measure.selectOption({label:"miles_so_far"});
+  await choice("Table").click();
+  await page.click("#saveProject");
+  const [download]=await Promise.all([page.waitForEvent("download"),command("Download project")]);
+  const buffer=await readFile(await download.path());
+  await open();
+  await page.click("#project");
+  await command("Open project");
+  await dialog.locator('input[accept=".json"]').setInputFiles({name:download.suggestedFilename(),mimeType:"application/json",buffer});
+  await command("Review project");
+  await command("Open without preview");
+  await dialog.waitFor({state:"hidden"});
+  assert.equal(await sql.inputValue(),weekly);
+  await page.click("#run");
+  await results.first().waitFor();
+  assert.equal(await choice("Table").getAttribute("aria-pressed"),"true");
+  assert.match(await choice("Line").getAttribute("aria-description"),/miles_so_far/);
+  assert.deepEqual(await pane.locator("tbody td:last-child").allTextContents(),["30","55","68","78","91"]);
+  await shot("editor-chart");
+  await choice("Line").click();
+  assert.equal(await measure.locator("option:checked").innerText(),"miles_so_far");
+  await choice("Remove chart").click();
+  assert.equal(await choice("Table").getAttribute("aria-pressed"),"true");
+  assert.equal(await choice("Line").getAttribute("aria-description"),null);
 }
 
 module.exports={captureEditor};

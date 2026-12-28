@@ -221,6 +221,67 @@ test("organize, duplicate and restore independent queries without losing unfinis
   assert.deepEqual(await page.locator("#results tbody td:last-child").allTextContents(),["104","91","78"]);
 });
 
+test("a saved query retains its chart behind Table through reopen and independent duplication",
+  {timeout:90000},async t=>{
+  const {page,sql,tab,create,action,nameObject,save,reopen}=await fresh(t);
+  const pane=page.locator("#results");
+  const button=name=>pane.getByRole("button",{name,exact:true});
+  const measure=pane.getByLabel("Chart measure");
+  const runTable=async()=>{
+    await page.click("#run");
+    await pane.locator("tbody td").first().waitFor();
+    assert.equal(await button("Table").getAttribute("aria-pressed"),"true");
+  };
+  const viz=(file,title)=>JSON.parse(file).workspace.drafts.find(d=>d.title===title).viz;
+  const expected={kind:"Line",field:"miles",table:true};
+  await create("Query","Distance");
+  await sql.fill("SELECT ride_id, dv_value * 2 AS doubled, dv_value AS miles FROM silver.rides WHERE dv_status='accepted'");
+  await page.click("#saveQuery");
+  await runTable();
+  await button("Line").click();
+  await measure.selectOption({label:"miles"});
+  await button("Table").click();
+  const project=await save();
+  assert.deepEqual(viz(project,"Distance"),expected);
+  await reopen(project);
+  await runTable();
+  assert.match(await button("Line").getAttribute("aria-description"),/miles/);
+  await button("Line").click();
+  assert.match(await pane.locator(".previewLine svg").getAttribute("aria-label"),/^miles by ride_id/);
+  await button("Table").click();
+
+  await action("Distance","Duplicate");
+  await nameObject("Comparison","Duplicate");
+  assert.deepEqual(viz(await save(),"Comparison"),expected);
+  await runTable();
+  await button("Line").click();
+  assert.equal(await measure.locator("option:checked").innerText(),"miles");
+  await button("Remove chart").press("Enter");
+  assert.equal(await button("Table").evaluate(el=>el===document.activeElement),true);
+  assert.equal(await button("Table").getAttribute("aria-pressed"),"true");
+
+  // Working SQL can use a temporary chart without changing the saved view.
+  await tab("Distance");
+  await sql.fill("SELECT ride_id, dv_value AS other FROM silver.rides");
+  await runTable();
+  await button("Bar").click();
+  const final=await save();
+  assert.equal(viz(final,"Comparison"),undefined);
+  assert.deepEqual(viz(final,"Distance"),expected);
+
+  // A renamed measure must not silently chart the first remaining number.
+  const changed=JSON.parse(project);
+  const draft=changed.workspace.drafts.find(d=>d.title==="Distance");
+  draft.original=draft.sql=draft.sql.replace("AS miles","AS distance");
+  delete draft.viz.table;
+  await reopen(Buffer.from(JSON.stringify(changed)));
+  await runTable();
+  assert.match(await pane.locator(".chartNotice").innerText(),/miles/);
+  assert.deepEqual(viz(await save(),"Distance"),{kind:"Line",field:"miles"});
+  await button("Remove chart").click();
+  assert.equal(viz(await save(),"Distance"),undefined);
+});
+
 test("native undo follows a reopened query but cannot cross into its duplicate or a new blank draft",
   {timeout:60000},async t=>{
   const {page,sql,tab,row,nameObject,command}=await fresh(t);

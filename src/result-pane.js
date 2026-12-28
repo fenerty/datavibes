@@ -41,20 +41,39 @@ export function resultPane(data,owner,changed,options={}) {
   const columns=select([["","All columns"],...fields.map((name,i)=>[String(i),name])]);
   columns.setAttribute("aria-label","Filter column");
   const series=measures(data);
-  const source=owner?.source;
+  const source=owner?.source,sql=owner?.sql;
+  const editable=()=>owner && owner.source===source && owner.sql===sql &&
+    (owner.folder===undefined || owner.sql===owner.original);
+  const unique=i=>fields.indexOf(fields[i])===fields.lastIndexOf(fields[i]);
+  const saved=editable()?owner.viz:null;
+  const restored=series.find(i=>saved?.field===fields[i] && unique(i));
   let sort=-1,dir=1,shown=rows,anchor,end;
-  let measure=series.find(i=>fields[i]===owner?.viz?.field)??series[0];
-  let mode=measure!==undefined && owner?.viz?.field===fields[measure]?owner.viz.kind:"Table";
+  let measure=restored??series[0];
+  let mode=restored!==undefined && !saved.table?saved.kind:"Table";
   const modes=series.length?["Table","Bar","Line"]:["Table"];
   const choices=modes.map(label=>button(label,()=>{
+    if (mode===label) return;
     mode=label;save();render();
   }));
   function save(){
-    if (!owner || owner.source!==source || (owner.folder!==undefined && owner.sql!==owner.original)) return;
-    if (mode==="Table") delete owner.viz;
-    else owner.viz={kind:mode,field:fields[measure]};
+    if (!editable()) return;
+    if (mode==="Table") {
+      if (!owner.viz || owner.viz.table) return;
+      owner.viz={...owner.viz,table:true};
+    } else {
+      if (!unique(measure)) return;
+      owner.viz={kind:mode,field:fields[measure]};
+    }
     changed?.();
   }
+  const remove=button("Remove chart",()=>{
+    if(!editable()) return;
+    delete owner.viz;
+    mode="Table";measure=series[0];
+    changed?.();render();
+    (choices[0].isConnected?choices[0]:search).focus();
+  },"linkAction");
+  const notice=node("div",null,"chartNotice");
   const copy=button("Copy",async()=>{
     const line=anchor?[Math.min(anchor[0],end[0]),Math.max(anchor[0],end[0])]:[0,shown.length-1];
     const col=anchor?[Math.min(anchor[1],end[1]),Math.max(anchor[1],end[1])]:[0,fields.length-1];
@@ -66,7 +85,7 @@ export function resultPane(data,owner,changed,options={}) {
   const csv=button("CSV",()=>download(new Blob([delimited([fields,...shown])],{type:"text/csv;charset=utf-8"}),"preview.csv"));
   csv.title="Download visible preview rows with headers";
   tools.append(...(choices.length>1 && !options.pipeline?choices:[]),search,columns,copy,csv,metrics);
-  box.append(tools,body);
+  box.append(tools,notice,body);
   function choose(cell,extend) {
     const pos=[cell.parentNode.sectionRowIndex,cell.cellIndex];
     if (!extend || !anchor) anchor=pos;
@@ -85,7 +104,23 @@ export function resultPane(data,owner,changed,options={}) {
     const term=search.value.toLowerCase();
     shown=rows.filter(row=>!term || row.some((x,i)=>(!columns.value || Number(columns.value)===i) && String(x??"NULL").toLowerCase().includes(term)));
     if (sort>=0) shown.sort((a,b)=>dir*compareValues(a[sort],b[sort],types[sort]));
-    choices.forEach(choice=>choice.setAttribute("aria-pressed",String(choice.textContent===mode)));
+    const chartDef=editable()?owner.viz:null;
+    const available=chartDef && series.some(i=>fields[i]===chartDef.field && unique(i));
+    choices.forEach(choice=>{
+      choice.setAttribute("aria-pressed",String(choice.textContent===mode));
+      if(mode==="Table" && available && choice.textContent===chartDef.kind){
+        choice.title="Saved chart · "+chartDef.field;
+        choice.setAttribute("aria-description",choice.title);
+      }else{
+        choice.removeAttribute("aria-description");
+        choice.removeAttribute("title");
+      }
+    });
+    notice.replaceChildren();
+    if(mode==="Table" && chartDef && !available)
+      notice.append(node("span","Showing the table. The saved measure “"+chartDef.field+"” needs a unique numeric column with values."),remove);
+    else if(editable() && mode!=="Table" && !unique(measure))
+      notice.append(node("span","Temporary chart. Give the measure a unique column name to save it."));
     metrics.textContent=(data.more || data.columnCount?"Preview only · ":"")+shown.length+" / "+rows.length+" rows"+
       (data.columnCount?" · "+fields.length+" of "+data.columnCount+" columns":"");
     if (!term && !data.more && !data.columnCount) metrics.textContent="";
@@ -94,16 +129,22 @@ export function resultPane(data,owner,changed,options={}) {
     if (mode!=="Table") {
       const pick=select(series.map(i=>[i,fields[i]]),measure);
       pick.setAttribute("aria-label","Chart measure");
-      pick.onchange=()=>{measure=Number(pick.value);save();draw();};
+      pick.onchange=()=>{
+        measure=Number(pick.value);save();render();
+        body.querySelector("select")?.focus();
+      };
       const label=node("label","Plot by "+fields[0]+" ","measure");
       label.append(pick);
+      const controls=node("div",null,"chartControls");
+      controls.append(label);
+      if(chartDef && available) controls.append(remove);
       function draw(){
         const filtered={...data,rows:shown};
-        if(mode==="Line") return body.replaceChildren(label,lineChart(filtered,measure));
+        if(mode==="Line") return body.replaceChildren(controls,lineChart(filtered,measure));
         const panel=chart(filtered);
         const inner=panel.querySelector("select");
         inner.value=measure;inner.onchange();
-        body.replaceChildren(label,panel.lastChild);
+        body.replaceChildren(controls,panel.lastChild);
       }
       draw();return;
     }

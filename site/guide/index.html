@@ -722,7 +722,7 @@ WHERE dv_status = 'accepted'</code></pre>
         </div>
         <div class="step">
           <h3>See all five rides</h3>
-          <p>Add one more code cell. Run this query and choose <strong>Bar</strong> in its results. Both 13-mile rides should appear. Use <strong>Table</strong> to return to the rows.</p>
+          <p>Add one more code cell. Run this query and choose <strong>Bar</strong> in its results. Both 13-mile rides should appear. Switch to <strong>Table</strong> to see the rows and keep the chart. A dot marks <strong>Bar</strong>. Select it again to see the chart. To clear its settings, choose <strong>Remove chart</strong> beside the measure.</p>
           <pre><code>SELECT ride_id, dv_value::INTEGER AS miles
 FROM silver.rides
 WHERE dv_status = 'accepted'
@@ -916,9 +916,28 @@ ORDER BY ride_id;
 SELECT count(*) AS rides FROM silver.rides WHERE dv_status = 'accepted';</code></pre>
           <p>Open <strong>Result 1</strong> and select the miles header to sort. Filter by column, or click a cell, Shift-click another and choose <strong>Copy selection</strong>. <strong>CSV</strong> downloads the filtered preview. <strong>Parquet</strong> reruns the full selected statement.</p>
           <figure><a href="images/editor-results.png" target="_blank" rel="noopener"><img src="images/editor-results.png" width="1360" height="850" loading="lazy" alt="The first of two result tabs shows five accepted rides sorted by miles."></a>
-            <figcaption>Choose Bar or Line to chart up to 200 preview rows. To reuse a parameter-free read over saved tables, choose Session view and name it. Query <code>session.my_result</code> until you stop or replace the engine.</figcaption>
+            <figcaption>Bar and Line chart up to 200 preview rows. Charts on selections and multi-statement results are temporary. To reuse a parameter-free read over saved tables, choose Session view and name it. Query <code>session.my_result</code> until you stop or replace the engine.</figcaption>
           </figure>
           <aside><strong>Keep the query for next week.</strong> <a href="#share">Save the entire workspace</a> to keep the SQL and parameter types. Enter fresh values when you return. History keeps up to 100 runs in this session, including <a href="#notebook">notebook</a> SQL cells. <strong>Clear history</strong> removes the list and leaves your saved work intact.</aside>
+        </div>
+        <div class="step">
+          <h3>Keep a chart with a saved query</h3>
+          <p>How far had you ridden by Saturday? Choose <strong>New → SQL query</strong> and paste this single statement. The last column adds each ride to the running total.</p>
+          <pre><code>SELECT weekday, dv_value::INT AS miles,
+       sum(dv_value) OVER (ORDER BY ride_id)::INT AS miles_so_far
+FROM silver.rides
+WHERE dv_status = 'accepted'
+ORDER BY ride_id</code></pre>
+          <ol>
+            <li>Choose <strong>Save query</strong>, name it <strong>Weekly progress</strong> and select <strong>Save → Run</strong>. Choose <strong>Line</strong> and change the measure from <code>miles</code> to <code>miles_so_far</code>.</li>
+            <li>Switch to <strong>Table</strong>. Saturday’s ride was 10 miles, bringing the total to 78. Choose <strong>Save → Entire workspace → Download project</strong>.</li>
+            <li>In a fresh tab, choose <strong>Project → Open project</strong>. Select the file, then <strong>Review project → Open without preview</strong>. Run <strong>Weekly progress</strong> again.</li>
+          </ol>
+          <figure>
+            <a href="images/editor-chart.png" target="_blank" rel="noopener"><img src="images/editor-chart.png" width="1360" height="850" loading="lazy" alt="Weekly progress opens in Table with a dot beside Line. Saturday shows 10 miles and a running total of 78."></a>
+            <figcaption>Table stays selected. The dot beside <strong>Line</strong> means the chart is still available. Choose <strong>Line</strong> to see <code>miles_so_far</code> climb to 91 on Sunday.</figcaption>
+          </figure>
+          <p>Use <strong>Remove chart</strong> beside the measure to clear the chart settings and return to the rows. The SQL stays intact.</p>
         </div>
       </section>
       <section id="pipeline">

@@ -76,6 +76,8 @@ Interactive SQL can preflight up to ten read-only statements in the worker befor
 
 Plain-text notes support a safe Markdown subset. Notebook exchange reads SQL, Python and Markdown source. Use the language and supported cell markers to interpret code. Ignore outputs and other metadata and never execute imports. Version 15 carries optional chart preferences and local revision identities. IDs refer to definitions, never to a permission or automatic history connection.
 
+For a single SQL result, keep the visualization definition separate from the active result view. The existing chart object stores the kind and measure. Its optional boolean `table` is true only when the table should open first. Older readers ignore this preference and retain the chart. Use a matching, unambiguous numeric field or show the table. Never replace a missing measure on rerun. Only an explicit chart change or removal should replace a retained definition. Keep selection and batch visualizations temporary. Record the view preference in source comparisons without changing the execution revision or storing result rows.
+
 Match repeat runs by the exact submitted SQL across source names, selections and notebook cells. Keep the name recorded at execution time. The same-SQL filter compares text alone and never captures bindings. It replaces the other filters on activation and clears when its last matching entry leaves the session.
 
 Keep the existing plain text editor and the worker's single read-only statement policy. Offer keyboard completion from the current catalog and SQL vocabulary. An explicit selection in the SQL editor runs only the selected text. Keep the complete document intact. Pipeline steps, view definitions and automatic previews have separate execution paths.

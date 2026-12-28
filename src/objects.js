@@ -271,6 +271,7 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
       if (state.drafts.length>=maxDrafts) throw Error("This workspace has reached its query limit.");
       const sql=source?.sql || "";
       const copy={folder:id,title,sql,original:sql};
+      if (source?.viz && source.sql===source.original) copy.viz={...source.viz};
       if (source?.parameters) copy.originalParameters=copy.parameters=source.parameters;
       state.drafts.push(copy);
       dismiss();

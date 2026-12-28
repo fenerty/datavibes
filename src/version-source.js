@@ -80,7 +80,7 @@ export function describeSource(item) {
   const {type,name,folder,source:s}=item;
   const title=type+" · "+(folder?folder+" / ":"")+name;
   const parameters=(s.originalParameters || s.parameters || []).map(p=>":"+p.name+" · "+p.type);
-  const chart=o=>o.viz?"\n"+o.viz.kind+" chart · "+o.viz.field:"";
+  const chart=o=>o.viz?"\n"+o.viz.kind+" chart · "+o.viz.field+(o.viz.table?" · Table selected":""):"";
   const contents=type==="Notebook"?s.cells.map((c,i)=>"Cell "+(i+1)+" · "+c.type.toUpperCase()+"\n"+c.source+chart(c)).join("\n\n"):
     type==="Query"?s.original+chart(s):JSON.stringify(s,null,2);
   return [title,...parameters,"",contents].join("\n");
