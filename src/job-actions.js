@@ -56,7 +56,7 @@ export async function reviewRepair(run,original,review=true) {
     modal("Repair run",node("p",plan.rerun.length+" to rerun · "+plan.reuse.length+" to reuse","jobSummary"),
       node("p","Use current saved SQL for failed, blocked or changed tasks and their dependents. Datavibes checks your files again before starting."),
       reviewTable(["Task","Type","Action"],rows),
-      node("p","This creates a partial run. Unchanged successful tasks skip validation. Python and dbt stay separate.","jobHint"));
+      node("p","This creates a partial run. Only tasks marked Reuse skip validation. Python and dbt stay separate.","jobHint"));
     action("Cancel",dismiss);
     action("Repair run",()=>{dismiss();return reviewRepair(run,original,false);},"accent");
   } catch (error) { problem(error); }

@@ -8,6 +8,8 @@ export const reusedDetail="Reused successful validation from the original run.";
 // Recheck potentially varying reads even on a matching file snapshot.
 // A false positive here only costs a fresh read.
 export const variableRead=sql=>/\b(current_date|current_timestamp|current_time|localtime|localtimestamp|now|today|tomorrow|yesterday|sample|tablesample|random|uuid|gen_random_uuid)\b/i.test(sql);
+// A dashboard's private SQL can depend on session state even when its Gold inputs match.
+export const needsDatasetValidation=({kind,definition})=>kind==="dashboard" && definition.datasets?.length>0;
 const unique=values=>[...new Set(values)];
 const sourceTask=t=>t.output?.startsWith("bronze.");
 const complete=(project,catalog)=>catalog.length===(project.sources?.length||0)+(project.views?.length||0);
@@ -97,6 +99,7 @@ export async function planTasks({project,catalog,request,stopped=()=>false}) {
     // Signatures may contain SQL and filter values. Keep them out of copies,
     // reports and JSON even if a caller serializes a whole task by mistake.
     if (remaining>=0) Object.defineProperty(task,"signature",{value});
+    if (needsDatasetValidation(record)) Object.defineProperty(task,"recheck",{value:true});
     tasks.push(Object.freeze(task));
   }
   if (valid) plans.add(tasks);
@@ -124,7 +127,7 @@ export function planRepair(baseline,tasks) {
   const rerun=[], reuse=[], affected=new Set();
   for (const [i,t] of tasks.entries()) {
     const variable=(t.kind==="check" || t.kind==="sql" && !sourceTask(t)) && variableRead(t.signature);
-    if (baseline.outcomes[i]!=="succeeded" || variable || t.signature!==baseline.tasks[i].signature ||
+    if (baseline.outcomes[i]!=="succeeded" || t.recheck || variable || t.signature!==baseline.tasks[i].signature ||
         t.dependsOn.some(k=>affected.has(k))) {
       rerun.push(t.id);
       if (t.output) affected.add(t.output);

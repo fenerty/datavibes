@@ -623,7 +623,7 @@ LIMIT 8</code></pre>
             <figcaption>One task skipped a fresh validation. Choose <strong>Done → Run now</strong> to verify all four tasks. The Gold view should have four orders, 11 units and $78.00.</figcaption>
           </figure>
           <p>If the files or dependencies change, or you reopen the project, choose <strong>Run full SQL</strong> when prompted. Use <strong>Stop run</strong> to interrupt a running job. A stopped attempt cannot supply reusable results.</p>
-          <aside><strong>Partial</strong> means a repair did not rerun every task. Review reused tasks, then choose <strong>Run now</strong> for a full SQL check, or <strong>Check workspace</strong> inside the native Jobs window. Use <strong>Open history</strong> to review a newer <code>datavibes.runs.json</code> from the CLI. A full project save keeps recent runs and SQL checks.</aside>
+          <aside><strong>Partial</strong> identifies a repair, even when every task runs again. Repairs never reuse validation for dashboards with private SQL datasets. Check which tasks show <strong>Reuse</strong>, then choose <strong>Run now</strong> for a full SQL check, or <strong>Check workspace</strong> inside the native Jobs window. Use <strong>Open history</strong> to review a newer <code>datavibes.runs.json</code> from the CLI. A full project save keeps recent runs and SQL checks.</aside>
         </div>
         <div class="step" id="job-designer">
           <h3>Build a weekly ride report</h3>

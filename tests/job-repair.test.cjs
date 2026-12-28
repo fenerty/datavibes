@@ -4,6 +4,7 @@ const {planTasks,planRepair}=require("../src/job-repair.js");
 const {executeTasks}=require("../src/job-runner.js");
 const {startRun}=require("../src/job-model.js");
 const {jobSession,originalId,checkEdges}=require("../src/job-session.js");
+const {widget}=require("../src/dashboard-presets.js");
 
 function workspace() {
   const sources=["orders","items"].map(name=>({name,format:"csv",file:"private.csv"}));
@@ -120,6 +121,31 @@ test("SQL with clock or sampling inputs is rechecked even without an edit",async
   assert.ok(repair.rerun.includes("sql:gold.stock"));
   assert.ok(repair.rerun.includes("quality:gold.stock"));
   assert.ok(repair.rerun.includes("check:Four orders"));
+});
+
+test("repair rechecks private dashboard SQL and reuses a plain Gold dashboard",async()=>{
+  const job=workspace();
+  const dataset={name:"stock",columns:[["id","INTEGER"]],depends:["gold.stock"],
+    sql:"SELECT id FROM gold.stock WHERE current_date >= DATE '2024-01-01'"};
+  const counter=widget({...dataset,layer:"dataset"},"counter");
+  const uncharted={...dataset,sql:"SELECT id FROM gold.stock"};
+  job.project.boards.items.push(
+    {name:"Recent stock",source:"gold.stock",datasets:[dataset],widgets:[counter],filters:[]},
+    {name:"Draft",source:"gold.stock",datasets:[uncharted],widgets:[],filters:[]}
+  );
+  const request=job.request;
+  job.request=message=>message.op==="dashboardDataset"?
+    [dataset,uncharted].find(d=>d.sql===message.sql):request(message);
+  job.fail="check";
+  const {baseline,row}=await execute(job);
+  assert.ok(row.tasks.filter(t=>t.kind==="dashboard").every(t=>t.status==="succeeded"));
+  job.fail=null;
+  const result=await execute(job,baseline);
+  assert.deepEqual(result.repair.rerun,["check:Four orders","dashboard:Recent stock","dashboard:Draft"]);
+  assert.ok(result.repair.reuse.includes("dashboard:Orders"));
+  assert.equal(result.ok,true);
+  assert.ok(job.calls.some(m=>m.op==="run" && m.sql.includes(dataset.sql)));
+  assert.doesNotMatch(JSON.stringify(result.row),/current_date/);
 });
 
 test("changing a reader setting or reviewed folder exclusion invalidates repair even with unchanged headers",async()=>{
