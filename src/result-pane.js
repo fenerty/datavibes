@@ -1,5 +1,6 @@
 import {grid,chart,button,node,measures,select,download} from "./ui.js";
-import {delimited,compareValues} from "./result-values.js";
+import {delimited,compareValues,summarize} from "./result-values.js";
+import {previewFilters} from "./result-filters.js";
 
 function lineChart(data,index) {
   const {rows,fields}=data;
@@ -74,35 +75,59 @@ export function resultPane(data,owner,changed,options={}) {
     (choices[0].isConnected?choices[0]:search).focus();
   },"linkAction");
   const notice=node("div",null,"chartNotice");
+  const filters=previewFilters(data,render);
+  const footer=node("div",null,"selectionStatus"),stats=node("span"),message=node("span");
+  footer.setAttribute("role","status");
+  let extending=false;
+  const extend=button("Extend selection",()=>{
+    extending=!extending;
+    extend.setAttribute("aria-pressed",String(extending));
+    extend.textContent=extending?"Tap last cell":"Extend selection";
+    message.textContent="";
+  });
+  footer.append(stats,extend,message);
+  let revision=0;
   const copy=button("Copy",async()=>{
+    const current=revision,selected=!!anchor;
     const line=anchor?[Math.min(anchor[0],end[0]),Math.max(anchor[0],end[0])]:[0,shown.length-1];
     const col=anchor?[Math.min(anchor[1],end[1]),Math.max(anchor[1],end[1])]:[0,fields.length-1];
     const text=delimited(shown.slice(line[0],line[1]+1).map(row=>row.slice(col[0],col[1]+1)),"\t");
-    try {await navigator.clipboard.writeText(text); metrics.textContent=anchor?"Selection copied":"Rows copied";}
-    catch {metrics.textContent="Clipboard unavailable. Use CSV.";}
+    try {await navigator.clipboard.writeText(text); if(current===revision) message.textContent=selected?"Selection copied":"Rows copied";}
+    catch {if(current===revision) message.textContent="Clipboard unavailable. Use CSV.";}
   });
-  copy.title="Copy rows or select a cell, then Shift-click a second cell to copy a range";
+  copy.title="Copy preview rows or select a cell, then Shift-click a second cell to copy a range";
   const csv=button("CSV",()=>download(new Blob([delimited([fields,...shown])],{type:"text/csv;charset=utf-8"}),"preview.csv"));
   csv.title="Download visible preview rows with headers";
-  tools.append(...(choices.length>1 && !options.pipeline?choices:[]),search,columns,copy,csv,metrics);
-  box.append(tools,notice,body);
+  tools.append(...(choices.length>1 && !options.pipeline?choices:[]),search,columns,filters.toggle,copy,csv,metrics);
+  box.append(tools,filters.bar,notice,body,footer);
+  function resetStatus(){
+    revision++;
+    extend.hidden=!anchor;
+    extending=false;
+    extend.textContent="Extend selection";
+    extend.setAttribute("aria-pressed","false");
+    stats.textContent=message.textContent="";
+    copy.textContent=anchor?"Copy selection":"Copy";
+  }
   function choose(cell,extend) {
     const pos=[cell.parentNode.sectionRowIndex,cell.cellIndex];
     if (!extend || !anchor) anchor=pos;
     end=pos;
-    let count=0;
+    resetStatus();
     for (const row of cell.closest("tbody").rows) for (const td of row.cells) {
       const inside=[row.sectionRowIndex,td.cellIndex].every((n,i)=>n>=Math.min(anchor[i],end[i]) && n<=Math.max(anchor[i],end[i]));
       td.classList.toggle("picked",inside);
-      if (inside) count++;
     }
-    metrics.textContent=count+" selected";
-    copy.textContent="Copy selection";
+    stats.textContent=summarize(shown,types,Math.min(anchor[0],end[0]),Math.max(anchor[0],end[0]),
+      Math.min(anchor[1],end[1]),Math.max(anchor[1],end[1]));
+    box.style.setProperty("--summary-height",footer.offsetHeight+"px");
+    if(cell.getBoundingClientRect().bottom>footer.getBoundingClientRect().top)
+      cell.scrollIntoView({block:"nearest",inline:"nearest"});
   }
   function render(){
-    anchor=end=null;copy.textContent="Copy";
+    anchor=end=null;resetStatus();
     const term=search.value.toLowerCase();
-    shown=rows.filter(row=>!term || row.some((x,i)=>(!columns.value || Number(columns.value)===i) && String(x??"NULL").toLowerCase().includes(term)));
+    shown=rows.filter(row=>filters.matches(row) && (!term || row.some((x,i)=>(!columns.value || Number(columns.value)===i) && String(x??"NULL").toLowerCase().includes(term))));
     if (sort>=0) shown.sort((a,b)=>dir*compareValues(a[sort],b[sort],types[sort]));
     const chartDef=editable()?owner.viz:null;
     const available=chartDef && series.some(i=>fields[i]===chartDef.field && unique(i));
@@ -121,9 +146,11 @@ export function resultPane(data,owner,changed,options={}) {
       notice.append(node("span","Showing the table. The saved measure “"+chartDef.field+"” needs a unique numeric column with values."),remove);
     else if(editable() && mode!=="Table" && !unique(measure))
       notice.append(node("span","Temporary chart. Give the measure a unique column name to save it."));
-    metrics.textContent=(data.more || data.columnCount?"Preview only · ":"")+shown.length+" / "+rows.length+" rows"+
-      (data.columnCount?" · "+fields.length+" of "+data.columnCount+" columns":"");
-    if (!term && !data.more && !data.columnCount) metrics.textContent="";
+    const width=data.columnCount || data.allColumns?.length;
+    const limited=options.fullExport && (shown.length<rows.length || data.more || width>fields.length);
+    metrics.textContent=(limited?"CSV preview · ":"Preview · ")+shown.length+" / "+rows.length+" rows"+(data.more?" (first "+rows.length+")":"")+
+      (width>fields.length?" · "+fields.length+" of "+width+" columns":"")+
+      (limited?" · Full Parquet":"");
     copy.disabled=!shown.length;
     if (!shown.length) return body.replaceChildren(node("p",rows.length?"No matching rows.":"No rows returned."));
     if (mode!=="Table") {
@@ -141,6 +168,8 @@ export function resultPane(data,owner,changed,options={}) {
       function draw(){
         const filtered={...data,rows:shown};
         if(mode==="Line") return body.replaceChildren(controls,lineChart(filtered,measure));
+        if(!measures(filtered).includes(measure))
+          return body.replaceChildren(controls,node("p","No numeric values in these rows."));
         const panel=chart(filtered);
         const inner=panel.querySelector("select");
         inner.value=measure;inner.onchange();
@@ -168,7 +197,7 @@ export function resultPane(data,owner,changed,options={}) {
       tbody.querySelector('[tabindex="0"]').tabIndex=-1;
       td.tabIndex=0;td.focus();choose(td,extend);
     }
-    tbody.onclick=e=>{if(e.target.tagName==="TD")focusCell(e.target,e.shiftKey);};
+    tbody.onclick=e=>{if(e.target.tagName==="TD")focusCell(e.target,e.shiftKey || extending);};
     tbody.onkeydown=e=>{
       const td=e.target,r=td.parentNode.sectionRowIndex,c=td.cellIndex;
       if(e.key==="Escape"){render();body.querySelector("td").focus();return;}
@@ -176,7 +205,10 @@ export function resultPane(data,owner,changed,options={}) {
       if (!next) return;
       e.preventDefault();
       const target=tbody.rows[next[0]]?.cells[next[1]];
-      if(target)focusCell(target,e.shiftKey);
+      if(target){
+        if(e.shiftKey && !anchor) anchor=[r,c];
+        focusCell(target,e.shiftKey || extending);
+      }
     };
   }
   search.oninput=columns.onchange=render;

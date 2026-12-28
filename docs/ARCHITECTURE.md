@@ -122,6 +122,8 @@ Reordered inputs use a projection in the saved column order, including after a w
 
 Store the current pipeline separately from the others. Keep the previous workflow when editing an earlier step. Rebind affected steps when editing a saved view through the SQL editor. Preserve unrelated workflows. If replacing a definition would invalidate a pipeline, require a different view name. Removing a table can invalidate its pipeline and requires explicit confirmation.
 
+Result panes own a transient list of typed predicates on column positions. Combine them with search before sorting, drawing charts, selecting cells and exporting preview rows. Use actual nulls and comparable numeric values, including exact decimal strings, for predicates and range summaries. A rerender discards selection coordinates. Keep feedback separate from preview limits. Neither these conditions nor the selection change saved SQL, full downloads or project format.
+
 Guided previews count the full query separately from the bounded sample. The counts describe the output after filters. A status filter changes the preview only. Show that scope and keep it separate from the saved SQL. Repeated scans can differ for volatile queries or changing files. A failed scan must leave the editor available and block advancing with stale data.
 
 ## Local catalog

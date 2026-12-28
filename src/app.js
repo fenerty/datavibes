@@ -210,7 +210,7 @@ function renderResult(asChart=false) {
   const pipeline=builder.active;
   const owner=pipeline || result.selection || result.batch?null:state.drafts[state.active];
   $("results").replaceChildren(pipeline && asChart?chart(result):resultPane(result,owner,saving.changed,{
-    pipeline,statuses:result.stats?.statuses}));
+    fullExport:!pipeline,pipeline,statuses:result.stats?.statuses}));
 }
 function showResult(data,sql,status) {
   result = {...data,sql,status};
