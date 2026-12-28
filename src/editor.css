@@ -45,6 +45,27 @@
 .param-controls input[aria-invalid=true] {border-color:var(--rust)}
 .param-controls select {padding:3px 2px 3px 5px;font-size:12px;max-width:44%;border-radius:0 4px 4px 0;margin-left:-1px;background:var(--fog)}
 .param-controls :focus {z-index:1}
+
+#queryParameters label {white-space:normal;overflow-wrap:anywhere}
+
+/* Group each parameter with its type and value. Reserve the extra code lines
+   for desktop SQL work, leaving compact screens and pipeline previews alone. */
+@media (min-width:1171px) and (min-height:740px) {
+  .workbench:not(.building) .workspace:has(#editor:not([hidden])) > .bar {padding-top:7px}
+  .workbench:not(.building) #editor {padding-top:6px}
+  .workbench:not(.building) #editor .compute {margin-block:6px}
+  .workbench:not(.building) #editor .codebox {height:clamp(198px,18vh + 24px,299px)}
+  .workbench:not(.building) #editor:has(#queryParameters:not([hidden])) .codebox {
+    height:clamp(226px,18vh + 52px,327px)
+  }
+  .workbench:not(.building) #editor .codebox :is(#sql,#lines,#paint) {padding-block:7px}
+  #queryParameters {align-items:flex-start;padding-bottom:7px}
+  #queryParameters .param-field {
+    display:flex;align-items:center;gap:3px 8px;flex-wrap:wrap;width:auto;max-width:calc(50% - 7px)
+  }
+  #queryParameters label {padding:0;max-width:100%}
+  #queryParameters .param-controls {width:215px}
+}
 #nbParameters {margin:0;border-bottom:1px solid var(--rule);padding:8px var(--gutter-x) 11px;flex:none}
 #queryHistory {grid-column:2/-1;align-self:stretch;border:1px solid var(--rule);border-radius:9px;padding:18px;background:var(--surface);container:history / inline-size}
 #queryHistory h2 {font-size:19px;font-weight:650}

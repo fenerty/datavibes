@@ -72,6 +72,8 @@ Keep repository access outside the browser. Project saved queries, notebook cell
 
 ## SQL editing, parameters and history
 
+Give a desktop SQL document more visible source lines by grouping short parameter names beside their values and tightening the space between actions. Keep input order, the resizable editor, line height, keyboard hints and result rows intact. Use the available width and height to fall back on smaller screens. Keep pipeline previews, notebook cells and plan dialogs independent of editor sizing.
+
 Interactive SQL can preflight up to ten read-only statements in the worker before running them serially. Bind values separately for each statement. Keep bounded result tabs in memory and stop on the first failure. Map diagnostics to source offsets. A user can explicitly name a read-only session view in this worker. No arbitrary writes or session dependencies in saved views. Replacing or stopping the worker discards these views. Sort, filter, chart, copy and CSV operate only on the labeled preview. Full Parquet reruns the selected statement. Treat spreadsheet formulas as text on copy and CSV download.
 
 Plain-text notes support a safe Markdown subset. Notebook exchange reads SQL, Python and Markdown source. Use the language and supported cell markers to interpret code. Ignore outputs and other metadata and never execute imports. Version 15 carries optional chart preferences and local revision identities. IDs refer to definitions, never to a permission or automatic history connection.
