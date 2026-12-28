@@ -69,6 +69,7 @@ export function parameterBar(root,changed) {
       input.setAttribute("aria-label","Value for "+name);
       const label=node("label",name);
       label.title=":"+name;
+      label.htmlFor=input.id=(root.id || "historyParameters")+"-value-"+fields.size;
       const row=node("div",null,"param-controls");
       const render=()=>{
         input.type=kind.value==="date"?"date":"text";

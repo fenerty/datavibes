@@ -131,6 +131,78 @@ test("blank Run actions explain what to do without creating empty history entrie
   assert.equal(await page.locator("#historyList tbody tr").count(),0);
 });
 
+test("two typed filters leave room for the query and its result grid on desktop",async t=>{
+  const {page,editor,dialog,cmd,type,value}=await session(t);
+  await page.setViewportSize({width:1360,height:850});
+  const sql=`WITH trips AS (
+  SELECT
+    i AS ride_id,
+    (i % 30) + 1 AS miles
+  FROM range(273) AS rides(i)
+)
+SELECT
+  ride_id,
+  miles
+FROM trips
+WHERE miles >= :min_miles
+  AND miles < :max_miles
+ORDER BY ride_id;`;
+  await editor.fill(sql);
+  for (const [name,n] of [["min_miles","15"],["max_miles","31"]]) {
+    await type(name).selectOption("number");
+    await value(name).fill(n);
+  }
+  await page.click("#saveQuery");
+  await dialog.getByLabel("Name",{exact:true}).fill("Mileage threshold");
+  await cmd("Save");
+  await editor.press("Control+Home");
+  await editor.press("Control+Enter");
+  const rows=page.locator("#results tbody tr");
+  await rows.first().waitFor();
+  assert.equal(await rows.count(),144);
+  await page.evaluate(()=>document.fonts.ready);
+  const space=await editor.evaluate(el=>{
+    const style=getComputedStyle(el),height=parseFloat(style.lineHeight);
+    const padding=parseFloat(style.paddingTop);
+    return {height,lines:Math.floor((el.clientHeight-padding)/height),
+      layers:["lines","paint"].map(id=>getComputedStyle(document.getElementById(id)).paddingTop),
+      padding:style.paddingTop};
+  });
+  assert.ok(space.lines>=9 && space.height>=21,JSON.stringify(space));
+  assert.deepEqual(space.layers,[space.padding,space.padding]);
+  assert.ok(await rows.nth(4).evaluate(row=>{
+    const r=row.getBoundingClientRect();
+    return r.bottom<=innerHeight && row.contains(document.elementFromPoint(r.left+8,r.bottom-2));
+  }));
+  for (const id of ["sidebar","queryStatus","queryPlan","completeHint","shortcut","insertParameter"])
+    assert.ok(await page.isVisible("#"+id),id);
+
+  await page.click("#theme");
+  for (const width of [1171,1024,375,320]) {
+    await page.setViewportSize({width,height:740});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.locator("#queryParameters label",{hasText:"min_miles"}).click();
+    assert.ok(await value("min_miles").evaluate(el=>document.activeElement===el));
+    await page.keyboard.press("Tab");
+    assert.ok(await type("min_miles").evaluate(el=>document.activeElement===el));
+    await page.keyboard.press("Tab");
+    assert.ok(await value("max_miles").evaluate(el=>document.activeElement===el));
+  }
+  await value("max_miles").press("Enter");
+  await rows.first().waitFor();
+  assert.equal(await rows.count(),144);
+  const prefix="minimum_daily_mileage_per_ride_".repeat(2);
+  await editor.fill("SELECT :"+prefix+"a, :"+prefix+"b");
+  for (const width of [320,1171]) {
+    await page.setViewportSize({width,height:740});
+    const labels=page.locator("#queryParameters label");
+    assert.equal(await labels.count(),2);
+    assert.ok(await labels.evaluateAll(items=>items.every(e=>e.scrollWidth<=e.clientWidth)));
+    await labels.last().click();
+    assert.ok(await value(prefix+"b").evaluate(e=>document.activeElement===e));
+  }
+});
+
 test("results and history both require confirmation before profiling a bounded rerun",async t=>{
   const {page,editor,dialog,cmd}=await session(t);
   const sql="SELECT i FROM range(273) AS t(i)";
