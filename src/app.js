@@ -77,6 +77,7 @@ const historyPanel=queryHistory({
   profile:(sql,parameters)=>{profiler.open();execute("profile",sql,undefined,{parameters});}
 });
 const notebook=createNotebook({runBatch,stop:()=>job?.close(),saveView:form.saveView,historyPanel,getCatalog:()=>state.catalog.concat(sessionTables()),
+  validateChanges:notebook=>projectDocument(state.project,state.catalog,{...snapshot(),notebook}),
   importBook:doc=>objects.importBook(doc),checkpoint,
   rename:(book,name)=>objects.renameBook(book,name),changed:saving.changed});
 const openQuality=(key,column,rule)=>explorer.start(key,"quality",column,rule);

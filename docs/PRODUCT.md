@@ -149,3 +149,7 @@ A visual Gold summary can show several named results side by side. Let a new use
 ### Find a definition
 
 Keep quick navigation by name. In the same search dialog, let the user deliberately look inside saved query definitions and notebook cells, including those without open tabs. Show the matching line and location. Keep any unsaved SQL, and never run code on navigation.
+
+### Review notebook edits together
+
+Find text across the current notebook with Ctrl/⌘+F or the notebook menu. Show each match in its cell, with a preview of literal replacements. Let the user exclude cells and occurrences, apply one change or a selected group, and undo the whole group once. Show which existing results need a rerun. Never run a cell as part of a search, edit or undo.

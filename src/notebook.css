@@ -150,3 +150,34 @@
  .workbench nav #newMenu {width:25px}
  .nb-strip select {width:56px}
 }
+
+#dialog:has(.nbFind) {width:min(680px,94vw)}
+#dialog:has(.nbFind) > .bar {flex-wrap:nowrap;align-items:start}
+.nbFind .findBar,.findTools,.findTools label,.findRow,.findGroup {display:flex;align-items:center;gap:8px}
+.nbFind input {min-width:0}
+.nbFind input[type=checkbox] {width:15px;height:15px;flex:none;accent-color:var(--action);cursor:pointer}
+.nbFind .findBar button {padding:5px 10px}
+.findTools {gap:6px 14px;flex-wrap:wrap;margin:8px 0;font-size:13px}
+.findTools button {color:var(--blue);padding:4px 1px;border:0}
+.findTools button[aria-expanded]::before {display:inline-block;content:"";width:6px;height:6px;border-right:2px solid;border-bottom:2px solid;transform:rotate(-45deg);margin-right:8px}
+.findTools button[aria-expanded=true]::before {transform:rotate(45deg) translateY(-2px)}
+.findTools small {margin-left:auto;color:var(--quiet);font-size:12px}
+.findRows {max-height:40dvh;overflow:auto;margin-top:10px}
+.findRows:not(:empty) {border-block:1px solid var(--rule)}
+.findGroup {padding:8px;font-size:13px;font-weight:600;background:var(--fog)}
+.findRow {padding:3px 8px;gap:6px;border-left:2px solid transparent}
+.findRow.activeHit {border-color:var(--blue);background:var(--wash);color:var(--ink)}
+.findRow button {flex:1;min-width:0;text-align:left;display:flex;align-items:baseline;justify-content:start;gap:8px;border:0;background:none;padding:6px}
+.findRow button:hover {color:var(--blue)}
+.findRow small {flex:none;color:var(--quiet);min-width:52px;font-size:12px}
+.findRow code {font:13px/1.6 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
+#dialog .findRow mark.searchHit {background:var(--highlight);box-shadow:none;font-weight:500}
+.findRow.activeHit mark.searchHit {outline:1px solid var(--number)}
+.findRow ins {text-decoration:none;padding:1px 4px;background:var(--surface);color:var(--teal);border:1px solid currentColor;margin-left:3px;border-radius:3px}
+.findRow ins.deletion {color:var(--rust)}
+.findRow:has(ins:not([hidden])) mark {text-decoration:line-through}
+@media(max-width:540px){
+  .findRow button {display:block}
+  .findRow small {display:block;margin-bottom:3px}
+  #dialog:has(.nbFind) #actions {gap:6px;flex-wrap:wrap}
+}
