@@ -24,6 +24,7 @@ async function session(t) {
   const type=name=>page.getByLabel("Type for "+name,{exact:true});
   const value=name=>page.getByLabel("Value for "+name,{exact:true});
   const result=async expected=>{
+    await page.locator("#run:not(.stop)").waitFor();
     await page.locator("#results tbody td").first().waitFor();
     assert.deepEqual(await page.locator("#results tbody td").allTextContents(),expected);
   };
@@ -208,6 +209,7 @@ test("results and history both require confirmation before profiling a bounded r
   const sql="SELECT i FROM range(273) AS t(i)";
   await editor.fill(sql);
   await page.click("#run");
+  await page.locator("#run:not(.stop)").waitFor();
   await page.locator("#results tbody td").first().waitFor();
   const plan=page.locator("#queryPlan");
   async function check(trigger,escape) {

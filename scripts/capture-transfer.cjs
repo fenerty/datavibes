@@ -10,6 +10,7 @@ async function captureTransfer({page,open,shot}){
   await dialog.getByLabel("Name",{exact:true}).fill("Ride counting rules");
   await click(dialog,"Save");
   await page.click("#run");
+  await page.locator("#run:not(.stop)").waitFor();
   await click(pane,"Bar");
   await click(pane,"Add to dashboard");
   await dialog.getByLabel("Dashboard name").fill("Weekly review");
