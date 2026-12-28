@@ -123,7 +123,7 @@ export function catalogNavigation({state,drawCatalog,showPanel,openQuery,boards,
       back.focus();
       await pending;
       if (!back.isConnected) return;
-      const target=kind==="filter"?$("dashFilters").querySelectorAll("select")[index]:
+      const target=kind==="filter"?$("dashFilters").querySelectorAll(".dashChoice :is(select,.dvPickerButton)")[index]:
         kind==="exportFilter"?null:boards.card(index);
       if (!target) return;
       if (target.tagName==="ARTICLE") target.tabIndex=-1;

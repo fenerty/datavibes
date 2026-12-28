@@ -2,7 +2,7 @@ import {action,button,dismiss,modal,node} from "./ui.js";
 import {runUses,workspaceUses} from "./impact-sources.js";
 import {markerNames} from "./parameters.js";
 
-const names={query:"Saved query",notebook:"SQL cell",check:"SQL check",task:"Job task"};
+const names={query:"Saved query",dataset:"Dashboard dataset",notebook:"SQL cell",check:"SQL check",task:"Job task"};
 const count=(n,what)=>n+" "+(n===1?what:what==="query"?"queries":what+"s");
 const hint=text=>node("p",text,"catalogHint");
 
@@ -66,7 +66,8 @@ export function showImpact(context,{trace,counts,areas,entry,table,column}){
 
   const workspace=snapshot();
   if(!workspace.notebook && !workspace.drafts.some(d=>d.folder!==undefined) &&
-    !jobs?.checks.length && !jobs?.workflows?.length) return;
+    !workspace.boards?.items.some(board=>board.datasets?.length) &&
+    !jobs?.checks?.length && !jobs?.workflows?.length) return;
   const status=node("div");
   status.setAttribute("role","status");
   inspect.append(status);
@@ -108,6 +109,7 @@ export function showImpact(context,{trace,counts,areas,entry,table,column}){
         unresolved,item=>entry(item.title,item.task?"Review the task source":names[item.kind],()=>viewSource(item)));
       for(const kind of ["query","notebook","check"])
         section(kind==="query"?"Saved queries":names[kind]+"s",kind==="query"?"query":names[kind],found.filter(d=>d.kind===kind));
+      section("Dashboard datasets","dataset",found.filter(d=>d.kind==="dataset"));
       section("Job tasks","job task",tasks);
       status.tabIndex=-1;
       (firstCount ?? status).focus();
