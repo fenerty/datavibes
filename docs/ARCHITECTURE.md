@@ -102,6 +102,8 @@ Use a single checked SQL read for an explicit result handoff. Derive both the vi
 
 ## Local saving and crash recovery
 
+Treat the named SQL revision and the lifetime of its working edits as separate states. Show the existing per-destination queues beside the active query, including the debounce interval. A full project download is a request the browser can cancel. Keep only its request time in this session, clear it on workspace replacement and never infer a committed file write. Views-only exports do not include drafts. Checking status must never create a checkpoint destination or read a file.
+
 Use two independent, explicit opt-ins. A user may protect their current work before choosing a file. Reuse the existing bounded, validated Entire workspace project for both destinations. Never cache source records, results, file handles, permissions, or a command to run on startup. Plaintext drafts and settings may contain private values. Explain that browser recovery is visible to the same origin and profile, may be cleared, and is separate from the user's project file.
 
 - File autosave uses a trusted picker and a tab-only writable handle. Use the open picker to inspect an existing project before replacement. The new-file picker can truncate a user-confirmed overwrite before handing control to the app. Suggest an unused name, warn before opening that picker, serialize writes, and stop on conflicting changes or lost permission. No periodic downloads. Keep manual download available everywhere.

@@ -5,7 +5,7 @@ module.exports = {
   pipeline: ["pipeline-schema","pipeline-source","pipeline-total","pipeline-mapping","pipeline-reconnect","pipeline-join","pipeline-grouped"],
   editor: ["editor-completion","editor-parameter","editor-history","editor-plan","editor-results","editor-chart"],
   resume: ["remember-workspace","recent-workspaces"],
-  objects: ["workspace-objects","compare-query","version-history"],
+  objects: ["workspace-objects","query-saving","compare-query","version-history"],
   git: ["git-changes"],
   notebook: ["notebook","notebook-error","notebook-chart"],
   python: ["notebook-python"],

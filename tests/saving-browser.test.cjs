@@ -22,7 +22,7 @@ function addPicker() {
   const disk = window.disk = {text:"",writes:0,aborts:0,picks:0,prompts:0};
   const handle = {
     name:"Budget.datavibes.json",
-    async queryPermission() { return "granted"; },
+    async queryPermission() { return disk.denied?"denied":"granted"; },
     async requestPermission() { disk.prompts++; return "granted"; },
     async getFile() { return new File([disk.text],handle.name,{lastModified:1+disk.writes}); },
     async createWritable() {
@@ -197,6 +197,65 @@ test("both saving destinations preserve notebook edits across an abrupt close wi
   assert.equal(await page.locator(".nb-result td, .nb-error:visible, #saveStatus:visible").count(),0);
   await page.getByLabel("SQL cell 1",{exact:true}).press("Control+Enter");
   await page.locator(".nb-result").getByText("PRIVATE_FEB",{exact:true}).waitFor();
+});
+
+test("named edits survive in recovery even when a file write is denied", {timeout:90000}, async t=>{
+  const fresh=await session(t);
+  let page=await fresh();
+  await page.click("#newMenu");
+  await page.click("#newQuery");
+  const status=page.locator("#queryStatus");
+  await page.fill("#sql","SELECT 1");
+  assert.match(await status.innerText(),/Draft.*This tab only/s);
+  await page.click("#saveQuery");
+  await page.locator("#dialog").getByLabel("Name",{exact:true}).fill("Totals");
+  await command(page,"Save");
+  assert.match(await page.innerText("#context"),/Saved SQL/);
+  assert.equal(await status.innerText(),"This tab only");
+  await status.click();
+  await page.keyboard.press("Escape");
+  assert.equal(await page.evaluate(async()=>[...(await indexedDB.databases())].length),0);
+  await page.reload();
+  await page.locator("#results td").first().waitFor();
+  assert.equal(await page.locator("#examples option",{hasText:"Totals"}).count(),0);
+
+  await page.click("#newMenu");
+  await page.click("#newQuery");
+  await page.fill("#sql","SELECT 10");
+  await page.click("#saveQuery");
+  await page.locator("#dialog").getByLabel("Name",{exact:true}).fill("Totals");
+  await command(page,"Save");
+  await settings(page);
+  await command(page,"Turn on recovery");
+  await page.locator(".browserState",{hasText:"Saved"}).waitFor();
+  await command(page,"Done");
+  assert.equal(await status.innerText(),"Recovery saved");
+  await status.click();
+  await command(page,"Choose new file");
+  await page.locator(".fileState",{hasText:"Saved"}).waitFor();
+  await command(page,"Done");
+  const original=await page.evaluate(()=>{disk.denied=true;return disk.text;});
+  await page.fill("#sql","SELECT 20");
+  assert.match(await page.innerText("#context"),/Working edits/);
+  assert.match(await status.innerText(),/File saving…/);
+  await status.click();
+  await command(page,"Save now");
+  await page.locator(".fileState",{hasText:"Paused"}).waitFor();
+  await command(page,"Done");
+  await page.locator("#queryStatus",{hasText:"File paused · Recovery saved"}).waitFor();
+  assert.equal(await page.evaluate(()=>disk.text),original);
+  assert.equal(await page.evaluate(()=>disk.prompts),0);
+  await page.close({runBeforeUnload:false});
+
+  page=await fresh();
+  await page.click("#reviewCopies");
+  await command(page,"Review");
+  await command(page,"Open without preview");
+  await page.locator("#dialog").waitFor({state:"hidden"});
+  assert.equal(await page.inputValue("#sql"),"SELECT 20");
+  assert.equal(await page.innerText("#queryStatus"),"This tab only");
+  await page.click("#compareQuery");
+  assert.deepEqual(await page.locator(".sql-compare pre").allTextContents(),["SELECT 10","SELECT 20"]);
 });
 
 test("autosave is separate, requires review for replacement and stops on external edits", {timeout:90000}, async t=>{

@@ -65,7 +65,7 @@ const inputs=parameterBar($("queryParameters"),(key,edit)=>{
   if (state.drafts[state.active].folder===undefined)
     $("context").textContent="Parameters apply only to this query. Values stay in this tab.";
   dropResult("Parameter changed. Run to update results.");
-  if (edit) {objects.edit();saving.changed();}
+  if (edit) {objects.edit();saving.changed(true);}
 });
 const historyPanel=queryHistory({
   open:entry=>openQuery({title:"History "+(state.drafts.length+1)+" · "+entry.source.slice(0,150),sql:entry.sql,parameters:entry.types,
@@ -171,7 +171,7 @@ function busy(active, message) {
   if (active) dismissCompletion();
   $("openTabs").inert=$("objectBrowser").inert=active;
   $("fileTree").inert=$("toggleFiles").disabled=active;
-  for (const element of document.querySelectorAll("#home, nav button, #saveQuery, #compareQuery, #tree button, #examples, #reset, #queryTable, #saveView, #download, #import, #refresh, #saveProject, #saveStatus, #reviewCopies, #searchAll, #layerBadge, #inspect button:not([role=tab][aria-selected=true]), #about, #actions button, #close"))
+  for (const element of document.querySelectorAll("#home, nav button, #queryStatus, #saveQuery, #compareQuery, #tree button, #examples, #reset, #queryTable, #saveView, #download, #import, #refresh, #saveProject, #saveStatus, #reviewCopies, #searchAll, #layerBadge, #inspect button:not([role=tab][aria-selected=true]), #about, #actions button, #close"))
     element.disabled = active;
   editor.readOnly = active;
   $("queryPlan").disabled = active;
@@ -781,6 +781,7 @@ function openQuery(draft,run=false,fresh=false) {
     return problem(Error("Query limit reached. Delete a saved query in Workspace before opening a new one."));
   }
   state.drafts.push({...draft,original:draft.sql});
+  saving.changed(true);
   selectDraft(state.drafts.length-1,run);
 }
 function queryTable() {
@@ -936,6 +937,7 @@ $("reset").onclick = () => {
     if (state.drafts[state.active]!==draft) return;
     draft.sql = draft.original;
     draft.parameters=draft.originalParameters;
+    saving.changed(true);
     const t=table(draft.target);
     selectDraft(state.active,draft.folder===undefined && !!t && draft.sql===queryOf(t));
   }
@@ -1022,6 +1024,7 @@ document.addEventListener("keydown",e=>{
 $("about").onclick = form.about;
 $("project").onclick = form.project;
 $("dashboards").onclick = ()=>boards.open().catch(problem);
+$("queryStatus").onclick = () => ($("saveStatus").hidden?$("saveProject"):$("saveStatus")).click();
 $("saveProject").onclick = () => {try {form.saveProject();} catch(e) {problem(e);}};
 $("newData").onclick = $("import").onclick = () => form.importFiles();
 $("refresh").onclick = () => state.project.folder?form.folder(true):form.replaceFiles();

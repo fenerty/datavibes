@@ -151,6 +151,47 @@ test("connecting a directory honors the workspace folder choice, including when 
   }
 });
 
+test("creating a query with Enter leaves the new editor clean",async t=>{
+  const {page,dialog,browse,sql}=await fresh(t);
+  await browse();
+  await page.click("#createObject");
+  await page.locator("#objectBrowser").getByRole("button",{name:"Query",exact:true}).click();
+  const name=dialog.getByLabel("Name",{exact:true});
+  await name.fill("Untouched");
+  await name.press("Enter");
+  await dialog.waitFor({state:"hidden"});
+  assert.equal(await sql.inputValue(),"");
+  assert.ok(await page.isDisabled("#saveQuery"));
+  assert.match(await page.innerText("#context"),/Saved SQL/);
+});
+
+test("query moves and deletions invalidate a workspace download, navigation does not", {timeout:60000},async t=>{
+  const {page,create,browse,open,action,dialog,command,save}=await fresh(t);
+  const status=page.locator("#queryStatus");
+  await create("Folder","Cycling");
+  await create("Query","Keep");
+  await create("Query","Move me");
+  await save();
+  await browse();
+  await page.locator("#objectPath").getByRole("button",{name:"Workspace",exact:true}).click();
+  await open("Keep");
+  assert.equal(await status.innerText(),"Download requested");
+  await action("Move me","Move");
+  await dialog.getByLabel("Destination").selectOption("0");
+  await command("Move");
+  await open("Keep");
+  assert.equal(await status.innerText(),"Download again");
+  await save();
+  await action("Move me","Delete");
+  await page.keyboard.press("Escape");
+  await open("Keep");
+  assert.equal(await status.innerText(),"Download requested");
+  await action("Move me","Delete");
+  await command("Delete");
+  await open("Keep");
+  assert.equal(await status.innerText(),"Download again");
+});
+
 test("organize, duplicate and restore independent queries without losing unfinished edits or running on open",
   {timeout:90000},async t=>{
   const {page,dialog,command,sql,tab,create,nameObject,open,action,save,reopen}=await fresh(t);

@@ -64,13 +64,13 @@ export function resultPane(data,owner,changed,options={}) {
       if (!unique(measure)) return;
       owner.viz={kind:mode,field:fields[measure]};
     }
-    changed?.();
+    changed?.(true);
   }
   const remove=button("Remove chart",()=>{
     if(!editable()) return;
     delete owner.viz;
     mode="Table";measure=series[0];
-    changed?.();render();
+    changed?.(true);render();
     (choices[0].isConnected?choices[0]:search).focus();
   },"linkAction");
   const notice=node("div",null,"chartNotice");
