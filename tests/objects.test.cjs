@@ -151,6 +151,20 @@ test("connecting a directory honors the workspace folder choice, including when 
   }
 });
 
+test("creating a query with Enter leaves the new editor clean",async t=>{
+  const {page,dialog,browse,sql}=await fresh(t);
+  await browse();
+  await page.click("#createObject");
+  await page.locator("#objectBrowser").getByRole("button",{name:"Query",exact:true}).click();
+  const name=dialog.getByLabel("Name",{exact:true});
+  await name.fill("Untouched");
+  await name.press("Enter");
+  await dialog.waitFor({state:"hidden"});
+  assert.equal(await sql.inputValue(),"");
+  assert.ok(await page.isDisabled("#saveQuery"));
+  assert.match(await page.innerText("#context"),/Saved SQL/);
+});
+
 test("query moves and deletions invalidate a workspace download, navigation does not", {timeout:60000},async t=>{
   const {page,create,browse,open,action,dialog,command,save}=await fresh(t);
   const status=page.locator("#queryStatus");

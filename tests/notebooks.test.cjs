@@ -39,6 +39,34 @@ async function workspace(t) {
   return {page,dialog,command,sql,editor,result,create,cellAction};
 }
 
+test("a manual copy needs a new download after editing cell structure, not when selecting a cell",
+  {timeout:60000},async t=>{
+  const {page,command,create,editor,cellAction,sql}=await workspace(t);
+  await page.click("#newMenu");
+  await page.click("#newQuery");
+  await page.fill("#sql","SELECT 42");
+  const tabs=page.locator("#openTabs .item-select");
+  const query=tabs.filter({hasText:"New query"});
+  await create("Review");
+  await editor(0).fill("SELECT 1");
+  await page.click("#addSql");
+  await editor(1).fill("SELECT 2");
+  const status=page.locator("#queryStatus");
+  async function check(edit,expected) {
+    await page.click("#saveProject");
+    await Promise.all([page.waitForEvent("download"),command("Download project")]);
+    await edit();
+    await query.click();
+    assert.match(await status.innerText(),expected);
+    await tabs.filter({hasText:"Review"}).click();
+  }
+  await check(()=>editor(0).focus(),/Download requested/);
+  await check(()=>cellAction(sql.first(),"Move down"),/Download again/);
+  await check(()=>cellAction(sql.first(),"Delete cell"),/Download again/);
+  await check(()=>page.click("#addSql"),/Download again/);
+  await check(()=>sql.last().locator("select").selectOption("text"),/Download again/);
+});
+
 test("source import stays inert, a failed cell in a long outline can resume without running earlier SQL",
   {timeout:120000},async t=>{
   const {page,dialog,command,create,cellAction}=await workspace(t);

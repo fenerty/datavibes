@@ -94,7 +94,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
         markOld(view(cell));
       }
     }
-    if (edit) changed();
+    if (edit) changed(true);
   });
   const current=()=>book.cells[book.active];
   const index=cell=>book.cells.indexOf(cell);
@@ -207,7 +207,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
     book.active=at;
     refresh();
     focus(cell);
-    changed();
+    changed(true);
   }
 
   function move(cell,step) {
@@ -222,7 +222,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
     book.active=to;
     refresh();
     focus(cell,true);
-    changed();
+    changed(true);
   }
 
   function remove(cell) {
@@ -248,7 +248,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
       }
       insert(at,cell);
     }));
-    changed();
+    changed(true);
   }
 
   function markOld(ui,label="") {
@@ -526,7 +526,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
       update();
       refresh();
       focus(cell);
-      changed();
+      changed(true);
     };
     root.addEventListener("focusin",()=>selectCell(cell));
     root.onkeydown=e=>shortcut(e,cell);

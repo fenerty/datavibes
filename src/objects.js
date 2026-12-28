@@ -249,7 +249,12 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
       changed(true);
       checkpoint(({Save:"Saved",Create:"Created",Duplicate:"Duplicated",Rename:"Renamed"})[verb]+" "+name);
     },"accent");
-    input.onkeydown=e=>{if (e.key==="Enter" && !e.isComposing) submit.click();};
+    input.onkeydown=e=>{
+      if (e.key!=="Enter" || e.isComposing) return;
+      // Creating a query moves focus to its textarea during this keydown.
+      e.preventDefault();
+      submit.click();
+    };
     input.select();
   }
   function createQuery(source,duplicate=false) {
