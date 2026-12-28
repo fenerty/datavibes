@@ -103,6 +103,15 @@ WHERE dv_status = 'accepted'
   await page.getByRole("button",{name:"Result 1",exact:true}).click();
   await page.locator("#results th button").last().click();
   assert.equal(await results.count(),10);
+  const preview=page.locator("#results");
+  await preview.getByRole("button",{name:"Filter",exact:true}).click();
+  await preview.getByLabel("Condition column").selectOption({label:"miles"});
+  await preview.getByLabel("Condition operator").selectOption("≥");
+  await preview.getByLabel("Condition value").filter({visible:true}).fill("20");
+  await preview.getByRole("button",{name:"Apply",exact:true}).click();
+  await results.nth(1).click();
+  await page.keyboard.press("Shift+ArrowDown");
+  assert.match(await preview.innerText(),/2 selected · 2 numeric · Sum 55 · Avg 27.5/);
   await shot("editor-results");
 
   // Save a chart on a single query. The earlier statement tabs are temporary.
