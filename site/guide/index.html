@@ -774,7 +774,7 @@ FROM silver.rides
 WHERE dv_status = 'accepted'</code></pre>
           <p>Return to <strong>Workspace</strong> to put two more items in Cycling.</p>
           <ol>
-            <li>Choose <strong>Create → Notebook</strong>. Name it <strong>Ride notes</strong>, press Enter and change the first cell to <strong>Text</strong>. Write down why Thursday should count just once.</li>
+            <li>Choose <strong>Create → Notebook</strong>. Name it <strong>Ride notes</strong>, press Enter and change the first cell to <strong>Text</strong>. Type <code>Thursday appears twice. Count each ride ID once.</code></li>
             <li>Back in <strong>Workspace</strong>, choose <strong>Create → Dashboard</strong>. Select <code>gold.weekly_miles</code>, name it <strong>Weekly overview</strong>, confirm <strong>Workspace / Cycling</strong> under <strong>Destination</strong> and set <strong>Main metric</strong> to <strong>Sum of by_ride_id</strong>. Choose <strong>Create dashboard</strong>. Look for 91, then return to <strong>Workspace</strong>.</li>
           </ol>
           <figure>
@@ -785,6 +785,13 @@ WHERE dv_status = 'accepted'</code></pre>
         <div class="step">
           <h3>Find the right item</h3>
           <p>Press <strong>Ctrl+K</strong> or <strong>⌘+K</strong> and type <code>rides</code>. Exact matches such as <strong>silver.rides</strong> appear before longer names. When two saved queries share a name, the current folder comes first. Search also finds open drafts by tab title. Close search to return to your work.</p>
+          <h3>Find code or notes inside a document</h3>
+          <p>Press <strong>Ctrl+K</strong> or <strong>⌘+K</strong>. Choose <strong>Code &amp; notes</strong> and type <code>ride</code>. Use the arrow keys to choose <strong>Ride notes</strong> and press Enter. Check the highlighted word, then return to <strong>Workspace</strong>.</p>
+          <figure>
+            <a href="images/workspace-search.png" target="_blank" rel="noopener"><img src="images/workspace-search.png" width="581" height="324" loading="lazy" alt="Code and notes search finds ride in line 2 of Weekly miles and the first cell of Ride notes in Workspace / Cycling."></a>
+            <figcaption>Search shows a short excerpt from saved SQL and current notebook cells, even when their tabs are closed. Opening a match does not run the code.</figcaption>
+          </figure>
+          <p>If a query has working edits, choose a saved match to see it in <strong>Compare</strong>. Close the comparison to keep your edits. Search skips working-only query text, results, history and values entered in parameter boxes.</p>
           <h3>Compare a change without losing the original</h3>
           <p>Beside <strong>Weekly miles</strong>, choose <strong>⋯ → Duplicate</strong> and name the copy <strong>Short rides</strong>. At the end of the query, add this condition on a new line.</p>
           <pre><code>  AND dv_value &lt; 15</code></pre>

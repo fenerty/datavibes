@@ -17,6 +17,7 @@ import { queryHistory } from "./query-history.js";
 import { keyOf, examples, demoQueries, queryOf, recipe, maxProjectBytes, quoted, projectDocument } from "./project.js";
 import {addChart,editorText} from "./chart-dashboard.js";
 import {resultPane} from "./result-pane.js";
+import {workspaceSearch} from "./workspace-search.js";
 import {gotoError} from "./editor-error.js";
 import {objectIdentity} from "./identity.js";
 import {versionHistory} from "./versions.js";
@@ -91,6 +92,12 @@ const builder = pipeline(state,{execute,install,runBatch,dropResult,showSQL,ente
 const positions=new WeakMap();
 const objects=workspaceObjects(state,{boards,notebook,showPanel,selectDraft,changed:saving.changed,positions,rememberPosition,
   identity,versions:openVersions,checkpoint,beforeDelete:(type,item)=>versions.beforeDelete(type,item),historyOn:()=>versions.enabled,
+  selectMatch(hit) {
+    // A search highlight, like an error location, isn't a run selection.
+    if (gotoError(editor,{location:hit}))
+      diagnostic={draft:state.drafts[state.active],start:hit.start,end:hit.end};
+    updateRunLabel();
+  },
   workingChart:item=>!previous() && editorText(item.sql)===result?.sql?result.workingChart:undefined,
   validateWorkspace:transform=>projectDocument(state.project,state.catalog,identity.stamp(transform(snapshot()))),
   closeQuery(item){
@@ -100,10 +107,17 @@ const objects=workspaceObjects(state,{boards,notebook,showPanel,selectDraft,chan
 const versions=versionHistory({state,snapshot,identity,objects,changed:saving.changed,runBatch});
 $("nbVersions").onclick=()=>openVersions("Notebook",notebook.snapshot());
 const recent=recentWorkspaces(state,{objects,saving,form,snapshot,install});
+function highlighted(draft) {
+  return diagnostic && diagnostic.draft===draft &&
+    diagnostic.start===editor.selectionStart && diagnostic.end===editor.selectionEnd;
+}
 function rememberPosition() {
   const draft=state.drafts[state.active];
   if (panel==="editor" && !builder.active && draft && draft===editorDocument && draft.sql===editor.value)
-    positions.set(draft,{selection:[editor.selectionStart,editor.selectionEnd,editor.selectionDirection],
+    // Remember where navigation landed without turning an automatic
+    // highlight into executable selected SQL when the tab is restored.
+    positions.set(draft,{selection:highlighted(draft)?[editor.selectionStart,editor.selectionStart,"none"]:
+      [editor.selectionStart,editor.selectionEnd,editor.selectionDirection],
       left:editor.scrollLeft,top:editor.scrollTop});
 }
 editor.addEventListener("blur",rememberPosition);
@@ -879,8 +893,7 @@ $("sql").oninput = () => {
   if (!keepPreview("Previous run · SQL edited")) dropResult();
 };
 function selectedSQL() {
-  if (diagnostic && diagnostic.draft===state.drafts[state.active] &&
-      diagnostic.start===editor.selectionStart && diagnostic.end===editor.selectionEnd) return "";
+  if (highlighted(state.drafts[state.active])) return "";
   diagnostic=null;
   if (builder.active || editor.selectionStart===editor.selectionEnd) return "";
   const sql=editor.value.slice(editor.selectionStart,editor.selectionEnd);
@@ -1008,12 +1021,7 @@ $("resultLineage").onclick = () => {
 $("queryTable").onclick = queryTable;
 for (const b of document.querySelectorAll("[data-panel]")) b.onclick = () => showPanel(b.dataset.panel);
 $("searchAll").onclick = () => {
-  const input = node("input"), matches = node("div");
-  input.type = "search"; input.autocomplete = "off"; input.spellcheck = false; input.placeholder = "Find a workspace item, table or column";
-  input.setAttribute("aria-label",input.placeholder);
-  matches.id = "matches";
-  input.oninput = () => {
-    const find = input.value.trim().toLowerCase();
+  workspaceSearch(objects.sources,find=>{
     const results=objects.search(find);
     for (const {t,column,hint} of catalogMatches(state,find)) {
       const key=keyOf(t);
@@ -1024,33 +1032,8 @@ $("searchAll").onclick = () => {
       const rank=find===key || find===t.name ? 1 : exact ? 2 : key.includes(find)?3:4;
       results.push({rank,button:b});
     }
-    matches.replaceChildren(...results.sort((a,b)=>a.rank-b.rank).map(r=>r.button));
-    matches.scrollTop=0;
-    if (!results.length) {
-      const empty=node("p","No matches. Try a different name, column or tag.");
-      empty.setAttribute("role","status");
-      matches.append(empty);
-    }
-  };
-  input.onkeydown = e => {
-    if (e.key==="Enter" && !e.isComposing) {
-      // The result may focus a column button. Do not activate it a second time.
-      e.preventDefault();
-      matches.querySelector("button")?.click();
-    }
-    if (e.key==="ArrowDown" || e.key==="ArrowUp") {
-      e.preventDefault();
-      (e.key==="ArrowDown"?matches.firstElementChild:matches.lastElementChild)?.focus();
-    }
-  };
-  matches.onkeydown=e=>{
-    if (!["ArrowUp","ArrowDown"].includes(e.key)) return;
-    e.preventDefault();
-    const next=e.key==="ArrowDown"?e.target.nextElementSibling:e.target.previousElementSibling;
-    (next || input).focus();
-  };
-  modal("Search workspace and catalog",input,matches);
-  input.oninput(); input.focus();
+    return results.sort((a,b)=>a.rank-b.rank).map(r=>r.button);
+  });
 };
 document.addEventListener("keydown",e=>{
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==="s") {
