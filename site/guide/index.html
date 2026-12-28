@@ -724,6 +724,7 @@ WHERE dv_status = 'accepted'</code></pre>
             <a href="images/notebook-error.png" target="_blank" rel="noopener"><img src="images/notebook-error.png" width="1460" height="1160" loading="lazy" alt="The outline identifies the failed third cell. The editor selects the missing distance column and the fourth cell’s result is marked stale."></a>
             <figcaption>Choose the list icon for <strong>Notebook outline</strong>. Jump to a heading or a failed cell. The link above the cells returns to the error.</figcaption>
           </figure>
+          <p>To tidy a SQL cell, choose <strong>⋯ → Format SQL</strong> or press <strong>Ctrl+Shift+F</strong> (⌘+Shift+F on Mac). Highlight a complete expression to format only that part. After edits or a skipped run, check the stale label and rerun before copying or downloading.</p>
           <p>Restore <code>dv_value</code>. Choose <strong>Run from here</strong> above the cells. Only the last two queries rerun. In a cell’s <strong>⋯</strong> menu, <strong>Run above</strong> and <strong>Run below</strong> exclude that cell. <strong>Ctrl+Enter</strong> or <strong>⌘+Enter</strong> runs just that cell. <strong>Shift+Enter</strong> runs it and advances.</p>
           <p>Use a cell’s <strong>⋯</strong> menu to insert, move or delete it. <strong>Save as view</strong> saves a separate SQL definition to Silver or Gold. Further edits to the cell stay in the notebook until you save the view again.</p>
         </div>
@@ -889,6 +890,13 @@ ORDER BY ride_id;</code></pre>
             <figcaption>The editor fills in <code>"dv_value"</code> with double quotes. Keep the rest of the line, including <code>::INT</code> to display whole miles.</figcaption>
           </figure>
           <p>Choose <strong>Run</strong> again. You should see <strong>30, 25, 13, 10 and 13</strong> miles in ride order. Both 13-mile rides count because they have different ride IDs.</p>
+          <h3>Keep the last result in view</h3>
+          <p>Click in the query and press <strong>Ctrl+Shift+F</strong> (⌘+Shift+F on Mac), or choose <strong>Format SQL</strong>. Highlight part of the query first to format just that selection. Formatting changes spacing and line breaks without running SQL. Undo once to restore the original.</p>
+          <figure>
+            <a href="images/editor-previous.png" target="_blank" rel="noopener"><img src="images/editor-previous.png" width="1360" height="850" loading="lazy" alt="The formatted query above its five ride distances. Previous run identifies the last successful result."></a>
+            <figcaption>Keep editing beside the last grid or chart. If a rerun fails, you can still inspect the previous rows. Choose Previous run above the editor to see the SQL behind them.</figcaption>
+          </figure>
+          <p>Run again to refresh the result and enable copying and export. Changing a parameter value, switching queries or replacing the data clears this preview.</p>
         </div>
         <div class="step">
           <h3>Change the distance limit</h3>

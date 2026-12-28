@@ -43,7 +43,7 @@ export function resultPane(data,owner,changed,options={}) {
   columns.setAttribute("aria-label","Filter column");
   const series=measures(data);
   const source=owner?.source,sql=owner?.sql;
-  const editable=()=>owner && owner.source===source && owner.sql===sql &&
+  const editable=()=>!options.previous?.() && owner && owner.source===source && owner.sql===sql &&
     (owner.folder===undefined || owner.sql===owner.original);
   const unique=i=>fields.indexOf(fields[i])===fields.lastIndexOf(fields[i]);
   const saved=editable()?owner.viz:null;
@@ -57,6 +57,7 @@ export function resultPane(data,owner,changed,options={}) {
     mode=label;save();render();
   }));
   function save(){
+    if (options.previous?.()) return;
     if (!editable()){
       // Keep the working preview separate from the last saved query.
       if(owner && owner.sql===sql && options.addChart){
@@ -106,6 +107,7 @@ export function resultPane(data,owner,changed,options={}) {
   copy.title="Copy preview rows or select a cell, then Shift-click a second cell to copy a range";
   const csv=button("CSV",()=>download(new Blob([delimited([fields,...shown])],{type:"text/csv;charset=utf-8"}),"preview.csv"));
   csv.title="Download visible preview rows with headers";
+  copy.classList.add("previewExport");csv.classList.add("previewExport");
   tools.append(...(choices.length>1 && !options.pipeline?choices:[]),search,columns,filters.toggle,copy,csv,metrics);
   box.append(tools,filters.bar,notice,body,footer);
   function resetStatus(){
@@ -156,9 +158,12 @@ export function resultPane(data,owner,changed,options={}) {
       notice.append(node("span","Temporary chart. Give the measure a unique column name to save it."));
     const width=data.columnCount || data.allColumns?.length;
     const limited=options.fullExport && (shown.length<rows.length || data.more || width>fields.length);
-    metrics.textContent=(limited?"CSV preview · ":"Preview · ")+shown.length+" / "+rows.length+" rows"+(data.more?" (first "+rows.length+")":"")+
-      (width>fields.length?" · "+fields.length+" of "+width+" columns":"")+
-      (limited?" · Full Parquet":"");
+    metrics.textContent="Preview · "+shown.length+" / "+rows.length+" rows"+(data.more?" (first "+rows.length+")":"")+
+      (width>fields.length?" · "+fields.length+" of "+width+" columns":"");
+    if (limited) {
+      metrics.prepend(node("span","CSV ","fullHint"));
+      metrics.append(node("span"," · Full Parquet","fullHint"));
+    }
     copy.disabled=!shown.length;
     if (!shown.length) return body.replaceChildren(node("p",rows.length?"No matching rows.":"No rows returned."));
     if (mode!=="Table") {
