@@ -28,6 +28,8 @@ test("one local project from Bronze to Gold, download, clear, and reopen", {time
   const hit = selector=>page.locator(selector).click();
   const command = name=>page.locator("dialog").getByRole("button",{name,exact:true}).click();
   const result = async () => {
+    // The previous grid stays visible during a rerun, including after failure.
+    await page.locator("#run:not(.stop)").waitFor({state:"attached"});
     await page.locator("#results td, #notice:visible, #error:visible").first().waitFor();
     assert.equal(await page.locator("#notice:visible, #error:visible").allTextContents().then(a=>a.join("")),"");
     await page.locator("#dialog").waitFor({state:"hidden"});

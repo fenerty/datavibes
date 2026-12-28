@@ -81,7 +81,8 @@ test("a saved preview opens its lineage and a failed job opens the current quali
   await page.click('[data-panel="editor"]');
   await page.fill("#sql","SELECT 42");
   await page.click("#run");
-  await page.locator("#results td").waitFor();
+  await page.locator("#run:not(.stop)").waitFor();
+  assert.equal(await page.locator("#results td").innerText(),"42");
   assert.equal(await lineage.count(),0);
   assert.equal(await page.locator("#resultLineage").getAttribute("title"),null);
 });
