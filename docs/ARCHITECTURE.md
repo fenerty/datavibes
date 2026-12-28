@@ -212,6 +212,8 @@ Use the existing saved SQL views as the task graph. A saved view or Boolean chec
 
 Only an ordinary failed full SQL run in this open workspace can establish a repair plan. Keep one short-lived baseline of task identities, inputs and outcomes. Verify the same file objects and contents, schema and folder rules before reuse. Invalidate on a replacement or refresh. Compare current saved definitions and edges. Rerun failed, blocked and changed tasks and their downstream dependents. Fall back to a full SQL run when the graph changes, records are incomplete or evidence is unavailable. Reuse only successful validation outcomes. No cached tables, SQL from logs or copied quality results.
 
+Always revalidate dashboards that define private SQL datasets, including on an unchanged file snapshot. Both workspace repair and saved workflows use the structured dashboard definition for this decision. Do not infer determinism from the query text. Propagate the rerun through workflow dependents and keep the eligibility decision local to the live plan.
+
 Keep the original and record a separate, visibly partial attempt with skipped tasks and its original run ID. A stopped run cannot certify a baseline. Save bounded history using the existing job format. Historical records, including ones loaded from disk, confer no execution rights. Repair only uses the local SQL session. Python and dbt still require an independent, confirmed launcher run.
 
 ## Visual guide

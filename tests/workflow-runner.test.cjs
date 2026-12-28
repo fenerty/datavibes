@@ -168,6 +168,33 @@ test("repair revalidates volatile reads and false conditions without trusting pr
   assert.equal(second.ok,true);
 });
 
+test("repair reruns a private dashboard query and its descendants after an independent failure",async()=>{
+  const {data,report,gate,audit}=await fixture();
+  const board=data.items.find(item=>item.type==="Dashboard").source;
+  const dataset={name:"recent",columns:[["id","INTEGER"]],depends:[board.source],
+    sql:"SELECT id FROM gold.daily WHERE current_date >= DATE '2024-01-01'"};
+  board.datasets=[dataset];
+  board.widgets[0].source="dataset.recent";
+  report.revision=(await workflowSources(data)).find(s=>s.kind==="dashboard").revision;
+  report.after=[gate.id];
+  const request=data.request;
+  data.request=message=>message.op==="dashboardDataset"?dataset:request(message);
+  data.failed=0;
+  data.check=false;
+  const first=await data.run();
+  assert.equal(first.byKind("check").status,"failed");
+  assert.equal(first.byKind("dashboard").status,"succeeded");
+  assert.equal(first.row.tasks.find(t=>t.taskId===audit.id).status,"succeeded");
+  data.check=true;
+  const repair=await data.run(first.baseline);
+  assert.equal(repair.ok,true);
+  assert.equal(repair.byKind("query").detail,reusedDetail);
+  assert.equal(repair.byKind("dashboard").status,"succeeded");
+  assert.equal(repair.row.tasks.find(t=>t.taskId===audit.id).status,"succeeded");
+  assert.ok(data.calls.some(m=>m.op==="run" && m.sql.includes(dataset.sql)));
+  assert.doesNotMatch(JSON.stringify(repair.row),/current_date/);
+});
+
 test("invalid parameters and Stop cannot leave an eligible success or trigger more retries",async()=>{
   const {data,query}=await fixture();
   data.parameters[0].value="2026-02-31";

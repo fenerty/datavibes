@@ -3,7 +3,7 @@ import {validateValue,markerNames} from "./parameters.js";
 import {validateBoards} from "./dashboard-model.js";
 import {validateCheck,validateDashboard} from "./job-runner.js";
 import {runQuality} from "./catalog-model.js";
-import {reusedDetail,variableRead} from "./job-repair.js";
+import {needsDatasetValidation,reusedDetail,variableRead} from "./job-repair.js";
 
 // Only an actual failed full run in this session supplies a baseline. A
 // copied object or a history record cannot substitute for the opaque token.
@@ -132,7 +132,7 @@ export async function executeWorkflow({workflow,project,catalog,items,parameters
       continue;
     }
 
-    if(timeDependent || dynamicSource(source)) volatile.add(taskId);
+    if(timeDependent || needsDatasetValidation(source) || dynamicSource(source)) volatile.add(taskId);
     const start=Date.now(),reads=new Set();
     async function activeRequest(message){
       if(stopped()) throw Error("Job stopped.");
