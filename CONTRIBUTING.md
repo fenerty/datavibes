@@ -42,6 +42,10 @@ The existing Pages test checks public files, links, and image loading. It never 
 
 Run the [build and browser tests](README.md#development) with Node 24. CI uses a frozen lockfile, disabled install scripts, read-only repository permissions, and two builds with a hash comparison. The tests cover synthetic inputs only. Do not upload real workspaces or raw user errors to CI.
 
+CI compares the exact checkout with its first parent. Only ordinary edits to the [listed prose files](scripts/ci-plan.cjs) qualify for reduced checks. These still cover two matching builds, test selection, licenses, the Pages and guide checks and a real offline worker run. New and deleted files, mixed changes, unknown history, site content and executable examples take the full path. Remove a file from the list before using it as a runtime, build or test input.
+
+Full checks distribute all test files across three jobs. Timing estimates influence scheduling only. The required check verifies success and a matching offline checksum before publication. A new push to the same PR cancels superseded checks. Main independently selects and builds its own revision. It never downloads a PR artifact or infers that a green PR tested the final tree.
+
 Use `pnpm test:timed` to run the same suite with a summary of the slowest files. The summary adds top-level test time within each file. Files can overlap, so use the test runner's total duration for elapsed time. Compare the same inputs and concurrency, check the test names and skips, and reproduce representative regressions on disposable copies before accepting a speedup.
 
 For ordinary UI tests, `tests/helpers/browser.cjs` shares one sandboxed browser process per file. Each call creates an offline context and registers teardown on the test. Never reuse a page, storage, routes or workers across tests. Keep tests of browser lifecycle, permissions and profile recovery on dedicated launches. When repeated setup is costly, exercise the real storage or engine boundary directly between representative UI actions and assert the resulting state.
