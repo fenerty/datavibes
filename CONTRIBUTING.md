@@ -38,6 +38,14 @@ Check [the guide](site/guide/index.html) whenever controls, steps, layouts, defa
 
 The existing Pages test checks public files, links, and image loading. It never regenerates screenshots or compares pixels.
 
+## Test maintenance
+
+- Before adding a case, search nearby tests and guide fixtures. Name the failure it should catch. Prefer checking several related outcomes from one setup where failures stay diagnosable. Use a new test for an independent behavior or isolation requirement.
+- Keep deterministic transformations and edge cases in small model tests. Exercise browser behavior in the existing offline harness. Share a browser within a file when safe, with a fresh context per test. Skip sample startup when a blank workspace suffices. Use observable state instead of sleeps.
+- Check the existing Actions summaries when touching a slow path, moving files between jobs or adding expensive setup. Compare successful full runs on the same event. Look at the slowest job, summed runner seconds, lane imbalance and retries. A few long browser flows can matter more than many small assertions.
+- If the last three comparable full runs are consistently about 15% above a healthy baseline in elapsed or runner time, inspect the slowest files and repeated setup. Also investigate recurring flakes or unusually large one-off jumps. Treat this as a prompt for judgment. Record material tradeoffs in the PR and verify equivalent findings after consolidation. Do not silently weaken isolation, skip failures or increase timeouts.
+- Use a short note in the normal PR description for changes affecting test coverage. Routine prose edits need no extra report. No new CI job, test-count ceiling or calendar review.
+
 ## Verification
 
 Run the [build and browser tests](README.md#development) with Node 24. CI uses a frozen lockfile, disabled install scripts, read-only repository permissions, and two builds with a hash comparison. The tests cover synthetic inputs only. Do not upload real workspaces or raw user errors to CI.

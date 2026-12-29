@@ -1108,6 +1108,17 @@ SELECT count(*) AS rides FROM silver.rides WHERE dv_status = 'accepted';</code><
           <aside><strong>Keep the query for next week.</strong> <a href="#share">Save the workspace</a> to keep the SQL and parameter types. Enter fresh values when you return. History keeps up to 100 runs in this session, including <a href="#notebook">notebook</a> SQL cells. <strong>Clear history</strong> removes the list and leaves your saved work intact.</aside>
         </div>
         <div class="step">
+          <h3 id="preview-limit">Choose what to download</h3>
+          <p>In a fresh workspace, choose <strong>SQL query</strong> on Home. Paste these 250 orders across ten stores.</p>
+          <pre><code>SELECT i AS order_id, i % 10 AS store
+FROM range(250) t(i) ORDER BY i</code></pre>
+          <p>Choose <strong>Limit 200</strong> beside Run, select <strong>50</strong>, then <strong>Run</strong>. Change <strong>All columns</strong> to <strong>store</strong> and search for <code>7</code>.</p>
+          <figure><a href="images/editor-limit.png" target="_blank" rel="noopener"><img src="images/editor-limit.png" width="1360" height="850" loading="lazy" alt="The SQL editor shows five matching orders from the first 50 and offers CSV for five rows or Parquet for all rows."></a>
+            <figcaption><strong>CSV · 5 rows</strong> keeps the displayed columns, order and filters. <strong>Parquet · All rows</strong> reruns this SQL, including all 250 orders. It ignores the preview limit and grid filters. A LIMIT in your SQL still applies.</figcaption>
+          </figure>
+          <p>Choose <strong>1000</strong>. The five matches stay visible until you run again. Run and repeat the search in <strong>store</strong> to find all 25 orders. The setting lasts for this tab. Wide previews stop at 150 columns and 30,000 cells.</p>
+        </div>
+        <div class="step">
           <h3>Keep a chart with a saved query</h3>
           <p>How far had you ridden by Saturday? Choose <strong>New → SQL query</strong> and paste this single statement. The last column adds each ride to the running total.</p>
           <pre><code>SELECT weekday, dv_value::INT AS miles,
@@ -1121,7 +1132,7 @@ ORDER BY ride_id</code></pre>
           </ol>
           <figure>
             <a href="images/editor-return.png" target="_blank" rel="noopener"><img src="images/editor-return.png" width="1500" height="1020" loading="lazy" alt="Weekly progress after switching tabs. Line is selected and the miles_so_far chart rises from 30 on Monday to 91 on Sunday."></a>
-            <figcaption>Bar and Line use up to 200 preview rows. Charts for selected SQL and multi-statement results last only in this session. A saved single query can keep its chart settings in the project.</figcaption>
+            <figcaption>Bar and Line use the displayed preview rows. Charts for selected SQL and multi-statement results last only in this session. A saved single query can keep its chart settings in the project.</figcaption>
           </figure>
           <ol start="3">
             <li>Switch to <strong>Table</strong>. Saturday’s ride was 10 miles, bringing the total to 78. Choose <strong>Save → Workspace and SQL drafts → Download project</strong>.</li>

@@ -272,12 +272,20 @@
             </div>
             <div class="runGroup">
               <button id="run" class="primary" aria-keyshortcuts="Control+Enter Meta+Enter Control+Shift+Enter Meta+Shift+Enter">Run</button>
-              <button id="runOptions" aria-label="Run options" aria-expanded="false" aria-controls="runChoices" title="Run options">
+              <button id="runOptions" aria-label="Run options" aria-expanded="false" aria-controls="runChoices" aria-describedby="limitLabel" title="Run options">
+                <span id="limitLabel">Limit 200</span>
                 <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
               </button>
               <div id="runChoices" role="group" aria-label="Query execution" hidden>
                 <button id="allStatements" aria-pressed="true">Run all statements</button>
                 <button id="currentStatement" aria-pressed="false">Run active statement</button>
+                <p>Preview rows on next run</p>
+                <div id="previewLimits" role="group" aria-label="Preview rows">
+                  <button value="50" aria-pressed="false">50</button>
+                  <button value="200" aria-pressed="true">200</button>
+                  <button value="1000" aria-pressed="false">1000</button>
+                </div>
+                <p>This tab only. Wide results may show fewer rows. SQL stays unchanged.</p>
                 <p>Selected SQL takes priority.</p>
                 <p id="statementHint">Ctrl + Shift + Enter runs the current statement once.</p>
               </div>
@@ -367,7 +375,7 @@
         </section>
         <section id="planDetail" aria-label="Selected operator" aria-live="polite" tabindex="0"></section>
       </div>
-      <p class="planNote">Rows out and operator time are measured on this rerun. Estimated Cardinality is the planner’s prediction. This reads local files and checks for a 201st row beyond the preview. Fast steps can show 0 ms.</p>
+      <p class="planNote">Rows out and operator time are measured on this rerun. Estimated Cardinality is the planner’s prediction. This reads local files and uses a fixed limit of 201 rows regardless of your preview setting. Fast steps can show 0 ms.</p>
     </div>
   </dialog>
   <dialog id="dialog" aria-labelledby="title">

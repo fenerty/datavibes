@@ -26,6 +26,8 @@ Keep the active document visible in a Files sidebar with its siblings. Make favo
 
 ## SQL editor and query history
 
+Show the preview limit near Run before execution. A change applies on the next run of this tab and leaves saved SQL alone. Make it clear when additional rows or columns exist, which rows are filtered, and which download reruns a full query. Never suggest a full count when only a preview ran.
+
 Choose a schema per query to use short table or view names. The default keeps explicit two-part references. A schema change never runs SQL. A saved query and a pinned task retain their previous meaning until an explicit save and pin update. Reopen a historical query in its original schema.
 
 Browse tables, views, column names and types beside the query. Insert a reference at the caret, replace a selection, copy a name or open its Catalog details. Preserve the editor and previous results while browsing and make these actions available on touch and by keyboard.

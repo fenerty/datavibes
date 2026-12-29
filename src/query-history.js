@@ -4,7 +4,7 @@ import {parameterBar} from "./parameter-bar.js";
 const limit=100;
 const states=["Finished","Failed","Stopped"];
 const timestamp=new Intl.DateTimeFormat(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit",second:"2-digit"});
-const count=entry=>entry.rows==null?"—":entry.more?"200+":String(entry.rows);
+const count=entry=>entry.rows==null?"—":entry.rows+(entry.more?"+":"");
 const duration=entry=>entry.ms.toLocaleString()+" ms";
 
 // Keep only the submitted text and small diagnostics. Don't retain a result,
@@ -98,7 +98,7 @@ export function queryHistory({open,profile,editor}) {
     if(entry.querySchema)pair("Schema",entry.querySchema);
     pair("Start time",new Date(entry.time).toLocaleString());
     pair("Duration",duration(entry));
-    pair("Rows returned",entry.more?"First 200 shown":count(entry));
+    pair("Rows returned",entry.more?"First "+entry.rows+" shown":count(entry));
     if (entry.types?.length) {
       pair("Parameters",entry.types.map(p=>":"+p.name+" · "+p.type).join(", "))
         .append(node("small","Values omitted from history."));

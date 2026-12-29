@@ -12,6 +12,12 @@ Keep user data local. Never include personal files, working recipes, tokens, or 
 
 Use branches and focused commits. Document architecture changes first and update tests with each behavior change. Record uncertainties. Do not claim checks that did not run.
 
+## Keep tests useful and fast
+
+For behavior changes, find the closest existing coverage before adding tests. Identify what regression could still pass. Prefer a small assertion in that flow, a focused model test or shared setup when it preserves isolation. Keep real browser coverage for interaction, permissions, downloads, recovery and integration boundaries. Consolidate overlap only after accounting for the distinct cases. Never drop a meaningful check to improve timing.
+
+In the PR, briefly note coverage reused or added and any cost worth investigating. Use existing CI timing summaries. Compare similar full runs by both slowest job and total runner time. Investigate sustained growth, repeated setup, retries and uneven jobs when the evidence points there. Follow [test maintenance](CONTRIBUTING.md#test-maintenance). No extra workflow or recurring audit is needed.
+
 ## Release each change through a pull request
 
 1. Start a short-lived feature branch from current `origin/main`. Keep private plans, working data and generated artifacts out of the public branch. Check the diff and run the relevant tests before pushing. Treat a local commit as unfinished delivery.

@@ -5,7 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const {hash, randomUUID} = require("node:crypto");
 const {pathToFileURL} = require("node:url");
-const {chromium} = require("playwright");
+const {testPage} = require("./helpers/browser.cjs");
 const {silverSQL, goldSQL} = require("../src/transforms.js");
 const {sourceSQL, prepareSQL} = require("../src/pipeline-sql.js");
 
@@ -19,16 +19,11 @@ async function workerPage(t) {
   fs.writeFileSync(file, html.replace(script, ""), {flag: "wx"});
   t.after(() => fs.unlinkSync(file));
   const url = pathToFileURL(file).href;
-  const browser = await chromium.launch({
-    chromiumSandbox: true, headless: true, executablePath: process.env.DV_BROWSER || undefined
-  });
-  t.after(() => browser.close());
-  const context = await browser.newContext({offline: true, serviceWorkers: "block"});
+  const page = await testPage(t);
   const unexpected = [];
-  context.on("request", r => {
+  page.context().on("request", r => {
     if (r.url() !== url && !r.url().startsWith("blob:")) unexpected.push(r.url());
   });
-  const page = await context.newPage();
   page.on("pageerror", e => unexpected.push(e.message));
   page.on("console", m => { if (m.type() === "error") unexpected.push(m.text()); });
   await page.goto(url);
@@ -107,7 +102,8 @@ test("offline worker reconciles CSV, views, and full Parquet exports", {timeout:
       const saved = await guided("SELECT * FROM silver.subset ORDER BY miles");
       const filtered = await guided("SELECT 'café; ☀' AS label, ride_id FROM (\n" +
         appended.canonicalSql + "\n) WHERE ride_id = '0203'; /* done; */");
-      const extras = Array.from({length: 155}, (_, i) => i + " AS c" + i).join(", ");
+      const extraColumns = length => Array.from({length}, (_, i) => i + " AS c" + i).join(", ");
+      const extras = extraColumns(155);
       const wideSql = 'SELECT 7 AS "quoted; ""column", ' + extras + ", * FROM silver.checked LIMIT 1";
       const wide = await guided(wideSql);
       const metadata = await checked({op:"describe", sql:wideSql + "; -- end"});
@@ -128,6 +124,31 @@ test("offline worker reconciles CSV, views, and full Parquet exports", {timeout:
       const query = "WITH kept AS (SELECT ride_id, dv_value FROM silver.checked WHERE dv_status='accepted') " +
         "SELECT * FROM kept ORDER BY ride_id";
       const preview = await run(query);
+      // Exercise the editor's lookahead in this worker, then re-import the full
+      // export below. Send just the dimensions of large previews to Node.
+      const scope = async (sql, rowLimit) => {
+        const {rows, more} = await checked({op:"run", sql, interactive:true, rowLimit});
+        return [rows.length, rows[0].length, more];
+      };
+      const sizes = {
+        short:await scope(query, 50),
+        exact:await scope(query + " LIMIT 50", 50),
+        normal:await scope(query, 200),
+        large:await scope("SELECT * FROM range(1001)", 1000),
+        limited:await scope("SELECT " + extraColumns(41) + " FROM range(1001)", 1000),
+        wide:await scope("SELECT " + extras + " FROM range(201)", 1000)
+      };
+      const oversized = await request({op:"run", sql:"SELECT repeat('x', 2001) FROM range(1000)",
+        interactive:true, rowLimit:1000});
+      const nulls = await checked({op:"run", sql:"SELECT NULL::VARCHAR, 'NULL'", interactive:true, rowLimit:50});
+      const invalid = [];
+      for (const options of [
+        {rowLimit:"50"}, {rowLimit:null}, {rowLimit:0}, {rowLimit:201}, {rowLimit:1001},
+        {interactive:false}, {guided:true}, {workflow:true}, {op:"dashboard"}, {op:"notebook"}
+      ]) {
+        const reply = await request({op:"run", sql:"SELECT * FROM gold.total", interactive:true, rowLimit:50, ...options});
+        invalid.push(reply.error);
+      }
       const {bytes} = await checked({op: "export", sql: query});
       const smaller = await checked({op: "export", sql: "SELECT * FROM gold.total"});
       worker.terminate();
@@ -141,7 +162,8 @@ test("offline worker reconciles CSV, views, and full Parquet exports", {timeout:
       const full = await run("SELECT count(*), count(DISTINCT ride_id), min(ride_id), " +
         "max(ride_id), sum(dv_value) FROM bronze.full");
       const small = await run("SELECT * FROM bronze.small");
-      return {boot, summary, counts, exact, rejected, guide, full, small, more: preview.more,
+      return {boot, summary, counts, exact, rejected, guide, full, small, sizes, nulls, invalid,
+        sizeError:oversized.error, more: preview.more,
         length: preview.rows.length, first: preview.rows[0], depends: preview.depends};
     } finally {
       worker.terminate();
@@ -202,6 +224,13 @@ test("offline worker reconciles CSV, views, and full Parquet exports", {timeout:
   assert.equal(result.more, true);
   assert.equal(result.length, 200);
   assert.deepEqual(result.first, ["0001", "1.250000"]);
+  assert.deepEqual(result.sizes, {
+    short:[50,2,true], exact:[50,2,false], normal:[200,2,true],
+    large:[1000,1,true], limited:[731,41,true], wide:[200,150,true]
+  });
+  assert.match(result.sizeError, /preview is too large/);
+  assert.deepEqual(result.nulls.rows, [[null,"NULL"]]);
+  for (const error of result.invalid) assert.match(error, /preview limit/);
   assert.deepEqual(result.full.rows, [[202, 202, "0001", "0202", "252.500000"]]);
   assert.deepEqual(result.small.rows, result.summary.rows);
 });

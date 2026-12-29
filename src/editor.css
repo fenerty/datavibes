@@ -214,19 +214,29 @@
   #querySchema {max-width:128px;padding-inline:4px;font-size:12px}
 }
 .runGroup {display:inline-flex;position:relative;flex:none}
+.workbench:not(.building) #editor .compute {column-gap:8px}
+.workbench:not(.building) .compute #connection {font-size:12px}
 .building .runGroup :is(#runOptions,#runChoices),#run.stop ~ :is(#runOptions,#runChoices) {display:none}
 .workbench:not(.building) #run:not(.stop) {min-width:67px;border-radius:5px 0 0 5px}
-.runGroup #runOptions {display:grid;place-items:center;width:30px;padding:0;background:var(--action);color:var(--on-action);
+.runGroup #runOptions {display:inline-flex;align-items:center;gap:4px;white-space:nowrap;font-size:12px;width:auto;padding-inline:8px;background:var(--action);color:var(--on-action);
   border:1px solid var(--action);border-left-color:color-mix(in srgb,var(--on-action) 36%,var(--action));border-radius:0 5px 5px 0}
 .runGroup #runOptions:is(:hover,[aria-expanded=true]) {background:var(--action-hover)}
 .runGroup button:focus-visible {position:relative;z-index:1}
 #runChoices {position:absolute;z-index:8;top:calc(100% + 4px);left:0;min-width:min(236px,calc(100vw - 68px));
   padding:4px;border:1px solid var(--edge);border-radius:6px;background:var(--surface);box-shadow:0 5px 16px #142c4021}
+#runChoices {max-height:min(65vh,340px);overflow:auto}
 #runChoices button {display:flex;align-items:center;gap:8px;width:100%;border:0;text-align:left;background:transparent;padding:7px 9px}
 #runChoices button:is(:hover,:focus-visible) {background:var(--wash)}
 #runChoices button::before {content:"";width:14px;color:var(--blue);font-weight:700}
 #runChoices button[aria-pressed=true]::before {content:"✓"}
 #runChoices p {font-size:12px;line-height:17px;color:var(--quiet);margin:2px 9px 6px}
+#previewLimits {display:flex;gap:3px;margin:0 6px 6px}
+#runChoices #previewLimits button {justify-content:center;border:1px solid var(--rule);padding:4px}
+#runChoices #previewLimits button::before {display:none}
+#runChoices #previewLimits [aria-pressed=true] {border-color:var(--blue);color:var(--blue);background:var(--wash)}
+.previewDownloads {display:inline-flex;max-width:100%;flex-wrap:wrap;gap:3px}
+.previewDownloads button {border-color:var(--rule);white-space:nowrap}
+.previewDownloads button:disabled {cursor:default}
 #runChoices p:first-of-type {border-top:1px solid var(--rule);margin-top:5px;padding-top:8px}
 
 .workbench:not(.building) #editor .codebox :is(#sql,#lines,#paint) {

@@ -114,7 +114,17 @@ export function resultPane(data,owner,changed,options={}) {
   const csv=button("CSV",()=>download(new Blob([delimited([fields,...shown])],{type:"text/csv;charset=utf-8"}),"preview.csv"));
   csv.title="Download visible preview rows with headers";
   copy.classList.add("previewExport");csv.classList.add("previewExport");
-  tools.append(...(choices.length>1 && !options.pipeline?choices:[]),search,columns,filters.toggle,copy,csv,metrics);
+  tools.append(...(choices.length>1 && !options.pipeline?choices:[]),search,columns,filters.toggle,copy);
+  if (options.fullExport) {
+    const downloads=node("div",null,"previewDownloads previewExport");
+    downloads.setAttribute("role","group");
+    downloads.setAttribute("aria-label","Download results");
+    options.fullExport.textContent="Parquet · All rows";
+    options.fullExport.title="Rerun the executed SQL with all rows and columns. Preview filters and sorting do not apply.";
+    downloads.append(csv,options.fullExport);
+    tools.append(downloads);
+  } else tools.append(csv);
+  tools.append(metrics);
   box.append(tools,filters.bar,notice,body,footer);
   function resetStatus(){
     revision++;
@@ -163,12 +173,19 @@ export function resultPane(data,owner,changed,options={}) {
     else if(editable() && mode!=="Table" && !unique(measure))
       notice.append(node("span","Temporary chart. Give the measure a unique column name to save it."));
     const width=data.columnCount || data.allColumns?.length;
-    const limited=options.fullExport && (shown.length<rows.length || data.more || width>fields.length);
-    metrics.textContent="Preview · "+shown.length+" / "+rows.length+" rows"+(data.more?" (first "+rows.length+")":"")+
-      (width>fields.length?" · "+fields.length+" of "+width+" columns":"");
-    if (limited) {
-      metrics.prepend(node("span","CSV ","fullHint"));
-      metrics.append(node("span"," · Full Parquet","fullHint"));
+    if (options.fullExport) {
+      const filtered=term || filters.snapshot().length;
+      const total=rows.length+(rows.length===1?" row":" rows");
+      const scope=[];
+      if (filtered) scope.push(shown.length+(shown.length===1?" match":" matches")+" in "+(data.more?"first ":"")+total);
+      if (data.more) scope.push("More rows available");
+      if (width>fields.length) scope.push(fields.length+" of "+width+" columns");
+      metrics.textContent=scope.join(" · ");
+      csv.textContent="CSV · "+shown.length+(shown.length===1?" row":" rows");
+      csv.disabled=!shown.length;
+    } else {
+      metrics.textContent="Preview · "+shown.length+" / "+rows.length+" rows"+(data.more?" (first "+rows.length+")":"")+
+        (width>fields.length?" · "+fields.length+" of "+width+" columns":"");
     }
     copy.disabled=!shown.length;
     if (!shown.length) return body.replaceChildren(node("p",rows.length?"No matching rows.":"No rows returned."));

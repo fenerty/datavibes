@@ -86,6 +86,8 @@ const form = dialogs(state,{install,reset,runBatch,snapshot,organizer:()=>object
 let engine, job, result, panel = "editor";
 let recentResults=queryPreviews(),output,controls;
 const singleStatement=new WeakSet();
+const previewLimits=new WeakMap();
+const rowLimit=()=>previewLimits.get(state.drafts[state.active]) ?? 200;
 let retryCaret;
 // The chosen catalog object and the query's lookup schema are independent.
 // Only editor runs inherit a draft scope. Exports and plans replay their own.
@@ -206,6 +208,7 @@ const objects=workspaceObjects(state,{boards,notebook,showPanel,selectDraft,chan
   validateWorkspace:transform=>projectDocument(state.project,state.catalog,identity.stamp(transform(snapshot()))),
   closeQuery(item){
     singleStatement.delete(item);
+    previewLimits.delete(item);
     recentResults.forget(item);
     inputs.forget(item);
     if (item===state.drafts[state.active]) dropResult();
@@ -331,6 +334,13 @@ function markPrevious(message) {
   $("editor").classList.add("previous");
   $("details").textContent="Previous run ↗";
 }
+// Keep a single full-query action. SQL puts it beside CSV; Pipeline also
+// needs it when a chart replaces the table and its preview controls.
+function resetDownloads() {
+  const parquet=$("download");
+  $("resultTools").append(parquet);
+  parquet.textContent="↓ Parquet";
+}
 function dropResult(message="Run to see the results.") {
   $("editor").classList.remove("previous");
   $("previousRun").hidden=true;
@@ -340,6 +350,7 @@ function dropResult(message="Run to see the results.") {
   $("statementTabs").hidden=$("executedInputs").hidden=true;
   $("executedInputs").textContent="";
   $("lesson").hidden = true;
+  resetDownloads();
   $("results").replaceChildren(node("p",message));
   $("resultTools").hidden = $("details").hidden = $("queryPlan").hidden = true;
   $("resultLineage").removeAttribute("title");
@@ -351,8 +362,9 @@ function renderResult(asChart=false,resume) {
   const pipeline=builder.active,shown=result;
   const owner=pipeline || result.selection || result.partial || result.batch?null:state.drafts[state.active];
   controls=pipeline?null:{};
+  if (pipeline) resetDownloads();
   $("results").replaceChildren(pipeline && asChart?chart(result):resultPane(result,owner,saving.changed,{
-    controls,resume,previous,fullExport:!pipeline,pipeline,statuses:result.stats?.statuses,
+    controls,resume,previous,fullExport:pipeline?null:$("download"),pipeline,statuses:result.stats?.statuses,
     addChart:(kind,measure)=>addChart(state,{
       draft:owner,result:shown,kind,measure,current:()=>!previous() && panel==="editor" && result===shown && editor.value===editorText(shown.sql),
       runBatch,hasSessionViews:!!sessionTables().length,stop:()=>job?.close(),destination:()=>objects.destination(),
@@ -376,7 +388,7 @@ function showResult(data,sql,status,presentation) {
   lineage.hidden=!view || relationKind(view)!=="view" || sql!==queryOf(view);
   if (!lineage.hidden) lineage.title="View lineage for "+keyOf(view);
   $("chart").hidden = !builder.active || !measures(data).length || data.rows.length<2;
-  $("metrics").textContent = (data.more?"First 200 rows":data.rows.length+(data.rows.length===1?" row":" rows"))+" · "+data.ms+" ms";
+  $("metrics").textContent = (data.more?"First "+data.rows.length+" rows":data.rows.length+(data.rows.length===1?" row":" rows"))+" · "+data.ms+" ms";
   $("details").hidden = $("queryPlan").hidden = false;
   $("details").textContent = previous()?"Previous run ↗":data.depends.length+" input"+(data.depends.length===1?"":"s")+" ↗";
   if (builder.active) builder.show(data,status);
@@ -650,7 +662,8 @@ async function execute(op="run",sql=editor.value,status,{parameters,record,selec
     const reuseKey=guided?builder.reuseKey:op==="sample" && current()?.columns.length<=32 &&
       selectedView()?.reuse && state.selected;
     const data = await engine.request(reuseKey?{op:"goldPreview",key:reuseKey,sample:op==="sample"}:
-      {op:op==="sample"?"run":op,sql,guided,status,parameters,interactive,querySchema,inspectChecks:builder.inspectChecks});
+      {op:op==="sample"?"run":op,sql,guided,status,parameters,interactive,querySchema,inspectChecks:builder.inspectChecks,
+        ...(interactive && op==="run"?{rowLimit:rowLimit()}:{})});
     if (guided && job===active) data.join=await builder.measure(active);
     if (job!==active) return;
     record?.(data);
@@ -658,7 +671,7 @@ async function execute(op="run",sql=editor.value,status,{parameters,record,selec
       if ($("planGuide").open) profiler.render(data);
     } else if (op==="export") {
       download(data.bytes,"result.parquet");
-      $("metrics").textContent = runScope(result)+(result.more?"First 200 rows · ":"")+"Full Parquet download requested";
+      $("metrics").textContent = runScope(result)+(result.more?"First "+result.rows.length+" rows · ":"")+"Full Parquet download requested";
     } else if (op==="sample") {
       const sample=grid(data.fields,data.rows,data.types);
       $("sample").replaceChildren(sample);
@@ -696,11 +709,12 @@ async function execute(op="run",sql=editor.value,status,{parameters,record,selec
       }
     }
     if (op==="sample") $("sample").replaceChildren();
-    problem(error);
+    problem(op==="export"?Error("Full Parquet export failed. "+error.message):error);
   } finally {
     if (job===active) {
       job = null;
       busy(false,active.closed?"Stopped · Run to reconnect":undefined);
+      if (op==="export" && document.activeElement===document.body) $("download").focus();
       invalidInput?.focus();
     }
   }
@@ -714,7 +728,7 @@ async function runStatements(statements,active,bindings,selection,querySchema) {
     const parameters=names.length?bindings?.filter(p=>names.includes(p.name)):undefined;
     const finish=historyPanel.start(sql,title,parameters,selection,undefined,querySchema);
     try {
-      const data=await active.request({op:"run",sql,parameters,interactive:true,querySchema});
+      const data=await active.request({op:"run",sql,parameters,interactive:true,querySchema,rowLimit:rowLimit()});
       if (job!==active) return;
       finish(data);
       results.push({data:{...data,parameters,selection,batch:true,querySchema},sql});
@@ -752,6 +766,7 @@ function renderStatements(entry,restoring=false) {
     if (!previous() && !(initial && restoring)) locateFailure(error,origin+start);
     const warning=node("p",error.message,"warning");
     warning.setAttribute("role","alert");
+    resetDownloads();
     $("results").replaceChildren(warning);
   }
   tabs.hidden=false;
@@ -1087,12 +1102,31 @@ function selectedSQL() {
 }
 function runLabel() {
   if (builder.active) return "Run";
+  const limit=rowLimit();
+  $("limitLabel").textContent="Limit "+limit;
+  $("runOptions").title="Run options · Preview up to "+limit+" rows";
+  for (const choice of $("previewLimits").children)
+    choice.setAttribute("aria-pressed",String(Number(choice.value)===limit));
   const single=singleStatement.has(state.drafts[state.active]);
   $("allStatements").setAttribute("aria-pressed",String(!single));
   $("currentStatement").setAttribute("aria-pressed",String(single));
   return selectedSQL()?"Run selection":single || retryCaret!==undefined?"Run statement":"Run";
 }
 disclosure($("runOptions"),$("runChoices"));
+$("previewLimits").onkeydown=e=>{
+  if (e.key!=="ArrowLeft" && e.key!=="ArrowRight") return;
+  e.preventDefault();
+  const group=e.currentTarget;
+  const next=e.key==="ArrowRight"?e.target.nextElementSibling || group.firstElementChild:
+    e.target.previousElementSibling || group.lastElementChild;
+  next.focus();
+};
+for (const choice of $("previewLimits").children) choice.onclick=()=>{
+  if (job || builder.active) return;
+  previewLimits.set(state.drafts[state.active],Number(choice.value));
+  editor.focus({preventScroll:true});
+  updateRunLabel();
+};
 for (const id of ["allStatements","currentStatement"]) $(id).onclick=()=>{
   if (job || builder.active) return;
   const draft=state.drafts[state.active];
@@ -1194,10 +1228,10 @@ $("nameResult").onclick=()=>{
   name.select();
 };
 $("details").onclick = () => modal("Query details",
-  node("p","DuckDB "+state.version+" · "+result.ms+" ms · "+(result.more?"First 200 rows":result.rows.length+(result.rows.length===1?" row shown":" rows shown"))+
+  node("p","DuckDB "+state.version+" · "+result.ms+" ms · "+(result.more?"First "+result.rows.length+" rows":result.rows.length+(result.rows.length===1?" row shown":" rows shown"))+
     (result.querySchema?" · Schema "+result.querySchema:"")+
     (result.status?" · Filtered to "+result.status:"")+
-    (result.allColumns?" · "+result.fields.length+" of "+result.allColumns.length+" columns":"")),
+    (result.columnCount || result.allColumns?" · "+result.fields.length+" of "+(result.columnCount || result.allColumns.length)+" columns":"")),
   node("h3","Direct inputs"),node("p",result.depends.join(", ") || "No catalog tables"),
   node("h3",result.status?"Base query before the preview filter":result.scope || (result.selection?"Executed selection":"Executed SQL")),node("pre",result.sql,"readout"),
   node("p",previous()?"These rows belong to a previous run. Run the current SQL to export.":"Parquet export reruns the full query with all columns and their original data types."));
