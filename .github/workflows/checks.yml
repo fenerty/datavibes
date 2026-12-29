@@ -31,7 +31,7 @@ jobs:
           pnpm build
           sha256sum --check "$RUNNER_TEMP/datavibes.sha256"
       - name: Run the worker and browser tests
-        run: pnpm test
+        run: pnpm test:timed
         env:
           DV_BROWSER: /usr/bin/google-chrome
       - name: Save the tested offline file and checksum for release

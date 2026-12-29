@@ -3,15 +3,14 @@ const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
 const {pathToFileURL}=require("node:url");
-const {launch}=require("../cli/runner.cjs");
+const {testPage}=require("./helpers/browser.cjs");
 const {captureParsing,january,february}=require("../scripts/capture-parsing.cjs");
 const {folderPicker}=require("../scripts/capture-folder.cjs");
 
 async function fixture(t){
-  const browser=await launch();
   const errors=[];
-  t.after(async()=>{await browser.close();assert.deepEqual(errors,[]);});
-  const page=await browser.newPage({offline:true,serviceWorkers:"block",viewport:{width:1360,height:850}});
+  const page=await testPage(t,{viewport:{width:1360,height:850}});
+  t.after(()=>assert.deepEqual(errors,[]));
   page.setDefaultTimeout(16000);
   page.on("pageerror",e=>errors.push(e.message));
   page.on("request",r=>{if(/^https?:/.test(r.url())) errors.push(r.url());});

@@ -2,12 +2,11 @@ const test=require("node:test");
 const assert=require("node:assert/strict");
 const fs=require("node:fs"),path=require("node:path");
 const {pathToFileURL}=require("node:url");
-const {chromium}=require("playwright");
+const {testPage}=require("./helpers/browser.cjs");
 
 async function workspace(t){
-  const browser=await chromium.launch({headless:true,chromiumSandbox:true,executablePath:process.env.DV_BROWSER||undefined});
-  const page=await browser.newPage({offline:true,serviceWorkers:"block"}),errors=[];
-  t.after(async()=>{await browser.close();assert.deepEqual(errors,[]);});
+  const page=await testPage(t),errors=[];
+  t.after(()=>assert.deepEqual(errors,[]));
   page.setDefaultTimeout(15000);
   page.on("pageerror",e=>errors.push(e.message));
   page.on("request",r=>{if(/^https?:/.test(r.url())) errors.push("External request");});

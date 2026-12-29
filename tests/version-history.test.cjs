@@ -3,7 +3,7 @@ const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
 const {pathToFileURL}=require("node:url");
-const {chromium}=require("playwright");
+const {testPage}=require("./helpers/browser.cjs");
 const {captureObjects}=require("../scripts/capture-objects.cjs");
 const {versionItems,readArchive,changedSpan,describeSource}=require("../src/version-source.js");
 const {objectIdentity}=require("../src/identity.js");
@@ -79,9 +79,7 @@ test("source history tracks Python edits by cell identity without restoring runt
 });
 
 async function setup(t){
-  const browser=await chromium.launch({headless:true,chromiumSandbox:true,executablePath:process.env.DV_BROWSER||undefined});
-  t.after(()=>browser.close());
-  const page=await browser.newPage({offline:true,serviceWorkers:"block",acceptDownloads:true});
+  const page=await testPage(t,{acceptDownloads:true});
   const errors=[];
   page.setDefaultTimeout(18000);
   page.on("pageerror",e=>errors.push(e.message));
@@ -210,12 +208,41 @@ test("near capacity the newest deletion stays in Trash and Back keeps the select
   assert.ok(!(await databases()).includes("datavibes-versions"));
   await command("Turn on history");
   await command("Turn on");
-  for(let i=1;i<=24;i++){
+  const save=async i=>{
     await command("Save version");
     await dialog.getByLabel("Version name").fill("Checkpoint "+i);
     await command("Save version");
     await dialog.getByRole("button",{name:"Manage"}).waitFor();
-  }
+  };
+  await save(1);
+  await command("Manage");
+  await command("Disconnect");
+
+  // Fill the middle of the history through the real store in this offline
+  // origin. Reconnect to the resulting revision before the last UI save.
+  const script=require("esbuild").buildSync({
+    entryPoints:[path.resolve(__dirname,"../src/version-store.js")],
+    bundle:true,write:false,format:"iife",globalName:"historyStore"
+  }).outputFiles[0].text;
+  await page.evaluate(script);
+  const counts=through=>page.evaluate(async n=>{
+    const [entry]=await historyStore.listHistories();
+    let record=await historyStore.getHistory(entry.key);
+    for(let i=2;i<=n;i++){
+      record=await historyStore.saveVersion(record,{
+        label:"Checkpoint "+i,pinned:true,items:record.versions[0].items
+      });
+    }
+    const {versions}=await historyStore.getHistory(entry.key);
+    return [versions.length,versions.filter(v=>v.pinned).length,versions[0].label];
+  },through);
+  assert.deepEqual(await counts(23),[24,23,"Checkpoint 23"]);
+  await command("Open history");
+  await dialog.locator(".versionList button").first().click();
+  await command("Reconnect");
+  await command("Reconnect");
+  await save(24);
+  assert.deepEqual(await counts(0),[25,24,"Checkpoint 24"]);
   await close();
   await page.click("#createObject");
   await page.locator("#objectBrowser").getByRole("button",{name:"Query",exact:true}).click();

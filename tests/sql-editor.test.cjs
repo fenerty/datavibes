@@ -2,13 +2,12 @@ const test=require("node:test");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
-const {chromium}=require("playwright");
+const {testPage}=require("./helpers/browser.cjs");
 
 async function session(t) {
-  const browser=await chromium.launch({headless:true,chromiumSandbox:true,executablePath:process.env.DV_BROWSER||undefined});
   const errors=[];
-  t.after(async()=>{await browser.close();assert.deepEqual(errors,[]);});
-  const page=await browser.newPage({serviceWorkers:"block",offline:true});
+  const page=await testPage(t);
+  t.after(()=>assert.deepEqual(errors,[]));
   page.on("pageerror",e=>errors.push(e.message));
   const url="https://datavibes.apf.fyi/app/";
   await page.route(/^https?:/,route=>{
@@ -481,7 +480,14 @@ test("Stop records a cancellation and the next 100 explicit runs evict it in ord
       input.value="SELECT "+i;
       input.dispatchEvent(new Event("input",{bubbles:true}));
       run.click();
-      while (input.readOnly) await new Promise(requestAnimationFrame);
+      if(input.readOnly)await new Promise(resolve=>{
+        const observer=new MutationObserver(()=>{
+          if(input.readOnly)return;
+          observer.disconnect();
+          resolve();
+        });
+        observer.observe(input,{attributes:true,attributeFilter:["readonly"]});
+      });
     }
   });
   await page.click("#historyNav");

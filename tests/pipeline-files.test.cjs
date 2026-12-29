@@ -3,7 +3,7 @@ const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
 const {pathToFileURL}=require("node:url");
-const {chromium}=require("playwright");
+const {testPage}=require("./helpers/browser.cjs");
 const {parseRecipe,projectDocument}=require("../src/project.js");
 
 const csv=(name,text)=>({name,mimeType:"text/csv",buffer:Buffer.from(text)});
@@ -31,10 +31,9 @@ test("standalone renamed fields require version 12, with or without the workspac
 });
 
 async function open(t,files,{preview=false}={}) {
-  const browser=await chromium.launch({headless:true,chromiumSandbox:true,executablePath:process.env.DV_BROWSER||undefined});
   const errors=[];
-  t.after(async()=>{await browser.close();assert.deepEqual(errors,[]);});
-  const page=await browser.newPage({offline:true,serviceWorkers:"block"});
+  const page=await testPage(t);
+  t.after(()=>assert.deepEqual(errors,[]));
   const url=pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href;
   page.setDefaultTimeout(18000);
   page.on("pageerror",e=>errors.push(e.message));
