@@ -3,12 +3,12 @@ const assert=require("node:assert/strict");
 const path=require("node:path");
 const fs=require("node:fs");
 const {pathToFileURL}=require("node:url");
-const {launch}=require("../cli/runner.cjs");
+const {testPage}=require("./helpers/browser.cjs");
 
 async function setup(t,viewport={width:1360,height:850}) {
-  const browser=await launch(),issues=[];
-  t.after(async()=>{await browser.close();assert.deepEqual(issues,[]);});
-  const page=await browser.newPage({offline:true,serviceWorkers:"block",viewport});
+  const issues=[];
+  const page=await testPage(t,{viewport});
+  t.after(()=>assert.deepEqual(issues,[]));
   page.setDefaultTimeout(18000);
   page.on("pageerror",e=>issues.push(e.message));
   page.on("request",r=>{if (/^https?:/.test(r.url())) issues.push(r.url());});

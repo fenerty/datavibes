@@ -42,6 +42,10 @@ The existing Pages test checks public files, links, and image loading. It never 
 
 Run the [build and browser tests](README.md#development) with Node 24. CI uses a frozen lockfile, disabled install scripts, read-only repository permissions, and two builds with a hash comparison. The tests cover synthetic inputs only. Do not upload real workspaces or raw user errors to CI.
 
+Use `pnpm test:timed` to run the same suite with a summary of the slowest files. The summary adds top-level test time within each file. Files can overlap, so use the test runner's total duration for elapsed time. Compare the same inputs and concurrency, check the test names and skips, and reproduce representative regressions on disposable copies before accepting a speedup.
+
+For ordinary UI tests, `tests/helpers/browser.cjs` shares one sandboxed browser process per file. Each call creates an offline context and registers teardown on the test. Never reuse a page, storage, routes or workers across tests. Keep tests of browser lifecycle, permissions and profile recovery on dedicated launches. When repeated setup is costly, exercise the real storage or engine boundary directly between representative UI actions and assert the resulting state.
+
 To reproduce the optional public checks, use the [dataset guide](docs/DATASETS.md). Place the January 2024 green taxi Parquet, household appliance CSV, and extracted Jersey City ride CSV in the ignored `.work/examples/` directory. Name them `taxi.parquet`, `energy.csv`, and `rides.csv`. Optionally add January 2024 yellow taxis as `yellow.parquet`. Run `node tests/public-data.cjs` with `DV_BROWSER` set. This uses the real importer and the guide’s SQL in a browser context with networking disabled.
 
 Before releasing, inspect the network panel during import, queries, errors, exports, and reset with synthetic markers. Verify reload and history restoration. Check Chrome and Edge, another browser engine, keyboard use, and a physical narrow device. Record browser versions, artifact hash, known gaps, and dependency review. A pull request passing CI is only one part of this process.

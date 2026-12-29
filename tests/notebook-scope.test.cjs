@@ -2,12 +2,12 @@ const test=require("node:test");
 const assert=require("node:assert/strict");
 const path=require("node:path");
 const {pathToFileURL}=require("node:url");
-const {launch}=require("../cli/runner.cjs");
+const {testPage}=require("./helpers/browser.cjs");
 
 async function notebook(t){
-  const browser=await launch(),errors=[];
-  t.after(async()=>{await browser.close();assert.deepEqual(errors,[]);});
-  const page=await browser.newPage({offline:true,serviceWorkers:"block"});
+  const errors=[];
+  const page=await testPage(t);
+  t.after(()=>assert.deepEqual(errors,[]));
   page.setDefaultTimeout(15000);
   page.on("pageerror",e=>errors.push(e.message));
   page.on("request",r=>{if(/^https?:/.test(r.url())) errors.push("Unexpected network request");});

@@ -3,12 +3,10 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const {pathToFileURL} = require("node:url");
-const {chromium} = require("playwright");
+const {testPage}=require("./helpers/browser.cjs");
 
 async function workspace(t) {
-  const browser = await chromium.launch({headless:true,chromiumSandbox:true,executablePath:process.env.DV_BROWSER || undefined});
-  t.after(()=>browser.close());
-  const page = await browser.newPage({offline:true,serviceWorkers:"block",acceptDownloads:true});
+  const page = await testPage(t,{acceptDownloads:true});
   const unexpected = [];
   page.setDefaultTimeout(15000);
   page.on("pageerror",e=>unexpected.push(e.message));
