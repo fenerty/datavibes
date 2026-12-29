@@ -29,6 +29,7 @@
   overflow-wrap:anywhere; font:600 13px/17px var(--ui);
 }
 .jobNodeType,.jobNode .jobState {display:flex;align-items:center;gap:5px;font:500 12px/17px var(--ui)}
+.jobNode .jobState.longCondition {font-size:11px}
 .jobNode .jobState:is(.succeeded,.failed)::before {
   content:""; position:absolute; inset:0 0 auto; height:4px;
   border-radius:5px 5px 0 0; background:currentColor;

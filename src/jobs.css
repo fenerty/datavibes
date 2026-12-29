@@ -73,6 +73,7 @@
 .jobTrack {height:6px;width:52%;border-radius:2px;background:var(--wash);overflow:hidden}
 .jobBar {display:block;height:100%;background:var(--action);border-radius:2px}
 .jobBar.failed {background:var(--rust)}
+.jobBar.canceled {background:var(--quiet)}
 .jobInspector {border-left:1px solid var(--rule);padding-left:var(--jobPad);overflow:auto;max-height:clamp(285px,52vh,560px);scrollbar-width:thin}
 .jobInspector h3 {margin:3px 0 12px}
 .jobInspector>strong {display:block;font-size:14px;margin-bottom:4px}

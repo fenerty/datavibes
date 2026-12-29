@@ -1,0 +1,19 @@
+// Stable details distinguish new outcomes in the existing history format.
+// Only use these labels for display. Saved records never control execution.
+export const allExcludedDetail="All upstream tasks were excluded.";
+export const excludedDetail="The failure condition was not met.";
+export const upstreamFailedDetail="An upstream failure prevented the run condition from being met.";
+export const canceledDetail="Execution stopped before completion.";
+
+export const canceledRunDetail="Saved job stopped before completion.";
+
+export function workflowOutcome(task){
+  // A stop before the first task produces a run-level failure without a task ID.
+  if(task.status==="failed" && task.detail===(task.taskId?canceledDetail:canceledRunDetail)) return "canceled";
+  if(!task.taskId) return task.status;
+  if(task.status==="skipped"){
+    if(task.detail===allExcludedDetail || task.detail===excludedDetail) return "excluded";
+    if(task.detail===upstreamFailedDetail) return "upstreamFailed";
+  }
+  return task.status;
+}

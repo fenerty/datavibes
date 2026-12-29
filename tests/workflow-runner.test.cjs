@@ -3,6 +3,7 @@ const assert=require("node:assert/strict");
 const {randomUUID}=require("node:crypto");
 const {workflowSources}=require("../src/workflow-model.js");
 const {executeWorkflow,workflowRepair}=require("../src/workflow-runner.js");
+const {workflowOutcome}=require("../src/workflow-outcome.js");
 const {startRun,readJobs}=require("../src/job-model.js");
 const {reusedDetail}=require("../src/job-repair.js");
 
@@ -58,8 +59,82 @@ async function fixture(){
     assert.deepEqual(readJobs({checks:[],runs:[row]}).runs,[row]);
     return {...result,row,byKind:kind=>row.tasks.find(t=>t.kind===kind)};
   };
-  return {data,gate,query,diagnostics,scan,report,checkTask,audit};
+  return {data,gate,query,diagnostics,scan,report,checkTask,audit,task};
 }
+
+test("a failure-only branch excludes its own cleanup but permits a shared report",async()=>{
+  const {data,task,scan}=await fixture();
+  const handler=task("sql",[scan],{name:"Handle failure",condition:"failed"});
+  const cleanup=task("sql",[handler],{name:"Cleanup",condition:"done"});
+  const shared=task("sql",[scan,handler],{name:"Shared report"});
+  data.parameters=[];
+  data.workflow.tasks=[scan,handler,cleanup,shared];
+  const result=await data.run();
+  assert.equal(result.ok,true);
+  assert.deepEqual(result.row.tasks.map(workflowOutcome),["succeeded","excluded","excluded","succeeded"]);
+  assert.deepEqual(result.row.tasks.map(t=>t.attempts),[1,0,0,1]);
+  assert.deepEqual(data.calls.map(c=>c.op),["scan","scan"]);
+  assert.equal(result.row.tasks[1].detail,"The failure condition was not met.");
+  assert.equal(result.row.tasks[2].detail,"All upstream tasks were excluded.");
+
+  const request=data.request;
+  let first=true;
+  data.request=message=>{
+    if(first){first=false;throw Error("Missing file");}
+    return request(message);
+  };
+  const failed=await data.run();
+  assert.deepEqual(failed.row.tasks.map(workflowOutcome),["failed","succeeded","succeeded","upstreamFailed"]);
+  const repair=await data.run(failed.baseline);
+  assert.equal(repair.ok,true);
+  assert.deepEqual(repair.row.tasks.map(workflowOutcome),result.row.tasks.map(workflowOutcome));
+});
+
+test("all six run conditions evaluate resolved dependencies including blocked and excluded tasks",async()=>{
+  const conditions=["success","anySuccess","noneFailed","done","failed","allFailed"];
+  const cases=[
+    [["pass"],["success","anySuccess","noneFailed","done"]],
+    [["fail"],["done","failed","allFailed"]],
+    [["pass","fail"],["anySuccess","done","failed"]],
+    [["blocked"],["done","failed","allFailed"]],
+    [["fail","blocked"],["done","failed","allFailed"]],
+    [["excluded","pass"],["success","anySuccess","noneFailed","done"]],
+    [["excluded","fail"],["anySuccess","done","failed"]],
+    [["excluded","blocked"],["anySuccess","done","failed"]],
+    [["excluded","cascade"],[]]
+  ];
+  for(const [parents,runs] of cases){
+    const {data,task,scan,gate}=await fixture();
+    const excluded=task("sql",[scan],{name:"Excluded",condition:"failed"});
+    const cascade=task("sql",[excluded],{name:"Cascade",condition:"done"});
+    const blocked=task("sql",[gate],{name:"Blocked"});
+    const tasks={pass:scan,fail:gate,excluded,cascade,blocked};
+    const after=parents.map(key=>tasks[key]);
+    const children=conditions.map(condition=>task("sql",after,{name:condition,condition}));
+    data.parameters=[];
+    data.workflow.tasks=[...Object.values(tasks),...children];
+    const {row}=await data.run();
+    for(const condition of conditions){
+      const item=row.tasks.find(t=>t.name===condition);
+      const excluded=!runs.length || condition==="failed" || condition==="allFailed";
+      const expected=runs.includes(condition)?"succeeded":excluded?"excluded":"upstreamFailed";
+      const label=parents.join(" + ")+" / "+condition;
+      assert.equal(workflowOutcome(item),expected,label);
+      assert.equal(item.attempts,runs.includes(condition)?1:0,label);
+      if(!runs.includes(condition)) assert.equal(item.status,"skipped",label);
+    }
+  }
+});
+
+test("historical skips, reused successes and ordinary workspace records retain their own labels",()=>{
+  const taskId=randomUUID();
+  for(const detail of ["No upstream task failed.","An upstream task did not succeed.",reusedDetail]){
+    assert.equal(workflowOutcome({taskId,status:"skipped",detail}),"skipped");
+  }
+  assert.equal(workflowOutcome({status:"skipped",detail:"All upstream tasks were excluded."}),"skipped");
+  assert.equal(workflowOutcome({status:"failed",detail:"Execution stopped before completion."}),"failed");
+  assert.equal(workflowOutcome({taskId,status:"failed",detail:"All upstream tasks were excluded."}),"failed");
+});
 
 test("explicit branches gate a dashboard while diagnostics continue, with typed execution evidence",async()=>{
   const {data,gate,report,diagnostics,checkTask,audit}=await fixture();
@@ -88,7 +163,7 @@ test("explicit branches gate a dashboard while diagnostics continue, with typed 
   assert.equal(repair.baseline,null);
   assert.equal(repair.byKind("query").detail,reusedDetail);
   assert.deepEqual(repair.byKind("query").reads,[]);
-  assert.equal(repair.byKind("notebook").detail,"No upstream task failed.");
+  assert.equal(workflowOutcome(repair.byKind("notebook")),"excluded");
   assert.equal(repair.byKind("dashboard").status,"succeeded");
   assert.deepEqual(repair.byKind("dashboard").reads,["gold.daily"]);
   assert.equal(repair.byKind("check").status,"succeeded");
@@ -209,6 +284,8 @@ test("invalid parameters and Stop cannot leave an eligible success or trigger mo
   await assert.rejects(executeWorkflow({...data,report:t=>tasks.push(t)}),/stopped/);
   assert.equal(tasks.length,1);
   assert.equal(tasks[0].status,"failed");
+  assert.equal(workflowOutcome(tasks[0]),"canceled");
+  assert.equal(workflowOutcome({status:"failed",detail:"Saved job stopped before completion."}),"canceled");
   assert.equal(tasks[0].attempts,1);
 });
 

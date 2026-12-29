@@ -6,6 +6,10 @@ const text=value=>typeof value==="string" && value.trim() && value.length<=80 &&
 const normalized=value=>value.trim().normalize("NFC").toLowerCase();
 const key=({layer,name})=>layer+"."+name;
 const kinds=["query","notebook","sql","quality","check","dashboard"];
+export const conditions=Object.freeze({
+  success:"All succeeded",anySuccess:"At least one succeeded",noneFailed:"None failed",
+  done:"All done",failed:"At least one failed",allFailed:"All failed"
+});
 
 function record(value,keys){
   if(!value || typeof value!=="object" || Array.isArray(value) || Object.keys(value).some(k=>!keys.includes(k)))
@@ -22,8 +26,10 @@ function readTask(value){
     throw Error("Review and pin the current source revision.");
   if(!Array.isArray(after) || after.length>31 || !after.every(id) || after.length!==new Set(after).size)
     throw Error("Choose distinct task dependencies.");
-  if(!["success","done","failed"].includes(condition) || (condition==="failed" && !after.length))
-    throw Error("Choose a run condition. A failure branch needs an upstream task.");
+  if(typeof condition!=="string" || !Object.hasOwn(conditions,condition))
+    throw Error("Choose a supported run condition.");
+  if(!after.length && condition!=="success" && condition!=="done")
+    throw Error("Choose an upstream task for "+conditions[condition]+".");
   if(!Number.isInteger(retries) || retries<0 || retries>2 || !Number.isInteger(delayMs) || delayMs<0 || delayMs>5000)
     throw Error("Use up to 2 retries and a delay of 0 to 5,000 milliseconds.");
   if((retries || delayMs) && !["query","notebook","sql"].includes(kind))

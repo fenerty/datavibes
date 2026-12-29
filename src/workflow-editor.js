@@ -1,10 +1,9 @@
 import {action,button,dismiss,field,modal,node,problem,select,textbox} from "./ui.js";
 import {jobGraph} from "./job-graph.js";
-import {workflowInputs} from "./workflow-model.js";
+import {conditions,workflowInputs} from "./workflow-model.js";
 import {validateValue} from "./parameters.js";
 
 export const kinds={query:"SQL query",notebook:"SQL notebook",sql:"Table scan",quality:"Quality checks",check:"SQL assertion",dashboard:"Dashboard"};
-const conditions={success:"All succeeded",done:"All done",failed:"At least one failed"};
 const hint=text=>node("p",text,"jobHint");
 const group=(cls,...children)=>{
   const div=node("div",null,cls);
@@ -267,6 +266,8 @@ export function reviewWorkflow(job,sources,plan,start,edit){
   review.append(node("h3",job.name),hint(plan?
     plan.rerun.length+" to rerun · "+plan.reuse.length+" to reuse. Enter the original values. Files will be verified again.":
     "Review the saved sources. Draft queries stay out. Parameter values are used only for this run."));
+  if(job.tasks.some(t=>t.after?.length))
+    review.append(hint("Run if applies to all jobs, including older projects. Tasks with only excluded dependencies are excluded. With other dependencies, exclusions count as successes. Upstream failures count as failures."));
   if(job.tasks.some(t=>t.kind==="query" || t.kind==="notebook"))
     review.append(hint("Queries and SQL cells check all returned rows and columns. SQL limits still apply. Results stay out of run history."));
   for(const t of job.tasks){

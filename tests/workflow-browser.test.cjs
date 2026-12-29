@@ -82,6 +82,7 @@ test("two local jobs preserve task identity, reject stale pins and never reopen 
   assert.equal(await page.locator("#runNow").isDisabled(),true);
   await button(inspector,"Cancel").click();
   await page.click("#runNow:enabled");
+  await dialog.getByText(/only excluded dependencies/).waitFor();
   const input=dialog.locator(".wfRun input");
   await input.waitFor();
   assert.match(await dialog.locator(".wfSource pre").first().textContent(),/missing_field/);
@@ -94,7 +95,7 @@ test("two local jobs preserve task identity, reject stale pins and never reopen 
   await started(1);
   await matrix.getByRole("button",{name:/Read rides.*Failed/}).waitFor();
   await matrix.getByRole("button",{name:/Show examples.*Succeeded/}).waitFor();
-  await matrix.getByRole("button",{name:/Verify Gold.*Skipped/}).waitFor();
+  await matrix.getByRole("button",{name:/Verify Gold.*Upstream failed/}).waitFor();
 
   // Save the correction, then leave a different invalid, unsaved edit.
   await page.click("#workspaceNav");
@@ -121,6 +122,7 @@ test("two local jobs preserve task identity, reject stale pins and never reopen 
   await started(2);
   await matrix.getByRole("button",{name:/Source check.*Reused/}).waitFor();
   await matrix.getByRole("button",{name:/Read rides.*Succeeded/}).waitFor();
+  await matrix.getByRole("button",{name:/Show examples.*Excluded/}).waitFor();
 
   for(let i=3;i<=5;i++){
     await page.click("#runNow");
@@ -160,6 +162,8 @@ test("two local jobs preserve task identity, reject stale pins and never reopen 
   await dialog.waitFor({state:"hidden"});
   await jobChoice.selectOption({label:"Monthly rides"});
   await started(5);
+  await matrix.getByRole("button",{name:/Verify Gold.*Upstream failed/}).waitFor();
+  assert.equal(await matrix.getByRole("button",{name:/Show examples.*Excluded/}).count(),4);
   await matrix.getByRole("button",{name:/Read rides.*Failed/}).click();
   await action("Repair run");
   await dialog.getByText("Repair unavailable",{exact:true}).waitFor();

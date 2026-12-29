@@ -110,6 +110,21 @@ test("v21 preserves active and parked draft aliases and custom SQL alongside v19
   }
 });
 
+test("version 22 jobs can coexist with parked summary lists without weakening version 21",()=>{
+  const first={id:crypto.randomUUID(),name:"Source",kind:"sql",target:"bronze.orders",revision:"a".repeat(64)};
+  const next={...first,id:crypto.randomUUID(),name:"Review",after:[first.id],condition:"anySuccess"};
+  const jobs={checks:[],runs:[],workflows:[{id:crypto.randomUUID(),name:"Review",tasks:[first,next]}]};
+  const w=workspace({aggregates:[sum,count]},true);
+  const spec=recipe({...project,jobs},[orders],w);
+  assert.equal(spec.version,22);
+  assert.deepEqual(parse(spec),spec);
+  assert.throws(()=>parse({...spec,version:21}),/version 22/);
+  next.condition="done";
+  const old=recipe({...project,jobs},[orders],w);
+  assert.equal(old.version,21);
+  assert.deepEqual(parse(old),old);
+});
+
 test("strict list bounds and mutual exclusion preserve older single-operation projects",()=>{
   const legacy={operation:"count",measure:""};
   const old=recipe(project,[orders],workspace(legacy));

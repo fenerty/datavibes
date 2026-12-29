@@ -52,7 +52,7 @@ async function captureWorkflows({page,shot,open}){
     await host.locator(".wfMatrix thead button").nth(i).waitFor();
   }
   const states=await host.locator(".wfMatrix tbody tr td:last-child button").evaluateAll(els=>els.map(el=>el.className));
-  assert.deepEqual(states,["succeeded","failed","skipped","succeeded"]);
+  assert.deepEqual(states,["succeeded","failed","upstreamFailed","succeeded"]);
   await host.locator(".wfMatrix tbody tr:nth-child(2) td:last-child button").click();
   assert.match(await host.locator(".jobInspector").innerText(),/Statement 1 failed/);
   await shot("jobs-matrix");
