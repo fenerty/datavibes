@@ -34,7 +34,8 @@ import { hasDatasetDraft } from "./dashboard-datasets.js";
 import { dashboards } from "./dashboards.js";
 import { catalogMatches, catalogNavigation } from "./catalog-navigation.js";
 import { runProfile } from "./catalog-profile.js";
-import { renderCatalog } from "./catalog-ui.js";
+import { relationIcon, renderCatalog } from "./catalog-ui.js";
+import { relationKind, schemaNames, schemaSQL } from "./schemas.js";
 import { validateAnnotations, runQuality } from "./catalog-model.js";
 import { validateBoards } from "./dashboard-model.js";
 import { bindDatasets } from "./dashboard-data.js";
@@ -208,12 +209,11 @@ const jobs=createJobs(state,{local,openSource:objects.openSource,snapshot,identi
   stop(){attempts.stop();job?.close();},choose,openQuery,
   openQuality,
   load:()=>openHistory(state,()=>{jobs.show();saving.changed();})});
-const titleCase = word => word[0].toUpperCase()+word.slice(1);
 
 function snapshot() {
   const series=builder.active && result && $("results").querySelector(".measure select");
   return identity.stamp({...builder.snapshot(),boards:state.boards,panel:builder.active?"pipeline":panel==="history"?"editor":panel==="profile"?"columns":
-    panel==="dashboard" && !state.boards?"editor":panel,
+    (panel==="dashboard" && !state.boards || panel==="columns" && !current())?"editor":panel,
     selected:state.selected,drafts:state.drafts,active:state.active,notebook:notebook.snapshot(),organizer:objects.snapshot(),bookmarks:objects.bookmarks(),
     chart:series?result.fields[Number(series.value)]:null,status:result?.status??null});
 }
@@ -257,7 +257,7 @@ function busy(active, message) {
   $("sqlHelp").disabled=$("findSQL").disabled=active;
   if (active) {dismissCompletion();finder.close();}
   $("openTabs").inert=$("objectBrowser").inert=active;
-  $("fileTree").inert=$("toggleFiles").disabled=active;
+  $("fileTree").inert=$("toggleFiles").disabled=$("createSchema").disabled=active;
   for (const element of document.querySelectorAll("#home, nav button, #queryStatus, #saveQuery, #compareQuery, #tree button, #examples, #reset, #queryTable, #saveView, #download, #import, #refresh, #saveProject, #saveStatus, #reviewCopies, #searchAll, #layerBadge, #inspect button:not([role=tab][aria-selected=true]), #about, #actions button, #close"))
     element.disabled = active;
   editor.readOnly = active;
@@ -337,7 +337,7 @@ function showResult(data,sql,status,presentation) {
   // changed while the result stayed open in the editor.
   const view=!builder.active && data.depends.length===1 && table(data.depends[0]);
   const lineage=$("resultLineage");
-  lineage.hidden=!view || view.layer==="bronze" || sql!==queryOf(view);
+  lineage.hidden=!view || relationKind(view)!=="view" || sql!==queryOf(view);
   if (!lineage.hidden) lineage.title="View lineage for "+keyOf(view);
   $("chart").hidden = !builder.active || !measures(data).length || data.rows.length<2;
   $("metrics").textContent = (data.more?"First 200 rows":data.rows.length+(data.rows.length===1?" row":" rows"))+" · "+data.ms+" ms";
@@ -715,31 +715,49 @@ function renderStatements(entry,restoring=false) {
   select(entry.index,true);
 }
 
-function drawCatalog() {
+function createSchema() {
+  form.createSchema((next,schema)=>{
+    // Empty schemas have no readable objects. Validate the saved project
+    // without restarting the worker or discarding previews and session views.
+    projectDocument(next,state.catalog,snapshot());
+    state.project.schemas=next.schemas;
+    dismiss();
+    $("browse").setAttribute("aria-expanded","true");
+    $("find").value="";
+    drawCatalog(schema);
+    saving.changed(true);
+    $("tree").querySelector('[data-schema="'+schema+'"] summary').focus();
+  });
+}
+
+function drawCatalog(expand) {
   const find = $("find").value.trim().toLowerCase();
   const entries = catalogMatches(state,find);
   const tree = $("tree");
   tree.replaceChildren();
-  $("count").textContent = state.catalog.length+" table"+(state.catalog.length===1?"":"s");
-  for (const layer of ["bronze","silver","gold"]) {
-    const group = node("details",null,layer);
+  $("count").textContent=entries.length;
+  $("count").title=entries.length+(entries.length===1?" object":" objects");
+  for (const layer of schemaNames(state.project)) {
     const matches = entries.filter(({t})=>t.layer===layer);
-    const heading = node("summary",titleCase(layer));
+    if (find && !matches.length && !layer.includes(find)) continue;
+    const group = node("details");
+    group.dataset.schema=layer;
+    if (["bronze","silver","gold"].includes(layer)) group.className=layer;
+    const heading = node("summary",layer);
     heading.append(node("span",matches.length));
-    group.open = true;
+    group.open=!!matches.length || !!find || expand===layer;
     group.append(heading);
-    if (!matches.length) {
-      const empty = {bronze:"Import original files.",silver:"Save cleaned records.",gold:"Save a summary."};
-      group.append(node("p",find?"No matches":empty[layer],"layerHint"));
-    }
+    if (!matches.length) group.append(node("p","No tables or views","layerHint"));
     for (const {t:item,column,hint} of matches) {
       const b = button(item.name,()=>choose(keyOf(item),column));
+      b.prepend(relationIcon(item));
+      b.title=(relationKind(item)==="table"?"Table":"View")+" · "+keyOf(item);
       if (hint) b.append(node("small",hint));
       const failures=state.quality.filter(q=>q.table===keyOf(item) && !q.passed);
       if (failures.length) {
         const mark=node("span","!","qualityWarning");
         mark.setAttribute("aria-hidden","true");
-        b.title=failures.length+" failed expectation"+(failures.length===1?"":"s")+" · See Quality";
+        b.title+=" · "+failures.length+" failed expectation"+(failures.length===1?"":"s")+" · See Quality";
         b.append(mark);
       }
       if (state.selected===keyOf(item)) b.setAttribute("aria-current","true");
@@ -747,19 +765,23 @@ function drawCatalog() {
     }
     tree.append(group);
   }
+  if (!tree.childElementCount) tree.append(node("p","No matches","catalogHint"));
   $("refresh").hidden=!!state.project.demo || !state.project.sources.length;
   $("refresh").setAttribute("aria-label",$("refresh").title=state.project.folder?"Refresh folder":"Refresh files");
   saving.sessionLabel();
-  $("path").replaceChildren(node("span","local"));
+  $("path").replaceChildren();
   const t = current();
   if (t) {
     $("path").append(node("span",t.layer),node("strong",t.name));
-    $("layerBadge").textContent = titleCase(t.layer);
-    $("layerBadge").className = t.layer;
+    const kind=relationKind(t);
+    $("layerBadge").textContent = kind==="view"?"View":"Table";
+    $("layerBadge").title="Inspect "+kind+" lineage";
+    $("queryTable").textContent="Query "+kind;
   } else $("path").append(node("strong","New workspace"));
   $("layerBadge").hidden = !t;
+  if (!t) $("queryTable").textContent="Query table";
   $("queryTable").disabled = !t || !!job;
-  if ($("fileTree").hidden) $("browse").textContent = t?"Catalog · "+state.selected:"Browse tables";
+  if ($("fileTree").hidden) $("browse").textContent = t?"Catalog · "+state.selected:"Browse catalog";
 }
 function choose(key,column) {
   const isTab=["sample","profile","quality","lineage"].includes(panel);
@@ -769,7 +791,7 @@ function showPanel(name,deferred=false,column,rule) {
   retryCaret=undefined;
   if (job) return;
   const t = current();
-  if (!["editor","dashboard","jobs","notebook","workspace","history"].includes(name) && !t) return form.importFiles();
+  if (!["editor","dashboard","jobs","notebook","workspace","history","columns"].includes(name) && !t) return form.importFiles();
   dismissCompletion();
   finder.close();
   if (panel==="editor" && name!=="editor") rememberView();
@@ -822,7 +844,13 @@ function showPanel(name,deferred=false,column,rule) {
     updateRunLabel();
     return;
   }
-  const source = state.project.sources.find(s=>t.layer==="bronze" && s.name===t.name);
+  if (!t) {
+    inspect.append(node("h2","Local catalog"),
+      node("p","Create a schema to organize views or import files to add tables.","catalogHint"),
+      button("Create schema",createSchema),button("Import files",()=>form.importFiles()));
+    return;
+  }
+  const source = relationKind(t)==="table" && state.project.sources.find(s=>s.name===t.name);
   const view = selectedView();
   renderCatalog({
     state,inspect,t,source,view,panel,openQuery,...explorer.context(panel,column,rule),
@@ -840,7 +868,7 @@ function showPanel(name,deferred=false,column,rule) {
         let sql=queryOf(t).slice(0,-1);
         if (t.columns.length>150 && t.columns.findIndex(([c])=>c===sampleColumn)>=10) {
           const names=[sampleColumn,...t.columns.slice(0,9).map(([c])=>c)];
-          sql="SELECT "+names.map(quoted).join(", ")+" FROM "+t.layer+"."+quoted(t.name);
+          sql="SELECT "+names.map(quoted).join(", ")+" FROM "+schemaSQL(t.layer)+"."+quoted(t.name);
         }
         execute("sample",sql+"\nLIMIT 5",undefined,{sampleColumn});
       }
@@ -898,7 +926,8 @@ function removeRelation(source,view) {
   const annotations=state.project.annotations.filter(a=>a.table!==key);
   const warning=annotations.length!==state.project.annotations.length?
     " Its descriptions, tags, and expectations will also be removed.":"";
-  modal("Remove "+key+"?",node("p","Original files stay on disk. Pipelines that need this table lose their visual settings."+warning));
+  const detail=view?"This deletes the saved view definition.":"Original files stay on disk.";
+  modal("Remove "+key+"?",node("p",detail+" Pipelines that need this "+(view?"view":"table")+" lose their visual settings."+warning));
   $("actions").append(button("Remove",async()=>{
     try {
       await install({...state.project,annotations,sources:state.project.sources.filter(s=>s!==source),
@@ -922,7 +951,7 @@ function selectDraft(index,run=false) {
   state.active = index;
   editor.scrollTop = editor.scrollLeft = 0;
   $("context").textContent = draft.parameters?"Enter the parameter values and run the query. Values stay in this tab.":
-    draft.note || "Edit the query, run it, then save a view in Silver or Gold.";
+    draft.note || "Edit the query, run it, then save a view in a schema.";
   $("saveView").disabled = !draft.sql.trim();
   drawCatalog();
   showPanel("editor");
@@ -958,9 +987,10 @@ function openQuery(draft,run=false,fresh=false) {
 function queryTable() {
   const t = current();
   if (!t) return;
-  openQuery({title:"Query "+keyOf(t), target:keyOf(t), sql:queryOf(t),layer:t.layer==="bronze"?"silver":"gold",
+  const source=relationKind(t)==="table";
+  openQuery({title:"Query "+keyOf(t),target:keyOf(t),sql:queryOf(t),layer:source?"silver":t.layer==="silver"?"gold":t.layer,
     note:t.columns.length>150?"Wide table · Showing the first ten columns. Select up to 150 columns.":
-      t.layer==="bronze"?"Original file · Review columns and check for repeats, or edit the SQL to create a Silver view.":
+      source?"Original file · Review columns and check for repeats, or edit the SQL to create a view.":
       "Saved view · "+keyOf(t)},true);
 }
 
@@ -1176,6 +1206,7 @@ $("copy").onclick = async () => {
   setTimeout(()=>$("copy").textContent = "Copy SQL",1600);
 };
 $("find").oninput = drawCatalog;
+$("createSchema").onclick = createSchema;
 $("browse").onclick = () => $("browse").setAttribute("aria-expanded",String($("browse").getAttribute("aria-expanded")!=="true"));
 $("layerBadge").onclick = () => showPanel("lineage");
 $("resultLineage").onclick = () => {

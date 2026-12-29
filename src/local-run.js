@@ -151,7 +151,7 @@ export function localRun(host,{install,lock,unlock}) {
         if (file?.name!==name+"."+format) throw Error("A result file is missing or has changed.");
         return {name,file,format};
       });
-      await install({name:spec.name,sources,views:spec.views,annotations:spec.annotations,jobs:spec.jobs},
+      await install({name:spec.name,sources,schemas:spec.schemas,views:spec.views,annotations:spec.annotations,jobs:spec.jobs},
         {replace:true,expected:spec.inputs,workspace:spec.workspace});
     });
   }

@@ -1,3 +1,4 @@
+import {relationKind} from "./schemas.js";
 import {$,button,field,node,select} from "./dom.js";
 import {keyOf} from "./project.js";
 import {catalogImpact} from "./catalog-impact.js";
@@ -5,6 +6,8 @@ import {showImpact} from "./impact-panel.js";
 
 export function lineage(context,labels) {
   const {inspect,t,state,follow,showPanel,column,inspectChart,source,lineageTrail}=context;
+  const kind=relationKind(t);
+  const tone=table=>["bronze","silver","gold"].includes(table.split(".")[0]) ? table.split(".")[0] : "custom";
   const toolbar = node("div",null,"catalogRow");
   const selected = t.columns.some(([key])=>key===column) ? column : "";
   const picker = select([["","All columns"],...t.columns.map(([key])=>[key,key])],selected);
@@ -23,7 +26,7 @@ export function lineage(context,labels) {
   function link({table,column,complete}, current) {
     const card = current ? node("div",null,"node catalogTarget") :
       button(null,()=>follow(table,column),"node");
-    card.classList.add(table.split(".")[0]);
+    card.classList.add(tone(table));
     card.append(node("span",table));
     if (column !== undefined) card.append(node("strong",column));
     if (complete === false) card.append(node("small","Partial trace"));
@@ -41,7 +44,7 @@ export function lineage(context,labels) {
         parent.append(link(columns[0]));
         continue;
       }
-      const card=node("div",null,"node catalogGroup "+table.split(".")[0]);
+      const card=node("div",null,"node catalogGroup "+tone(table));
       card.setAttribute("role","group");
       card.setAttribute("aria-label",table);
       const head=button(null,()=>follow(table));
@@ -71,10 +74,10 @@ export function lineage(context,labels) {
     graph.append(box);
   }
   const center = node("div");
-  center.append(node("h3",selected ? "This column" : "This table"),
+  center.append(node("h3",selected ? "This column" : "This "+kind),
     link({table:key,column:selected || undefined},true));
   branch(selected ? "Source columns" : "Inputs",inputs,
-    t.layer==="bronze" ? "Original data" : !trace.complete ? "Unresolved" : selected ? "No column inputs" : "No table inputs");
+    relationKind(t)==="table" ? "Original data" : !trace.complete ? "Unresolved" : selected ? "No column inputs" : "No table inputs");
   graph.append(center);
   branch(selected ? "Downstream columns" : "Downstream views",outputs,
     trace.related.length?"No confirmed value path":"No downstream views");
@@ -100,7 +103,7 @@ export function lineage(context,labels) {
   } else if (selected) {
     inspect.append(node("p","Follows values in saved views. Filters and joins can change which rows contribute.","catalogHint"));
   } else {
-    inspect.append(node("p","Select a table to explore its dependencies or choose a column to trace its values.","catalogHint"));
+    inspect.append(node("p","Select a table or view to explore its dependencies or choose a column to trace its values.","catalogHint"));
   }
   const areas=node("div",null,"catalogImpact");
   function section(title,kind,items,render) {
@@ -127,7 +130,7 @@ export function lineage(context,labels) {
   }
   function detail(item) {
     if (item.scope==="possible") return "Possible row impact · "+item.via;
-    return item.depth?"Via "+item.via:"Uses this "+(selected?"column":"table");
+    return item.depth?"Via "+item.via:"Uses this "+(selected?"column":kind);
   }
   section("Quality checks","quality check",trace.checks,item=>{
     const label=labels[item.type][0]+" · "+item.table+(item.column?"."+item.column:"");
@@ -148,7 +151,7 @@ export function lineage(context,labels) {
   if (trace.related.length) {
     const more=node("details",null,"projectReview impactRelated");
     more.append(node("summary","Other dependent views · "+trace.related.length),
-      node("p","These views depend on the table. A value path from this column is unconfirmed.","catalogHint"));
+      node("p","These views depend on this "+kind+". A value path from this column is unconfirmed.","catalogHint"));
     for (const item of trace.related) more.append(entry(item.table,
       item.complete?"Check filters and joins":"Partial trace",()=>follow(item.table)));
     inspect.append(more);

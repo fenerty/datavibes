@@ -1,3 +1,4 @@
+import {relationKind,schemaSQL} from "./schemas.js";
 import {node,insertText,textPoint} from "./dom.js";
 import {keyOf,quoted} from "./project.js";
 import {sqlRanges} from "./parameters.js";
@@ -45,8 +46,14 @@ function context(sql,caret) {
     const prev=before.at(-1);
     if (prev?.name===":" || (prev?.name==="." && !before.at(-2))) return null;
     const qualifier=prev?.name==="."?lower(before.at(-2).name):null;
-    const tables=!prev?.quoted && /^(from|join)$/i.test(prev?.name);
-    return {tokens,start,end,qualifier,tables,prefix:lower(sql.slice(start,caret))};
+    const parent=qualifier?before.at(-3):prev;
+    const tables=!parent?.quoted && /^(from|join)$/i.test(parent?.name);
+    const schema=before.at(-2);
+    // Include a bare custom schema in a table completion so a keyword like
+    // default becomes valid SQL. Leave aliases and quoted identifiers alone.
+    const qualify=tables && qualifier && !schema.quoted && schemaSQL(qualifier)!==qualifier &&
+      sql.slice(schema.at,start).toLowerCase()===qualifier+".";
+    return {tokens,start:qualify?schema.at:start,end,qualifier,tables,qualify,prefix:lower(sql.slice(start,caret))};
   }
 }
 
@@ -148,7 +155,7 @@ function sources(tokens,catalog,caret) {
 export function suggestions(sql,caret,catalog,manual=true) {
   const ctx=context(sql,caret);
   if (!ctx) return null;
-  const {tokens,start,end,qualifier,tables,prefix}=ctx;
+  const {tokens,start,end,qualifier,tables,qualify,prefix}=ctx;
   if (!manual && !tables && !qualifier && prefix.length<2) return null;
   const items=[];
   const matches=label=>lower(label).startsWith(prefix);
@@ -176,8 +183,8 @@ export function suggestions(sql,caret,catalog,manual=true) {
     for (const t of catalog) {
       if (qualifier && t.layer!==qualifier) continue;
       if (!matches(t.name) && !matches(keyOf(t))) continue;
-      add("table",qualifier?t.name:keyOf(t),t.layer==="bronze"?"Table":"View",
-        (qualifier?"":t.layer+".")+quoted(t.name));
+      add("table",qualifier?t.name:keyOf(t),relationKind(t)==="table"?"Table":"View",
+        (qualifier && !qualify?"":schemaSQL(t.layer)+".")+quoted(t.name));
     }
   }
   if (!qualifier && !tables) {

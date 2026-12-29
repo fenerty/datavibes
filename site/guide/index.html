@@ -407,7 +407,7 @@
           <h2><span>06</span> Inspect the catalog</h2>
           <p class="lead">Why are there six Silver rows if you took five rides? Start in a fresh tab with the built-in cycling example. No terminal setup is needed.</p>
           <h3>Describe what each row means</h3>
-          <p>Choose <strong>Catalog</strong>, then <strong>rides</strong> under Silver. In <strong>Overview → Edit details</strong>, describe the table as one row per exported entry, including repeats. Add a <code>cycling</code> tag and save.</p>
+          <p>Choose <strong>Catalog</strong>, then <strong>rides</strong> under Silver. In <strong>Overview → Edit details</strong>, describe the view as one row per exported entry, including repeats. Add a <code>cycling</code> tag and save.</p>
           <p>Use the pencil beside <code>ride_id</code> to explain why its leading zeros matter. Tag it <code>identifier</code>. Find it again with <strong>Filter columns</strong>. Clear the filter before continuing.</p>
           <figure>
             <a href="images/catalog-overview.png" target="_blank" rel="noopener"><img src="images/catalog-overview.png" width="1360" height="850" loading="lazy" alt="Silver rides overview with a description, searchable tags, and column notes."></a>
@@ -484,6 +484,24 @@
             <figcaption>The query sums miles. The notebook filters by distance. Under <strong>Dashboard datasets</strong>, <code>ride_miles</code> uses the value through <code>gold.weekly_miles.by_ride_id</code> even without a chart. Run history records table references. Unresolved SQL and native code need manual review.</figcaption>
           </figure>
           <p>Select <strong>Weekly totals / ride_miles</strong>, or choose <strong>1 dataset</strong> and press Enter, to inspect the applied SQL. In <strong>Dashboard dataset</strong>, choose <strong>Open copy in editor</strong> to experiment without changing the dashboard. Choose <strong>Back to Lineage</strong> to return to <code>dv_value</code>.</p>
+        </div>
+        <div class="step">
+          <h3>Give your views a schema</h3>
+          <p>In a fresh cycling example, choose <strong>+ Schema</strong> in the Catalog header. Name it <code>training</code> and choose <strong>Create</strong>. The existing views stay where they are.</p>
+          <p>In the SQL editor, replace the current query with this one and run it.</p>
+          <pre><code>SELECT ride_id, weekday, dv_value AS miles
+FROM silver.rides
+WHERE dv_status = 'accepted'</code></pre>
+          <p>Choose <strong>Save as view</strong>. Set <strong>Schema</strong> to <code>training</code> and <strong>View name</strong> to <code>valid_rides</code>.</p>
+          <figure>
+            <a href="images/schema-save.png" target="_blank" rel="noopener"><img src="images/schema-save.png" width="1360" height="850" loading="lazy" alt="Save as view with training selected and valid_rides as the view name."></a>
+            <figcaption>Check the full name before saving. Replacing a view changes the definition used by its dependents.</figcaption>
+          </figure>
+          <p>Choose <strong>Save view</strong>. In Catalog, open <code>training.valid_rides</code>. Choose <strong>Query view</strong> to see five rides. The original <code>silver.rides</code> still has all six records.</p>
+          <figure>
+            <a href="images/schema-view.png" target="_blank" rel="noopener"><img src="images/schema-view.png" width="1360" height="850" loading="lazy" alt="The training schema contains a view with ride_id, weekday and miles columns."></a>
+            <figcaption>Use <strong>Save → Download project</strong> to keep the new schema and view. Open the file in a build that supports version 23 or later.</figcaption>
+          </figure>
         </div>
       </section>
       <section id="evals">
@@ -763,7 +781,7 @@ WHERE dv_status = 'accepted'</code></pre>
             <figcaption>The selection ends above the filter, so the repeated ride still counts.</figcaption>
           </figure>
           <p>Press <strong>Ctrl+Enter</strong> or <strong>⌘+Enter</strong> to run the whole cell and return to <strong>91</strong>. <strong>Shift+Enter</strong> runs the whole cell and advances.</p>
-          <p>Use a cell’s <strong>⋯</strong> menu to insert, move or delete it. <strong>Save as view</strong> saves a separate SQL definition to Silver or Gold. Further edits to the cell stay in the notebook until you save the view again.</p>
+          <p>Use a cell’s <strong>⋯</strong> menu to insert, move or delete it. <strong>Save as view</strong> saves a separate definition in the schema you choose. Further edits to the cell stay in the notebook until you save the view again.</p>
         </div>
         <div class="step">
           <h3>See all five rides</h3>

@@ -143,7 +143,7 @@ test("one rides project from overlapping files through failed quality, repair, f
   await click("newQuery");
   await sql().fill(correct);
   await click("saveView");
-  await dialog().getByLabel("Layer").selectOption("gold");
+  await dialog().getByLabel("Schema").selectOption("gold");
   await dialog().getByLabel("View name").fill("ride_log");
   await command("Save view");
   await close();
@@ -196,7 +196,7 @@ test("one rides project from overlapping files through failed quality, repair, f
   await click("newQuery");
   await sql().fill(projection);
   await click("saveView");
-  await dialog().getByLabel("Layer").selectOption("gold");
+  await dialog().getByLabel("Schema").selectOption("gold");
   await dialog().getByLabel("View name").fill("ride_log");
   await command("Replace view");
   await close();

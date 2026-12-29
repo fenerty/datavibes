@@ -287,14 +287,14 @@ test("search selects the exact column across tabs and navigation follows the gra
   await dialog.getByRole("searchbox").press("Enter");
   assert.equal(await panel.locator(".catalogSelected button").first().textContent(),"by_ride_id");
   await fits(320);
-  await click("Table actions");
+  await click("View actions");
   assert.equal(await panel.getByRole("button",{name:"Remove view"}).isVisible(),true);
   await page.keyboard.press("Escape");
-  assert.equal(await panel.locator("button:focus").getAttribute("aria-label"),"Table actions");
-  await click("Table actions");
+  assert.equal(await panel.locator("button:focus").getAttribute("aria-label"),"View actions");
+  await click("View actions");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
-  assert.equal(await panel.getByRole("button",{name:"Table actions"}).getAttribute("aria-expanded"),"false");
+  assert.equal(await panel.getByRole("button",{name:"View actions"}).getAttribute("aria-expanded"),"false");
   assert.deepEqual(unexpected,[]);
 });
 

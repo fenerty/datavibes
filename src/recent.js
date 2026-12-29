@@ -203,7 +203,7 @@ export function recentWorkspaces(state,{objects,saving,form,snapshot,install}) {
         }:null;
         const folderPlan=directory?{files:directory.files,approved:directory.approved,confirm:"Open workspace"}:null;
         try {
-          const ok=await install({name:spec.name,sources,views:spec.views,annotations:spec.annotations,
+          const ok=await install({name:spec.name,sources,schemas:spec.schemas,views:spec.views,annotations:spec.annotations,
             jobs:spec.jobs,demo:spec.sample,folder},{expected:spec.inputs,workspace:spec.workspace,
             replace:true,preview:false,reviewHeaders:true,folderPlan,remembered:{record,links,rebound}});
           if (!ok && !before.aborted) repair("Opening was cancelled. Your saved workspace is unchanged.");

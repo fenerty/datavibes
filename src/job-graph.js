@@ -103,10 +103,10 @@ const glyphs={
   dbt:"M2 3h5v5H2zM2 12h5v5H2zM13 8h5v5h-5zM7 5h3v10H7m3-5h3"
 };
 
-function taskCard(task,pick) {
+function taskCard(task,pick,inputKeys) {
   const {name,kind,dependsOn=[],output}=task;
   const card=button(null,pick,"jobNode");
-  const source=kind==="sql" && output?.startsWith("bronze.");
+  const source=kind==="sql" && inputKeys?.has(output);
   const type=node("span",task.caption || (kind==="nativeTest"?"dbt test":taskType(task)),"jobNodeType");
   type.prepend(icon(source?glyphs.source:glyphs[kind] || glyphs.check));
   if (task.status && task.status!=="skipped") type.append(node("small",duration(task.durationMs)));
@@ -141,7 +141,7 @@ function connector(source,target,lane) {
   return path;
 }
 
-export function jobGraph(tasks,selected,select,{title="Task dependencies",trace=false}={}) {
+export function jobGraph(tasks,selected,select,{title="Task dependencies",trace=false,inputs}={}) {
   const root=node("div",null,"jobGraph");
   const {layers,note}=taskLayers(tasks);
   if (note) root.append(node("p",note,"jobHint"));
@@ -222,7 +222,7 @@ export function jobGraph(tasks,selected,select,{title="Task dependencies",trace=
       const card=taskCard(item.task,()=>{
         mark(item);
         select(item.task);
-      });
+      },inputs);
       item.card=card;
       if(item.task.caption) card.classList.add("pipe-"+item.task.kind);
       card.style.left=item.x+"px";

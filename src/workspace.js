@@ -1,3 +1,4 @@
+import {isSchemaName} from "./schemas.js";
 import { readBoards } from "./dashboard-model.js";
 import { validName } from "./parameters.js";
 import { readAggregates } from "./transforms.js";
@@ -128,9 +129,12 @@ export function readDraft(value) {
     draft.folder=folderId(d.folder);
     return draft;
   }
-  if (d.layer!==undefined) draft.layer=choice(d.layer,["silver","gold"]);
+  if (d.layer!==undefined) {
+    requireValue(isSchemaName(d.layer));
+    draft.layer=d.layer;
+  }
   if (d.name!==undefined) draft.name=text(d.name,63);
-  if (d.target!==undefined) draft.target=text(d.target,72);
+  if (d.target!==undefined) draft.target=text(d.target,127);
   return draft;
 }
 
@@ -260,7 +264,7 @@ export function readWorkspace(input) {
   requireValue(panel!=="dashboard" || boards);
   requireValue(panel!=="notebook" || notebook);
   const organizer=readOrganizer(w.organizer,{panel,drafts,notebook,boards});
-  const result={drafts,active:position(w.active,drafts.length),selected:text(w.selected,72),panel,pipeline,others,
+  const result={drafts,active:position(w.active,drafts.length),selected:text(w.selected,127),panel,pipeline,others,
     ...(boards?{boards}:{}),
     ...(notebook?{notebook}:{}),
     ...(organizer?{organizer}:{}),

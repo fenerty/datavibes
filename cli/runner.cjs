@@ -30,11 +30,11 @@ async function dispatch(session, message) {
         return {error:"The output exceeds the comparison size limit."};
       return response;
     }
-    const {sources, views, expected, checkViews} = message;
+    const {sources, views, schemas, expected, checkViews} = message;
     const {files} = document.querySelector("input");
     if (files.length !== sources.length) throw Error("Could not bind all Bronze inputs.");
     const inputs = sources.map((source,i) => ({...source, file:files[i]}));
-    return await session.start({sources:inputs, views}, expected, checkViews);
+    return await session.start({sources:inputs, views, schemas}, expected, checkViews);
   } catch (error) {
     return {error:error.message};
   }
@@ -42,7 +42,7 @@ async function dispatch(session, message) {
 
 // The CLI resolves and approves local file paths before calling this adapter.
 // Each invocation gets a fresh browser and one disposable Session.
-async function withSession({sources, views, expected, checkViews = true, redactErrors = false, signal}, use) {
+async function withSession({sources, views, schemas, expected, checkViews = true, redactErrors = false, signal}, use) {
   if (!fs.existsSync(runner)) throw Error("Run pnpm build to prepare the local CLI engine.");
   signal?.throwIfAborted();
   const browser = await launch();
@@ -79,7 +79,7 @@ async function withSession({sources, views, expected, checkViews = true, redactE
       return reply;
     };
     const inputs = sources.map(({name,format}) => ({name,format}));
-    const info = await request({op:"start", sources:inputs, views, expected, checkViews});
+    const info = await request({op:"start", sources:inputs, views, schemas, expected, checkViews});
     return await use({...info, request});
   } finally {
     signal?.removeEventListener("abort",stop);

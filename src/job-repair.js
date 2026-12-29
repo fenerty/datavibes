@@ -11,7 +11,6 @@ export const variableRead=sql=>/\b(current_date|current_timestamp|current_time|l
 // A dashboard's private SQL can depend on session state even when its Gold inputs match.
 export const needsDatasetValidation=({kind,definition})=>kind==="dashboard" && definition.datasets?.length>0;
 const unique=values=>[...new Set(values)];
-const sourceTask=t=>t.output?.startsWith("bronze.");
 const complete=(project,catalog)=>catalog.length===(project.sources?.length||0)+(project.views?.length||0);
 
 const qualityName=a=>a.table+(a.column===undefined?"":"."+a.column);
@@ -35,7 +34,7 @@ function definitions(project,catalog) {
     const definition=source ? {format:source.format,pattern:source.pattern,recordKey:source.recordKey,
       groupSize:source.files?.length,renames:source.renames,csv:source.csv,
       ignoredColumns:source.ignoredColumns,columns:t.columns} : views.get(key);
-    return {name:key,kind:"sql",output:key,dependsOn:t.depends,definition};
+    return {name:key,kind:"sql",output:key,dependsOn:t.depends,definition,input:!!source};
   });
   for (const a of project.annotations || []) {
     if (!a.expectations?.length) continue;
@@ -83,7 +82,7 @@ export async function planTasks({project,catalog,request,stopped=()=>false}) {
     const inputs=kind==="check" ? await checkInputs(definition,request) : record.dependsOn;
     if (stopped()) throw Error("Job stopped.");
     const dependsOn=Array.isArray(inputs) ? [...inputs] : [];
-    const sql=kind==="check" ? definition.sql : kind==="sql" && !sourceTask(record) ? definition : null;
+    const sql=kind==="check" ? definition.sql : kind==="sql" && !record.input ? definition : null;
     if (!Array.isArray(inputs) || dependsOn.length>32 || dependsOn.some(k=>!outputs.has(k)) ||
         unique(dependsOn).length!==dependsOn.length || ids.has(id) || !definition ||
         (sql!==null && (typeof sql!=="string" || !sql.trim()))) valid=false;
@@ -99,6 +98,7 @@ export async function planTasks({project,catalog,request,stopped=()=>false}) {
     // Signatures may contain SQL and filter values. Keep them out of copies,
     // reports and JSON even if a caller serializes a whole task by mistake.
     if (remaining>=0) Object.defineProperty(task,"signature",{value});
+    if (record.input) Object.defineProperty(task,"input",{value:true});
     if (needsDatasetValidation(record)) Object.defineProperty(task,"recheck",{value:true});
     tasks.push(Object.freeze(task));
   }
@@ -122,11 +122,11 @@ export function planRepair(baseline,tasks) {
   if (tasks.length!==baseline.tasks.length || tasks.some((t,i)=>
     t.id!==baseline.tasks[i].id || !sameEdges(t.dependsOn,baseline.tasks[i].dependsOn)))
     return unavailable("The tasks or their dependencies have changed.");
-  if (tasks.some((t,i)=>sourceTask(t) && t.signature!==baseline.tasks[i].signature))
+  if (tasks.some((t,i)=>t.input!==baseline.tasks[i].input || t.input && t.signature!==baseline.tasks[i].signature))
     return unavailable("The Bronze inputs or their schemas have changed.");
   const rerun=[], reuse=[], affected=new Set();
   for (const [i,t] of tasks.entries()) {
-    const variable=(t.kind==="check" || t.kind==="sql" && !sourceTask(t)) && variableRead(t.signature);
+    const variable=(t.kind==="check" || t.kind==="sql" && !t.input) && variableRead(t.signature);
     if (baseline.outcomes[i]!=="succeeded" || t.recheck || variable || t.signature!==baseline.tasks[i].signature ||
         t.dependsOn.some(k=>affected.has(k))) {
       rerun.push(t.id);

@@ -4,6 +4,7 @@ import { $, action, dismiss, download, field, modal, node, select, textbox } fro
 import { importDialog } from "./import-files.js";
 import { folderDialog } from "./folders.js";
 import { keyOf, validateName } from "./project.js";
+import { addSchema, relationKind, schemaNames } from "./schemas.js";
 import { binary } from "./engine.js";
 
 const note = text => node("p",text);
@@ -14,21 +15,53 @@ export function dialogs(state, options) {
   const folder=(refresh=false,keep,replace)=>folderDialog(state,options,refresh,keep,replace);
   const importFiles=initial=>importDialog(state,options,folder,initial);
 
+  function createSchema(commit) {
+    const name=textbox("");
+    name.removeAttribute("maxlength");
+    name.placeholder="sales";
+    const help=node("p","Use letters, numbers or underscores. Names are stored in lowercase. New project files will require version 23 or later.","catalogHint");
+    help.id="schemaHelp";
+    name.setAttribute("aria-describedby",help.id);
+    modal("Create schema",field("Schema name",name),help);
+    action("Cancel",dismiss);
+    const submit=action("Create",()=>{
+      const schema=name.value.trim().toLowerCase();
+      try {
+        commit(addSchema(state.project,schema),schema);
+      } catch (error) {
+        name.focus();
+        throw error;
+      }
+    },"accent");
+    name.onkeydown=e=>{
+      if (e.key==="Enter" && !e.isComposing) {
+        e.preventDefault();
+        submit.click();
+      }
+    };
+    name.oninput=()=>{$("error").hidden=true;};
+    name.focus();
+  }
+
   function saveView(cellSql) {
     const fromCell=typeof cellSql==="string";
     const draft = fromCell?{}:state.drafts[state.active];
-    const layer = select([["silver","Silver"],["gold","Gold"]],draft.layer ||
+    const schemas=schemaNames(state.project);
+    const layer = select(schemas.map(schema=>[schema,schema]),draft.layer ||
       (draft.target?.startsWith("gold.") ? "gold" : "silver"));
     const name = textbox(draft.name || "");
+    name.removeAttribute("maxlength");
     const sql = fromCell?cellSql:$("sql").value;
     if (markerNames(sql).length) {
       modal("Parameters in a view",note("A view needs self-contained SQL. Remove the parameters or keep this SQL as a query or notebook cell."));
       action("Back",dismiss);
       return;
     }
-    const warning = note("");
-    modal("Save as view",note("Keep this query in the current session. Save the project to reuse it after closing."),
-      field("Layer",layer),field("View name",name),warning,readout(sql));
+    const warning = node("p",null,"viewTarget");
+    warning.setAttribute("role","status");
+    modal("Save as view",note("Save the project to reuse this view after closing."),
+      field("Schema",layer),field("View name",name),warning,readout(sql));
+    action("Cancel",dismiss);
     const submit = action("Save view",async()=>{
       const view = {layer:layer.value,name:name.value.trim(),sql};
       validateName(view.name);
@@ -38,13 +71,22 @@ export function dialogs(state, options) {
       else views.push(view);
       const focus=keyOf(view);
       const ownDefinition=draft.folder===undefined && draft.target===focus && draft.name===view.name && draft.layer===view.layer;
-      await install({...state.project,views},{focus,validate:true,fromCell,definition:ownDefinition?draft:null});
+      const project={...state.project,views};
+      if (view.layer==="bronze" && !project.schemas) project.schemas=[...schemas];
+      await install(project,{focus,validate:true,fromCell,definition:ownDefinition?draft:null});
     },"accent");
     function check() {
       const key = layer.value+"."+name.value.trim();
-      const exists = state.project.views.some(t=>keyOf(t)===key);
-      warning.textContent = exists?"This replaces "+key+" and updates its downstream views.":"";
-      submit.textContent = exists?"Replace view":"Save view";
+      const existing=state.catalog.find(t=>keyOf(t)===key);
+      const blocked=existing && relationKind(existing)==="table";
+      const upgrade=layer.value==="bronze" && !state.project.schemas;
+      warning.textContent = blocked?"A table named "+key+" already exists. Choose another name.":
+        existing?"This replaces "+key+" and updates its downstream views.":
+        (name.value.trim()?"New view · "+key:"")+(upgrade?" New project files will require version 23 or later.":"");
+      warning.hidden=!warning.textContent;
+      submit.disabled=!!blocked;
+      submit.textContent = existing && !blocked?"Replace view":"Save view";
+      $("error").hidden=true;
     }
     layer.onchange = name.oninput = check;
     check();
@@ -61,5 +103,5 @@ export function dialogs(state, options) {
       note("Engine · DuckDB "+(state.version || "starting")));
     action("Open-source notices",()=>download(binary("notices"),"datavibes-notices.txt"));
   }
-  return {importFiles,saveView,about,folder,...projectDialogs(state,{...options,folder})};
+  return {importFiles,saveView,createSchema,about,folder,...projectDialogs(state,{...options,folder})};
 }

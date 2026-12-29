@@ -75,7 +75,7 @@ async function validate({dir, table, candidate},signal) {
   const guard = {layer:"silver", name:"dv_scan_" + randomUUID().replaceAll("-",""),
     sql:'SELECT * FROM bronze."' + table.slice(7) + '"'};
   const views = [...project.views, guard];
-  return withSession({sources:project.sources, views, redactErrors:true, signal}, async session => {
+  return withSession({sources:project.sources, views, schemas:project.schemas, redactErrors:true, signal}, async session => {
     const {catalog, request} = session;
     const clean = catalog.filter(t => t.name !== guard.name || t.layer !== guard.layer);
     const quality = await runQuality(project.annotations, clean, request);

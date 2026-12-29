@@ -37,7 +37,7 @@ function vary({input,change,row,match,set}, catalog, connection) {
   if (change === "replay") return;
   const t = target(catalog,input);
   const source = relation(t);
-  if (t.layer !== "bronze") throw new TrialIssue("Choose a Bronze input.");
+  if (t.kind !== "table") throw new TrialIssue("Choose an input table.");
   const edits = Object.entries(set ?? {});
   for (const [column] of edits) field(t,column);
   let id = "dv_position";

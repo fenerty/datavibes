@@ -209,6 +209,10 @@ export function folderChoice(form,project,organizer,keep=!project.name) {
 export function importDialog(state,{install,saving,organizer},folder,initial=[]) {
   let replacing=state.project.demo;
   const base=()=>replacing?{sources:[],views:[],demo:false}:state.project;
+  function usedNames() {
+    const {sources,views}=base();
+    return new Set([...sources,...views.filter(v=>v.layer==="bronze")].map(t=>t.name));
+  }
   const form=node("div",null,"local-import");
   const fileInput=picker(".csv,.parquet",true);
   const choose=node("label","Choose CSV or Parquet files","import-choose");
@@ -265,7 +269,7 @@ export function importDialog(state,{install,saving,organizer},folder,initial=[])
   function load(files) {
     viewer.clear();
     $("error").hidden=true;
-    const used=new Set(base().sources.map(t=>t.name));
+    const used=usedNames();
     rows=[];
     list.replaceChildren();
     for (const file of files) {
@@ -305,7 +309,7 @@ export function importDialog(state,{install,saving,organizer},folder,initial=[])
   };
   action("Cancel",dismiss);
   const submit=action("Import to Bronze",async()=>{
-    const used=new Set(base().sources.map(t=>t.name));
+    const used=usedNames();
     const added=rows.map(item=>{
       const {file,input}=item;
       const name=input.value.trim();

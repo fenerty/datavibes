@@ -1,3 +1,4 @@
+import {relationKind} from "./schemas.js";
 import { lineageFor } from "./catalog-model.js";
 import { keyOf } from "./project.js";
 import {bindings,datasetFor} from "./dashboard-data.js";
@@ -96,7 +97,7 @@ export function catalogImpact({catalog, annotations = [], boards}, table, column
   const trace = scoped ? lineageFor(catalog,table,column) :
     {upstream:walk(table,inputs), downstream:descendants, complete:true};
   const boundaries = [...new Set([table, ...trace.upstream.map(item => item.table)])]
-    .filter(name => tables.get(name)?.layer === "bronze");
+    .filter(name => tables.has(name) && relationKind(tables.get(name))==="table");
   const depth = new Map([[table,0], ...descendants.map(item => [item.table,item.depth])]);
   const fields = new Map();
   if (scoped) {

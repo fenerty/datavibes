@@ -3,6 +3,7 @@ import { createColumnTracer, sqlReferences } from "./column-lineage.js";
 import { prepareParameters } from "./parameters.js";
 import { engineError, locate, preflight, statementAt } from "./interactive-sql.js";
 import { inputOptions } from "./input-options.js";
+import { schemaNames } from "./schemas.js";
 import { readRenames } from "./field-map.js";
 import { dashboardGold } from "./dashboard-gold.js";
 import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-table.js";
@@ -54,7 +55,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     }
   }
 
-  function lockEngine(paths) {
+  function lockEngine(paths, schemas) {
     // These are generated virtual paths only. Neither local filenames nor
     // project aliases enter the path list. Reusing the export path requires
     // a fresh file length and bytes each time.
@@ -65,7 +66,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
       "SET allow_community_extensions=false",
       "SET allowed_paths=[" + [...paths, output].map(path => "'" + path + "'").join(",") + "]",
       "SET errors_as_json=true", "SET enable_external_access=false", "SET lock_configuration=true",
-      "CREATE SCHEMA bronze", "CREATE SCHEMA silver", "CREATE SCHEMA gold", 'CREATE SCHEMA "session"'
+      ...schemas.map(name => "CREATE SCHEMA " + quote(name)), 'CREATE SCHEMA "session"'
     ].join(";\n"));
     parser = connection.prepare(
       "SELECT json_serialize_sql(?::VARCHAR, skip_empty:=true, skip_null:=true)::VARCHAR");
@@ -154,7 +155,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
           throw Error("Publish python.result in this notebook before reading it from a SQL cell.");
         if (node.catalog_name || !(schema ? catalog.has(key) || (interactive && sessionViews.has(key)) ||
             (python && key==="python.result") : scope.has(name)))
-          throw Error("Use a table from the catalog with its layer, such as bronze.rides, or a WITH name.");
+          throw Error("Use a table or view from the catalog with its schema, such as bronze.rides, or a WITH name.");
         if (schema === "gold" && layer === "silver")
           throw Error("Silver views can use only Bronze and earlier Silver tables.");
         if (schema) depends.add(key);
@@ -212,10 +213,12 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     const parsed=inspect(sql,catalogWidth);
     queryWithValues("CREATE VIEW "+relation("session",name)+" AS\n"+parsed.sql+"\n",[],parsed.source);
     sessionViews.add(key);
-    return {view:{layer:"session",name,columns:parsed.allColumns,depends:parsed.depends}};
+    return {view:{kind:"view",layer:"session",name,columns:parsed.allColumns,depends:parsed.depends}};
   }
 
-  function addRelation(layer, name, sql, depends, materialize = false) {
+  // The logical kind describes the project object. A file-backed table can
+  // use a DuckDB view internally, while a folder snapshot is materialized.
+  function addRelation(kind, layer, name, sql, depends = [], materialize = false) {
     if (typeof name !== "string" || !/^[a-z_][a-z0-9_]{0,62}$/.test(name))
       throw Error("Use a lowercase table name of up to 63 letters, numbers, and underscores.");
     const key = layer + "." + name;
@@ -224,7 +227,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     connection.query((materialize ? "CREATE TABLE " : "CREATE VIEW ") + table + " AS\n" + sql + "\n");
     // A wide dataset can be catalogued without previewing all of its fields.
     const columns = describe("SELECT * FROM " + table, catalogWidth);
-    const tableInfo = {layer, name, columns, depends};
+    const tableInfo = {kind, layer, name, columns, depends};
     catalog.set(key, tableInfo);
     return tableInfo;
   }
@@ -368,7 +371,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     return {dialect, multi:separators.size>0};
   }
 
-  function registerInputs(sources) {
+  function registerInputs(sources, schemas) {
     const paths = [];
     const readers = sources.map(({name, format, file, files, csv}) => {
       const batch = files === undefined ? [file] : files;
@@ -386,7 +389,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
           dialect + ")", multi};
       });
     });
-    lockEngine(paths);
+    lockEngine(paths, schemas);
     return readers;
   }
 
@@ -407,7 +410,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
           throw Error("Invalid Input Error: ambiguous CSV separator.");
         if (readers.length === 1 && recordKey === null) {
           // No cross-file overlap is possible. Skip both grouping passes.
-          addRelation("bronze", name, sql, [], true);
+          addRelation("table", "bronze", name, sql, [], true);
           const raw = Number(scalar(connection.query("SELECT count(*) FROM " + relation("bronze", name))));
           return folderCounts(raw,raw);
         }
@@ -451,19 +454,24 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     // Materialize only the kept rows in this worker's in-memory database.
     const projection = columns.map(([label], i) => fields[i] + " AS " + quote(label));
     const repeat = kept > count(2) ? ", LATERAL range(kept)" : "";
-    addRelation("bronze", name, "SELECT " + projection.join(",") + " FROM dv_counts" + repeat, [], true);
+    addRelation("table", "bronze", name, "SELECT " + projection.join(",") + " FROM dv_counts" + repeat, [], true);
     connection.query("DROP TABLE dv_counts");
     return folderCounts(raw,kept);
   }
 
   async function start(data) {
     const {sources, views, expected, checkViews} = data;
+    const registered = schemaNames(data);
+    for (const {layer} of views) {
+      if (!registered.includes(layer) || (data.schemas === undefined && layer === "bronze"))
+        throw Error(data.schemas === undefined ? "Save a view in Silver or Gold." : "Choose an existing project schema.");
+    }
     const schemas = expectedSchemas(sources, expected);
     for (const source of sources) if (source.files !== undefined && source.renames !== undefined)
       changed(source.name, "renamed fields apply only to standalone files");
     for (const [i,s] of sources.entries()) inputOptions({...s,columns:schemas[i],pattern:!!s.files});
     await loadEngine(data);
-    const readers = registerInputs(sources);
+    const readers = registerInputs(sources, registered);
     const folderStats = [];
     sources.forEach((source, i) => {
       if (source.files !== undefined) folderStats.push(addFolder(source, readers[i], schemas[i], data.reviewAdditions===true));
@@ -472,7 +480,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
         try {
           const raw = bronzeQuery(source.name, sql, schemas[i], source.renames, source.csv);
           const bronze = typedCSV(source.name,raw,source.csv);
-          const table = addRelation("bronze", source.name, bronze, []);
+          const table = addRelation("table", "bronze", source.name, bronze);
           if (multi && table.columns.length===1) throw Error("Invalid Input Error: ambiguous CSV separator.");
         } catch (error) {
           error=engineError(error);
@@ -484,9 +492,8 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
       }
     });
     for (const {layer, name, sql:input, reuse} of views) {
-      if (!["silver", "gold"].includes(layer)) throw Error("Save a view in Silver or Gold.");
       const {sql, depends, root} = validate(input, layer);
-      const view = addRelation(layer, name, sql, depends);
+      const view = addRelation("view", layer, name, sql, depends);
       gold.register(layer + "." + name, sql, depends);
       if(layer==="gold"){
         goldDefinitions.set("gold."+name,input);
@@ -528,13 +535,13 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     const entries=only===undefined ? catalog.values() : [catalog.get(only)];
     for (const entry of entries) {
       if (!entry) throw Error("Select an existing table to scan.");
-      const {layer,name}=entry;
-      if (only===undefined && layer==="bronze") continue;
+      const {kind,layer,name}=entry;
+      if (only===undefined && kind==="table") continue;
       try {
         scanValues(" FROM " + relation(layer, name));
       } catch (error) {
         // Parser diagnostics may include the entire offending record.
-        if (layer==="bronze") throw Error("Could not read bronze."+name+
+        if (kind==="table") throw Error("Could not read "+layer+"."+name+
           ". Check the file format and, for CSV, the separator, field counts, quotes, and line endings.");
         throw Error("Could not refresh " + layer + "." + name + ". " + engineError(error).message);
       }

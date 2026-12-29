@@ -62,7 +62,7 @@
           <button id="project"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 6h16v10H2zM2 6V3h6l3 3"/></svg>Project</button>
         </div>
       </nav>
-      <button id="browse" class="mobile" aria-expanded="false" aria-controls="sidebar">Browse tables</button>
+      <button id="browse" class="mobile" aria-expanded="false" aria-controls="sidebar">Browse catalog</button>
       <section id="objectBrowser" aria-label="Workspace" hidden>
         <div id="folderTree" aria-label="Project folders" role="group"></div>
         <div id="objectBody">
@@ -127,11 +127,12 @@
         <div id="sidebarTitle">
           <h2>Catalog <span id="count"></span></h2>
           <h2 hidden>Workspace</h2>
+          <button id="createSchema" aria-label="Create schema" title="Create schema" aria-haspopup="dialog"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v14M3 10h14"/></svg>Schema</button>
           <button id="toggleFiles" aria-controls="fileTree" aria-expanded="false" hidden>Files</button>
         </div>
         <div class="search">
           <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="m12 12 5 5"/></svg>
-          <input id="find" type="search" aria-label="Filter catalog" placeholder="Find tables or columns" autocomplete="off" spellcheck="false">
+          <input id="find" type="search" aria-label="Filter catalog" placeholder="Filter catalog" autocomplete="off" spellcheck="false">
         </div>
         <div id="tree"></div>
         <div id="fileTree" role="group" aria-label="Workspace files" hidden></div>

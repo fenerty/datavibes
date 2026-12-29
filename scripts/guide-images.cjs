@@ -21,6 +21,7 @@ module.exports = {
   protection: ["saving-settings", "recovery-review"],
   folder: ["import", "folder", "refresh", "reopen"],
   cli: ["cli-open", "cli-lineage", "cli-edit"],
+  schemas: ["schema-save","schema-view"],
   catalog: ["catalog-overview", "catalog-profile", "catalog-lineage", "catalog-quality", "catalog-impact", "catalog-warning", "catalog-repaired"],
   evals: ["eval-dashboard", "eval-reconcile", "eval-failed", "eval-receipts"],
   training: ["training-start", "training-open", "training-save", "training-parcel", "training-daylight"]

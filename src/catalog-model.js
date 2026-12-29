@@ -1,7 +1,7 @@
+import {isRelationName,relationKind} from "./schemas.js";
 import { numeric } from "./dashboard-sql.js";
 import { quote } from "./transforms.js";
 
-const tableName = /^(bronze|silver|gold)\.[a-z_][a-z0-9_]{0,62}$/;
 const keyOf = t => t.layer + "." + t.name;
 
 function fields(value, allowed, label) {
@@ -25,7 +25,7 @@ const columnRules = {
 };
 
 const validColumn = name => typeof name === "string" && name.length > 0 && name.length <= 16000 && !name.includes("\0");
-const validTable = name => typeof name === "string" && tableName.test(name);
+const validTable = isRelationName;
 
 function readRule(rule, column) {
   const type = rule?.type;
@@ -281,7 +281,7 @@ export function lineageFor(catalog, table, column) {
   // Saved views are ordered by dependency. Unresolved expressions downstream
   // could conceal another use, even if the known reverse walk is empty.
   for (const t of catalog) {
-    if (t.layer === "bronze") continue;
+    if (relationKind(t) === "table") continue;
     const name = keyOf(t);
     if (t.depends.some(k => related.has(k))) related.add(name);
     for (const [i,[field]] of t.columns.entries()) {

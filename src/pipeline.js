@@ -1,3 +1,4 @@
+import {relationKind} from "./schemas.js";
 import {committed,copyParent,siblings,pipelineGraph,stepPreview,inputChoices} from "./pipeline-branches.js";
 import { action, modal, dismiss, $, button, field, node, paint, problem, textbox } from "./ui.js";
 import { keyOf, suggest, validateName } from "./project.js";
@@ -147,7 +148,7 @@ export function pipeline(state,{execute,install,runBatch,dropResult,showSQL,ente
     for (const item of [...others,bundle()]) {
       const source=item.steps[0];
       if (!source) continue;
-      const additions=catalog.filter(t=>t.layer==="bronze" && !source.tables.some(x=>x.name===t.name));
+      const additions=catalog.filter(t=>relationKind(t)==="table" && !source.tables.some(x=>x.name===t.name));
       source.tables=source.tables.concat(additions);
       source.right ??= source.tables.find(t=>t!==source.first);
     }
@@ -182,7 +183,7 @@ export function pipeline(state,{execute,install,runBatch,dropResult,showSQL,ente
         source.others=source.others.filter(k=>catalog.some(t=>keyOf(t)===k));
       }
       if (removed && !["left","inner"].includes(source.mode) && !catalog.some(t=>keyOf(t)===source.right)) {
-        const other=catalog.find(t=>t.layer==="bronze" && keyOf(t)!==source.first);
+        const other=catalog.find(t=>relationKind(t)==="table" && keyOf(t)!==source.first);
         source.right=other?keyOf(other):null;
         source.rightKey="";
         delete source.rightSum;
@@ -213,7 +214,7 @@ export function pipeline(state,{execute,install,runBatch,dropResult,showSQL,ente
 
   function start(afterEdit=false) {
     if (!steps.length) {
-      const tables = state.catalog.filter(t=>t.layer==="bronze");
+      const tables = state.catalog.filter(t=>relationKind(t)==="table");
       if (!tables.length) return importFiles();
       const demo = !!state.tutorial && tables.length===2;
       steps.push(sourceStep(tables,demo?"":state.selected,demo));
