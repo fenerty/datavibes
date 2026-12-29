@@ -201,8 +201,8 @@ export function goldSQL(table, settings = {}) {
   if (period !== "none" && !group) throw Error("Choose a date column to group by time.");
   const groupExpr = period === "none" ? quote(group) :
     `date_trunc('${period}', TRY_CAST(${quote(group)} AS TIMESTAMP))::DATE`;
-  if (checked && (table.layer !== "silver" || !markers.every(name => columns.has(name))))
-    throw Error("Check repeats in Silver before selecting accepted rows.");
+  if (checked && ((table.kind!==undefined?table.kind!=="view":table.layer!=="silver") || !markers.every(name => columns.has(name))))
+    throw Error("Check repeats in the prepared view before selecting accepted rows.");
   const filter = checked ? "\n  WHERE dv_status = 'accepted'" : "";
   const positions=group2?"1, 2":"1";
   const grouped = group ? `\nGROUP BY ${positions}\nORDER BY ${positions}` : "";

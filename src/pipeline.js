@@ -1,6 +1,6 @@
-import {relationKind} from "./schemas.js";
+import {relationKind,schemaNames} from "./schemas.js";
 import {committed,copyParent,siblings,pipelineGraph,stepPreview,inputChoices} from "./pipeline-branches.js";
-import { action, modal, dismiss, $, button, field, node, paint, problem, textbox } from "./ui.js";
+import { action, modal, dismiss, $, button, field, node, paint, problem, select, textbox } from "./ui.js";
 import { keyOf, suggest, validateName } from "./project.js";
 import { describeStep, generate, prepareStep, renderControls, sourceStep, summaryStep } from "./pipeline-controls.js";
 import { snapshotPipeline, maxOtherPipelines, maxDrafts } from "./workspace.js";
@@ -18,7 +18,7 @@ const explanations = [
 const labels = {accepted:"accepted",repeat:"repeat",conflict:"conflict",missing_key:"missing key",
   invalid_measure:"invalid number",other:"other"};
 
-export function pipeline(state,{execute,install,runBatch,dropResult,showSQL,enterEditor,openProject,showLineage,importFiles,createDashboard}) {
+export function pipeline(state,{execute,install,runBatch,dropResult,keepPreview,createSchema,showSQL,enterEditor,openProject,showLineage,importFiles,createDashboard}) {
   const bench = document.querySelector(".workbench");
   const editor = $("sql");
   const tabs = [...$("steps").querySelectorAll("button")].slice(0,3);
@@ -36,9 +36,9 @@ export function pipeline(state,{execute,install,runBatch,dropResult,showSQL,ente
   });
   let index = 0, active = false, busy = false, preview, downstream;
   const step = () => steps[index];
-  const layer = () => index===1?"silver":"gold";
+  const layer = () => step().layer || (index===1?"silver":"gold");
   const catalog = key => state.catalog.find(t=>keyOf(t)===key);
-  const saved = () => step().saved?.sql===editor.value && step().saved.name===step().name;
+  const saved = () => committed(step()) && step().sql===editor.value;
   const unused = name => suggest(name,new Set([...state.catalog.filter(t=>t.layer===layer()).map(t=>t.name),
     ...others.map(item=>item.steps[index]?.name).filter(Boolean)]));
 
@@ -48,7 +48,9 @@ export function pipeline(state,{execute,install,runBatch,dropResult,showSQL,ente
     if (!s.sql?.trim() || (!keepSaved && s.sql===s.saved?.sql) || state.drafts.some(d=>d.sql===s.sql)) return;
     if(state.drafts.length>=maxDrafts) return;
     const title = (s.custom?"Custom ":"Pipeline ")+titles[i];
-    state.drafts.push({title,name:s.name,sql:s.sql,original:s.sql,layer:i===2?"gold":"silver"});
+    const hint=s.layer || (i===2?"gold":"silver");
+    state.drafts.push({title,name:s.name,sql:s.sql,original:s.sql,
+      layer:(hint!=="bronze" || state.project.schemas) && schemaNames(state.project).includes(hint)?hint:undefined});
   }
   function truncate(from) {
     // Editing an earlier step invalidates the following steps. Retain their
@@ -137,23 +139,24 @@ export function pipeline(state,{execute,install,runBatch,dropResult,showSQL,ente
   }
   function list() {
     return others.map(({steps,index},i)=>{
-      const label=steps[2]?.name || steps[1]?.name || keyOf(steps[0].first);
+      const last=steps.at(-1);
+      const label=last.layer && (steps.length>1 || last.saved)?keyOf(last):last.name && steps.length>1?last.name:keyOf(steps[0].first);
       const source=steps.length>1?" · "+keyOf(steps[0].first):"";
       return (i+1)+". "+label+source+" · "+titles[index]+(steps[index].custom?" · Custom SQL":"");
     });
   }
-  function extend(catalog,imported) {
+  function extend(catalog,imported,guided=false) {
     // Adding a view or file leaves existing bindings valid. Keep the same
     // object identities for the selected sources and append membership.
     for (const item of [...others,bundle()]) {
       const source=item.steps[0];
       if (!source) continue;
-      const additions=catalog.filter(t=>relationKind(t)==="table" && !source.tables.some(x=>keyOf(x)===keyOf(t)));
+      const additions=catalog.filter(t=>(source.layer || relationKind(t)==="table") && !source.tables.some(x=>keyOf(x)===keyOf(t)));
       source.tables=source.tables.concat(additions);
       source.right ??= source.tables.find(t=>t!==source.first);
     }
     if (imported) park();
-    else if (active) visible(false);
+    else if (active && !guided) visible(false);
   }
 
   // Stage catalog edits before retiring the old session. An editor revision
@@ -175,7 +178,7 @@ export function pipeline(state,{execute,install,runBatch,dropResult,showSQL,ente
           raw.steps[i]={...replacement[i],name:revised.name,saved:keyOf(revised)};
         }
         else if (!revised) raw.steps[i].saved=null;
-        else if (s.sql===s.saved.sql && s.name===s.saved.name && s.sql!==revised.sql)
+        else if (committed(s) && s.sql!==revised.sql)
           raw.steps[i].customSql=revised.sql;
       }
       const source=raw.steps[0];
@@ -183,7 +186,7 @@ export function pipeline(state,{execute,install,runBatch,dropResult,showSQL,ente
         source.others=source.others.filter(k=>catalog.some(t=>keyOf(t)===k));
       }
       if (removed && !["left","inner"].includes(source.mode) && !catalog.some(t=>keyOf(t)===source.right)) {
-        const other=catalog.find(t=>relationKind(t)==="table" && keyOf(t)!==source.first);
+        const other=catalog.find(t=>(source.layer || relationKind(t)==="table") && keyOf(t)!==source.first);
         source.right=other?keyOf(other):null;
         source.rightKey="";
         delete source.rightSum;
@@ -212,12 +215,30 @@ export function pipeline(state,{execute,install,runBatch,dropResult,showSQL,ente
     };
   }
 
+  function begin(key,flexible){
+    const files=state.catalog.filter(t=>relationKind(t)==="table");
+    const demo=!!state.tutorial && files.length===2 && flexible!==true;
+    // Retain the starter for Cycling and projects with the original implicit schemas.
+    const custom=flexible ?? (!files.length || !demo && (!!state.project.schemas || catalog(key)?.kind==="view"));
+    const source=sourceStep(custom?state.catalog.slice():files,demo?"":key,demo && !custom);
+    steps.push(source);
+    if(custom) {
+      source.layer=source.first.layer;
+      source.name=unused("source_rows");
+    }
+  }
+  function startFrom(key,flexible=true){
+    if(busy) return;
+    if(steps.length && full()) return problem(Error(limit));
+    if(steps.length) park();
+    begin(key,flexible);
+    start();
+    restoreFocus("#settings select");
+  }
   function start(afterEdit=false) {
     if (!steps.length) {
-      const tables = state.catalog.filter(t=>relationKind(t)==="table");
-      if (!tables.length) return importFiles();
-      const demo = !!state.tutorial && tables.length===2;
-      steps.push(sourceStep(tables,demo?"":state.selected,demo));
+      if (!state.catalog.length) return importFiles();
+      begin(state.selected);
     }
     if (active) return;
     enterEditor();
@@ -259,7 +280,7 @@ export function pipeline(state,{execute,install,runBatch,dropResult,showSQL,ente
     restoreFocus("#flowGraph [aria-current]");
   }
   function branch(){
-    if(busy || !committed(steps[1])) return;
+    if(busy || !preview || !committed(steps[1])) return;
     if(steps[2]){
       if(full()) return problem(Error(limit));
       const copy=copyParent(steps);
@@ -268,6 +289,7 @@ export function pipeline(state,{execute,install,runBatch,dropResult,showSQL,ente
     }
     const p=steps[1];
     steps.push(summaryStep(catalog(keyOf(p.saved)),{},p.checking && !p.custom?p.dedup.measure:null));
+    if(p.layer) steps[2].layer=p.layer;
     graph=true;
     display(2);
     expand(true);
@@ -290,13 +312,17 @@ export function pipeline(state,{execute,install,runBatch,dropResult,showSQL,ente
     const host=$("flowActions");
     host.replaceChildren();
     if(step().custom) host.append(node("p","Custom SQL sets the inputs and output. Visual controls are paused.","explain"));
-    if(index>0 && committed(steps[1]) && (steps[2] || siblings(steps,others).length)) host.append(button("+ Branch",branch));
-    if(index>0 && step().saved && step().saved.sql!==step().sql){
+    if(index>0 && committed(steps[1]) && (steps[2] || siblings(steps,others).length)) {
+      const fork=button("+ Branch",branch);
+      fork.disabled=!preview;
+      host.append(fork);
+    }
+    if(step().saved && layer()===step().saved.layer && step().saved.sql!==step().sql){
       const change=button("Update "+keyOf(step().saved),reviewUpdate);
       change.disabled=!preview;
       host.append(change);
     }
-    if(index===2 && committed(step())){
+    if(index===2 && committed(step()) && layer()==="gold"){
       const view=state.project.views.find(v=>keyOf(v)===keyOf(step().saved));
       const line=node("label",null,"check"),toggle=node("input");
       toggle.type="checkbox";
@@ -324,7 +350,7 @@ export function pipeline(state,{execute,install,runBatch,dropResult,showSQL,ente
 
   function update() {
     if (!active) return;
-    const s = step(), done = index===2 && saved();
+    const s = step(), done = (index===2 || s.layer) && saved() && !!preview;
     $("flowGraph").inert=$("flowPreview").inert=$("flowView").inert=busy;
     actionsForStep();
     $("toggleSettings").replaceChildren(titles[index]+" settings",node("span",describeStep(index,s)));
@@ -333,12 +359,13 @@ export function pipeline(state,{execute,install,runBatch,dropResult,showSQL,ente
     editor.readOnly=busy || locked;
     $("settings").disabled = s.custom || busy || locked;
     $("pipelineInputs").inert=busy || locked;
-    $("outputName").querySelector("input")?.toggleAttribute("disabled",busy || locked);
+    for(const field of $("outputName").querySelectorAll("select,input")) field.disabled=busy || locked;
+    if($("saveSource")) $("saveSource").disabled=busy || locked || !preview || !!done;
     $("useControls").hidden = !s.custom;
     $("useControls").disabled = busy || locked;
     $("mode").textContent = s.custom?"Custom SQL":"Generated SQL";
     $("mode").append(node("span",s.custom?"Controls paused · Returning saves a draft in SQL editor":"Editable"));
-    $("next").textContent = done?"Save project":actions[index];
+    $("next").textContent = index===0?actions[0]:done?(index===1?"Summarize":"Save project"):s.layer?"Save view":actions[index];
     $("next").disabled = busy || !preview;
     $("run").classList.toggle("primary",busy || !preview);
     $("run").disabled = $("copy").disabled = !busy && !editor.value.trim();
@@ -347,15 +374,15 @@ export function pipeline(state,{execute,install,runBatch,dropResult,showSQL,ente
       const b = button("View lineage",()=>showLineage(keyOf(s.saved)));
       const dashboard = button("Create dashboard",()=>createDashboard(keyOf(s.saved)));
       const again = button("New pipeline",()=>{if(full()) return problem(Error(limit));park();start();});
-      const fork=button("Add summary branch",branch);
-      b.disabled = again.disabled = dashboard.disabled = fork.disabled = busy;
+      const more=s.layer?button("Transform further",()=>startFrom(keyOf(s.saved))):button("Add summary branch",branch);
+      b.disabled = again.disabled = dashboard.disabled = more.disabled = busy;
       $("finish").replaceChildren(node("strong",keyOf(s.saved)+" saved in this tab"),
-          node("span","Save the project to keep your work."),dashboard,fork,b,again);
+          node("span",index===0?"Transform further starts from this view. Prepare data uses the source SQL.":"Save the project to keep your work."),dashboard,more,b,again);
     }
     stepLabels(tabs,steps,index);
     for (const [i,b] of tabs.entries()) {
       b.disabled = busy || i===index || !steps[i];
-      b.classList.toggle("complete",i+1<steps.length || !!steps[i]?.saved && steps[i].saved.sql===steps[i].sql && steps[i].saved.name===steps[i].name);
+      b.classList.toggle("complete",i+1<steps.length || committed(steps[i]));
     }
     for (const b of $("statuses").querySelectorAll("button")) b.disabled = busy;
     $("controlNote").textContent = locked?limit:!index && !s.custom && inputHint(s) ||
@@ -375,7 +402,7 @@ export function pipeline(state,{execute,install,runBatch,dropResult,showSQL,ente
       }
     });
   }
-  function invalidateOutput() {
+  function invalidateOutput(message) {
     preview=null;
     comparison.reset();
     showImpact(null,null);
@@ -383,17 +410,23 @@ export function pipeline(state,{execute,install,runBatch,dropResult,showSQL,ente
     $("statuses").hidden=true;
     $("answer").hidden=true;
     $("statuses").replaceChildren();
+    if(message && keepPreview(message)) return;
     $("download").hidden=false;
     dropResult("Run to preview these rows.");
   }
   function changed() {
     truncate(index+1);
     const s = step();
-    if (s.saved && s.name===s.saved.name && s.saved.sql!==editor.value) {
+    if (s.autoFork && s.sql!==editor.value && s.saved?.sql===editor.value) {
+      s.name=s.saved.name;
+      delete s.autoFork;
+      $("outputName").querySelector("input").value=s.name;
+    } else if (s.saved && layer()===s.saved.layer && s.name===s.saved.name && s.saved.sql!==editor.value) {
+      s.autoFork=true;
       s.name=unused(s.name);
       $("outputName").querySelector("input").value=s.name;
     }
-    invalidateOutput();
+    invalidateOutput(s.custom || index>0?"Previous run · Step edited":null);
     s.sql=editor.value;
     delete s.observed;
     comparison.show(inputChoices(steps,index,state.catalog));
@@ -441,7 +474,7 @@ export function pipeline(state,{execute,install,runBatch,dropResult,showSQL,ente
     if (s.aggregates) markAggregateError(error);
     if (error) {
       expand(true);
-      dropResult("Complete the settings or write SQL to preview these rows.");
+      if($("previousRun").hidden) dropResult("Complete the settings or write SQL to preview these rows.");
       if (index!==0 || !inputHint(s)) problem(error);
     }
   }
@@ -458,21 +491,68 @@ export function pipeline(state,{execute,install,runBatch,dropResult,showSQL,ente
     invalidateOutput();
     $("setupTitle").textContent=headings[i];
     expand(!s.demo && (i===0 || (i===1 && s.provenance && !s.sql)));
-    $("instruction").textContent = i===0 && s.demo?
+    $("instruction").textContent = s.layer?[
+      "Start from a table or view. Prepare rows or save the source directly.",
+      "Save a detail view, then choose whether to summarize it.",
+      "Choose fields and calculations for the summary view."
+    ][i]:i===0 && s.demo?
       "The two cycling exports overlap. Stack the rows, then check which rides appear twice.":
       i===1 && s.provenance?"Appended rows can overlap. Use Check repeats to count each record once in Gold.":explanations[i];
-    $("outputName").replaceChildren();
-    if (i>0) {
+    const output=$("outputName");
+    output.replaceChildren();
+    if (!i && state.catalog.some(t=>relationKind(t)==="table")) {
+      const style=select([["views","Flexible views"],["layers","Medallion starter"]],s.layer?"views":"layers");
+      style.onchange=()=>{
+        const flexible=style.value==="views";
+        style.value=s.layer?"views":"layers";
+        // Keep any existing work as a separate, editable path.
+        if (!s.saved && !s.custom && steps.length===1 && !s.demo && s.mode==="single") {
+          steps.length=0;
+          visible(false);
+        }
+        startFrom(keyOf(s.first),flexible);
+      };
+      output.append(field("Pipeline type",style));
+    }
+    if (i>0 || s.layer) {
       s.name ??= unused(i===1?(s.demo?"rides_clean":"prepared"):"summary");
-      const name = textbox(s.name);
+      const name=textbox(s.name);
+      name.maxLength=63;
       name.oninput=()=>{
+        delete s.autoFork;
         s.name=name.value.trim();
         truncate(i+1);
         drawGraph();
         $("notice").hidden=true;
         update();
       };
-      $("outputName").append(field(i===1?"Silver view name":"Gold view name",name));
+      if(s.layer){
+        const destination=select([...schemaNames(state.project).map(n=>[n,n]),["+","+ Create schema"]],s.layer);
+        destination.onchange=()=>{
+          if(destination.value==="+"){
+            destination.value=s.layer;
+            return createSchema(schema=>{
+              destination.add(new Option(schema,schema),destination.options.length-1);
+              destination.value=schema;
+              destination.onchange();
+              destination.focus();
+            });
+          }
+          s.layer=destination.value;
+          truncate(i+1);
+          drawGraph();
+          update();
+        };
+        const row=node("div",null,"flowDestination");
+        row.append(field("Schema",destination),field("View name",name));
+        if(!i){
+          const details=node("details");
+          const save=button("Save view",()=>saveOutput().catch(problem));
+          save.id="saveSource";
+          details.append(node("summary","Save source as view"),row,save);
+          output.append(details);
+        }else output.append(row);
+      }else output.append(field(i===1?"Silver view name":"Gold view name",name));
     }
     renderControls(i,s,generateSQL);
     if (s.sql===undefined) generateSQL();
@@ -548,33 +628,54 @@ export function pipeline(state,{execute,install,runBatch,dropResult,showSQL,ente
     if (status) bar.append(node("p","Preview filter only. Saving keeps all rows."));
   }
 
+  async function saveOutput(){
+    if (busy || !preview || saved()) return;
+    const s=step();
+    validateName(s.name);
+    const view={layer:layer(),name:s.name,sql:editor.value};
+    if (catalog(keyOf(view))) throw Error("That name is already in use. Choose a new view name.");
+    const project={...state.project,views:[...state.project.views,view]};
+    if(s.layer==="bronze" && !project.schemas) project.schemas=[...schemaNames(project)];
+    if(!s.layer && project.schemas) project.schemas=[...new Set([...project.schemas,"bronze","silver","gold"])];
+    const installed=await install(project,{focus:keyOf(view),validate:true,guidedSave:true});
+    if (!installed || !active || step()!==s) return;
+    s.saved=view;
+    delete s.autoFork;
+    if(s.layer || index===2){
+      comparison.select(-1);
+      if(index===0){renderControls(index,s,generateSQL);inputs();}
+      update();
+      drawGraph();
+      if(graph && $("toggleSettings").offsetWidth) expand(false);
+      $("finish").querySelector("button")?.focus({preventScroll:true});
+      $("finish").scrollIntoView({block:"nearest"});
+    }
+  }
   async function advance() {
     if (busy || !preview) return;
     const s=step();
     if (index===0) {
       const demo=s.demo && s.mode==="append" && !s.custom;
-      steps[1] ??= prepareStep(s,preview,demo);
+      if(!steps[1]){
+        steps[1]=prepareStep(s,preview,demo);
+        if(s.layer) steps[1].layer=s.layer;
+      }
       display(1);
+      restoreFocus("#outputName input");
       return;
     }
     if (index===2 && saved()) return openProject();
     if (!saved()) {
-      validateName(s.name);
-      const view = {layer:layer(),name:s.name,sql:editor.value};
-      if (catalog(keyOf(view))) throw Error("That view already exists. Choose a new name to keep both.");
-      const views = [...state.project.views,view];
-      await install({...state.project,views},{focus:keyOf(view),validate:true,guidedSave:true});
-      if (!active || step()!==s) return;
-      s.saved=view;
+      await saveOutput();
+      if(s.layer || !active || step()!==s || !saved()) return;
     }
     if (index===1) {
-      steps[2] ??= summaryStep(catalog(keyOf(s.saved)),preview.stats,s.checking && !s.custom?s.dedup.measure:null);
+      if(!steps[2]){
+        steps[2]=summaryStep(catalog(keyOf(s.saved)),preview.stats,s.checking && !s.custom?s.dedup.measure:null);
+        if(s.layer) steps[2].layer=s.layer;
+      }
       display(2);
-    } else {
-      update();
-      drawGraph();
-      if(graph && $("toggleSettings").offsetWidth) expand(false);
-      $("finish").querySelector("button")?.focus({preventScroll:true});
+      restoreFocus("#outputName input");
     }
   }
   function expand(open) {
@@ -602,16 +703,16 @@ export function pipeline(state,{execute,install,runBatch,dropResult,showSQL,ente
   tabs.forEach((b,i)=>b.onclick=()=>display(i));
   return {get active(){return active;},
     get inspectChecks(){return active && index===1 && step().checking && !step().custom;},
-    start,edit,show,clear,snapshot,restore,extend,list,reopen,reconcile,removePath,
+    start,startFrom,edit,show,clear,snapshot,restore,extend,list,reopen,reconcile,removePath,
     checkImport(){if(steps.length && full()) throw Error(limit);},
     invalidate(){
-      invalidateOutput();
+      invalidateOutput("Previous run · Running…");
       // The output may fail or be stopped. Keep valid inputs inspectable.
       comparison.show(inputChoices(steps,index,state.catalog));
       drawGraph();
     },
     measure:session=>checkJoin(steps,index,session),
-    get reuseKey(){return active && index===2 && saved() && catalog("gold."+step().name) &&
+    get reuseKey(){return active && index===2 && layer()==="gold" && saved() && catalog("gold."+step().name) &&
       state.project.views.find(v=>keyOf(v)==="gold."+step().name)?.reuse ? "gold."+step().name:null;},
     get summary(){return active && index===2 ? step():null;},
     refreshSummary(){renderControls(index,step(),generateSQL);},

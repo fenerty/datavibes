@@ -4,7 +4,7 @@ import {relation} from "./transforms.js";
 import {sourceInputs} from "./pipeline-controls.js";
 import {jobGraph} from "./job-graph.js";
 
-export const committed=s=>!!s?.saved && s.sql===s.saved.sql && s.name===s.saved.name;
+export const committed=s=>!!s?.saved && s.sql===s.saved.sql && s.name===s.saved.name && (!s.layer || s.saved.layer===s.layer);
 
 // Each path retains its own editable controls. Share a parent only when the
 // prepared SQL, saved relation and current source describe the same data.
@@ -12,12 +12,13 @@ export function siblings(steps,others){
   const [source,clean]=steps;
   if(!committed(clean)) return [];
   return others.filter(({steps:[input,prepare,summary]})=>summary && committed(prepare) &&
-    input.sql===source.sql && prepare.sql===clean.sql && prepare.name===clean.name);
+    input.sql===source.sql && prepare.sql===clean.sql && keyOf(prepare.saved)===keyOf(clean.saved));
 }
 
 export function copyParent(steps){
   const copy=structuredClone(steps.slice(0,2));
   // Link to the actual view so candidate installs can detect replacements.
+  if(steps[0].saved) copy[0].saved=steps[0].saved;
   copy[1].saved=steps[1].saved;
   return copy;
 }
@@ -76,7 +77,7 @@ export function pipelineGraph(steps,index,others,catalog,pick,selectedInput){
   const operation={append:"Append rows",inner:"Inner join",left:"Left join"};
   const paired=source.leftKey2!==undefined;
   const complete=source.leftKey && source.rightKey && (!paired || (source.leftKey2 && source.rightKey2));
-  const root=add(single?"source":"sql",single && inputs[0].key.startsWith("bronze.")?"Bronze":"Source",
+  const root=add(single?"source":"sql",source.layer?(single && source.first.kind==="view"?"View":"Source"):single && inputs[0].key.startsWith("bronze.")?"Bronze":"Source",
     source.custom?"Custom SQL":single?inputs[0].key:operation[source.mode],
     joined?(!complete?"Choose keys":paired?"2 keys":"1 key"):single?"Source":source.custom && !source.observed?"Run to check":inputs.length+" inputs",roots,{index:0});
   if(single) visibleTables.set(inputs[0].key,root);
@@ -85,11 +86,12 @@ export function pipelineGraph(steps,index,others,catalog,pick,selectedInput){
   const links=(item,parent)=>item.custom
     ? references(item,catalog).map(key=>visibleTables.get(key)).filter(id=>id!==undefined)
     : [parent];
-  const silver=clean && add("sql","Silver",clean.name || "Prepare",
+  const output=(s,fallback)=>s.layer && s.name?keyOf(s):s.name || fallback;
+  const silver=clean && add("sql",clean.layer?"Prepare":"Silver",output(clean,"Prepare"),
     clean.custom?"Custom SQL":committed(clean)?"Saved":"Prepare",
     links(clean,root),{index:1});
   if(committed(clean)) visibleTables.set(keyOf(clean.saved),silver);
-  const leaf=(s,path)=>add("dashboard","Gold",s.name || "Summarize",
+  const leaf=(s,path)=>add("dashboard",s.layer?"Summarize":"Gold",output(s,"Summarize"),
     s.custom?"Custom SQL":committed(s)?"Saved":"Summarize",links(s,silver),{index:2,path});
   const branches=siblings(steps,others).map(path=>({s:path.steps[2],path}));
   if(summary) branches.push({s:summary});

@@ -81,16 +81,33 @@ test("CSV conversions protect text IDs, validate late rows and keep each file in
   await page.click("#import");
   assert.equal(await dialog.getByLabel("Add to workspace").isChecked(),true);
   assert.equal(await dialog.getByLabel("Add to workspace").evaluate(el=>el===document.activeElement),true);
-  await dialog.getByLabel("Start new workspace").check();
   await choose(file("visits.csv","city,n\nOslo,1"));
+  const destination=dialog.locator(".destinationSchema");
+  const choices=()=>destination.locator("option").evaluateAll(options=>options.map(o=>o.value).filter(Boolean));
+  await destination.selectOption("");
+  await dialog.getByLabel("Schema name").fill("travel");
+  await dialog.getByLabel("Schema name").press("Enter");
+  await dialog.locator(".import-files-row input").fill("city_visits");
+  await dialog.getByLabel("Start new workspace").check();
+  assert.deepEqual(await choices(),["default"]);
+  assert.equal(await destination.inputValue(),"default");
+  await dialog.getByLabel("Add to workspace").check();
+  assert.deepEqual(await choices(),["bronze","silver","gold","travel"]);
+  assert.equal(await destination.inputValue(),"travel");
+  assert.equal(await dialog.locator(".import-files-row input").inputValue(),"city_visits");
   await command("Cancel");
-  assert.deepEqual(JSON.parse(await save()).inputs,result.inputs);
+  const cancelled=JSON.parse(await save());
+  assert.deepEqual(cancelled.inputs,result.inputs);
+  assert.equal(cancelled.schemas,undefined);
   await page.click("#import");
   await dialog.getByLabel("Start new workspace").check();
   await choose(file("visits.csv","city,n\nOslo,1"));
   await command("Start new and import");
   await dialog.waitFor({state:"hidden"});
-  assert.deepEqual(JSON.parse(await save()).inputs.map(t=>t.name),["visits"]);
+  const started=JSON.parse(await save());
+  assert.equal(started.version,27);
+  assert.deepEqual(started.schemas,["default"]);
+  assert.deepEqual(started.inputs.map(t=>[t.layer,t.name]),[["default","visits"]]);
 });
 
 test("a late CSV parse failure keeps the current views and rejects the entire import without echoing rows",
@@ -120,7 +137,8 @@ test("a late CSV parse failure keeps the current views and rejects the entire im
     await command(replace?"Start new and import":"Import tables");
     await page.waitForFunction(()=>!document.querySelector("#dialog").open || !document.querySelector("#error").hidden);
     assert.equal(await dialog.isVisible(),true);
-    assert.match(await dialog.locator("#error").innerText(),/Could not read bronze\.broken/);
+    assert.match(await dialog.locator("#error").innerText(),
+      replace?/Could not read default\.broken/:/Could not read bronze\.broken/);
     assert.doesNotMatch(await dialog.innerText(),/PRIVATE_ROW/);
     await command("Cancel");
     const after=JSON.parse(await save());
@@ -234,6 +252,52 @@ test("typed CSV refresh checks renamed dates, then starting a fresh folder keeps
   await command("Recheck rows");
   await command("Start new and connect");
   await dialog.waitFor({state:"hidden"});
-  const {inputs}=JSON.parse(await save());
-  assert.deepEqual(inputs.map(t=>[t.name,t.csv,t.recordKey]),[["rides",{delimiter:";"},"ride_id"]]);
+  const {schemas,inputs}=JSON.parse(await save());
+  assert.deepEqual(schemas,["default"]);
+  assert.deepEqual(inputs.map(t=>[t.layer,t.name,t.csv,t.recordKey]),[["default","rides",{delimiter:";"},"ride_id"]]);
+});
+
+test("adding a second folder rule preserves a join to a saved view in a custom-only workspace",
+  {timeout:90000},async t=>{
+  const {page,dialog,command,open,save,choose}=await fixture(t);
+  await open();
+  await folderPicker(page,{"orders-01.csv":"code,total\n001,25\n002,40\n"});
+  const project={version:27,schemas:["sales"],sample:false,inputs:[],
+    views:[{layer:"sales",name:"categories",sql:"SELECT '001' AS code, 'Books' AS category"}]};
+  await page.click("#project");
+  await command("Open project");
+  await choose({name:"sales.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(project))});
+  await command("Review project");
+  await command("Open and run");
+  await dialog.waitFor({state:"hidden"});
+  await page.click("#project:enabled");
+  await command("Connect folder");
+  await command("Choose folder");
+  assert.equal(await dialog.getByLabel("Destination schema").inputValue(),"sales");
+  await command("Review files");
+  await command("Connect folder");
+  await dialog.waitFor({state:"hidden"});
+  const control=name=>page.locator("#settings").getByRole("combobox",{name,exact:true});
+  await control("Combine tables").selectOption("inner");
+  await control("Left column").selectOption("code");
+  await control("Right column").selectOption("code");
+  assert.equal(await control("Right table").inputValue(),"sales.categories");
+  await page.click("#run:enabled");
+  await page.locator("#results td").filter({hasText:/^Books$/}).waitFor();
+  // A matching key and column names would make a silent switch look valid.
+  await page.evaluate(()=>{window.guideFiles["other.csv"]="code,category\n001,Hardware\n";});
+  await page.click("#project");
+  await command("Manage folder");
+  await command("Add table");
+  await dialog.getByLabel("Table name").last().fill("other");
+  await dialog.getByLabel("Filename pattern").last().fill("other*.csv");
+  await command("Review files");
+  await command("Apply refresh");
+  await dialog.waitFor({state:"hidden"});
+  const saved=JSON.parse(await save());
+  assert.deepEqual(saved.schemas,["sales"]);
+  assert.deepEqual(saved.inputs.map(s=>s.name),["orders","other"]);
+  assert.equal(saved.workspace.pipeline.steps[0].right,"sales.categories");
+  await page.click("#run:enabled");
+  await page.locator("#results td").filter({hasText:/^Books$/}).waitFor();
 });

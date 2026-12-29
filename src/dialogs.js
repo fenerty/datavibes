@@ -20,7 +20,8 @@ export function dialogs(state, options) {
     const name=textbox("");
     name.removeAttribute("maxlength");
     name.placeholder="sales";
-    const help=node("p","Use letters, numbers or underscores. Names are stored in lowercase. New project files will require version 23 or later.","catalogHint");
+    const help=node("p","Use letters, numbers or underscores. Names are stored in lowercase."+
+      (state.project.schemas?"":" New project files will require version 23 or later."),"catalogHint");
     help.id="schemaHelp";
     name.setAttribute("aria-describedby",help.id);
     modal("Create schema",field("Schema name",name),help);
@@ -56,8 +57,10 @@ export function dialogs(state, options) {
     const fromCell=typeof cellSql==="string";
     const draft = fromCell?{}:state.drafts[state.active];
     const schemas=schemaNames(state.project);
-    const layer = select(schemas.map(schema=>[schema,schema]),draft.layer || draft.querySchema ||
-      (draft.target?.startsWith("gold.") ? "gold" : "silver"));
+    const target=draft.target?.split(".")[0];
+    const suggested=[draft.layer,draft.querySchema,target==="gold"?"gold":undefined,"default","silver",target]
+      .find(key=>schemas.includes(key)) ?? schemas[0];
+    const layer = select(schemas.map(schema=>[schema,schema]),suggested);
     const name = textbox(draft.name || "");
     name.removeAttribute("maxlength");
     let sql = fromCell?cellSql:$("sql").value;
@@ -112,7 +115,7 @@ export function dialogs(state, options) {
   function about() {
     modal("About datavibes",note("A local SQL workspace by Austin P. Fenerty. Inspired by the Databricks SQL editor. Independent of Databricks."),
       node("h3","Start with your files"),
-      note("Import CSV or Parquet into a schema. Use Pipeline to prepare a Silver view and summarize it in Gold. Run previews after making changes. Save the project to keep your settings, drafts, and views."),
+      note("Import CSV or Parquet into a schema. Use Pipeline to prepare data, save a view or summarize results. Run previews after making changes. Save the project to keep your settings, drafts, and views."),
       node("h3","Privacy and limits"),
       note((window.localJobs || window.localNotebook)?"This temporary window has no crash recovery. Save edits to a file. Reviewed Python and dbt code runs with your permissions. Check where your job folder syncs.":"This early build is for public or synthetic data. The app runs in your browser without a remote query service. Autosave and crash recovery start off. Manage plain-text browser copies under Project → Recovery copies. Extensions, device caches and folder sync are outside the app’s control."),
       note("Queries have a 60-second timeout. Large scans, sorts, and exports may exceed memory. Exports run the full SQL again, so time-dependent results can change."),

@@ -1,4 +1,4 @@
-import {isSchemaName} from "./schemas.js";
+import {isRelationName,isSchemaName} from "./schemas.js";
 import { readBoards } from "./dashboard-model.js";
 import { validName } from "./parameters.js";
 import { readAggregates } from "./transforms.js";
@@ -201,8 +201,20 @@ function readStep(value,i) {
   const s=record(value);
   requireValue(i===2 || s.aggregates===undefined);
   const step={customSql:s.customSql===null?null:text(s.customSql)};
+  const flexible=s.layer!==undefined;
+  if (flexible) {
+    requireValue(isSchemaName(s.layer));
+    step.layer=s.layer;
+  }
+  if (flexible || i!==0) {
+    // A name can still be an unfinished edit. Only a link to a saved
+    // definition must be a complete, qualified view identity.
+    step.name=text(s.name,63);
+    step.saved=s.saved===null?null:text(s.saved,127);
+    if (flexible && step.saved!==null) requireValue(isRelationName(step.saved));
+  } else requireValue(s.name===undefined && s.saved===undefined);
   if (i===0) {
-    const others=list(s.others,1024).map(k=>text(k,72));
+    const others=list(s.others,flexible?2047:1024).map(k=>text(k,127));
     requireValue(new Set(others).size===others.length && !others.includes(s.first));
     if (s.leftKey2!==undefined || s.rightKey2!==undefined) {
       requireValue(["left","inner"].includes(s.mode));
@@ -215,11 +227,9 @@ function readStep(value,i) {
       requireValue(["left","inner"].includes(s.mode) && s.rightKey && s.rightSum && s.rightSum!==s.rightKey);
       step.rightSum=text(s.rightSum);
     }
-    return {...step,first:text(s.first,72),others,right:s.right===null?null:text(s.right,72),
+    return {...step,first:text(s.first,127),others,right:s.right===null?null:text(s.right,127),
       mode:choice(s.mode,["single","append","left","inner"]),leftKey:text(s.leftKey),rightKey:text(s.rightKey)};
   }
-  step.name=text(s.name,63);
-  step.saved=s.saved===null?null:text(s.saved,72);
   if (i===1) {
     const columns=list(s.columns,1024,1).map(c=>{
       record(c);
@@ -252,6 +262,7 @@ function readStep(value,i) {
 function readPipeline(value) {
   const pipeline=record(value);
   const steps=list(pipeline.steps,3,1).map(readStep);
+  requireValue(steps.every(s=>(s.layer===undefined)===(steps[0].layer===undefined)));
   return {steps,index:position(pipeline.index,steps.length),expanded:flag(pipeline.expanded),
     ...(pipeline.graph===undefined?{}:{graph:flag(pipeline.graph)})};
 }
@@ -301,11 +312,14 @@ export function snapshotPipeline({steps,index,expanded,graph}) {
   const key = t=>t?t.layer+"."+t.name:null;
   return {index,expanded,...(graph?{graph:true}:{}),steps:steps.map((s,i)=>{
     const step={customSql:s.custom?s.sql:null};
+    if (s.layer!==undefined) step.layer=s.layer;
+    if (s.layer!==undefined || i!==0) {
+      step.name=s.name;
+      step.saved=key(s.saved);
+    }
     if (i===0) return {...step,first:key(s.first),others:[...s.others].map(key),right:key(s.right),
       mode:s.mode,leftKey:s.leftKey,rightKey:s.rightKey,
       ...(s.leftKey2!==undefined?{leftKey2:s.leftKey2,rightKey2:s.rightKey2}:{}),...(s.rightSum?{rightSum:s.rightSum}:{})};
-    step.name=s.name;
-    step.saved=key(s.saved);
     if (i===1) return {...step,columns:s.columns.map(({name,as,type,keep})=>({name,as,type,keep})),
       selected:s.selected,expanded:!!s.expanded,filtering:s.filtering,checking:s.checking,
       filter:{name:s.filter.name,op:s.filter.op,value:s.filter.value},

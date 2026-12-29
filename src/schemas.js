@@ -1,6 +1,7 @@
-// Versions 1–22 imply these namespaces. A registry adds to them without
-// changing the meaning of any existing two-part name.
+// Versions 1–22 imply these namespaces. Project versions 23–26 and
+// version 1 CLI manifests can extend them. New projects can start with one.
 const original=Object.freeze(["bronze","silver","gold"]);
+export const hasLegacySchemas=names=>original.every(name=>names.includes(name));
 const reserved=new Set(["main","memory","temp","system","information_schema","pg_catalog","session","python"]);
 const identifier=/^[a-z_][a-z0-9_]{0,62}$/;
 
@@ -14,7 +15,7 @@ export function isRelationName(value) {
 export function schemaNames(project) {
   const names=project.schemas;
   if (names===undefined) return original;
-  if (!Array.isArray(names) || names.length>64) throw Error("Use up to 64 schemas in this project.");
+  if (!Array.isArray(names) || !names.length || names.length>64) throw Error("Use 1 to 64 schemas in this project.");
   const seen=new Set();
   for (const name of names) {
     if (!isSchemaName(name)) {
@@ -24,7 +25,8 @@ export function schemaNames(project) {
     if (seen.has(name)) throw Error("Schema "+name+" already exists.");
     seen.add(name);
   }
-  if (!original.every(name=>seen.has(name))) throw Error("The project is missing a required schema.");
+  if (project.version!==undefined && project.version<27 && !hasLegacySchemas(names))
+    throw Error("The project is missing a required schema.");
   return names;
 }
 

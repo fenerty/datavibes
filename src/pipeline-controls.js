@@ -59,11 +59,11 @@ export function sourceInputs(s) {
 }
 
 function sources(box,s,change) {
-  const options = s.tables.map(t=>option(keyOf(t)));
+  const options = s.tables.map(t=>s.layer?[keyOf(t),keyOf(t)+(t.kind==="view"?" · View":" · Table")]:option(keyOf(t)));
   const others = s.tables.filter(t=>t!==s.first);
   const find = key => s.tables.find(t=>keyOf(t)===key);
   const clearPair=()=>{delete s.leftKey2;delete s.rightKey2;};
-  box.append(choice("Source table",options,keyOf(s.first),key=>{
+  box.append(choice(s.layer?"Table or view":"Source table",options,keyOf(s.first),key=>{
     s.first = find(key);
     s.others.delete(s.first);
     if (s.right===s.first) s.right = s.tables.find(t=>t!==s.first);
@@ -216,7 +216,7 @@ function prepare(box,s,change) {
     box.append(choice("Record key",opts,s.dedup.key,v=>{s.dedup.key=v;change();}),
       choice("Numeric measure",opts,s.dedup.measure,v=>{s.dedup.measure=v;change();}),
       hint("Check the suggested fields. Identical rows count once. Different records with the same key are flagged as conflicts."),
-      hint("Silver keeps flagged rows. Gold uses accepted rows only. Numbers need plain decimals with up to six fractional digits."));
+      hint(s.layer?"The detail view keeps flagged rows. A summary uses accepted rows only.":"Silver keeps flagged rows. Gold uses accepted rows only. Numbers need plain decimals with up to six fractional digits."));
   }
 }
 
@@ -339,7 +339,7 @@ function summarize(box,s,change) {
 
 export function describeStep(index,s) {
   if (s.custom) return "Custom SQL";
-  if (index===0) return s.mode==="single"?(s.tables.length>1?"1 of "+s.tables.length+" tables":keyOf(s.first)):
+  if (index===0) return s.mode==="single"?(s.tables.length>1?"1 of "+s.tables.length+(s.layer?" inputs":" tables"):keyOf(s.first)):
     s.mode==="append"?"Append · "+(1+s.others.size)+" of "+s.tables.length:
     modes.find(([k])=>k===s.mode)[1]+(s.leftKey2?" · 2 keys":"");
   if (index===1) {

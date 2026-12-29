@@ -1,5 +1,6 @@
-import {relationKind} from "./schemas.js";
+import {relationKind,schemaNames} from "./schemas.js";
 import {checkJoin} from "./pipeline-flow.js";
+import {committed} from "./pipeline-branches.js";
 import { keyOf, queryOf, examples, demoQueries } from "./project.js";
 import { sourceStep, prepareStep, summaryStep, generate } from "./pipeline-controls.js";
 import { blankPattern, markers, readAggregates, relation } from "./transforms.js";
@@ -26,24 +27,41 @@ function applyEdit(step,raw,index) {
 
 export async function rebind(saved,project,catalog,session,demo) {
   const [input,clean,aggregate]=saved.steps;
-  const tables=catalog.filter(t=>relationKind(t)==="table");
-  function bronze(key) {
-    const t=tables.find(t=>keyOf(t)===key);
+  const flexible=input.layer!==undefined;
+  const schemas=schemaNames(project);
+  const tables=catalog.filter(t=>flexible?schemas.includes(t.layer) && ["table","view"].includes(relationKind(t)):
+    relationKind(t)==="table");
+  const byKey=new Map(tables.map(t=>[keyOf(t),t]));
+  function lookup(key) {
+    const t=byKey.get(key);
     check(t);
     return t;
   }
-  function view(key,layer) {
-    if (key===null) return;
-    const v=project.views.find(t=>t.layer===layer && keyOf(t)===key);
+  function output(step,raw,legacyLayer) {
+    check((raw.layer!==undefined)===flexible);
+    if (flexible) {
+      check(schemas.includes(raw.layer));
+      step.layer=raw.layer;
+    } else if (!legacyLayer) return;
+    step.name=raw.name;
+    if (raw.saved===null) return;
+    // Keep the exact saved view while the author tries a different schema
+    // or name. Neither the target nor matching SQL alone proves a commit.
+    const v=project.views.find(t=>(flexible || t.layer===legacyLayer) && keyOf(t)===raw.saved);
     check(v);
-    return v;
+    step.saved=v;
   }
-  const source=sourceStep(tables,input.first,demo);
-  check(source.first===bronze(input.first));
+  const source=sourceStep(tables,input.first,demo && !flexible);
+  check(source.first===lookup(input.first));
+  output(source,input);
   source.mode=input.mode;
-  source.others=new Set(input.others.map(bronze));
-  source.right=input.right?bronze(input.right):undefined;
-  check(source.right!==source.first && (source.right || (input.mode==="single" && tables.length===1)));
+  source.others=new Set(input.others.map(lookup));
+  // Saving the first view can turn a one-table project into a two-source
+  // catalog. Supply an inactive picker default, never guess a join partner.
+  if (input.right!==null) source.right=lookup(input.right);
+  else check(!input.rightKey && (input.mode==="single" && (flexible || tables.length===1) ||
+    flexible && input.mode==="append"));
+  check(source.right!==source.first);
   check(!input.leftKey || source.first.columns.some(([c])=>c===input.leftKey));
   check(!input.rightKey || source.right?.columns.some(([c])=>c===input.rightKey));
   source.leftKey=input.leftKey;
@@ -61,7 +79,7 @@ export async function rebind(saved,project,catalog,session,demo) {
   if (clean) {
     check(source.sql);
     const meta=await session.request({op:"describe",sql:source.sql});
-    const prepare=prepareStep(source,meta,demo && source.mode==="append" && !source.custom);
+    const prepare=prepareStep(source,meta,source.demo && source.mode==="append" && !source.custom);
     prepare.restored=true;
     check(prepare.columns.length===clean.columns.length);
     for (const [i,column] of clean.columns.entries()) {
@@ -75,12 +93,14 @@ export async function rebind(saved,project,catalog,session,demo) {
     }
     check(!clean.checking || prepare.originals.length>=2);
     for (const key of [clean.dedup.key,clean.dedup.measure]) check(!key || prepare.originals.includes(key));
-    const {name,expanded,selected,filtering,filter,checking,dedup}=clean;
-    Object.assign(prepare,{name,expanded,selected,filtering,filter,checking,dedup,saved:view(clean.saved,"silver")});
+    const {expanded,selected,filtering,filter,checking,dedup}=clean;
+    Object.assign(prepare,{expanded,selected,filtering,filter,checking,dedup});
+    output(prepare,clean,"silver");
     steps.push(applyEdit(prepare,clean,1));
     if (aggregate) {
-      check(prepare.saved && prepare.name===prepare.saved.name && prepare.sql===prepare.saved.sql);
+      check(committed(prepare));
       const table=catalog.find(t=>keyOf(t)===clean.saved);
+      check(table && relationKind(table)==="view");
       const has=name=>table.columns.some(([c])=>c===name);
       // Count rows does not reference the hidden measure selector. A parent
       // may safely remove its old default while keeping both grouping keys.
@@ -94,8 +114,9 @@ export async function rebind(saved,project,catalog,session,demo) {
       check(!measure || aggregate.checked);
       const summary=summaryStep(table,{},measure);
       if (aggregate.group2) summary.group2=aggregate.group2;
-      const {name,operation,group,period,checked}=aggregate;
-      Object.assign(summary,{name,group,period,checked,saved:view(aggregate.saved,"gold")});
+      const {operation,group,period,checked}=aggregate;
+      Object.assign(summary,{group,period,checked});
+      output(summary,aggregate,"gold");
       if (aggregate.aggregates) {
         delete summary.operation;
         delete summary.measure;
@@ -131,11 +152,13 @@ export async function resumeProject(workspace,project,catalog,session,preview) {
   if (guided) {
     const {steps,index}=pipeline;
     const current=steps[index];
-    if (index===2) await refreshCounts(current,session);
-    const committed=current.saved && current.saved.sql===current.sql && current.saved.name===current.name;
-    const generated=!current.custom && !(index===1 && steps[0].custom);
-    if (committed || generated) sql=current.sql;
-    inspectChecks=index===1 && current.checking && !current.custom;
+    const moved=current.saved && current.layer && current.saved.layer!==current.layer;
+    if (!moved) {
+      if (index===2) await refreshCounts(current,session);
+      const generated=!current.custom && !(index===1 && steps[0].custom);
+      if (committed(current) || generated) sql=current.sql;
+      inspectChecks=index===1 && current.checking && !current.custom;
+    }
   } else if (workspace.panel==="editor" && workspace.drafts[workspace.active].folder===undefined) {
     const draft=workspace.drafts[workspace.active];
     const table=catalog.find(t=>keyOf(t)===draft.target);
@@ -147,7 +170,7 @@ export async function resumeProject(workspace,project,catalog,session,preview) {
   }
   restored.status=inspectChecks?workspace.status??undefined:undefined;
   const summary=guided && pipeline.index===2 && pipeline.steps[2];
-  if(sql && summary?.saved?.reuse && sql===summary.saved.sql && summary.name===summary.saved.name)
+  if(sql && summary?.saved?.reuse && committed(summary))
     restored.preview=await session.request({op:"goldPreview",key:keyOf(summary.saved)});
   else if(sql) restored.preview=await session.request({op:"run",sql,guided,inspectChecks,status:restored.status});
   if (sql && guided) restored.preview.join=await checkJoin(pipeline.steps,pipeline.index,session);

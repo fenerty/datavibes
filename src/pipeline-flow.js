@@ -93,7 +93,7 @@ export function renderInputs(state,steps,index,preview,append) {
   const available=index===0 && !custom;
   const all=available?s.tables:tables;
   const selected=new Set(tables);
-  const title=available?tables.length+" of "+count(all.length,"table")+" selected":
+  const title=available?tables.length+" of "+count(all.length,s.layer?"input":"table")+" selected":
     (custom?"Query inputs":"Inputs")+" · "+tables.length;
   const heading=node("h3",title);
   heading.setAttribute("role","status");
@@ -110,7 +110,7 @@ export function renderInputs(state,steps,index,preview,append) {
     }
     root.append(list);
   }
-  if (available && s.mode==="single" && all.length>1 && matching(all)) {
+  if (available && s.mode==="single" && all.length>1 && all.every(t=>relationKind(t)==="table") && matching(all)) {
     const quick=button(all.length===2?"Append both tables":"Append all "+all.length+" tables",append);
     quick.id="appendAll";
     heading.after(quick,node("p","Matching columns. Append keeps every row, including repeats.","explain"));
@@ -120,8 +120,11 @@ export function renderInputs(state,steps,index,preview,append) {
 export function stepLabels(tabs,steps,index) {
   const source=steps[0];
   const first=source.mode==="append" && !source.custom?"Append "+(source.others.size+1)+"/"+source.tables.length:describeStep(0,source);
-  const names=[first,steps[1]?.name,steps[2]?.name];
+  const output=s=>s?.layer && s.name?keyOf(s):s?.name;
+  const names=[source.layer && source.mode==="single" && !source.custom?keyOf(source.first):first,output(steps[1]),output(steps[2])];
+  $("steps").classList.toggle("flexible",!!source.layer);
   for (const [i,tab] of tabs.entries()) {
+    tab.querySelector("span").textContent=source.layer?["Input","Transform","Optional"][i]:["Bronze","Silver","Gold"][i];
     const caption=tab.querySelector("small");
     const label=names[i] || (i===1?"Clean rows":"Aggregate");
     if (caption.textContent!==label) caption.textContent=label;

@@ -50,7 +50,13 @@ test("the full set shares Silver checks and grouping, keeping counts distinct fr
   const [all]=records(summarySQL(clean,settings));
   assert.deepEqual([all.rows,all.supplied,all.net,all.net_invalid_count,all.receipts],["7","6","52.000000","2","4"]);
   assert.deepEqual(records(summarySQL(sales,{aggregates:[count]})),[{rows:"7"}]);
-  assert.throws(()=>summarySQL(sales,{checked:true,aggregates}),/Silver/);
+  connection.query('CREATE SCHEMA "default"; CREATE VIEW "default".clean AS SELECT * FROM silver.clean');
+  const custom={...clean,layer:"default",kind:"view"};
+  const across=summarySQL(custom,{...settings,checked:true});
+  assert.match(across,/FROM "default"\."clean"/);
+  assert.deepEqual(records(across),[jan,feb]);
+  for(const t of [sales,{...sales,layer:"default",kind:"view"}])
+    assert.throws(()=>summarySQL(t,{checked:true,aggregates}),/prepared view/);
 });
 
 test("quoted identifiers, internal names and separate invalid counts never leak or misbind",()=>{

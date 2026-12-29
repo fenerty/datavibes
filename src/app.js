@@ -41,7 +41,7 @@ import { validateAnnotations, runQuality } from "./catalog-model.js";
 import { validateBoards } from "./dashboard-model.js";
 import { bindDatasets } from "./dashboard-data.js";
 
-const blank = () => ({sources:[],views:[],demo:false});
+const blank = () => ({sources:[],views:[],schemas:["default"],demo:false});
 const state = {project:blank(),quality:[],catalog:[],selected:"",version:"",drafts:[],active:0};
 const identity=objectIdentity();
 const editor = $("sql");
@@ -187,7 +187,7 @@ const boards=dashboards(state,{install,runBatch,updateTabs:()=>objects.updateTab
 const explorer=catalogNavigation({state,snapshot,identity,runBatch,
   openWorkflow(id,task){showPanel("jobs");jobs.openWorkflow(id,task);},
   openRun(id,index){showPanel("jobs");jobs.openRun(id,index);},drawCatalog,showPanel,openQuery,boards,busy:()=>!!job});
-const builder = pipeline(state,{execute,install,runBatch,dropResult,showSQL,enterEditor:()=>{showPanel("editor");parkResults();},
+const builder = pipeline(state,{execute,install,runBatch,dropResult,keepPreview,createSchema,showSQL,enterEditor:()=>{showPanel("editor");parkResults();},
   openProject:form.saveProject,showLineage:key=>{state.selected=key;drawCatalog();showPanel("lineage");},
   importFiles:form.importFiles,createDashboard:boards.create});
 const positions=new WeakMap();
@@ -245,11 +245,11 @@ const jobs=createJobs(state,{local,openSource:objects.openSource,snapshot,identi
   load:()=>openHistory(state,()=>{jobs.show();saving.changed();})});
 
 function snapshot() {
-  const series=builder.active && result && $("results").querySelector(".measure select");
+  const series=builder.active && !previous() && result && $("results").querySelector(".measure select");
   return identity.stamp({...builder.snapshot(),boards:state.boards,panel:builder.active?"pipeline":panel==="history"?"editor":panel==="profile"?"columns":
     (panel==="dashboard" && !state.boards || panel==="columns" && !current())?"editor":panel,
     selected:state.selected,drafts:state.drafts,active:state.active,notebook:notebook.snapshot(),organizer:objects.snapshot(),bookmarks:objects.bookmarks(),
-    chart:series?result.fields[Number(series.value)]:null,status:result?.status??null});
+    chart:series?result.fields[Number(series.value)]:null,status:previous()?null:result?.status??null});
 }
 
 function resume(workspace) {
@@ -318,7 +318,7 @@ function busy(active, message) {
 
 const previous=()=>!$("previousRun").hidden;
 function keepPreview(message) {
-  if (builder.active || !result && $("statementTabs").hidden) return false;
+  if (!result && (builder.active || $("statementTabs").hidden)) return false;
   markPrevious(message);
   return true;
 }
@@ -476,7 +476,7 @@ async function install(project,{
     if (restored && previousTabs) restored.session=previousTabs;
     if (replace) builder.clear();
     else if (commitChanges) commitChanges();
-    else if (!guidedSave) builder.extend(catalog,imported);
+    else builder.extend(catalog,imported,guidedSave);
     if (replace) {
       objects.restore(sameProject?objects.snapshot():workspace?.organizer ?? initialFolders,workspace?.bookmarks,!!sameProject);
       notebook.restore(sameProject?notebook.snapshot():workspace?.notebook);
@@ -526,7 +526,7 @@ async function install(project,{
   } else if (guidedSave) {
     drawCatalog();
   } else if (imported) {
-    openQuery({title:"Query "+focus,target:focus,sql:queryOf(current()),layer:"silver"});
+    openQuery({title:"Query "+focus,target:focus,sql:queryOf(current()),layer:current().layer==="bronze"?"silver":current().layer});
     if (firstDashboardImport) {
       showPanel("dashboard");
       boards.create(focus);
@@ -685,7 +685,7 @@ async function execute(op="run",sql=editor.value,status,{parameters,record,selec
     if (op==="run") {
       if (record && state.drafts[state.active].folder===undefined)
         $("context").textContent="Edit the query or open Query history to review earlier runs.";
-      if (!keepPreview("Previous run · Run failed")) dropResult("The query did not complete.");
+      if (guided && active.closed || !keepPreview("Previous run · Run failed")) dropResult("The query did not complete.");
       if (record) {
         locateFailure(error,origin);
         rememberFailure(error);
@@ -759,7 +759,7 @@ function renderStatements(entry,restoring=false) {
   select(entry.index,true);
 }
 
-function createSchema() {
+function createSchema(after) {
   form.createSchema((next,schema)=>{
     // Empty schemas have no readable objects. Validate the saved project
     // without restarting the worker or discarding previews and session views.
@@ -770,7 +770,8 @@ function createSchema() {
     $("catalogKind").value=$("find").value="";
     drawCatalog(schema);
     saving.changed(true);
-    $("tree").querySelector('[data-schema="'+schema+'"] summary').focus();
+    if(typeof after==="function") after(schema);
+    else $("tree").querySelector('[data-schema="'+schema+'"] summary').focus();
   });
 }
 
@@ -874,6 +875,7 @@ function showPanel(name,deferred=false,column,rule) {
     },
     profile:field=>runBatch(request=>runProfile(t,field,msg=>request(msg.sql)),"Profiling column…"),
     createDashboard:()=>boards.create(keyOf(t)),
+    startPipeline:()=>builder.startFrom(keyOf(t)),
     remove:()=>removeRelation(source,view),
     save:saveAnnotation,check:checkQuality,stop:()=>job?.close(),
     sample:sampleColumn=>{
@@ -984,6 +986,8 @@ function selectDraft(index,run=false) {
   }
 }
 function openQuery(draft,run=false,fresh=false) {
+  if(draft.layer && !schemaNames(state.project).includes(draft.layer))
+    draft={...draft,layer:table(draft.target)?.layer};
   const existing = state.drafts.findIndex(d=>d.folder===undefined && d.original===draft.sql && d.sql===draft.sql && d.title===draft.title &&
     d.querySchema===draft.querySchema && d.originalQuerySchema===draft.querySchema);
   if (existing>=0 && draft.sql && !fresh) return selectDraft(existing,run);
