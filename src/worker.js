@@ -590,7 +590,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
           ". Check the file format and, for CSV, the separator, field counts, quotes, and line endings.");
         // A failed cast can include the entire value in the engine error.
         const hint=String(engineError(error).message).startsWith("Conversion Error") ?
-          "A value could not be converted. Check the input types and casts." :
+          "Type conversion failed. Check the input types and casts." :
           "Check the view SQL and its inputs in the SQL editor.";
         throw Error("Could not refresh "+layer+"."+name+". "+hint);
       }
