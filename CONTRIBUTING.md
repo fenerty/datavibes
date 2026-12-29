@@ -46,13 +46,30 @@ CI compares the exact checkout with its first parent. Only ordinary edits to the
 
 Full checks distribute all test files across three jobs. Timing estimates influence scheduling only. The required check verifies success and a matching offline checksum before publication. A new push to the same PR cancels superseded checks. Main independently selects and builds its own revision. It never downloads a PR artifact or infers that a green PR tested the final tree.
 
-Use `pnpm test:timed` to run the same suite with a summary of the slowest files. The summary adds top-level test time within each file. Files can overlap, so use the test runner's total duration for elapsed time. Compare the same inputs and concurrency, check the test names and skips, and reproduce representative regressions on disposable copies before accepting a speedup.
+The timing summary adds top-level test time within each file. Files can overlap, so use the test runner's total duration for elapsed time.
 
 For ordinary UI tests, `tests/helpers/browser.cjs` shares one sandboxed browser process per file. Each call creates an offline context and registers teardown on the test. Never reuse a page, storage, routes or workers across tests. Keep tests of browser lifecycle, permissions and profile recovery on dedicated launches. When repeated setup is costly, exercise the real storage or engine boundary directly between representative UI actions and assert the resulting state.
 
 To reproduce the optional public checks, use the [dataset guide](docs/DATASETS.md). Place the January 2024 green taxi Parquet, household appliance CSV, and extracted Jersey City ride CSV in the ignored `.work/examples/` directory. Name them `taxi.parquet`, `energy.csv`, and `rides.csv`. Optionally add January 2024 yellow taxis as `yellow.parquet`. Run `node tests/public-data.cjs` with `DV_BROWSER` set. This uses the real importer and the guide’s SQL in a browser context with networking disabled.
 
 Before releasing, inspect the network panel during import, queries, errors, exports, and reset with synthetic markers. Verify reload and history restoration. Check Chrome and Edge, another browser engine, keyboard use, and a physical narrow device. Record browser versions, artifact hash, known gaps, and dependency review. A pull request passing CI is only one part of this process.
+
+### Reproducing a CI result
+
+Use the revision that failed. From the repository root, install the locked dependencies, configure the browser and build as shown in [Development](README.md#development). Choose the command that matches the job.
+
+| Question | Command |
+| --- | --- |
+| Which files take the most time across the full suite? | `pnpm test:timed` |
+| Can I reproduce Workspace tests (2)? | `node scripts/test-suite.cjs 2` (use `1` or `3` for the other jobs) |
+| Which tests run on a prose edit? | `node scripts/test-suite.cjs prose` |
+| Does one affected file reproduce the failure by itself? | `node --test tests/objects.test.cjs` (substitute the failing file) |
+
+The local job commands run tests against the existing build. CI also installs dependencies, builds, checks hashes and gates publication. Use the full suite after investigating a failure. If files pass alone and fail together, check for shared state, teardown and timing assumptions.
+
+For a timing comparison, keep the browser, inputs, machine and concurrency fixed. Compare the same test names and expected skips. Measure elapsed time from the first check starting to the required check finishing. Sum running job durations separately to compare compute use. Publish time and retries belong in separate totals.
+
+Before accepting a shortcut, replay a known failure on a disposable copy of the same revision. Verify that each suite passes on the clean copy and fails on the broken copy at the intended assertion. A timeout or browser launch error does not count as detection.
 
 ### Command line
 
