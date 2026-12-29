@@ -78,10 +78,36 @@ test("saved exports keep their own filters and follow the intended visualization
   assert.deepEqual(once.views[0][0].rows,[[91]]);
   assert.deepEqual(settings(await save()),settings(project));
 
-  // A new counter and a private title change must never be opted in by position.
+  // A clone follows the private filter scope, never the original's sharing approval.
   await page.click("#dashEdit");
+  const editScope=()=>board.getByRole("button",{name:"Edit filter Distance band"}).click();
+  await editScope();
+  await dialog.locator(".scopeGroup label").filter({has:page.getByText("Rides",{exact:true})}).locator("input").uncheck();
+  await command("Apply");
+  await ready();
   await board.locator(".tileEdit").first().click();
   await inspector.getByLabel("Widget title").fill("PRIVATE_RENAMED");
+  await inspector.getByRole("button",{name:"Clone",exact:true}).click();
+  assert.deepEqual(await board.locator(".dashNumber").allTextContents(),["91","91","5","18.2"]);
+  await inspector.getByRole("button",{name:/Earlier/}).click();
+  await page.click("#dashUndo");
+  await page.click("#dashUndo");
+  assert.equal(await board.locator(".tileEdit:focus").getAttribute("aria-label"),"Edit PRIVATE_RENAMED");
+  await page.click("#dashRedo");
+  await page.keyboard.press("Control+Shift+z");
+  const cloned=(await save()).workspace.boards.items[0];
+  assert.deepEqual(cloned.widgets.slice(0,3).map(w=>w.title),["PRIVATE_RENAMED copy","PRIVATE_RENAMED","Rides"]);
+  assert.deepEqual(cloned.filters[1].targets,[0,1,3,4,5,6]);
+  assert.deepEqual(cloned.exportSettings,{...settings(project),driver:4,
+    widgets:[{index:1,title:"Distance"},{index:2,title:"Rides"},{index:4,title:"Miles by riding day"}]});
+
+  // Restore the board's original scope and reorder before regenerating the saved report.
+  await editScope();
+  await dialog.getByLabel("Apply to").selectOption("all");
+  await command("Apply");
+  await ready();
+  const original=board.getByRole("button",{name:"Edit PRIVATE_RENAMED",exact:true});
+  await original.click();
   await inspector.getByRole("button",{name:/Later/}).click();
   await board.getByRole("button",{name:/Add visualization$/}).click();
   await dialog.getByLabel("Visualization").selectOption("counter");
@@ -95,20 +121,21 @@ test("saved exports keep their own filters and follow the intended visualization
   await page.click("#dashExport");
   await command("Edit settings");
   assert.equal(await dialog.getByLabel("Include PRIVATE_ADDED").isChecked(),false);
-  assert.equal(await dialog.getByLabel("Shared title for PRIVATE_RENAMED").inputValue(),"Distance");
+  assert.equal(await dialog.getByLabel("Include PRIVATE_RENAMED copy",{exact:true}).isChecked(),false);
+  assert.equal(await dialog.getByLabel("Shared title for PRIVATE_RENAMED",{exact:true}).inputValue(),"Distance");
   assert.equal(await dialog.getByLabel("6 Sat").isChecked(),true);
   await dialog.getByLabel("Dashboard title").fill("Weekend report");
   await command("Review export");
   await command("Replace settings");
   await command("Save project");
   const replaced = settings(JSON.parse(await download("Download project")));
-  assert.deepEqual(replaced,{...settings(project),title:"Weekend report",
-    widgets:[{index:0,title:"Rides"},{index:1,title:"Distance"},{index:3,title:"Miles by riding day"}]});
+  assert.deepEqual(replaced,{...settings(project),title:"Weekend report",driver:4,
+    widgets:[{index:1,title:"Rides"},{index:2,title:"Distance"},{index:4,title:"Miles by riding day"}]});
 
   // Escape restores both the inspector and the binding. Confirming a change
   // removes just that counter. Removing the final related widget drops links.
   await page.click("#dashEdit");
-  await board.locator(".tileEdit").nth(1).click();
+  await original.click();
   const calculation = inspector.getByLabel("Calculation");
   await calculation.selectOption("avg");
   assert.match(await dialog.innerText(),/Distance/);
@@ -119,14 +146,14 @@ test("saved exports keep their own filters and follow the intended visualization
   await command("Apply change");
   await ready();
   assert.equal(await calculation.inputValue(),"avg");
-  await board.locator(".tileEdit").first().click();
+  await board.getByRole("button",{name:"Edit Rides",exact:true}).click();
   await inspector.getByRole("button",{name:"Remove visualization"}).click();
   assert.match(await dialog.innerText(),/all linked views/);
   await command("Remove");
   await ready();
   await page.click("#dashEdit");
   const remaining = settings(await save());
-  assert.deepEqual(remaining,{...replaced,widgets:[{index:2,title:"Miles by riding day"}],
+  assert.deepEqual(remaining,{...replaced,widgets:[{index:3,title:"Miles by riding day"}],
     driver:null,groups:[]});
   await page.click("#dashExport");
   await command("Edit settings");

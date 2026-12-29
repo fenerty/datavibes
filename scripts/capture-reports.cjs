@@ -87,6 +87,16 @@ async function captureReports({page,open,shot}) {
   await panel.getByLabel("Width").selectOption("half");
   await page.evaluate(()=>window.scrollTo(0,0));
   await shot("report-pages");
+  await click("Clone");
+  await counters(5,91,91);
+  await page.keyboard.press("Control+z");
+  await counters(5,91);
+  await page.keyboard.press("Control+Shift+z");
+  await counters(5,91,91);
+  await page.evaluate(()=>window.scrollTo(0,0));
+  await shot("report-clone");
+  await click("Undo");
+  await counters(5,91);
   await click("Edit filter Distance band");
   await dialog.locator(".scopeGroup").first().getByText("Only this page").click();
   const chart="Sum of miles by distance band";

@@ -82,6 +82,8 @@ Let a person drop monthly exports into one folder and update all related tables 
 
 ## Dashboards
 
+Make layout changes reversible during canvas editing. Let users clone a widget with its interactive filter scope, move it between pages and resize it with a handle or the inspector. Keep the clone private until it is explicitly included in an export. Keep Undo and Redo available to keyboard and touch users, with text fields retaining their own editing shortcuts.
+
 Let a person start a dashboard directly from a local file table or saved view, regardless of its schema. Keep the choice to share individual results separate from the choice to explore data locally. Support more than one named dashboard. In Edit, provide field and calculation choices, counters, comparisons, trends, and detail tables. Keep the layout and source of each visualization visible. Allow inspection of the generated query and a path into the SQL editor. Make filters work across visualizations using the same table. Show scope, missing values, and display limits clearly.
 
 Separate dataset authoring from layout on Data and Canvas. Let a beginner select a table or view and preview the generated read-only query. Let an analyst refine the same query privately, share it across charts within this dashboard, and apply a checked change. Support two measures with units, pivot tables, scatterplots and plain text. Keep each preview bounded. Make missing pairs visible.

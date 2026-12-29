@@ -61,3 +61,44 @@
  .dashChoice.scoped {flex-basis:190px}
  .dashPageTabs button {font-size:13px}
 }
+
+.layoutHistory {display:flex;gap:2px;align-items:center}
+.layoutHistory .dashIcon {padding:6px}
+.layoutHistory .dashIcon:disabled {background:none;color:var(--quiet);opacity:.5;cursor:default}
+.layoutHistory [data-layout=redo] svg {transform:scaleX(-1)}
+.layoutLocal {display:none}
+#dashInspector .layoutActions {gap:4px}
+#dashInspector .layoutActions button {padding:6px 4px;font-size:13px;white-space:nowrap}
+.dashEditing .dashCard {position:relative}
+.dashResize {display:none;position:absolute;bottom:1px;right:1px;width:22px;height:22px;cursor:ew-resize;touch-action:none}
+.dashResize::before {content:"";position:absolute;right:3px;bottom:3px;width:10px;height:10px;
+ background:linear-gradient(135deg,transparent 40%,var(--blue) 41% 51%,transparent 52% 68%,var(--blue) 69% 79%,transparent 80%)}
+.dashResize[data-preview]::after {content:attr(data-preview);position:absolute;bottom:100%;right:0;background:var(--ink);
+ color:var(--surface);padding:4px 8px;border-radius:4px;font-size:13px;white-space:nowrap}
+@container (min-width:701px) {
+ .dashCard:is(.selected,:hover) .dashResize,.dashCard .dashResize[data-preview] {display:block}
+}
+@media(max-width:800px) {
+ .layoutLocal {display:flex;gap:8px;grid-column:1/-1}
+ .layoutLocal .dashIcon {gap:6px}
+ .layoutLocal [data-layout=undo]::after {content:"Undo"}
+ .layoutLocal [data-layout=redo]::after {content:"Redo"}
+ .dashEditing .dashCard {scroll-margin-top:96px}
+ #dashInspector .layoutActions button {padding-block:9px}
+}
+#dashInspector .widthHint {display:none}
+@media(max-width:1240px) {
+ #dashInspector .widthHint {display:block;grid-column:1/-1}
+}
+@media(max-width:480px) {
+ .dashEditing #dashHead {display:grid;grid-template-columns:minmax(0,1fr) auto auto}
+ .dashEditing #dashHead .dvMode {order:0;justify-self:start}
+ .dashEditing #dashHead .dvMode button {padding-inline:8px}
+ .dashEditing .dashTitle,.dashEditing .dvDraft {grid-column:1/-1}
+ .dashEditing .dashTools {display:contents}
+ .dashEditing .dashTools button {padding-inline:6px}
+ .dashEditing .dashTools .layoutHistory {grid-area:2/2}
+ .dashEditing #dashEdit {grid-area:2/3}
+ .dashEditing .dashAdd {grid-row:3}
+ .dashEditing .dashAdd + .dashAdd {grid-column:2/-1}
+}
