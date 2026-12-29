@@ -102,7 +102,7 @@ test("cycling dashboard filters, keyboard controls, editing and private project 
   const title = "Average miles by distance";
   await page.locator("#dashEdit").click();
   await board.getByRole("button", {name:/Add visualization$/}).click();
-  await dialog.getByLabel("Gold table").selectOption("gold.ride_log");
+  await dialog.getByLabel("Dataset").selectOption("gold.ride_log");
   await dialog.getByLabel("Visualization").selectOption("bar");
   await command("Add visualization");
   await page.locator("#dashboard:not([aria-busy])").waitFor();
@@ -185,7 +185,7 @@ test("cycling dashboard filters, keyboard controls, editing and private project 
   assert.equal(await board.locator(".tileEdit:focus").getAttribute("aria-label"),"Edit Total miles");
   await page.locator("#dashEdit").click();
   await button(board,"New dashboard");
-  await dialog.getByLabel("Gold table").selectOption("gold.weekly_miles");
+  await dialog.getByLabel("Table or view").selectOption("gold.weekly_miles");
   await dialog.getByLabel("Dashboard name").fill("Weekly");
   await dialog.getByLabel("Main metric").selectOption("by_ride_id");
   await command("Create dashboard");
@@ -212,7 +212,7 @@ test("saving upstream Silver SQL rebuilds dashboard Gold and preserves the edita
     const details = dialog.locator(".dashDetails");
     // The filter menus read the Gold table first, then the counter reuses it.
     assert.equal(await details.locator(".dashMessage").first().innerText(),
-      `gold.ride_log · Reused Gold in memory · ${rows} rows before dashboard filters`);
+      `gold.ride_log · Reused in memory · ${rows} rows before dashboard filters`);
     assert.equal(await details.locator("tbody td").innerText(), String(total));
     return details.locator("pre").textContent();
   }

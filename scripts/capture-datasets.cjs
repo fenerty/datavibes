@@ -45,7 +45,7 @@ async function captureDatasets({page,open,shot}){
     await click(board,"Add filter");
     await dialog.getByLabel("Filter type").selectOption(mode);
     await dialog.getByLabel("Filter field").selectOption(field);
-    await dialog.getByLabel("Map to dataset.weather").selectOption(mapping);
+    await dialog.getByLabel("Map to weather (dashboard)").selectOption(mapping);
     await dialog.locator(".scopeList label").filter({hasText:"All trips"}).locator("input").uncheck();
     if(mode==="range") await shot("report-fields");
     await command("Add filter");

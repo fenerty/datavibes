@@ -46,7 +46,7 @@ async function captureObjects({page,shot,open,history=true}) {
   await page.fill(".nb-cell textarea","Thursday appears twice. Count each ride ID once.");
 
   await create("Dashboard");
-  await dialog.getByLabel("Gold table").selectOption("gold.weekly_miles");
+  await dialog.getByLabel("Table or view").selectOption("gold.weekly_miles");
   await dialog.getByLabel("Dashboard name").fill("Weekly overview");
   await dialog.getByLabel("Main metric").selectOption("by_ride_id");
   await command("Create dashboard");

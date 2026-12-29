@@ -9,7 +9,7 @@ async function captureVisuals({page,open,shot}) {
   const ready=()=>page.locator("#dashboard:not([aria-busy]) .dashCard").first().waitFor();
   const add=async(kind,title,settings={})=>{
     await board.getByRole("button",{name:/Add visualization$/}).click();
-    assert.equal(await dialog.getByLabel("Gold table").inputValue(),"gold.trips");
+    assert.equal(await dialog.getByLabel("Dataset").inputValue(),"gold.trips");
     await dialog.getByLabel("Visualization").selectOption(kind);
     await dialog.getByRole("button",{name:"Add visualization",exact:true}).click();
     await ready();

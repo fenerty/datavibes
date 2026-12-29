@@ -1,3 +1,4 @@
+import {dashboardLabel} from "./dashboard-source.js";
 import { $, action, button, dismiss, download, modal, node, problem } from "./ui.js";
 import { binary } from "./engine.js";
 import { category } from "./dashboard-chart.js";
@@ -29,7 +30,7 @@ export function scopeNote({board,values},settings) {
   scope.append(node("strong",filters.length?"Filters used for this export":"All rows · No export filters"));
   const titles=targets=>widgets.filter(w=>targets.includes(w.index))
     .map(w=>reviewTitle(board,widgets,w)).join(", ");
-  for (const f of filters) scope.append(node("div",f.source+" · "+f.column+" = "+choiceLabel(f.value,category)+
+  for (const f of filters) scope.append(node("div",dashboardLabel(f.source)+" · "+f.column+" = "+choiceLabel(f.value,category)+
     (f.targets?" · Applies only to "+titles(f.targets):"")));
   if (settings.driverTargets)
     scope.append(node("div","Linked groups update only "+titles(settings.driverTargets)+"."));

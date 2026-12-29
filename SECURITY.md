@@ -4,7 +4,9 @@ Use public or synthetic data while evaluating this project. There has been no in
 
 ## What the design protects
 
-On first dashboard use the worker may evaluate every column of a small Gold view, including fields omitted from charts. Enabling **Reuse result in memory** on a saved Gold view also permits this for its pipeline preview and catalog sample. A full scan can read far more than the rows shown. The worker resolves the saved definition by name and holds temporary tables in local memory. A committed data or definition change replaces the worker. The tables stay out of browser storage, project files and shared HTML. Exported charts contain the results you choose to share.
+A schema name does not establish that a result is safe to share. Direct file dashboards start with a count. Group labels, linked views and small counts can still disclose individual values. Review the actual HTML export before sharing it.
+
+On first dashboard use the worker may evaluate every column of a small file table or saved view, including fields omitted from charts. Enabling **Reuse result in memory** on a saved Gold view also permits this for its pipeline preview and catalog sample. A full scan can read far more than the rows shown. The worker resolves the saved definition by name and holds temporary tables in local memory. A committed data or definition change replaces the worker. The tables stay out of browser storage, project files and shared HTML. Exported charts contain the results you choose to share.
 
 Review CSV conversions and field exclusions before applying them. Converting IDs can remove leading zeros. Folder exclusions affect repeat detection across files. Names of excluded fields and conversion settings are saved in the project. They do not grant file access. Even a preview or a saved branch update may scan all records to detect bad values.
 

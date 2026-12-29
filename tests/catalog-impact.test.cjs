@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const {catalogImpact} = require("../src/catalog-impact.js");
+const {catalogImpact,qualityScope} = require("../src/catalog-impact.js");
+const {inputsOf}=require("../src/dashboard-data.js");
 
 const input = "bronze.receipts", detail = "silver.lines", rollup = "gold.sales";
 const from = (table,column) => ({complete:true,inputs:[{table,column}]});
@@ -30,6 +31,24 @@ const boards = {items:[{
     filters:[{source:rollup,column:"sale",value:"PRIVATE_CHOICE"}]}
 }]};
 const impact = (table,column) => catalogImpact({catalog,annotations,boards},table,column);
+
+test("column impact and required export checks keep matching private and catalog dataset names distinct",()=>{
+  const key="dataset.sales",direct="catalog:dataset.sales";
+  const file={layer:"dataset",kind:"table",name:"sales",columns:columns("quantity"),depends:[]};
+  const layout={name:"Reports",source:direct,datasets:[{name:"sales",columns:columns("gross"),depends:[rollup]}],
+    widgets:[{kind:"table",source:direct,title:"Records"},{kind:"table",source:key,title:"Summary"}],
+    filters:[{source:key,column:"gross",mappings:[{source:direct,column:"quantity"}]}]};
+  const model={catalog:[...catalog,file],boards:{items:[layout]}};
+  const uses=(table,column)=>catalogImpact(model,table,column).charts.map(c=>[c.title,c.via,c.scope]);
+  assert.deepEqual(uses(key,"quantity"),[["Records",key,"column"],["gross",key,"column"]]);
+  assert.deepEqual(uses(rollup,"gross"),[["Summary",rollup,"possible"],["gross",rollup,"possible"]]);
+  const guard={table:key,expectations:[{type:"nonempty",blockExport:true}]};
+  const state={...model,project:{annotations:[guard]},quality:[]};
+  const issues=source=>qualityScope(state,inputsOf(layout,source).map(source=>({source}))).issues;
+  assert.deepEqual(issues(key),[]);
+  assert.equal(issues(direct)[0].blocked,true);
+  assert.equal(issues(direct)[0].table,key);
+});
 
 test("table impact keeps the shortest path and exposes the Bronze boundary once", () => {
   const trace = impact(rollup);

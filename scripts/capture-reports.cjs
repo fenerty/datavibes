@@ -48,7 +48,7 @@ async function captureReports({page,open,shot}) {
     assert.equal((await dialog.locator(".readout").textContent()).includes("WHERE"),filtered);
     if (goldRows!==undefined) {
       const details=await dialog.innerText();
-      assert.ok(details.includes("Reused Gold in memory · "+goldRows+" rows before dashboard filters"));
+      assert.ok(details.includes("Reused in memory · "+goldRows+" rows before dashboard filters"));
       assert.match(details,/Query result · 1 row\b/);
       assert.deepEqual(await dialog.locator("tbody td").allTextContents(),[String(count)]);
     }
@@ -57,7 +57,7 @@ async function captureReports({page,open,shot}) {
   }
   await load(Buffer.from(samples[filename]));
   await page.click("#dashboards");
-  await click("Create dashboard");
+  await board.getByRole("button",{name:"Create dashboard",description:"View gold.ride_log",exact:true}).click();
   await dialog.getByLabel("Dashboard name").fill("Monthly rides");
   await dialog.getByLabel("Group by").selectOption("distance_band");
   await command("Create dashboard");

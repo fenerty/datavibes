@@ -1,4 +1,4 @@
-import {isGoldView} from "./dashboard-source.js";
+import {catalogKey} from "./dashboard-source.js";
 import {action,button,dismiss,field,grid,modal,node,select,textbox} from "./ui.js";
 import {datasetKey,readDatasets,bindings} from "./dashboard-data.js";
 import {validateBoards} from "./dashboard-model.js";
@@ -8,17 +8,16 @@ import {keyOf,queryOf} from "./project.js";
 // in this tab across trips to the canvas, never in a saved project.
 const drafts=new WeakMap();
 export const hasDatasetDraft=board=>drafts.has(board);
-export function editDatasets(container,board,catalog,{runBatch,stop,apply,preferred,draftChanged}){
-  const tables=catalog.filter(isGoldView);
+export function editDatasets(container,board,tables,{runBatch,stop,apply,preferred,draftChanged}){
   const items=board.datasets || [];
   const nav=node("nav"),body=node("div",null,"dvQuery");
   container.replaceChildren(nav,body);
   nav.setAttribute("aria-label","Dashboard datasets");
   const blank=()=>{
-    const starter=tables.find(t=>keyOf(t)===board.source);
+    const starter=tables.find(t=>keyOf(t)===catalogKey(board.source));
     let name="dataset_1";
     for(let n=2;items.some(d=>d.name===name);n++) name="dataset_"+n;
-    return {name,sql:queryOf(starter),key:board.source};
+    return {name,sql:queryOf(starter),key:keyOf(starter)};
   };
   const existing=d=>({item:d,name:d.name,sql:d.sql,key:d.depends[0]});
   const first=items.find(d=>datasetKey(d)===preferred) || items[0];
@@ -57,7 +56,7 @@ export function editDatasets(container,board,catalog,{runBatch,stop,apply,prefer
     sql.maxLength=12000;sql.spellcheck=false;sql.value=current.sql;
     const top=node("div",null,"dashRow");
     top.append(field("Dataset name",name));
-    const hint=node("small","Start with a Gold view or edit the SELECT. Preview with Ctrl + Enter or ⌘ + Enter.");
+    const hint=node("small","Start with a table or view or edit the SELECT. Preview with Ctrl + Enter or ⌘ + Enter.");
     const controls=node("div",null,"dashRow");
     const status=node("small",null,"dvStatus"),preview=node("div",null,"dvResult");
     status.setAttribute("role","status");
@@ -91,14 +90,14 @@ export function editDatasets(container,board,catalog,{runBatch,stop,apply,prefer
           const [item]=readDatasets([{name:name.value.trim(),...parsed}]);
           if(items.some(d=>d!==old && d.name===item.name)) throw Error("Choose a different dataset name.");
           const datasets=old?items.map(d=>d===old?item:d):[...items,item];
-          validateBoards({active:0,items:[{...board,datasets}]},catalog);
+          validateBoards({active:0,items:[{...board,datasets}]},tables);
           const answer=await read(item.sql);
           return {datasets,answer};
         },"Previewing dataset…");
         if(!container.contains(body) || !body.contains(run)) return;
         const {fields,types,rows,more}=result.answer;
         preview.append(grid(fields,rows,types));
-        status.textContent=(more?"First ":"")+rows.length+(rows.length===1?" row":" rows")+" · "+fields.length+" columns";
+        status.textContent=(more?"First ":"")+rows.length+(rows.length===1?" row":" rows")+" · "+fields.length+(fields.length===1?" column":" columns");
         const item=result.datasets.find(d=>d.name===name.value.trim());
         if(old && old.sql===item.sql && JSON.stringify(old.columns)===JSON.stringify(item.columns) &&
             JSON.stringify(old.depends)===JSON.stringify(item.depends)){
@@ -116,6 +115,7 @@ export function editDatasets(container,board,catalog,{runBatch,stop,apply,prefer
         run.disabled=false;halt.hidden=true;delete controls.dataset.running;
         if(document.activeElement===document.body || document.activeElement===halt)
           (fromEditor || !checked?sql:save).focus({preventScroll:true});
+        if(status.isConnected) status.scrollIntoView({block:"nearest"});
       }
     },"dashPrimary");
     const halt=button("Stop",stop);halt.hidden=true;
@@ -158,7 +158,7 @@ export function editDatasets(container,board,catalog,{runBatch,stop,apply,prefer
       const used=board.widgets.some(w=>w.source===key) || board.filters.some(f=>bindings(f).some(m=>m.source===key));
       const remove=button("Delete dataset",()=>{
         if(controls.dataset.running) return;
-        modal("Delete "+old.name+"?",node("p","This removes the dataset from this dashboard. Gold views are unchanged."));
+        modal("Delete "+old.name+"?",node("p","This removes the dataset from this dashboard. Source tables and views are unchanged."));
         action("Cancel",dismiss);
         action("Delete dataset",()=>{apply(items.filter(d=>d!==old),false);keepDraft(false);dismiss();},"remove");
       },"linkAction");

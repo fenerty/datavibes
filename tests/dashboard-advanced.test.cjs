@@ -77,9 +77,9 @@ test("chart editor keeps the shared scale, pair grain and literal text after sav
   };
   const add=async kind=>{
     await board.getByRole("button",{name:/Add visualization$/}).click();
-    await dialog.getByLabel("Gold table").selectOption("gold.ride_log");
+    await dialog.getByLabel("Dataset").selectOption("gold.ride_log");
     await dialog.getByLabel("Visualization").selectOption(kind);
-    assert.equal(await dialog.getByLabel("Gold table").isDisabled(),kind==="text");
+    assert.equal(await dialog.getByLabel("Dataset").isDisabled(),kind==="text");
     await command("Add visualization");
     await ready();
   };

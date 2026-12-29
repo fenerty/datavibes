@@ -1,4 +1,6 @@
 import {$,action,dialogSignal,dismiss,field,modal,node,select,textbox} from "./ui.js";
+import {dashboardKey} from "./dashboard-source.js";
+import {keyOf} from "./project.js";
 import {equalName} from "./workspace.js";
 import {checkDatasetName,readDatasets} from "./dashboard-data.js";
 import {hasDatasetDraft} from "./dashboard-datasets.js";
@@ -28,9 +30,10 @@ export function addChart(state,{draft,result,kind,measure,current,runBatch,hasSe
   if(result.batch || result.selection || result.partial)
     return unavailable("Run one full saved query. Selected SQL and multi-statement results are temporary.");
   if(result.parameters?.length)
-    return unavailable("Dashboard datasets cannot use query parameters. Save and run a Gold query without parameters.");
-  if(!result.depends.length || result.depends.some(key=>!key.startsWith("gold.")))
-    return unavailable("Use a query that reads only saved Gold views. Save your transformation in Gold, then chart a query over it.");
+    return unavailable("Dashboard datasets cannot use query parameters. Save and run a query without parameters.");
+  const sources=result.depends.map(key=>state.catalog.find(t=>keyOf(t)===key));
+  if(!sources.length || sources.some(t=>!t))
+    return unavailable("Use a project table or saved view. Session views are temporary and cannot supply a dashboard.");
   if(!draft || draft.folder===undefined || draft.sql!==draft.original || draft.querySchema!==draft.originalQuerySchema)
     return unavailable("Save this query in Workspace, then choose Add to dashboard again.",true);
   const group=result.fields[0],sql=result.sql,project=state.project;
@@ -103,11 +106,11 @@ export function addChart(state,{draft,result,kind,measure,current,runBatch,hasSe
     if(board?.datasets?.length>=8) throw Error("This dashboard has eight datasets. Choose another dashboard.");
     checkDatasetName(id,new Set(board?.datasets?.map(d=>d.name)));
     if(!label || /[\x00-\x1f\x7f]/.test(label)) throw Error("Enter a widget title up to 120 characters.");
-    const next=board?{...board}:{name:dashboardName(name.value,items.map(b=>b.name)),source:result.depends[0],filters:[],widgets:[]};
+    const next=board?{...board}:{name:dashboardName(name.value,items.map(b=>b.name)),source:dashboardKey(sources[0]),filters:[],widgets:[]};
     if(!board && Number(folder.value)) next.folder=Number(folder.value);
     if(next.pages) next.page=Number(page.value);
     const index=board?items.indexOf(board):items.length;
-    status.textContent="Checking the full Gold query…"+(hasSessionViews?" Stopping clears temporary session views.":"");
+    status.textContent="Checking the full query…"+(hasSessionViews?" Stopping clears temporary session views.":"");
     cancel.textContent="Stop";
     checking=true;
     try {

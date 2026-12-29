@@ -1,4 +1,3 @@
-import {isGoldView} from "./dashboard-source.js";
 import {editorText} from "./chart-dashboard.js";
 import { $, node, field, button, select, textbox, modal, action, dismiss, problem, disclosure, download, dialogSignal } from "./ui.js";
 import { objectName, equalName, notebookName, maxFolders, maxNotebooks, maxDrafts } from "./workspace.js";
@@ -293,8 +292,8 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     if (type==="Notebook") return newBook();
     if (type==="Query") return createQuery();
     if (type==="Dashboard") {
-      if (!state.catalog.some(isGoldView)) {
-        modal("Create dashboard",node("p","Save a Gold view in the SQL editor or Pipeline first. Then create a dashboard here."));
+      if (!state.catalog.length) {
+        modal("Create dashboard",node("p","Import a file or save a view in the SQL editor to create your first dashboard."));
         return;
       }
       return boards.create(state.selected);

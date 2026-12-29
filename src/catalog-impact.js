@@ -2,6 +2,7 @@ import {relationKind} from "./schemas.js";
 import { lineageFor } from "./catalog-model.js";
 import { keyOf } from "./project.js";
 import {bindings,datasetFor} from "./dashboard-data.js";
+import {catalogKey} from "./dashboard-source.js";
 
 // A referenced table can affect row membership even when none of its values
 // are projected. Keep this walk separate from the worker's value lineage.
@@ -33,7 +34,7 @@ function operands(entry, rule) {
 // a non-projected join key can change a count. Never infer a pass from Jobs.
 export function qualityScope({catalog,project,quality,lastFullSQL,qualityRun}, widgets) {
   const edges=new Map(catalog.map(t=>[keyOf(t),t.depends]));
-  const reachable=new Set(widgets.map(w=>w.source));
+  const reachable=new Set(widgets.map(w=>catalogKey(w.source)));
   for (const key of reachable) for (const parent of edges.get(key) || []) reachable.add(parent);
   const groups=new Map();
   let count=0,passed=0;
@@ -148,14 +149,16 @@ export function catalogImpact({catalog, annotations = [], boards}, table, column
     // claim a particular column is read without column-level proof.
     function use(key,names){
       const d=datasetFor(layout,key);
-      if(!d) return match([[key,names]]);
+      if(!d) return match([[catalogKey(key),names]]);
       const via=d.depends.filter(k=>depth.has(k)).sort((a,b)=>depth.get(a)-depth.get(b))[0];
       if(via) return {via,depth:depth.get(via),scope:scoped?"possible":"table"};
     }
     for (const [index,widget] of layout.widgets.entries()) {
       const {source,title,kind} = widget;
-      if (kind==="text" || !(depth.has(source) || datasetFor(layout,source))) continue;
-      const hit = use(source,widgetFields(widget,tables.get(source) || datasetFor(layout,source)));
+      if (kind==="text") continue;
+      const dataset=datasetFor(layout,source);
+      if (!dataset && !depth.has(catalogKey(source))) continue;
+      const hit = use(source,widgetFields(widget,dataset || tables.get(catalogKey(source))));
       const page=layout.pages?.[widget.page ?? 0];
       if (hit) charts.push({board,name,index,title,kind,...(page?{page}:{}),...hit,...(exported.has(index) ? {exported:true} : {})});
     }

@@ -110,7 +110,7 @@ test("a saved Gold chart groups the full query and stays independent of dashboar
   assert.deepEqual(report.views[0][0].rows.sort(),[["First",18200],["Later",455]]);
 });
 
-test("Bronze, session and parameterized charts cannot create dashboard datasets",{timeout:90000},async t=>{
+test("file charts transfer while session and parameterized charts stay temporary",{timeout:90000},async t=>{
   const {page,dialog,chart,command,add,save}=await openWorkspace(t);
   async function reject(reason){
     await add();
@@ -120,16 +120,102 @@ test("Bronze, session and parameterized charts cannot create dashboard datasets"
     await page.keyboard.press("Escape");
   }
   await chart("Raw rides","SELECT weekday, miles::INT AS miles FROM bronze.rides_a");
-  await reject(/Gold/i);
+  await add();
+  assert.equal(await dialog.getByLabel("Dashboard name").inputValue(),"Raw rides");
+  await command("Cancel");
   await page.click("#nameResult");
   await command("Create view");
   await chart("Temporary rides","SELECT weekday, miles FROM session.my_result");
-  await reject(/session|Gold/i);
+  await reject(/session/i);
   await chart("Bound label","SELECT :label AS cohort, by_ride_id AS miles FROM gold.weekly_miles");
   await reject(/parameter/i);
   const saved=await save();
   assert.equal(saved.workspace.boards,undefined);
   assert.doesNotMatch(JSON.stringify(saved),/PRIVATE_BINDING/);
+});
+
+test("the empty dashboard imports into Create dashboard with the chosen file",{timeout:90000},async t=>{
+  const {page,dialog,command}=await openWorkspace(t);
+  await page.setViewportSize({width:320,height:650});
+  await page.click("#project");
+  await command("Clear workspace");
+  await command("Clear workspace");
+  await page.click("#dashboards");
+  const board=page.locator("#dashboard");
+  await board.getByRole("button",{name:"Import files"}).press("Enter");
+  assert.ok(await dialog.getByRole("button",{name:"Import tables"}).isDisabled());
+  await dialog.locator("input[type=file]").setInputFiles({name:"orders.csv",mimeType:"text/csv",
+    buffer:Buffer.from("note,id\nPRIVATE_A,1\nPRIVATE_B,2\n")});
+  await command("Import tables");
+  assert.equal(await dialog.getByLabel("Table or view").inputValue(),"default.orders");
+  await command("Create dashboard");
+  await board.locator(".dashNumber").waitFor();
+  assert.equal(await board.locator(".dashNumber").innerText(),"2");
+  assert.doesNotMatch(await board.innerText(),/PRIVATE_/);
+  await page.click("#dashEdit");
+  await board.getByRole("button",{name:"Data",exact:true}).click();
+  const sql=board.getByLabel("Dataset SQL");
+  await sql.fill('SELECT * FROM "default".unknown_table');
+  await sql.press("Control+Enter");
+  const warning=board.locator(".dvStatus.warning");
+  await warning.waitFor();
+  assert.match(await warning.innerText(),/default\.unknown_table is not in the catalog/);
+  assert.ok(await warning.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight+1));
+  assert.ok(await sql.evaluate(el=>el===document.activeElement));
+});
+
+test("a file count reopens without a view and shares just the aggregate",{timeout:90000},async t=>{
+  const {page,download,command}=await openWorkspace(t);
+  const {captureDirect}=require("../scripts/capture-direct.cjs");
+  const board=page.locator("#dashboard:not([aria-busy])");
+  await captureDirect({page,open:async()=>{},shot:async()=>{}});
+  await page.click("#saveProject");
+  const spec=await download("Download project");
+  const project=JSON.parse(spec);
+  assert.equal(project.version,26);
+  assert.equal(project.workspace.boards.items[0].source,"bronze.rides_a");
+  await openExample(page,spec);
+  await board.locator(".dashNumber").waitFor();
+  assert.equal(await board.locator(".dashNumber").innerText(),"3");
+  await page.click("#dashExport");
+  await command("Review export");
+  const html=(await download("Download HTML")).toString();
+  assert.doesNotMatch(html,/bronze\.|rides_a|weekday|ride_id|SELECT count|FROM "bronze"|catalog:dataset/i);
+  const report=JSON.parse(html.match(/<script id="snapshot" type="application\/json">([^<]+)<\/script>/)[1]);
+  assert.equal(report.views[0].length,1);
+  assert.equal(report.views[0][0].rows.flat().join(","),"3");
+});
+
+test("a saved scoped file chart transfers its full definition and excludes row details",{timeout:90000},async t=>{
+  const {page,dialog,add,command,download,save}=await openWorkspace(t);
+  await page.click("#newMenu");
+  await page.click("#newQuery");
+  await page.selectOption("#querySchema","bronze");
+  await page.fill("#sql","SELECT weekday, miles::INT AS miles, 'PRIVATE_ROW' AS note FROM rides_a");
+  await page.click("#saveQuery");
+  await dialog.getByLabel("Name",{exact:true}).fill("My file");
+  await command("Save");
+  await page.click("#run");
+  const results=page.locator("#results"),board=page.locator("#dashboard:not([aria-busy])");
+  await results.locator("tbody td").first().waitFor();
+  await results.getByRole("button",{name:"Bar",exact:true}).click();
+  await add();
+  await command("Add to dashboard");
+  await board.locator(".plotPoint").first().waitFor();
+  await board.getByRole("button",{name:"Done",exact:true}).click();
+  const saved=await save(),design=saved.workspace.boards.items[0];
+  assert.equal(saved.version,26);
+  assert.equal(design.source,"bronze.rides_a");
+  assert.deepEqual(design.datasets[0].depends,["bronze.rides_a"]);
+  assert.match(design.datasets[0].sql,/"?bronze"?\."?rides_a"?/);
+  await openExample(page,Buffer.from(JSON.stringify(saved)));
+  await board.locator(".plotPoint").first().waitFor();
+  await page.click("#dashExport");
+  await command("Review export");
+  const html=(await download("Download HTML")).toString();
+  assert.doesNotMatch(html,/PRIVATE_ROW|bronze\.|rides_a|weekday|catalog:dataset/);
+  const report=JSON.parse(html.match(/<script id="snapshot" type="application\/json">([^<]+)<\/script>/)[1]);
+  assert.deepEqual(report.views[0][0].rows.sort(),[["Mon",30],["Thu",13],["Tue",25]]);
 });
 
 test("copy to an existing page keeps reviewed reports and reveals both datasets in lineage",{timeout:90000},async t=>{

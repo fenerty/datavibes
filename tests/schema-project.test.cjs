@@ -158,3 +158,35 @@ test("a view in bronze remains a view for job repair and volatile reads cannot b
   assert.ok(repair.eligible);
   assert.deepEqual(repair.rerun,["sql:bronze.stamp","sql:sales.stamp"]);
 });
+
+test("version 26 supports file and view dashboards alongside legacy, demo and scoped queries",()=>{
+  const table={layer:"bronze",name:"rides_a",format:"csv",kind:"table",columns:[["id","VARCHAR"]]};
+  const report={layer:"gold",name:"rides",sql:"SELECT 1 AS id"};
+  const summary={...report,layer:"silver"};
+  const dataset={...table,layer:"dataset"};
+  const scoped={...workspace.drafts[0],querySchema:"silver",originalQuerySchema:"bronze"};
+  for(const [project,catalog,selected,source] of [
+    [{sources:[],views:[summary,report]},[],"silver.rides","silver.rides"],
+    [{demo:true,sources:[table],views:[report]},[table],"bronze.rides_a","bronze.rides_a"],
+    [{sources:[{name:table.name,format:"csv"}],views:[report]},[table],"bronze.rides_a","bronze.rides_a"],
+    [{sources:[{...table,layer:"gold"}],views:[report]},[{...table,layer:"gold"}],"gold.rides_a","gold.rides_a"],
+    [{...addSchema(empty,"dataset"),sources:[table,dataset],views:[report]},[table,dataset],
+      "dataset.rides_a","catalog:dataset.rides_a"]
+  ]) for (const drafts of [[scoped],workspace.drafts]) {
+    const board={name:"Overview",source,filters:[],widgets:[]};
+    const w={...workspace,selected,panel:"dashboard",drafts,boards:{active:0,items:[board]}};
+    const {spec}=projectDocument(project,catalog,w);
+    assert.equal(spec.version,26);
+    assert.deepEqual(read(spec),spec);
+    assert.deepEqual(spec.schemas,schemaNames(project));
+    assert.deepEqual(spec.inputs.map(i=>i.layer),catalog.map(t=>t.layer));
+    assert.ok(projectDocument(project,catalog).spec.version<26);
+    const legacy={...w,boards:{active:0,items:[{...board,source:"gold.rides"}]}};
+    assert.ok(projectDocument(project,catalog,legacy).spec.version<26);
+    assert.throws(()=>read({...spec,workspace:legacy}),/Version 26/);
+    assert.throws(()=>read({...spec,version:25,workspace:{...w,drafts:[scoped]}}),/needs the saved view/);
+    assert.throws(()=>read({...spec,workspace:undefined}),/Version 26/);
+    assert.throws(()=>read({...spec,workspace:{...w,drafts:[{...scoped,querySchema:"missing"}]}}),/schema/);
+    assert.throws(()=>read({...spec,workspace:{...w,boards:undefined}}),/Version 26/);
+  }
+});

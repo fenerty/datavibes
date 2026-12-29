@@ -1,4 +1,5 @@
-import {isGoldView} from "./dashboard-source.js";
+import {relationKind} from "./schemas.js";
+import {dashboardLabel} from "./dashboard-source.js";
 import { equalName } from "./workspace.js";
 import {bindings} from "./dashboard-data.js";
 import {dateField,readChoice} from "./dashboard-choices.js";
@@ -11,7 +12,7 @@ import { keyOf } from "./project.js";
 import { onPage,pageNames,pageOf } from "./dashboard-layout.js";
 
 const options=columns=>columns.map(([name])=>[name,name]);
-const sources=catalog=>catalog.filter(t=>isGoldView(t) || t.layer==="dataset").map(t=>[keyOf(t),keyOf(t)]);
+const sources=catalog=>catalog.map(t=>[keyOf(t),dashboardLabel(keyOf(t))]);
 const rows=[["","Count rows"]];
 export const dashboardName=(title,names)=>{
   const name=title.trim();
@@ -21,13 +22,13 @@ export const dashboardName=(title,names)=>{
 };
 
 export function createBoard(catalog,preferred,names,destination,save) {
-  const gold=sources(catalog);
-  if (!gold.length) return;
+  const choices=catalog.map(t=>[keyOf(t),dashboardLabel(keyOf(t))+" · "+(relationKind(t)==="table"?"Table":"View")]);
+  if (!choices.length) return;
   if (names.length>=12) {
     modal("Dashboard limit",node("p","This project has 12 dashboards. Remove one before adding another."));
     return;
   }
-  const source=select(gold,gold.some(([key])=>key===preferred)?preferred:gold[0][0]);
+  const source=select(choices,choices.some(([key])=>key===preferred)?preferred:choices[0][0]);
   const title=textbox("");
   title.maxLength=80;
   const layout=select([["suggested","Suggested visualizations"],["empty","Blank canvas"]]);
@@ -41,20 +42,21 @@ export function createBoard(catalog,preferred,names,destination,save) {
       for (let i=2;names.some(n=>equalName(n,automatic));i++) automatic=base+" "+i;
       title.value=automatic;
     }
+    const file=relationKind(table)==="table";
     const numbers=table.columns.filter(([,type])=>numeric(type));
     const dimension=table.columns.find(([,type])=>dateType(type)) ||
       table.columns.find(([name,type])=>!numeric(type) && !/(^|_)id$/i.test(name)) ||
       table.columns.find(([,type])=>!numeric(type));
     const total=numbers.find(([name])=>/^(total|row_count|miles)$/i.test(name));
-    measure=select([...rows,...numbers.map(([name])=>[name,"Sum of "+name])],total?.[0] || "");
-    group=select([["","No grouping"],...options(table.columns)],dimension?.[0] || "");
+    measure=select([...rows,...numbers.map(([name])=>[name,"Sum of "+name])],file?"":total?.[0] || "");
+    group=select([["","No grouping"],...options(table.columns)],file?"":dimension?.[0] || "");
     form.replaceChildren(field("Main metric",measure),field("Group by",group),
-      node("p","Use Sum for values that add up across Gold rows. You can change each visualization later."));
+      node("p",file?"Start with a count. Choose a grouping to chart values, or add a table on the canvas to see records.":"Check what each row represents before summing. Group values appear on charts."));
   }
   source.onchange=setup;
   layout.onchange=()=>form.hidden=layout.value==="empty";
   setup();
-  modal("Create dashboard",field("Gold table",source),field("Dashboard name",title),
+  modal("Create dashboard",field("Table or view",source),field("Dashboard name",title),
     field("Destination",destination),field("Start with",layout),form);
   action("Create dashboard",()=>{
     const name=dashboardName(title.value,names);
@@ -74,13 +76,13 @@ export function manageBoard(board,catalog,others,change,remove,versions) {
   const source=select(sources(catalog),board.source);
   name.maxLength=80;
   const applyMode=select([["","Immediately"],["manual","With Apply button"]],board.applyMode || "");
-  modal("Dashboard settings",field("Dashboard name",name),field("Default Gold table for new visualizations",source),
+  modal("Dashboard settings",field("Dashboard name",name),field("Default table or view for new visualizations",source),
     field("Apply filters",applyMode),
     node("small","With an Apply button, viewers can change several filters at once. Edits preview immediately."),
     node("p","Save the project to keep layouts, datasets, filter defaults and reviewed export settings."));
   action("Delete dashboard",()=>{
     const target=board.exportSettings?"this dashboard and its saved export settings":"this dashboard";
-    modal("Delete "+board.name+"?",node("p","Remove "+target+" from the workspace. Your Gold tables and other dashboards stay intact."));
+    modal("Delete "+board.name+"?",node("p","Remove "+target+" from the workspace. Your data and other dashboards stay intact."));
     action("Delete dashboard",remove,"accent");
   },"remove");
   action("Version history",versions);
@@ -111,7 +113,7 @@ export function addWidget(catalog,board,add) {
   }
   source.onchange=kind.onchange=updateList;
   updateList();
-  modal("Add visualization",field(board.datasets?.length?"Dataset":"Gold table",source),field("Visualization",kind),hint);
+  modal("Add visualization",field("Dataset",source),field("Visualization",kind),hint);
   action("Add visualization",()=>{
     const item=widget(active(),kind.value);
     if (item.kind==="text") item.source=board.source;
@@ -160,7 +162,7 @@ export function editFilter(catalog,board,apply,current,suggestions=[]) {
       const input=select([["","Not linked"],...options(candidates)],candidates.some(([s])=>s===prior?.column)?prior.column:"");
       input.onchange=()=>scope(true);
       mapped.push({key,input});
-      mappings.append(field("Map to "+key,input));
+      mappings.append(field("Map to "+dashboardLabel(key),input));
     }
     const controls=[field("Filter field",column),mappings];
     if(current && !current.mode){
@@ -199,7 +201,7 @@ export function editFilter(catalog,board,apply,current,suggestions=[]) {
         input.onchange=()=>{mode.value="custom";explain();};
         checks.push({index,input});
         const line=node("label");
-        line.append(input,node("span",w.title+(keys.length>1?" · "+w.source:"")),node("small",kinds.find(([kind])=>kind===w.kind)[1]));
+        line.append(input,node("span",w.title+(keys.length>1?" · "+dashboardLabel(w.source):"")),node("small",kinds.find(([kind])=>kind===w.kind)[1]));
         group.append(line);
       }
       list.append(group);
@@ -220,7 +222,7 @@ export function editFilter(catalog,board,apply,current,suggestions=[]) {
   }
   type.onchange=source.onchange=setup;
   setup();
-  modal(current?"Edit filter":"Add filter",field(board.datasets?.length?"Dataset":"Gold table",source),field("Filter type",type),area);
+  modal(current?"Edit filter":"Add filter",field("Dataset",source),field("Filter type",type),area);
   action("Cancel",dismiss);
   action(current?"Apply":"Add filter",()=>{
     if (!column.value) throw Error("Choose an unused column.");
@@ -322,7 +324,7 @@ export function inspector(board,index,catalog,{card,update,move,movePage,remove,
       const table=catalog.find(t=>keyOf(t)===key);
       return kindsFor(table).some(([kind])=>kind===item.kind);
     });
-    choose(board.datasets?.length?"Dataset":"Gold table",compatible,item.source,"source",key=>
+    choose("Dataset",compatible,item.source,"source",key=>
       widget(catalog.find(t=>keyOf(t)===key),item.kind,{color:item.color,width:item.width,title:item.title}));
   }
   choose("Visualization",kindsFor(table),item.kind,"kind",kind=>{

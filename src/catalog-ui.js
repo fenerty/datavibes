@@ -473,8 +473,8 @@ function header({state, t, inspect, view, source, createDashboard, openQuery, re
   info.append(node("p",fields + " · " + detail,"catalogHint"));
   row.append(info);
   const controls = node("div",null,"catalogControls");
+  controls.append(button("Create dashboard",createDashboard));
   if (view) {
-    if (view.layer === "gold") controls.append(button("Create dashboard",createDashboard));
     controls.append(button("Edit definition",()=>openQuery({...view,title:"Edit "+state.selected,target:state.selected})));
   }
   const removeTitle=source?.pattern ? "Remove table" : source ? "Remove file" : "Remove view";

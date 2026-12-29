@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
 const {run} = require("../cli/datavibes.cjs");
-const {read} = require("../cli/manifest.cjs");
+const {read,serialize} = require("../cli/manifest.cjs");
 const {parseRecipe} = require("../src/project.js");
 
 function orders(t) {
@@ -136,4 +136,56 @@ test("CLI schemas, checks, kind and annotations survive catalog, validate, build
     assert.equal(spec.workspace.selected,"bronze.totals");
     if (command === "run") assert.equal(spec.jobs.runs[0].status,"succeeded");
   }
+});
+
+test("a manifest can open straight to a dashboard on a single file with no views",t=>{
+  const {dir,manifest}=orders(t);
+  for (const layer of ["bronze","silver","gold"]) {
+    const source=layer+".orders";
+    const board={name:"Orders",source,filters:["id"],widgets:[{title:"Records",kind:"counter",op:"count"}]};
+    const inputs=[{name:layer==="bronze"?"orders":source,file:"orders.csv"}];
+    const project=read(dir,JSON.stringify({version:1,name:manifest.name,inputs,dashboards:[board]}));
+    const catalog=[{layer,name:"orders",kind:"table",columns:[["id","VARCHAR"],["price","VARCHAR"]],depends:[]}];
+    const spec=parseRecipe(serialize(project,catalog));
+    assert.equal(spec.version,26);
+    assert.equal(spec.workspace.selected,source);
+    assert.equal(spec.workspace.boards.items[0].filters[0].source,source);
+    assert.deepEqual(spec.views,[]);
+  }
+});
+
+test("v1 dashboards and mapped filters use qualified catalog names including a real dataset schema",async t=>{
+  const {dir,manifest,write}=orders(t);
+  const schemas=[...manifest.schemas,"dataset"];
+  const inputs=[...manifest.inputs,{name:"dataset.orders",file:"recent.csv"}];
+  write("recent.csv","id,price\n002,40\n");
+  const layout={name:"Store totals",source:"dataset.orders",widgets:[
+    {kind:"counter",title:"Recent",op:"count"},
+    {kind:"counter",title:"All",op:"count",source:"bronze.orders"},
+    {kind:"counter",title:"Revenue",op:"sum",measure:"price",source:"sales.orders"}
+  ],filters:[{source:"bronze.orders",column:"id",initial:"002",mappings:[
+    {source:"dataset.orders",column:"id"},{source:"sales.orders",column:"id"}
+  ]}]};
+  const definition=board=>JSON.stringify({...manifest,schemas,inputs,dashboards:[board]});
+  for (const source of ["orders","catalog:dataset.orders","session.orders","python.result","memory.dataset.orders"])
+    assert.throws(()=>read(dir,definition({name:"Test",source,widgets:[layout.widgets[0]]})),/dashboard source/);
+  assert.throws(()=>read(dir,definition({...layout,datasets:[]})),/Unknown dashboard field/);
+  write("datavibes.json",definition(layout));
+  const output=await run(["build",dir,"--out","dashboard.datavibes.json","--json"]);
+  assert.equal(output.dashboards,1);
+  const spec=parseRecipe(fs.readFileSync(output.output,"utf8"));
+  assert.equal(spec.version,26);
+  const board=spec.workspace.boards.items[0];
+  assert.equal(board.source,"catalog:dataset.orders");
+  assert.deepEqual(board.widgets.map(w=>w.source),["catalog:dataset.orders","bronze.orders","sales.orders"]);
+  assert.deepEqual(board.filters[0].mappings.map(m=>m.source),["catalog:dataset.orders","sales.orders"]);
+  assert.equal(spec.workspace.selected,"dataset.orders");
+  assert.equal(spec.workspace.drafts[0].target,"dataset.orders");
+  assert.equal((await run(["eval",dir,"--init"])).table,"dataset.orders");
+  const result=await run(["lineage",dir,"--table","dataset.orders","--json"]);
+  assert.deepEqual(result.lineage.charts.map(c=>c.via),["dataset.orders","dataset.orders"]);
+  const job=await run(["run",dir,"--out","job.datavibes.json","--json"]);
+  assert.equal(job.run.status,"succeeded",job.error);
+  const task=job.run.tasks.find(t=>t.kind==="dashboard");
+  assert.deepEqual(task.dependsOn.sort(),["bronze.orders","dataset.orders","sales.orders"]);
 });

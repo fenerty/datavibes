@@ -1,6 +1,7 @@
-import {isGoldView} from "./dashboard-source.js";
+import {catalogKey,dashboardLabel,isCatalogSource} from "./dashboard-source.js";
+import {isRelationName} from "./schemas.js";
 import { numeric } from "./dashboard-sql.js";
-import {bindings,datasetTables,readDatasets} from "./dashboard-data.js";
+import {bindings,datasetFor,readDatasets} from "./dashboard-data.js";
 import {dateField,readChoice,valueMode} from "./dashboard-choices.js";
 
 // Only copy design settings. Exact choices require a saved default or
@@ -15,7 +16,7 @@ function label(value, max) {
 }
 
 function source(value) {
-  check(typeof value === "string" && /^(?:gold|dataset)\.[a-z_][a-z0-9_]{0,62}$/.test(value));
+  check(typeof value === "string" && isRelationName(catalogKey(value)));
   return value;
 }
 
@@ -62,7 +63,7 @@ function readWidget(widget, pages, boardSource) {
     check(group === null && measure === null && op === "count");
     check(typeof widget.text === "string" && widget.text.length <= 2000 && !widget.text.includes("\0"));
     // Notes belong to the canvas. A previous source selection must never
-    // keep a query or secondary Gold view in use after converting to text.
+    // keep a query or secondary source in use after converting to text.
     item.source = boardSource;
     item.text = widget.text;
   }
@@ -172,14 +173,14 @@ function readBoard(board) {
         bindings(g).some(c=>c.source===b.source && c.column===b.column)));
   }
   const design = {name:label(board.name, 80), source:source(board.source), widgets, filters};
-  check(design.source.startsWith("gold."));
+  check(!design.source.startsWith("dataset."));
   if (board.applyMode !== undefined) {
     if (board.applyMode !== "manual") throw Error('Use "manual" for dashboard applyMode or omit it for immediate filtering.');
     design.applyMode = board.applyMode;
   }
   if(board.datasets!==undefined) design.datasets=readDatasets(board.datasets);
   for(const item of [...widgets,...filters.flatMap(bindings)])
-    if(item.source.startsWith("dataset.")) check(design.datasets?.some(d=>"dataset."+d.name===item.source));
+    if(item.source.startsWith("dataset.")) check(datasetFor(design,item.source));
   if (pages.length) {
     design.pages = pages;
     design.page = board.page === undefined ? 0 : pageIndex(board.page, pages);
@@ -200,25 +201,24 @@ export function readBoards(value) {
 }
 
 // Check every dashboard against the candidate catalog, including inactive
-// widgets and filters. A saved Gold view's columns are known only after binding.
+// widgets and filters. A saved view's columns are known only after binding.
 export function validateBoards(boards, catalog) {
   if (boards === undefined) return;
   const design = readBoards(boards);
-  const sources = catalog.filter(isGoldView).map(t => ["gold."+t.name, t]);
+  const sources = new Map(catalog.filter(isCatalogSource).map(t => [t.layer+"."+t.name, t]));
   for (const board of design.items) {
-    const gold = new Map(sources);
-    for(const t of datasetTables(board)){
-      t.depends.forEach(requireSource);
-      gold.set("dataset."+t.name,t);
-    }
-    function requireSource(key) {
-      const table = gold.get(key);
-      if (!table) throw Error("Dashboard “"+board.name+"” needs the saved view "+key+".");
+    // Parsed SQL dependencies always name real objects, even if the schema
+    // and relation names coincide with a private dashboard dataset.
+    for(const d of board.datasets || []) d.depends.forEach(requireTable);
+    function requireTable(key) {
+      const table = sources.get(key);
+      if (!table) throw Error("Dashboard “"+board.name+"” needs the table or view "+key+".");
       return table;
     }
+    const requireSource = key => datasetFor(board,key) || requireTable(catalogKey(key));
     function requireColumn(key, name) {
       const field = requireSource(key).columns.find(([label]) => label === name);
-      if (!field) throw Error("Dashboard “"+board.name+"” needs column “"+name+"” in "+key+".");
+      if (!field) throw Error("Dashboard “"+board.name+"” needs column “"+name+"” in "+dashboardLabel(key)+".");
       return field[1];
     }
     requireSource(board.source);
@@ -236,7 +236,7 @@ export function validateBoards(boards, catalog) {
       function axis(name, number) {
         const type = requireColumn(source, name);
         if (number && !numeric(type))
-          throw Error("Widget “"+widget.title+"” needs a numeric column for “"+name+"” in "+source+".");
+          throw Error("Widget “"+widget.title+"” needs a numeric column for “"+name+"” in "+dashboardLabel(source)+".");
       }
       if (group !== null) axis(group, kind === "scatter");
       if (measure !== null) axis(measure, kind === "scatter" || (kind !== "table" && op !== "count" && op !== "distinct"));

@@ -133,7 +133,7 @@ async function savedRoutePipeline(t) {
 
 async function createRouteDashboard(page, dialog) {
   await page.locator("#finish").getByRole("button", {name:"Create dashboard", exact:true}).click();
-  assert.match(await dialog.getByLabel("Gold table").locator("option:checked").innerText(), /route_totals/);
+  assert.match(await dialog.getByLabel("Table or view").locator("option:checked").innerText(), /route_totals/);
   await dialog.getByLabel("Dashboard name").fill(boardName);
   await command(page, "Create dashboard");
   await checkDashboard(page, 365);
@@ -259,7 +259,7 @@ test("opt-in Gold reuse stays consistent across Pipeline, Catalog and Dashboard 
   async function dashboard(total) {
     await checkDashboard(page, total);
     await page.locator("#dashboard .dashInspect").first().click();
-    assert.match(await dialog.innerText(), /gold\.route_totals · Reused Gold in memory · 2 rows/);
+    assert.match(await dialog.innerText(), /gold\.route_totals · Reused in memory · 2 rows/);
     await click(page, "#close");
   }
 

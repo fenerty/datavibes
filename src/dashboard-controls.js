@@ -1,3 +1,4 @@
+import {dashboardLabel} from "./dashboard-source.js";
 import {action,button,dismiss,field,modal,node,textbox} from "./ui.js";
 import {category} from "./dashboard-chart.js";
 import {choiceLabel,readChoice} from "./dashboard-choices.js";
@@ -13,7 +14,7 @@ function affected(board,def){
 }
 export function scopeText(board,def) {
   const pages=pageNames(board), list=bindings(def);
-  const fields=list.map(f=>f.source+" · "+f.column).join(", ");
+  const fields=list.map(f=>dashboardLabel(f.source)+" · "+f.column).join(", ");
   const targets=affected(board,def).map(w=>pages[pageOf(w)]+" / "+w.title);
   return fields+" → "+(targets.join(", ") || "No visualizations");
 }
@@ -25,7 +26,7 @@ function scopeDetails(board,def){
   const summary="Applies to "+items.length+(items.length===1?" visualization":" visualizations")+named;
   for(const w of items){
     const b=bindings(def).find(b=>b.source===w.source);
-    list.append(node("li",(named?"":pages[pageOf(w)]+" / ")+w.title+" · "+b.source+"."+b.column));
+    list.append(node("li",(named?"":pages[pageOf(w)]+" / ")+w.title+" · "+dashboardLabel(b.source)+"."+b.column));
   }
   details.append(node("summary",summary),list);
   return details;
@@ -141,7 +142,7 @@ export function applyBar(changes,apply,cancel){
       const list=node("div",null,"dvSelection");
       for(const {before,after} of changes){
         const field=before || after;
-        list.append(node("strong",field.source+" · "+labelOf(field.column)),
+        list.append(node("strong",dashboardLabel(field.source)+" · "+labelOf(field.column)),
           node("p",(before?choiceText(before.value):"All")+" → "+(after?choiceText(after.value):"All")));
       }
       modal("Pending filter changes",list);
