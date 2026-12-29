@@ -193,7 +193,8 @@ function prepareJob(directory) {
   const doc = parse(pin("datavibes.json",maxProjectBytes),"datavibes.json");
   const {initial,expected,complete} = bindings(doc,job.outputs,job.python);
   // Validate the ordinary manifest without depending on stale outputs.
-  manifest.read(root, JSON.stringify({...doc,inputs:initial.inputs}), {allowEmpty:job.python.length>0});
+  manifest.read(root, JSON.stringify({...doc,inputs:initial.inputs}),
+    {allowEmpty:job.python.length>0,generatedInputs:job.outputs.keys()});
   for (const {file} of job.python) pin(file);
   if (job.dbt) {
     for (const file of job.dbt.files) pin(file);

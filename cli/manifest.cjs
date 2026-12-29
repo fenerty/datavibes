@@ -68,7 +68,7 @@ function source(dir) {
   catch (e) { throw Error("Cannot read datavibes.json. " + e.message); }
 }
 
-function read(dir, text = source(dir), {allowEmpty=false}={}) {
+function read(dir, text = source(dir), {allowEmpty=false,generatedInputs=[]}={}) {
   let doc;
   try { doc = JSON.parse(text); }
   catch (e) { throw Error("Cannot read datavibes.json. " + e.message); }
@@ -89,6 +89,9 @@ function read(dir, text = source(dir), {allowEmpty=false}={}) {
     if (!format) throw Error("Map each input to a CSV or Parquet file.");
     return {name:item.name, format, path:files.input(dir, item.file, Number.MAX_SAFE_INTEGER)};
   });
+  // Native steps may refresh an input or create one. Reserve the approved
+  // outputs before accepting any views, even if the files don't exist yet.
+  for (const key of generatedInputs) seen.add(key);
   const {views:definitions = [], checks:assertions = [], dashboards = []} = doc;
   const views = list(definitions, 1024, "views").map(item => {
     shape(item, ["name","file"], "view");
@@ -147,11 +150,12 @@ function writeAnnotations(dir, original, annotations) {
 }
 
 // CLI SQL remains editable as saved definitions. Never invent controls for an
-// arbitrary query. The first board, or the final view, opens in the browser.
+// arbitrary query. Keep the author's last declared view as the fallback
+// editor target even when the worker binds a different view last.
 function serialize(project, catalog) {
   const {boards} = project;
   const model=project.jobs?.runs[0]?.tasks.find(task=>task.kind==="dbt" && task.output);
-  const selected = boards ? boards.items[0].source : model?.output ?? keyOf(catalog.at(-1));
+  const selected = boards ? boards.items[0].source : model?.output ?? keyOf(project.views.at(-1) ?? catalog.at(-1));
   const table = catalog.find(t => keyOf(t) === selected);
   const sql = queryOf(table);
   const draft = {title:"Query " + selected, target:selected, sql, original:sql,

@@ -141,3 +141,47 @@ test("a view in the input schema keeps its type and survives a rejected replacem
   assert.equal(saved.views.find(v=>v.layer==="bronze").sql,"SELECT 12 AS units");
   assert.equal(saved.inputs.length,2);
 });
+
+test("reopen a later input, then keep the old catalog and draft after a cycle or downstream failure",
+  {timeout:90000},async t=>{
+  const {page,dialog,command,open,save,closed}=await setup(t);
+  const original="SELECT '24' AS price";
+  const project=await save();
+  project.views.unshift(
+    {layer:"silver",name:"total",sql:"SELECT sum(price::INTEGER) AS amount FROM gold.prices"},
+    {layer:"gold",name:"prices",sql:original}
+  );
+  await open(project);
+  const tree=page.locator('[data-schema="gold"]');
+  await tree.getByRole("button",{name:"prices",exact:true}).click();
+  await page.getByRole("button",{name:"Edit definition",exact:true}).click();
+  const sql=page.locator("#sql");
+  for(const [candidate,message] of [
+    ["SELECT amount AS price FROM silver.total",/cycle.*silver\.total.*gold\.prices/i],
+    ["SELECT CASE WHEN i=50000 THEN 'private_cell' ELSE '1' END AS price FROM range(50001) t(i)",/silver\.total/]
+  ]){
+    await sql.fill(candidate);
+    await page.click("#saveView");
+    assert.match(await dialog.locator(".viewTarget").innerText(),/gold\.prices.*silver\.total/);
+    await command("Replace view");
+    const error=dialog.getByRole("alert");
+    await error.waitFor();
+    assert.match(await error.innerText(),message);
+    assert.doesNotMatch(await error.innerText(),/private_cell/);
+    assert.ok(await dialog.getByRole("button",{name:"Replace view"}).evaluate(b=>b===document.activeElement));
+    await command("Cancel");
+    assert.equal(await sql.inputValue(),candidate);
+    assert.equal((await save()).views.find(v=>v.name==="prices").sql,original);
+  }
+  await sql.fill("SELECT '31' AS price");
+  await page.click("#saveView");
+  await command("Replace view");
+  await closed();
+  await page.locator("#results td").filter({hasText:"31"}).waitFor();
+  const revised=await save();
+  assert.deepEqual(revised.views.slice(0,2).map(v=>v.name),["total","prices"]);
+  await open(revised);
+  await page.fill("#sql","SELECT amount FROM silver.total");
+  await page.click("#run");
+  await page.locator("#results td").filter({hasText:"31"}).waitFor();
+});

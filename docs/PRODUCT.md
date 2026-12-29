@@ -18,7 +18,7 @@ The reference case has six rows across two files. The sum is 104 miles. Counting
 
 Start in a temporary session. Let people opt into remembering a named workspace on this device, restore their open documents and cursor positions, and choose a startup workspace independently. Keep recent work in Home. Ask separately before retaining read access to selected files or a folder. If a grant expires or an input changes, explain which connection needs attention and offer a way back. Leave unfinished SQL idle. Keep the browser copy easy to forget and the portable project free of local access grants.
 
-Organize a project's named queries, notebooks and dashboards in folders. Keep Catalog separate from the workspace browser. Group tables and views by their schema. Let people create a schema before adding an object. Preserve empty schemas and distinguish input tables from views even when they share a schema. Let users search across both, switch tabs without losing edits or their place, and close a tab without deleting its contents. Reopening the full project brings back the current folder and saved work. Tab layout and cursor positions are temporary.
+Organize a project's named queries, notebooks and dashboards in folders. Keep Catalog separate from the workspace browser. Group tables and views by their schema. Resolve a saved view by the names in its SQL, regardless of creation order. Before replacing one, show which other views use it. Explain a cycle without losing the edit or replacing a working definition. Let people create a schema before adding an object. Preserve empty schemas and distinguish input tables from views even when they share a schema. Let users search across both, switch tabs without losing edits or their place, and close a tab without deleting its contents. Reopening the full project brings back the current folder and saved work. Tab layout and cursor positions are temporary.
 
 Keep a working query and its most recently saved SQL together. Compare and restore should make an experiment reversible without running it or implying the underlying data was versioned. Promote a draft in place. Duplicate only by explicit request. Offer a plain SQL download for local review. Keep workspace names and edits out of definitions-only downloads.
 
@@ -88,7 +88,7 @@ Refresh the visible dashboard with the rest of the lakehouse. Reopening a projec
 
 ## Build from the terminal
 
-Start with a named project and a dedicated input directory. Declare read-only Bronze inputs, ordered Silver and Gold queries, dashboard bindings, and checks. Make it easy to discover a schema, test an assumption, and correct a failing query. An agent should be able to do all of this without operating a browser UI. Preserve meaningful exit codes and machine-readable results.
+Start with a named project and a dedicated input directory. Declare read-only Bronze inputs, named views that can reference each other across schemas, dashboard bindings, and checks. Make it easy to discover a schema, test an assumption, and correct a failing query. An agent should be able to do all of this without operating a browser UI. Preserve meaningful exit codes and machine-readable results.
 
 Build a normal project that opens in the workspace. A person can follow lineage, change SQL, edit charts, refresh the data, and save their own copy. Previous projects must keep their visual steps, drafts, dashboards, and export settings. Retire both request and reply dialogs. Document CLI and UI changes together and keep a separate visual guide with real synthetic examples.
 

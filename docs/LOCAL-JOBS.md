@@ -52,7 +52,7 @@ A SQL job scans all values of each Bronze table and saved view. A failed scan sk
 
 ## Repair a failed SQL run
 
-Choose **Graph** or **List** for the same tasks. Select a name to see recorded inputs, downstream links and the current saved SQL. Follow input links into the catalog. **Edit task** changes the open workspace only. Use **Check dependencies** to inspect the actual tables referenced by the SQL. A saved view can use earlier tables or views in the project. A cycle or invalid view leaves the old catalog intact. A saved assertion must produce one Boolean when the job runs. To create another view, use **Save as view** in the SQL editor.
+Choose **Graph** or **List** for the same tasks. Select a name to see recorded inputs, downstream links and the current saved SQL. Follow input links into the catalog. **Edit task** changes the open workspace only. Use **Check dependencies** to inspect the actual tables referenced by the SQL. A saved view can use any project table or saved view, including a view created later in another schema. A cycle or invalid view leaves the old catalog intact. A saved assertion must produce one Boolean when the job runs. To create another view, use **Save as view** in the SQL editor.
 
 Choose **Repair run** on the failed workspace run. Review which tasks would run again and confirm. A repair always uses the current SQL. It reruns failed, blocked and changed tasks, their dependents potentially time-dependent queries and dashboards with private SQL datasets. Even an unchanged dataset query can return a different result as time passes. Reuse means skipping a previously successful validation. DuckDB can still read an upstream table while evaluating a downstream view. Skipped quality checks do not supply fresh catalog results.
 

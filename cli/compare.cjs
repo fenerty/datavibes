@@ -44,17 +44,42 @@ async function exportResult(request, table, columns, limit) {
   return bytes;
 }
 
+// The assignment handout asks for ordered Silver and Gold definitions.
+// Enforce that contract on both sides using resolved worker dependencies,
+// before exporting any answers. Ordinary projects may use a different order.
+function exerciseCatalog(sources, views, catalog) {
+  const bound = new Map(catalog.map(t=>[keyOf(t),t]));
+  const available = new Map();
+  for (const {name} of sources) {
+    const key = "bronze." + name;
+    const input = bound.get(key);
+    if (input?.kind !== "table") throw Error("Missing exercise input.");
+    available.set(key,input);
+  }
+  for (const view of views) {
+    const key = keyOf(view);
+    const item = bound.get(key);
+    if (item?.kind !== "view") throw Error("Missing exercise view.");
+    if (item.depends.some(dep=>!available.has(dep) ||
+        (view.layer === "silver" && available.get(dep).layer === "gold")))
+      throw new runner.QueryError("Use the assignment's view order and layer rules.");
+    available.set(key,item);
+  }
+  return available;
+}
+
 async function trusted({sources,reference,outputs}) {
   if (!outputs.length || outputs.length > 32) throw Error("Grade between 1 and 32 tables.");
   try {
     return await runner.withSession({sources,views:reference,redactErrors:true}, async ({catalog,request})=>{
-      const inputs = catalog.filter(t=>t.layer === "bronze").map(({name,columns},i)=>
-        ({name,format:sources[i].format,columns}));
+      const tables = exerciseCatalog(sources,reference,catalog);
+      const inputs = sources.map(({name,format})=>
+        ({name,format,columns:tables.get("bronze."+name).columns}));
       const schemas = [], buffers = [];
       let remaining = maxBytes;
       for (const {table} of outputs) {
-        const match = catalog.find(t=>keyOf(t) === table);
-        if (!match || match.layer === "bronze") throw Error("Missing reference output.");
+        const match = tables.get(table);
+        if (match?.kind !== "view") throw Error("Missing reference output.");
         const {columns} = match;
         if (!columns.every(([,type])=>family(type))) throw Error("Unsupported reference type.");
         schemas.push({table,columns});
@@ -83,9 +108,10 @@ async function submitted(sources, candidate, schemas) {
   if (!candidate.length) return records;
   try {
     await runner.withSession({sources,views:candidate,checkViews:false,redactErrors:true}, async ({catalog,request})=>{
+      const tables = exerciseCatalog(sources,candidate,catalog);
       let remaining = maxBytes;
       for (const [i,item] of records.entries()) {
-        const match = catalog.find(t=>keyOf(t) === item.table);
+        const match = tables.get(item.table);
         if (!match) continue;
         const {columns} = schemas[i];
         if (!sameSchema(columns,match.columns)) {

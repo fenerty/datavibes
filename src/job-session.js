@@ -1,6 +1,7 @@
 import {startRun,addRun} from "./job-model.js";
 import {planTasks,planRepair} from "./job-repair.js";
 import {executeTasks} from "./job-runner.js";
+import {viewOrder} from "./view-order.js";
 import {keyOf} from "./project.js";
 
 // These labels link history for presentation only. Authorization to reuse
@@ -114,23 +115,12 @@ export function jobSession(state,{runBatch,local,refresh}) {
   return {reset,perform,stop};
 }
 
-// Use worker-resolved relation names. The worker binds saved views in
-// order, so an otherwise acyclic forward reference is also invalid.
+// Check the candidate edges against the same graph used for a rebuild.
+// Replace only the edited definition. All other edges come from the last
+// successful save.
 export function checkEdges(catalog,target,inputs) {
-  const order=catalog.map(keyOf), index=order.indexOf(target);
-  if (index<0) return;
-  const edges=new Map(catalog.map(t=>[keyOf(t),t.depends]));
-  for (const input of inputs) {
-    const pending=[input], visited=new Set();
-    while (pending.length) {
-      const key=pending.pop();
-      if (key===target) throw Error("Dependency cycle. "+target+" cannot depend on "+
-        (input===target?"itself.":input+" because that view already depends on "+target+"."));
-      if (visited.has(key)) continue;
-      visited.add(key);
-      pending.push(...(edges.get(key) || []));
-    }
-    if (!edges.has(input)) throw Error("Choose an existing table or view.");
-    if (order.indexOf(input)>=index) throw Error(input+" is created after "+target+". Choose an earlier table or view.");
-  }
+  const edges=new Map(catalog.map(t=>[keyOf(t),t.depends ?? []]));
+  if (!edges.has(target)) return;
+  edges.set(target,inputs);
+  viewOrder(edges);
 }

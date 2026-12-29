@@ -105,25 +105,64 @@ test("compile in dependency order, bind metadata, expose exceptions and protect 
   assert.deepEqual(log.filter(x=>x.kind==="dbt").map(x=>x.output),result.outputs.slice(0,2));
   assert.deepEqual(log.find(x=>x.kind==="test").dependsOn,["silver.typed_sales"]);
   assert.ok(log.every(x=>x.status==="succeeded"));
-  const original = read("datavibes.json");
-  const doc = JSON.parse(original);
+  const doc = JSON.parse(read("datavibes.json"));
   assert.equal(doc.annotations.find(a=>a.column==="value_usd").description,"Revenue in USD.");
   assert.deepEqual(doc.annotations.find(a=>a.table==="silver.typed_sales" && !a.column).tags,["money"]);
   assert.match(read(doc.checks[0].file),/NOT EXISTS/);
+  // Keep an existing workspace's order and leave its own SQL alone.
+  write("local.sql","SELECT * FROM gold.daily");
+  const ordered = [{name:"silver.local",file:"local.sql"},...doc.views.toReversed()];
+  const original = JSON.stringify({...doc,views:ordered},null,2)+"\n";
+  write("datavibes.json",original);
   const repeat = await run(["dbt",opts.dir,"--target",opts.target,"--file",opts.file]);
   assert.equal(repeat.reused,true);
   assert.equal(repeat.run.kind,"dbt");
   assert.equal(repeat.run.tasks.find(x=>x.kind==="test").status,"succeeded");
+  assert.equal(repeat.run.tasks.find(x=>x.output==="silver.local").kind,"sql");
   assert.equal(read("datavibes.json"),original);
   const built = await run(["build",opts.dir]);
   const project = JSON.parse(fs.readFileSync(built.output,"utf8"));
-  assert.equal(project.views[0].sql.includes('bronze.receipts AS "orders"'),true);
-  assert.equal(project.views[2].sql.includes("silver.typed_sales"),true);
+  assert.deepEqual(project.views.map(v=>v.layer+"."+v.name),ordered.map(v=>v.name));
+  assert.equal(project.views.at(-1).sql.includes('bronze.receipts AS "orders"'),true);
+  assert.equal(project.views[1].sql.includes("silver.typed_sales"),true);
   assert.doesNotMatch(JSON.stringify(project),/same-build|rows\.csv|target\/manifest|010,9/);
+  const remapped = structuredClone(ordered);
+  [remapped[1].file,remapped[2].file] = [remapped[2].file,remapped[1].file];
+  write("datavibes.json",{...doc,views:remapped});
+  await assert.rejects(importDbt(opts),/compare your edits/);
+  assert.equal(read("local.sql"),"SELECT * FROM gold.daily");
+  write("datavibes.json",original);
   write(doc.views[0].file,"SELECT 1 AS revised");
   await assert.rejects(importDbt(opts),/compare your edits/);
   assert.equal(read(doc.views[0].file),"SELECT 1 AS revised");
   assert.equal(fs.existsSync(file("dbt-import")),true);
+});
+
+test("dbt can map a Silver model to a Gold parent but only through explicit dependencies",async t=>{
+  const {file,read,write,opts,data} = fixture(t);
+  const original = JSON.parse(read("datavibes.json"));
+  const project = {...original,schemas:["bronze","silver","gold"],
+    views:[{name:"bronze.copy",file:"copy.sql"}]};
+  write("copy.sql","SELECT * FROM bronze.receipts");
+  write("datavibes.json",project);
+  const models = {[last]:"silver.orders",[first]:"gold.orders"};
+  write("map.json",{sources:{[src]:"bronze.copy"},models});
+  await assert.rejects(importDbt(opts),/Declare bronze.copy/);
+  write("map.json",{sources:{[src]:"bronze.receipts"},models});
+  const changed = structuredClone(data);
+  changed.nodes[last].compiled_code += " CROSS JOIN bronze.copy";
+  write("target/manifest.json",changed);
+  await assert.rejects(importDbt(opts),/dependencies differ/);
+  assert.equal(fs.existsSync(file("dbt-import")),false);
+  assert.deepEqual(JSON.parse(read("datavibes.json")),project);
+
+  write("target/manifest.json",data);
+  const log = [];
+  await importDbt(opts,item=>log.push(item));
+  assert.deepEqual(log.filter(t=>t.kind==="dbt").map(t=>[t.output,t.dependsOn]),[
+    ["gold.orders",["bronze.receipts"]],["silver.orders",["gold.orders"]]
+  ]);
+  assert.equal(log.find(t=>t.kind==="test").status,"succeeded");
 });
 
 test("a test that passed in dbt can fail on current inputs without changing the project",{timeout:90000},async t=>{

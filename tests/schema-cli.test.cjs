@@ -23,7 +23,7 @@ function orders(t) {
   write("totals.sql","SELECT sum(price) AS total FROM sales.orders");
   write("check.sql","SELECT total = 65 FROM bronze.totals");
   write("id.json",JSON.stringify({description:"Original order ID",expectations:[{type:"unique"}]}));
-  return {dir,manifest};
+  return {dir,manifest,write};
 }
 
 test("manifest schemas are explicit, bounded and separate table identities by schema",async t=>{
@@ -38,6 +38,33 @@ test("manifest schemas are explicit, bounded and separate table identities by sc
   assert.throws(()=>changed({views:[{name:"bronze.orders",file:"sales.sql"}]}),/Duplicate/);
   await assert.rejects(run(["exercise",dir,"--init"]),/schemas list/);
   assert.equal(fs.existsSync(path.join(dir,"exercise.json")),false);
+  await assert.rejects(run(["eval",dir,"--init","--input","bronze.totals"]),/Bronze table/);
+  assert.equal(fs.existsSync(path.join(dir,"evals.json")),false);
+});
+
+test("a CLI job binds forward references by qualified name and opens the author's last view",async t=>{
+  const {dir,manifest,write} = orders(t);
+  const views = [{name:"silver.orders",file:"summary.sql"},{name:"gold.orders",file:"sales.sql"}];
+  const annotations = [{table:"gold.orders",column:"id",expectations:[{type:"unique"}]}];
+  write("datavibes.json",JSON.stringify({...manifest,schemas:undefined,views,annotations}));
+  write("summary.sql","SELECT sum(price) AS total FROM gold.orders");
+  write("check.sql","SELECT total = 65 FROM silver.orders");
+  const result = await run(["run",dir,"--out","report.datavibes.json","--json"]);
+  assert.equal(result.run.status,"succeeded",result.error);
+  const spec = parseRecipe(fs.readFileSync(result.output,"utf8"));
+  assert.deepEqual(spec.views.map(v=>v.layer+"."+v.name),views.map(v=>v.name));
+  assert.equal(spec.workspace.selected,"gold.orders");
+  assert.equal(spec.workspace.drafts[0].target,"gold.orders");
+  const tasks = spec.jobs.runs[0].tasks;
+  assert.deepEqual(tasks.filter(t=>t.kind==="sql").map(t=>[t.output,t.dependsOn]),[
+    ["bronze.orders",[]],["gold.orders",["bronze.orders"]],["silver.orders",["gold.orders"]]
+  ]);
+  assert.equal(tasks.find(t=>t.kind==="quality").status,"succeeded");
+  assert.deepEqual(tasks.find(t=>t.kind==="check").dependsOn,["silver.orders"]);
+  const saved = fs.readFileSync(result.output,"utf8");
+  write("sales.sql","SELECT * FROM silver.orders");
+  await assert.rejects(run(["build",dir,"--replace","--out","report.datavibes.json"]),/Dependency cycle/);
+  assert.equal(fs.readFileSync(result.output,"utf8"),saved);
 });
 
 test("CLI schemas, checks, kind and annotations survive catalog, validate, build and run",async t=>{

@@ -3,7 +3,8 @@ import { createColumnTracer, sqlReferences } from "./column-lineage.js";
 import { prepareParameters } from "./parameters.js";
 import { engineError, locate, preflight, statementAt } from "./interactive-sql.js";
 import { inputOptions } from "./input-options.js";
-import { schemaNames } from "./schemas.js";
+import { isRelationName, schemaNames } from "./schemas.js";
+import { viewOrder } from "./view-order.js";
 import { readRenames } from "./field-map.js";
 import { dashboardGold } from "./dashboard-gold.js";
 import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-table.js";
@@ -110,7 +111,16 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     return tokens.offsets.filter((_, i) => tokens.types[i] !== duckdb.TokenType.COMMENT);
   }
 
-  function validate(input, layer = "gold", parameters, interactive = false, python = false) {
+  function parseRoot(source) {
+    const parsed = JSON.parse(scalar(parser.query(source.sql)));
+    if (parsed.error) throw locate(Error(parsed.error_message || statementHint),parsed,source);
+    if (parsed.statements?.length !== 1) throw Error(statementHint);
+    const root = parsed.statements[0].node;
+    if (!queryNodes.has(root?.type)) throw Error(statementHint);
+    return root;
+  }
+
+  function validate(input, {parameters, interactive, python, available=catalog, explainMissing} = {}) {
     // DuckDB token offsets count UTF-8 bytes. Ignore comments while locating
     // the optional final terminator. Never split quoted text at semicolons.
     const offsets = tokenOffsets(input);
@@ -123,11 +133,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     const statement = bytes[end] === 59 ? decode.decode(bytes.subarray(0, end)) : input;
     const {sql, slots, values, ranges} = prepareParameters(statement, parameters);
     const source = {input,sql,ranges};
-    const parsed = JSON.parse(scalar(parser.query(sql)));
-    if (parsed.error) throw locate(Error(parsed.error_message || statementHint),parsed,source);
-    if (parsed.statements?.length !== 1) throw Error(statementHint);
-    const root = parsed.statements[0].node;
-    if (!queryNodes.has(root?.type)) throw Error(statementHint);
+    const root = parseRoot(source);
 
     const depends = new Set(), bound = new Set();
     function visit(node, scope) {
@@ -153,11 +159,12 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
           throw Error("Session views are only available in the current interactive session. Create the view again or use a saved view.");
         if (key==="python.result" && !python)
           throw Error("Publish python.result in this notebook before reading it from a SQL cell.");
-        if (node.catalog_name || !(schema ? catalog.has(key) || (interactive && sessionViews.has(key)) ||
-            (python && key==="python.result") : scope.has(name)))
+        if (node.catalog_name || !(schema ? available.has(key) || (interactive && sessionViews.has(key)) ||
+            (python && key==="python.result") : scope.has(name))) {
+          if (explainMissing && !node.catalog_name && schema && isRelationName(key))
+            throw Error("Missing dependency. "+key+" is not in the catalog. Check its schema and name.");
           throw Error("Use a table or view from the catalog with its schema, such as bronze.rides, or a WITH name.");
-        if (schema === "gold" && layer === "silver")
-          throw Error("Silver views can use only Bronze and earlier Silver tables.");
+        }
         if (schema) depends.add(key);
       }
       if (node.type === "TABLE_FUNCTION" && !tableFunctions.has(node.function?.function_name?.toLowerCase()))
@@ -194,7 +201,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
   }
 
   function inspect(input, limit, parameters, interactive, python) {
-    const parsed = validate(input, "gold", parameters, interactive, python);
+    const parsed = validate(input, {parameters,interactive,python});
     const from = " FROM (\n" + parsed.sql + "\n)";
     const allColumns=describe("SELECT *" + from, limit, undefined, parsed.values, parsed.source);
     return {...parsed, from, allColumns};
@@ -459,12 +466,59 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     return folderCounts(raw,kept);
   }
 
+  function forView(key,work) {
+    try { return work(); }
+    catch (error) {
+      const problem = engineError(error);
+      problem.message = "Could not bind "+key+". "+problem.message;
+      throw problem;
+    }
+  }
+
+  function installViews(views) {
+    const edges = new Map([...catalog.keys()].map(key=>[key,[]]));
+    for (const key of views.keys()) {
+      if (catalog.has(key)) throw Error("A table named "+key+" already exists.");
+      edges.set(key,[]);
+    }
+    // Resolve every reference before creating the first view. The catalog
+    // itself only ever contains relations that have really been bound.
+    const sources = new Map();
+    for (const [key,view] of views) {
+      const {depends,source} = forView(key,()=>validate(view.sql,{available:edges,explainMissing:true}));
+      edges.set(key,depends);
+      sources.set(key,source);
+    }
+    for (const key of viewOrder(edges)) {
+      if (!views.has(key)) continue;
+      const {layer,name,reuse} = views.get(key);
+      const source = sources.get(key), depends = edges.get(key);
+      forView(key,()=>{
+        const view = addRelation("view",layer,name,source.sql,depends);
+        gold.register(key,source.sql,depends);
+        if (layer==="gold") {
+          goldDefinitions.set(key,source.input);
+          if (reuse===true) reusable.add(key);
+        }
+        // Reparse one statement for lineage instead of retaining every parse
+        // tree across the dependency walk for a large project.
+        view.lineage = traceColumns(parseRoot(source),view.columns,view);
+      });
+    }
+  }
+
   async function start(data) {
-    const {sources, views, expected, checkViews} = data;
+    const {sources, expected, checkViews} = data;
     const registered = schemaNames(data);
-    for (const {layer} of views) {
+    const views = new Map();
+    for (const view of data.views) {
+      const {layer,name} = view;
       if (!registered.includes(layer) || (data.schemas === undefined && layer === "bronze"))
         throw Error(data.schemas === undefined ? "Save a view in Silver or Gold." : "Choose an existing project schema.");
+      if (typeof name!=="string" || !isRelationName(layer+"."+name)) throw Error("Invalid saved view name.");
+      const key = layer+"."+name;
+      if (views.has(key)) throw Error("A view named "+key+" already exists.");
+      views.set(key,view);
     }
     const schemas = expectedSchemas(sources, expected);
     for (const source of sources) if (source.files !== undefined && source.renames !== undefined)
@@ -491,16 +545,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
         }
       }
     });
-    for (const {layer, name, sql:input, reuse} of views) {
-      const {sql, depends, root} = validate(input, layer);
-      const view = addRelation("view", layer, name, sql, depends);
-      gold.register(layer + "." + name, sql, depends);
-      if(layer==="gold"){
-        goldDefinitions.set("gold."+name,input);
-        if(reuse===true) reusable.add("gold."+name);
-      }
-      view.lineage = traceColumns(root, view.columns, view);
-    }
+    installViews(views);
     if (checkViews === true) scanViews();
     return {version:scalar(connection.query("SELECT version()")), catalog:[...catalog.values()], folderStats};
   }
@@ -512,8 +557,8 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     return items.map(input=>{
       const matches=[];
       try {
-        preflight(input,tokenOffsets(input),(sql,layer,parameters)=>{
-          const {root,depends}=validate(sql,layer,parameters);
+        preflight(input,tokenOffsets(input),(sql,{parameters})=>{
+          const {root,depends}=validate(sql,{parameters});
           matches.push({depends,...sqlReferences(root,catalog)});
         });
         return {matches};
@@ -543,7 +588,11 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
         // Parser diagnostics may include the entire offending record.
         if (kind==="table") throw Error("Could not read "+layer+"."+name+
           ". Check the file format and, for CSV, the separator, field counts, quotes, and line endings.");
-        throw Error("Could not refresh " + layer + "." + name + ". " + engineError(error).message);
+        // A failed cast can include the entire value in the engine error.
+        const hint=String(engineError(error).message).startsWith("Conversion Error") ?
+          "Type conversion failed. Check the input types and casts." :
+          "Check the view SQL and its inputs in the SQL editor.";
+        throw Error("Could not refresh "+layer+"."+name+". "+hint);
       }
     }
   }
@@ -716,7 +765,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
   }
 
   function profile({sql:input, parameters, interactive}) {
-    const {sql, values, source} = validate(input, "gold", parameters, interactive===true);
+    const {sql, values, source} = validate(input, {parameters,interactive:interactive===true});
     const start = performance.now();
     const report = queryWithValues("EXPLAIN (ANALYZE, FORMAT JSON) SELECT * FROM (\n" +
       sql + "\n) LIMIT " + (previewSize + 1), values, source);
@@ -733,7 +782,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
   }
 
   function exportParquet({sql:input, parameters, interactive}) {
-    const {sql, values, source} = validate(input, "gold", parameters, interactive===true);
+    const {sql, values, source} = validate(input, {parameters,interactive:interactive===true});
     return copyParquet("(\n" + sql + "\n)", values, source);
   }
 
@@ -799,7 +848,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
         scanViews(data.key);
         postMessage({scanned:true});
       } else if (status === "ready" && data.op === "dependencies") {
-        postMessage({depends:validate(data.sql).depends});
+        postMessage({depends:validate(data.sql,{explainMissing:true}).depends});
       } else if (status === "ready" && data.op === "trial") {
         postMessage(runTrial(data,{connection,catalog,run,scanViews}));
       } else if (status === "ready" && data.op === "describe") {
