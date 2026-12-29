@@ -57,7 +57,7 @@
 .wfMatrix .partial {color:var(--bronze)}
 .wfMatrix .failed {color:var(--rust)}
 .wfMatrix .succeeded {color:var(--teal)}
-.wfMatrix .skipped {color:var(--quiet)}
+.wfMatrix :is(.skipped,.canceled,.excluded,.upstreamFailed) {color:var(--quiet)}
 @container jobs (max-width:860px) {
  #jobs .wfDesign {grid-template-columns:minmax(0,1fr)}
  .wfDesign .jobCanvas {height:226px}

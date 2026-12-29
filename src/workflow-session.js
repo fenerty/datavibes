@@ -1,3 +1,4 @@
+import {canceledRunDetail} from "./workflow-outcome.js";
 import {projectDocument} from "./project.js";
 import {versionItems} from "./version-source.js";
 import {readWorkflows,workflowSources} from "./workflow-model.js";
@@ -66,7 +67,7 @@ export function workflowSession(state,{snapshot,identity,runBatch,changed}){
       if(!interrupted) throw Error("The job could not finish. Review the task sources and try again.");
     }
     if(project!==state.project) return;
-    const row={...attempt.finish(interrupted?"Execution stopped before completion.":undefined),
+    const row={...attempt.finish(interrupted?canceledRunDetail:undefined),
       workflowId:workflow.id,...(record?{repairOf:previous.row.id}:{})};
     if(!record) prior=!row.omitted && !row.tasks.some(t=>t.moreDependencies || t.moreReads) && !interrupted && hash && outcome?.baseline?
       {row,hash,files,baseline:outcome.baseline,repairs:new WeakSet()}:null;

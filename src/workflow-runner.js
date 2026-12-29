@@ -1,4 +1,5 @@
 import {readWorkflow,workflowOrder,workflowSources,workflowInputs,workflowRevision} from "./workflow-model.js";
+import {allExcludedDetail,excludedDetail,upstreamFailedDetail,canceledDetail} from "./workflow-outcome.js";
 import {validateValue,markerNames} from "./parameters.js";
 import {validateBoards} from "./dashboard-model.js";
 import {validateCheck,validateDashboard} from "./job-runner.js";
@@ -50,10 +51,20 @@ function bindings(job,sources,parameters){
   });
 }
 
-function conditionMet(task,outcomes){
-  if(task.condition==="done") return true;
+function blockedBy(task,outcomes){
+  if(!task.after.length) return;
   const upstream=task.after.map(id=>outcomes.get(id));
-  return task.condition==="failed"?upstream.includes("failed"):upstream.every(s=>s==="succeeded");
+  // A fully excluded branch stays closed even for All done. In a mixed
+  // branch, exclusions count as successes and upstream failures propagate.
+  if(upstream.every(s=>s==="excluded")) return {outcome:"excluded",detail:allExcludedDetail};
+  const failures=upstream.filter(s=>s==="failed" || s==="upstreamFailed").length;
+  const met={
+    success:failures===0,anySuccess:failures<upstream.length,noneFailed:failures===0,
+    done:true,failed:failures>0,allFailed:failures===upstream.length
+  };
+  if(met[task.condition]) return;
+  if(task.condition==="failed" || task.condition==="allFailed") return {outcome:"excluded",detail:excludedDetail};
+  return {outcome:"upstreamFailed",detail:upstreamFailedDetail};
 }
 
 async function waitForRetry(delay,stopped){
@@ -124,11 +135,10 @@ export async function executeWorkflow({workflow,project,catalog,items,parameters
     const {id:taskId,name,kind,target,revision,after}=task;
     const source=sources.find(s=>s.kind===kind && s.target===target);
     const item={taskId,name,kind,target,revision,after,reads:[],dependsOn:[],attempts:0,durationMs:0};
-    const reused=repair?.reuse.includes(taskId);
-    if(reused || !conditionMet(task,outcomes)){
-      outcomes.set(taskId,reused?"succeeded":"skipped");
-      report({...item,status:"skipped",detail:reused?reusedDetail:
-        task.condition==="failed"?"No upstream task failed.":"An upstream task did not succeed."});
+    const skip=repair?.reuse.includes(taskId)?{outcome:"succeeded",detail:reusedDetail}:blockedBy(task,outcomes);
+    if(skip){
+      outcomes.set(taskId,skip.outcome);
+      report({...item,status:"skipped",detail:skip.detail});
       continue;
     }
 
@@ -155,7 +165,7 @@ export async function executeWorkflow({workflow,project,catalog,items,parameters
       }
       if(!item.detail || stopped()) break;
     }
-    if(stopped()) item.detail="Execution stopped before completion.";
+    if(stopped()) item.detail=canceledDetail;
     if(item.detail) ok=false;
     item.status=item.detail?"failed":"succeeded";
     item.durationMs=Math.max(0,Date.now()-start);

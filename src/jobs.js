@@ -1,3 +1,4 @@
+import {workflowOutcome} from "./workflow-outcome.js";
 import {workflowSession} from "./workflow-session.js";
 import {newWorkflow,taskDesign,reviewWorkflow,editJobName,confirmDelete} from "./workflow-editor.js";
 import {runMatrix} from "./run-matrix.js";
@@ -23,12 +24,13 @@ function row(cls,...children) {
 // proof of a complete pass. Preserve the original execution log as-is.
 const partial=r=>r.workflowId?!!r.repairOf:originalId(r) || r.name==="Stopped repair · Partial" ||
   (r.status==="succeeded" && r.tasks.some(t=>t.status==="skipped"));
-const runStatus=r=>r.status==="succeeded" && partial(r)?"partial":r.status;
+const runStatus=r=>r.workflowId && r.tasks.some(t=>workflowOutcome(t)==="canceled")?"canceled":
+  r.status==="succeeded" && partial(r)?"partial":r.status;
 
 function taskCounts(record) {
-  const counts={succeeded:0,failed:0,reused:0,skipped:0};
-  for (const task of record.tasks) counts[wasReused(task)?"reused":task.status]++;
-  return Object.entries(counts).filter(([,n])=>n).map(([label,n])=>n+" "+label).join(" · ");
+  const counts={succeeded:0,failed:0,canceled:0,excluded:0,upstreamFailed:0,reused:0,skipped:0};
+  for (const task of record.tasks) counts[wasReused(task)?"reused":workflowOutcome(task)]++;
+  return Object.entries(counts).filter(([,n])=>n).map(([label,n])=>n+" "+(label==="upstreamFailed"?"upstream failed":label)).join(" · ");
 }
 
 function copyId(id) {
@@ -229,7 +231,7 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
     if (task.status) container.append(taskStatus(task));
     container.append(fields);
     container.scrollTop=0;
-    if (task.detail) container.append(node("p",task.detail,task.status==="failed"?"jobFailure":"jobHint"));
+    if (task.detail) container.append(node("p",task.detail,workflowOutcome(task)==="failed"?"jobFailure":"jobHint"));
 
     // History supplies labels only. Resolve actions against saved definitions
     // and require an explicit user gesture before querying any current view.
@@ -331,7 +333,7 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
     const parent=record?.repairOf || originalId(record);
     const original=parent && history().find(r=>r.id===parent && r!==record);
     if (original) toolbar.append(button("Compare runs",()=>compareRuns(original,record,state.catalog.length?verify:null)));
-    if(record?.status==="failed" && current()) toolbar.append(button("Repair run",guard(()=>runSaved(record)),"jobRepair"));
+    if(record && runStatus(record)==="failed" && current()) toolbar.append(button("Repair run",guard(()=>runSaved(record)),"jobRepair"));
     if (!record?.workflowId && record?.status==="failed" && record.kind==="sql" && record.trigger==="Workspace" && state.catalog.length)
       toolbar.append(button("Repair run",()=>reviewRepair(run,record),"jobRepair"));
     const inspector=node("section",null,"jobInspector");
@@ -356,7 +358,7 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
     const headings=record?["Task name","Type","Status","Duration"]:["Name","Depends on"];
     const grid=graph?jobGraph(tasks,selectedTask,pick):table("jobTasks",record?"Tasks":"Saved views",headings,tasks,selectedTask,t=>{
       if (!record) return [t.dependsOn?.join(", ") || "—"];
-      const bar=node("span",null,"jobBar "+t.status);
+      const bar=node("span",null,"jobBar "+workflowOutcome(t));
       bar.style.width=t.durationMs/longest*100+"%";
       const track=row("jobTrack",bar);
       track.title="Relative to the longest task in this run";
@@ -411,7 +413,7 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
     search.setAttribute("aria-label",search.placeholder);
     search.value=filter;
     const field=row("jobSearch",icon("M14 8.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 1 1 11 0M13 13l5 5"),search);
-    const stateFilter=select([["","All statuses"],["failed","Failed"],["partial","Partial"],["succeeded","Succeeded"]],result);
+    const stateFilter=select([["","All statuses"],["failed","Failed"],["canceled","Canceled"],["partial","Partial"],["succeeded","Succeeded"]],result);
     stateFilter.setAttribute("aria-label","Run status");
     const count=node("span",null,"catalogCount");
     header.append(count);

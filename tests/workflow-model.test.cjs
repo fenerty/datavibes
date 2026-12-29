@@ -5,6 +5,7 @@ const {workflowOrder,readWorkflow,readWorkflows,workflowSources,workflowInputs}=
 const {versionItems}=require("../src/version-source.js");
 const {objectIdentity}=require("../src/identity.js");
 const {readJobs}=require("../src/job-model.js");
+const {parseRecipe,projectDocument,recipe}=require("../src/project.js");
 
 const task=(name,overrides={})=>({id:randomUUID(),name,kind:"sql",target:"bronze.rides",
   revision:"a".repeat(64),after:[],condition:"success",retries:0,delayMs:0,...overrides});
@@ -26,6 +27,35 @@ test("saved jobs preserve display order and validate the entire dependency graph
   assert.throws(()=>readWorkflow(job([ingest,{...quality,after:[ingest.id,ingest.id]}])),/distinct/);
   assert.throws(()=>readWorkflow(job([ingest,{...quality,name:"scan"}])),/distinct/);
   assert.throws(()=>readWorkflow(job([ingest,{...quality,id:ingest.id}])),/distinct/);
+});
+
+test("Run if preserves existing root tasks and only accepts supported condition names",()=>{
+  const root=task("Source"),next=task("Report",{after:[root.id]});
+  for(const condition of ["success","done"])
+    assert.equal(readWorkflow(job([{...root,condition}])).tasks[0].condition,condition);
+  for(const condition of ["failed","anySuccess","noneFailed","allFailed"])
+    assert.throws(()=>readWorkflow(job([{...root,condition}])),/upstream/);
+  for(const condition of ["manual","constructor","toString","__proto__",["success"],null,{}])
+    assert.throws(()=>readWorkflow(job([root,{...next,condition}])),/condition/);
+});
+
+test("only jobs using extended Run if conditions require version 22",()=>{
+  const catalog=[{layer:"bronze",name:"rides",columns:[["id","VARCHAR"]]}];
+  const workspace={panel:"jobs",selected:"bronze.rides",active:0,chart:null,pipeline:null,others:[],
+    drafts:[{title:"Query",sql:"",original:""}]};
+  const root=task("Source"),next=task("Report",{after:[root.id]});
+  const jobs={checks:[],runs:[],workflows:[job([task("Read")]),job([root,next],"Report")]};
+  const project={sources:[{name:"rides",format:"csv"}],views:[],jobs};
+  for (const [condition,version] of [["anySuccess",22],["noneFailed",22],["allFailed",22],
+    ["success",17],["done",17],["failed",17]]) {
+    next.condition=condition;
+    const {spec,json}=projectDocument(project,catalog,workspace);
+    assert.equal(spec.version,version);
+    assert.deepEqual(parseRecipe(json).jobs,jobs);
+    assert.throws(()=>parseRecipe(JSON.stringify({...spec,version:version===22?17:22})),/version 22/);
+  }
+  next.condition="allFailed";
+  assert.equal(recipe(project,catalog).version,1);
 });
 
 test("only bounded immutable references can be stored in task definitions",()=>{
