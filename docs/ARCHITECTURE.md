@@ -76,6 +76,8 @@ Keep repository access outside the browser. Project saved queries, notebook cell
 
 ## SQL editing, parameters and history
 
+Keep Find local to the visible SQL draft. Search literal source offsets in the LF-normalized textarea. An optional range freezes the original selection and tracks the size of replacements. Paint highlights on the syntax layer. Search navigation uses the same non-executable selection guard as error locations. Apply one or all matches as a single bounded editor operation through the usual input handler. Reject oversized changes before touching the document. Invalidate temporary search state on editing outside the control, running, switching documents or leaving SQL. Never search results, bindings or other queries through this control.
+
 Give a desktop SQL document more visible source lines by grouping short parameter names beside their values and tightening the space between actions. Keep input order, the resizable editor, line height, keyboard hints and result rows intact. Use the available width and height to fall back on smaller screens. Keep pipeline previews, notebook cells and plan dialogs independent of editor sizing.
 
 Interactive SQL can preflight up to ten read-only statements in the worker before running them serially. Bind values separately for each statement. Keep bounded result tabs in memory and stop on the first failure. Map diagnostics to source offsets. A user can explicitly name a read-only session view in this worker. No arbitrary writes or session dependencies in saved views. Replacing or stopping the worker discards these views. Sort, filter, chart, copy and CSV operate only on the labeled preview. Full Parquet reruns the selected statement. Treat spreadsheet formulas as text on copy and CSV download.
