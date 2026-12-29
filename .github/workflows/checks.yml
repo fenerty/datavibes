@@ -5,13 +5,43 @@ on:
   push:
     branches: [main]
 
+concurrency:
+  group: workspace-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
 jobs:
-  offline:
-    # Match the required check on main. Both builds are covered below.
-    name: Build and test offline workspace
+  plan:
+    name: Select workspace checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      mode: ${{ steps.scope.outputs.mode }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/ci-plan.cjs >> "$GITHUB_OUTPUT"
+
+  test:
+    name: Workspace tests (${{ matrix.lane }})
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: ${{ fromJSON(needs.plan.outputs.mode == 'prose' && '["prose"]' || '["1","2","3"]') }}
+    outputs:
+      digest1: ${{ steps.verify.outputs.digest1 }}
+      digest2: ${{ steps.verify.outputs.digest2 }}
+      digest3: ${{ steps.verify.outputs.digest3 }}
+      digestprose: ${{ steps.verify.outputs.digestprose }}
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     steps:
@@ -26,16 +56,26 @@ jobs:
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm build
       - name: Verify a second build from the checked runtime cache
+        if: matrix.lane == '1' || matrix.lane == 'prose'
         run: |
           sha256sum dist/datavibes.html > "$RUNNER_TEMP/datavibes.sha256"
           pnpm build
           sha256sum --check "$RUNNER_TEMP/datavibes.sha256"
-      - name: Run the worker and browser tests
-        run: pnpm test:timed
+      - name: Run the selected tests
+        run: node scripts/test-suite.cjs "$LANE"
         env:
+          LANE: ${{ matrix.lane }}
           DV_BROWSER: /usr/bin/google-chrome
+      - id: verify
+        name: Record tested build
+        env:
+          LANE: ${{ matrix.lane }}
+        run: |
+          cd dist
+          sha256sum --check datavibes.html.sha256
+          echo "digest$LANE=$(sha256sum datavibes.html | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - name: Save the tested offline file and checksum for release
-        if: github.event_name == 'push' && github.repository == 'fenerty/datavibes'
+        if: github.event_name == 'push' && github.repository == 'fenerty/datavibes' && (matrix.lane == '1' || matrix.lane == 'prose')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: datavibes-offline
@@ -45,10 +85,36 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Stage the tested Pages site
-        if: github.event_name == 'push' && github.repository == 'fenerty/datavibes'
+        if: github.event_name == 'push' && github.repository == 'fenerty/datavibes' && (matrix.lane == '1' || matrix.lane == 'prose')
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: dist/pages
+
+  offline:
+    # Keep the existing required check. A skipped, missing or failed lane must
+    # never allow the staged site to publish or the PR to merge.
+    name: Build and test offline workspace
+    needs: [plan, test]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Require every job and matching offline builds
+        env:
+          PLAN: ${{ needs.plan.result }}
+          SUITE: ${{ needs.test.result }}
+          MODE: ${{ needs.plan.outputs.mode }}
+          ONE: ${{ needs.test.outputs.digest1 }}
+          TWO: ${{ needs.test.outputs.digest2 }}
+          THREE: ${{ needs.test.outputs.digest3 }}
+          PROSE: ${{ needs.test.outputs.digestprose }}
+        run: |
+          [[ "$PLAN" == success && "$SUITE" == success ]]
+          if [[ "$MODE" == prose ]]; then
+            [[ "$PROSE" =~ ^[0-9a-f]{64}$ ]]
+          else
+            [[ "$MODE" == full && "$ONE" =~ ^[0-9a-f]{64}$ && "$ONE" == "$TWO" && "$ONE" == "$THREE" ]]
+          fi
 
   deploy:
     name: Publish datavibes on GitHub Pages
@@ -66,5 +132,15 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
+      - name: Confirm this is still the latest main inside the Pages queue
+        id: current
+        run: |
+          tip=$(git ls-remote --exit-code "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" refs/heads/main)
+          if [[ "${tip%%[[:space:]]*}" == "$GITHUB_SHA" ]]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "A newer revision is on main. Skipping this deployment."
+          fi
       - id: publish
+        if: steps.current.outputs.publish == 'true'
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
