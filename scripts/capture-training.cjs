@@ -14,7 +14,7 @@ async function captureTraining({page,shot,open}) {
   const command = name=>dialog.getByRole("button",{name,exact:true}).click();
   async function connect(folder,project,starter=false) {
     const {inputs} = JSON.parse(fs.readFileSync(path.join(folder,"assignment.json")));
-    await open();
+    await open("home");
     await page.click("#project");
     await command("Open project");
     await dialog.locator('input[type="file"]').setInputFiles(project);

@@ -1,8 +1,7 @@
 const test=require("node:test");
+const {openHome,openCycling}=require("../scripts/capture-start.cjs");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
-const path=require("node:path");
-const {pathToFileURL}=require("node:url");
 const {testPage}=require("./helpers/browser.cjs");
 
 const csv=(name,text)=>({name,mimeType:"text/csv",buffer:Buffer.from(text)});
@@ -13,8 +12,7 @@ async function workspace(t) {
   page.on("pageerror",e=>errors.push(e.message));
   page.on("request",r=>{if(/^https?:/.test(r.url())) errors.push(r.url());});
   page.setDefaultTimeout(18000);
-  await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
-  await page.locator("#lesson").waitFor();
+  await openCycling(page);
   const dialog=page.locator("#dialog");
   const choose=files=>dialog.locator("input[type=file]").setInputFiles(files);
   const command=name=>dialog.getByRole("button",{name,exact:true}).click();
@@ -95,8 +93,7 @@ test("Prepare recognizes invisible keys and keeps the exact older Silver rule wh
     const silver=saved.views.find(v=>v.layer==="silver");
     silver.sql=silver.sql.replaceAll("[[:space:]\\p{Z}\\x{FEFF}]*","[[:space:]]*");
     assert.equal(silver.sql.split("[[:space:]]*").length,3);
-    await page.reload();
-    await page.locator("#lesson").waitFor();
+    await openHome(page);
     await page.click("#project");
     await command("Open project");
     await choose({name:"prior.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(saved))});

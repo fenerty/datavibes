@@ -18,7 +18,9 @@ Open the web app or download **datavibes.html** and open it in a desktop browser
 
 Your browser reads your files and runs the queries locally. The host sees ordinary requests when you visit or download. Save before closing or refreshing, or [choose local saving options](#protect-work-as-you-edit). Start with the synthetic cycling example or [seven public datasets](docs/DATASETS.md). Use public or synthetic data while evaluating this early version. There has been no independent security audit. Read about [privacy and limits](SECURITY.md).
 
-Start with **Build this pipeline → Prepare data → Save Silver & continue → Save Gold**. The example stacks two cycling exports and counts the repeated Thursday ride once. Look for five accepted rides and 91 miles. Each step shows the query and its results. No typing is required.
+Home starts with an empty workspace unless you selected automatic resume. Choose **Open project** for a local project file, **Import files** for new data or **SQL query** to work without files. **New** also creates notebooks, dashboards, folders, jobs and pipelines. Work in the current folder for documents and at the project level for jobs and pipelines.
+
+For a guided example, choose **Home → Try Cycling**. Start with **Build this pipeline → Prepare data → Save Silver & continue → Save Gold**. The example stacks two cycling exports and counts the repeated Thursday ride once. Look for five accepted rides and 91 miles. Each step shows the query and its results. No typing is required.
 
 ## Build with your own files
 
@@ -50,7 +52,7 @@ To keep one row per left record, choose **Sum before join** in Source and select
 
 ## Return to your workspace
 
-Use **Project → Remember workspace** to keep a continuously updated copy in this browser profile. Name it, leave **Restore tabs and cursor positions** on, and choose **Open this workspace on startup** if you want to go straight back into it. Choose **Remember** and check the save status before leaving. Otherwise, pick a recent workspace from **Home** when you return. Click the datavibes logo to open Home at any time. [Try the walkthrough](https://datavibes.apf.fyi/guide/#resume).
+Use **Project → Remember workspace** to keep a continuously updated copy in this browser profile. Name it, leave **Restore tabs and cursor positions** on, and choose **Open this workspace on startup** if you want to go straight back into it. Choose **Remember** and check the save status before leaving. Otherwise, pick a recent workspace from **Home** when you return. Choose **Home** in the sidebar or click the datavibes logo. **Recents** and **Favorites** open items in the current project. **Recent workspaces** switches projects. Save your work before switching. Use **Back to workspace** or Escape to return to the open document. Job stars and recent job links last for this session. You can also find a saved job by name with Ctrl or Cmd K. [Try the walkthrough](https://datavibes.apf.fyi/guide/#resume).
 
 On the dedicated web app or [local launcher](docs/WORKSPACE-LAUNCHER.md), supported desktop browsers can also **Remember data connections**. Choose a folder with **Project → Connect folder**, or use **Link file** to select each original file once. If permission expires, allow read access again or select a replacement. Review changes to linked exports before opening. Unlinked inputs and direct HTML downloads require manual selection. Restoring checks the sources and saved views. Drafts and notebook cells wait for **Run**.
 

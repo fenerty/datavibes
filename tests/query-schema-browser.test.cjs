@@ -1,8 +1,7 @@
 const test=require("node:test");
+const {openCycling}=require("../scripts/capture-start.cjs");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
-const path=require("node:path");
-const {pathToFileURL}=require("node:url");
 const {testPage}=require("./helpers/browser.cjs");
 
 async function demo(t,width){
@@ -12,8 +11,7 @@ async function demo(t,width){
   page.on("pageerror",e=>issues.push(e.message));
   page.on("request",r=>{if(/^https?:/.test(r.url()))issues.push(r.url());});
   t.after(()=>assert.deepEqual(issues,[]));
-  await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
-  await page.locator("#lesson").waitFor();
+  await openCycling(page);
   return page;
 }
 

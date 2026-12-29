@@ -1,7 +1,6 @@
 const test=require("node:test");
+const {openCycling}=require("../scripts/capture-start.cjs");
 const assert=require("node:assert/strict");
-const path=require("node:path");
-const {pathToFileURL}=require("node:url");
 const {chromium}=require("playwright");
 const {qualityTarget}=require("../src/job-repair.js");
 
@@ -30,8 +29,7 @@ test("a saved preview opens its lineage and a failed job opens the current quali
   page.on("pageerror",e=>issues.push(e.message));
   page.on("request",r=>{if (/^https?:/.test(r.url())) issues.push(r.url());});
   t.after(async()=>{await browser.close();assert.deepEqual(issues,[]);});
-  await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
-  await page.locator("#lesson").waitFor();
+  await openCycling(page);
   const button=(host,name)=>host.getByRole("button",{name,exact:true});
   const dialog=page.locator("#dialog"),catalog=page.locator("#inspect");
   const cmd=name=>button(dialog,name).click();

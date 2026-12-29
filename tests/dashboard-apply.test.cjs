@@ -1,7 +1,7 @@
 const test=require("node:test");
+const {openHome}=require("../scripts/capture-start.cjs");
 const assert=require("node:assert/strict");
-const fs=require("node:fs"),path=require("node:path");
-const {pathToFileURL}=require("node:url");
+const fs=require("node:fs");
 const {chromium}=require("playwright");
 const {starter}=require("../scripts/dashboard-example.cjs");
 
@@ -56,8 +56,7 @@ test("manual filters keep staged, applied, authored and shared totals separate a
     await dialog.waitFor({state:"hidden"});
     return fs.readFileSync(await file.path());
   }
-  await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
-  await page.locator("#lesson").waitFor();
+  await openHome(page);
   await open(Buffer.from(JSON.stringify(trips())));
   await page.getByRole("button",{name:"Dashboard settings"}).click();
   await dialog.getByLabel("Apply filters").selectOption("manual");

@@ -277,7 +277,7 @@ ORDER BY ride_id`;
   await page.click("#saveProject");
   const [download]=await Promise.all([page.waitForEvent("download"),command("Download project")]);
   const buffer=await readFile(await download.path());
-  await open();
+  await open("home");
   await page.click("#project");
   await command("Open project");
   await dialog.locator('input[accept=".json"]').setInputFiles({name:download.suggestedFilename(),mimeType:"application/json",buffer});

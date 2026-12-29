@@ -1,4 +1,5 @@
 const test = require("node:test");
+const {openCycling}=require("../scripts/capture-start.cjs");
 const assert = require("node:assert/strict");
 const {openCatalogRelation}=require("../scripts/capture-catalog.cjs");
 const fs = require("node:fs");
@@ -59,7 +60,7 @@ test("one local project from Bronze to Gold, download, clear, and reopen", {time
     const [file] = await Promise.all([page.waitForEvent("download"),click()]);
     return fs.readFileSync(await file.path());
   };
-  await page.goto(url);
+  await openCycling(page,url);
   assert.deepEqual((await result()).map(r=>r[1]),["104","91","78"]);
   await hit("#queryPlan");
   await page.getByRole("button",{name:"Rerun and measure"}).click();
@@ -160,7 +161,7 @@ test("one local project from Bronze to Gold, download, clear, and reopen", {time
   await page.locator("dialog input").nth(1).setInputFiles(files[1]);
   await command("Open and run");
   assert.deepEqual(await waitDone(),expected);
-  await page.reload();
+  await openCycling(page,url);
   assert.deepEqual((await result()).map(r=>r[1]),["104","91","78"]);
   assert.deepEqual(await page.evaluate(async()=>[localStorage.length,sessionStorage.length,
     (await indexedDB.databases()).length,(await caches.keys()).length]),[0,0,0,0]);

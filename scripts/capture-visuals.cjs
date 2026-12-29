@@ -3,7 +3,7 @@ const {openExample}=require("./dashboard-example.cjs");
 
 async function captureVisuals({page,open,shot}) {
   await page.setViewportSize({width:1360,height:960});
-  await open();
+  await open("home");
   await openExample(page);
   const board=page.locator("#dashboard"),dialog=page.locator("#dialog"),panel=page.locator("#dashInspector");
   const ready=()=>page.locator("#dashboard:not([aria-busy]) .dashCard").first().waitFor();

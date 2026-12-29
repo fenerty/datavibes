@@ -1,3 +1,4 @@
+const {openCycling}=require("../scripts/capture-start.cjs");
 const {test}=require("node:test");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
@@ -43,8 +44,7 @@ test("publish only approved pages and keep scoped answers and links after reopen
     await dialog.waitFor({state:"hidden"});
     await page.locator("#dashboard .dashNumber").first().waitFor();
   }
-  await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
-  await page.locator("#lesson").waitFor();
+  await openCycling(page);
   await page.click("#dashboards");
   await page.locator("#dashboard .dashNumber").first().waitFor();
   const project=await save();

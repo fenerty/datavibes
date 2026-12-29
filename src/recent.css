@@ -1,10 +1,6 @@
 #home {padding:0;border:0;background:none}
 #home:hover {color:var(--blue)}
-#dialog:has(.recent-list) {width:min(660px,94vw)}
-.recent-head,.recent-row,.recent-open,.link-source,.recent-check {display:flex;align-items:center;gap:8px}
-.recent-head {flex-wrap:wrap;margin-bottom:22px}
-.recent-head .accent {background:var(--action);color:var(--on-action);border-color:var(--action)}
-.recent-head .accent:hover {background:var(--action-hover)}
+.recent-row,.recent-open,.link-source,.recent-check {display:flex;align-items:center;gap:8px}
 .recent-list {margin-top:8px;max-height:52vh;overflow:auto}
 .recent-row {padding:6px 4px;justify-content:space-between;border-bottom:1px solid var(--rule)}
 .recent-row:first-child {border-top:1px solid var(--rule)}
@@ -29,10 +25,96 @@
 .repair-connections {overflow-wrap:anywhere}
 .repair-connections .folderPicker {margin-top:10px}
 @media (max-width:510px) {
- .recent-head button,#dialog:has(.recent-options) #actions button {padding-inline:7px;font-size:12px}
+ #dialog:has(.recent-options) #actions button {padding-inline:7px;font-size:12px}
  .link-source {flex-wrap:wrap}
  .link-source span,.link-source input[type=file] {max-width:100%;flex-basis:100%}
  #dialog:has(.recent-options) #actions {flex-wrap:wrap;gap:5px}
 }
-#dialog:has(.recent-options,.recent-list,.repair-connections) .bar {display:grid;grid-template-columns:1fr auto;gap:6px}
-#dialog:has(.recent-options,.recent-list,.repair-connections) #title {overflow-wrap:anywhere}
+#dialog:has(.recent-options,.repair-connections) .bar {display:grid;grid-template-columns:1fr auto;gap:6px}
+#dialog:has(.recent-options,.repair-connections) #title {overflow-wrap:anywhere}
+/* Home shares the existing rail and leaves the current document mounted. */
+.home-actions {display:contents}
+.workbench.at-home > :not(nav,#homePanel) {display:none!important}
+.workbench.at-home {grid-template-rows:1fr}
+.at-home nav {grid-row:auto}
+#homePanel {grid-column:2/-1;min-width:0;background:var(--surface);border:1px solid var(--rule);border-radius:9px}
+.home-inner {max-width:1120px;margin:auto;padding:clamp(20px,3.8vw,56px)}
+#homePanel svg {width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
+.home-heading,.home-command,.home-tabs,.home-row,.home-item,#homeQuick button,#tryCycling {display:flex;align-items:center;gap:9px}
+#homeTitle {font-size:24px;letter-spacing:-.5px;margin-right:auto;outline:none}
+.home-heading {flex-wrap:wrap}
+#homePanel button {font-weight:550}
+#homePanel .accent {background:var(--action);color:var(--on-action);border-color:var(--action)}
+#homePanel .accent:hover {background:var(--action-hover)}
+#homeError {color:var(--rust);overflow-wrap:anywhere}
+#homeQuick {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:22px 0 36px}
+#homeQuick button {padding:13px;justify-content:center}
+#homeQuick svg,.home-item svg {color:var(--quiet)}
+#homeQuick button:hover {border-color:var(--blue);background:var(--wash)}
+.home-columns {display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,32%);gap:clamp(20px,4vw,64px)}
+.home-tabs {border-bottom:1px solid var(--rule);gap:16px}
+.home-tabs button,#homeSettings,#homeBack {padding:6px 1px;border:0;background:none;color:var(--blue);font-size:13px}
+.home-tabs button:not(#homeBrowse) {border-radius:0;border-bottom:2px solid transparent;color:var(--quiet);font-size:14px;padding:8px 1px}
+.home-tabs button[aria-pressed=true]:not(#homeBrowse) {color:var(--blue);border-color:currentColor}
+.home-tabs button:hover,#homeSettings:hover,#homeBack:hover {text-decoration:underline}
+#homeBrowse {margin-left:auto}
+.home-empty {text-align:center;padding:52px 12px}
+.home-empty p {margin:5px auto;max-width:340px;color:var(--quiet)}
+.home-row {border-bottom:1px solid var(--rule);padding-right:6px}
+.home-row:hover,#tryCycling:hover {background:var(--hover)}
+.home-item,#tryCycling {text-align:left;background:none;border:none;gap:12px}
+.home-item {flex:1;min-width:0;padding:12px 8px}
+.home-item:hover {background:none}
+.home-item span {min-width:0;flex:1}
+.home-item strong,.home-item small {display:block;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.home-item strong,#tryCycling {font-weight:600;color:var(--blue)}
+.home-item small,#tryCycling small {display:block;font-weight:400;font-size:12px;color:var(--quiet)}
+.home-item .home-status {background:var(--fog);padding:2px 6px;border-radius:4px}
+.home-side h3 {font-size:15px;padding:8px 0;border-bottom:1px solid var(--rule)}
+.home-side section+section {margin-top:30px}
+.home-side .recent-list {margin:0}
+.home-side p {color:var(--quiet);margin:12px 0 6px;font-size:13px}
+.home-side .recent-row:first-child {border-top:0}
+.home-side .recent-row,.home-side .recent-open {padding-inline:0;min-width:0}
+#tryCycling {align-items:start;padding:13px 6px;width:100%}
+#tryCycling small {margin-top:3px;font-size:13px}
+#homePanel #tryCycling svg {width:22px;height:22px}
+#homePanel #import {margin:0}
+#homePanel #import svg {display:block}
+#newItems,#objectKinds {overflow:auto;max-height:min(70vh,320px)}
+@media(max-width:1020px) {
+ .workbench.at-home {grid-template-rows:auto 1fr}
+ #homePanel {grid-column:1/-1}
+ #homeNav span {display:none}
+ .workbench nav #homeNav {width:32px;height:32px;padding:5px}
+ .workbench nav .home-actions:has(#homeNav:not([hidden])) {display:flex;gap:3px;flex:none}
+ .workbench nav .workspaceViews {min-width:0}
+ #homeQuick button {padding:12px 3px;gap:6px}
+}
+@media(max-width:800px) {
+ .home-columns {grid-template-columns:minmax(0,1fr)}
+ .home-empty {padding:22px 8px}
+ #homeQuick {gap:6px;margin:18px 0}
+ #homeQuick button {font-size:13px}
+ .home-side section+section {margin-top:16px}
+}
+@media(max-width:650px) {
+ .home-heading {gap:6px}
+ #homeTitle {font-size:20px;flex:1 0 50%}
+ #homeTitle:has(+ #homeBack[hidden]) {flex-basis:100%}
+ .home-heading .home-command {flex:auto;justify-content:center;font-size:13px;min-width:42%;padding:7px 2px;gap:5px}
+ #homeQuick {display:flex;flex-wrap:wrap}
+ #homeQuick button {padding:7px 6px;flex:1 0 29%}
+ #homeQuick svg {display:none}
+ .home-inner {padding:14px}
+ .home-tabs {gap:10px;flex-wrap:wrap}
+ .home-tabs button:not(#homeBrowse) {font-size:13px}
+ #homeBrowse {font-size:12px}
+ .home-item {padding-inline:2px;gap:6px}
+}
+@media(max-width:650px) {
+ .workbench nav .workspaceViews {grid-template-columns:repeat(3,minmax(0,1fr))}
+ .workbench nav .home-actions:has(#homeNav:not([hidden])) {flex-direction:column}
+ .workbench nav .home-actions:has(#homeNav:not([hidden])) #newMenu {height:43px;width:32px}
+ .workbench nav .home-actions #homeNav {height:43px}
+}

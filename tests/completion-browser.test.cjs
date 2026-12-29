@@ -1,7 +1,6 @@
 const test=require("node:test");
+const {openCycling}=require("../scripts/capture-start.cjs");
 const assert=require("node:assert/strict");
-const path=require("node:path");
-const {pathToFileURL}=require("node:url");
 const {chromium}=require("playwright");
 
 test("offline SQL completion preserves the editor, quotes fields and respects notebook shortcuts",
@@ -13,8 +12,7 @@ test("offline SQL completion preserves the editor, quotes fields and respects no
   page.setDefaultTimeout(15000);
   page.on("pageerror",e=>errors.push(e.message));
   page.on("request",r=>{if (/^https?:/.test(r.url())) errors.push("Unexpected network request");});
-  await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
-  await page.locator("#lesson").waitFor();
+  await openCycling(page);
   const editor=page.locator("#sql");
   const list=page.getByRole("listbox",{name:"SQL suggestions"});
   const option=name=>list.getByRole("option").filter({hasText:name});

@@ -1,8 +1,7 @@
+const {openHome}=require("../scripts/capture-start.cjs");
 const {test}=require("node:test");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
-const path=require("node:path");
-const {pathToFileURL}=require("node:url");
 const {chromium}=require("playwright");
 const {examples,parseRecipe}=require("../src/project.js");
 
@@ -34,14 +33,13 @@ test("Jobs repairs failed and blocked tasks, retaining the original and requirin
   const errors=[];
   page.on("pageerror",e=>errors.push(e.message));
   page.on("request",req=>{if (/^https?:/.test(req.url())) errors.push("Unexpected network request");});
-  await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
+  await openHome(page);
   const jobs=page.locator("#jobs"),dialog=page.locator("#dialog");
   const button=(scope,name)=>scope.getByRole("button",{name,exact:true});
   const command=name=>button(dialog,name).click();
   const runs=jobs.locator(".jobRuns tbody tr"),tasks=jobs.locator(".jobTasks");
   const inspector=jobs.locator(".jobInspector"),graph=jobs.locator(".jobGraph");
   async function open(spec) {
-    await page.locator("#lesson").waitFor();
     await page.click("#project");
     await command("Open project");
     await dialog.locator("input[type=file]").setInputFiles({
@@ -162,12 +160,12 @@ test("Jobs repairs failed and blocked tasks, retaining the original and requirin
   assert.equal(partial.tasks.filter(t=>t.status==="skipped").length,3);
   assert.ok(full.tasks.every(t=>t.status==="succeeded"));
   assert.equal(good.views.find(view=>view.name==="rides").sql,fixed);
-  await page.reload();
+  await openHome(page);
   await open(good);
   assert.match(await lastFull.innerText(),/None/);
 
   // The exact same failed record and files do not restore the session plan.
-  await page.reload();
+  await openHome(page);
   await open(failed);
   assert.equal(await runs.count(),1);
   await repair.click();

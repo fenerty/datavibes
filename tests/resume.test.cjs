@@ -1,4 +1,5 @@
 const test = require("node:test");
+const {openHome,openCycling}=require("../scripts/capture-start.cjs");
 const assert = require("node:assert/strict");
 const {openCatalogRelation}=require("../scripts/capture-catalog.cjs");
 const fs = require("node:fs");
@@ -25,7 +26,7 @@ const march = [
 
 // Each open uses a fresh browser context. The downloaded document and newly
 // chosen files are the only state carried from one month to the next.
-async function fresh(browser, unexpected) {
+async function fresh(browser, unexpected, visit) {
   const context = await browser.newContext({offline:true, serviceWorkers:"block", acceptDownloads:true});
   context.on("request", r => {
     if (r.url() !== url && !/^(blob:|edge:\/\/(downloads-hub|fileicon|resources)\/)/.test(r.url()))
@@ -37,8 +38,7 @@ async function fresh(browser, unexpected) {
   page.on("console", msg => {
     if (msg.type() === "error" || msg.text().includes("PRIVATE_")) unexpected.push(msg.text());
   });
-  await page.goto(url);
-  await page.locator("#results td").first().waitFor();
+  await visit(page,url);
   return page;
 }
 
@@ -105,7 +105,7 @@ test("resume unfinished Prepare and editor drafts with two months of replacement
   const browser = await chromium.launch({headless:true, chromiumSandbox:true, executablePath:process.env.DV_BROWSER || undefined});
   t.after(() => browser.close());
   const unexpected = [];
-  let page = await fresh(browser, unexpected);
+  let page = await fresh(browser, unexpected, openCycling);
   await hit(page, "#import");
   await page.locator('#dialog input[type="file"]').setInputFiles(january);
   await command(page, "Import tables");
@@ -168,7 +168,7 @@ test("resume unfinished Prepare and editor drafts with two months of replacement
   assert.ok(workspace.drafts.some(d => d.sql === unfinished));
   await page.context().close();
 
-  page = await fresh(browser, unexpected);
+  page = await fresh(browser, unexpected, openHome);
   await open(page, first, february);
   await ready(page);
   assert.ok(await page.locator('#steps .silver[aria-current="step"]').isVisible());
@@ -201,7 +201,7 @@ test("resume unfinished Prepare and editor drafts with two months of replacement
   assert.equal(JSON.parse(second).workspace.panel, "editor");
   await page.context().close();
 
-  page = await fresh(browser, unexpected);
+  page = await fresh(browser, unexpected, openHome);
   await open(page, second, march);
   await ready(page);
   assert.ok(await page.locator("#examples").isVisible());
@@ -238,7 +238,7 @@ test("replacing a Gold definition preserves both visual pipelines and the previo
   const browser = await chromium.launch({headless:true, chromiumSandbox:true, executablePath:process.env.DV_BROWSER || undefined});
   t.after(() => browser.close());
   const unexpected = [];
-  let page = await fresh(browser, unexpected);
+  let page = await fresh(browser, unexpected, openCycling);
   await hit(page, "#buildExample");
   await ready(page);
   await hit(page, "#next");
@@ -298,7 +298,7 @@ test("replacing a Gold definition preserves both visual pipelines and the previo
   assert.deepEqual(workspace.others[0].steps[2], {...before.others[0].steps[2], customSql:revised});
   await page.context().close();
 
-  page = await fresh(browser, unexpected);
+  page = await fresh(browser, unexpected, openHome);
   await open(page, project, []);
   await ready(page);
   await hit(page, "#pipeline");

@@ -18,7 +18,7 @@ const explanations = [
 const labels = {accepted:"accepted",repeat:"repeat",conflict:"conflict",missing_key:"missing key",
   invalid_measure:"invalid number",other:"other"};
 
-export function pipeline(state,{execute,install,runBatch,dropResult,keepPreview,createSchema,showSQL,enterEditor,openProject,showLineage,importFiles,createDashboard}) {
+export function pipeline(state,{returnToPanel,execute,install,runBatch,dropResult,keepPreview,createSchema,showSQL,enterEditor,openProject,showLineage,importFiles,createDashboard}) {
   const bench = document.querySelector(".workbench");
   const editor = $("sql");
   const tabs = [...$("steps").querySelectorAll("button")].slice(0,3);
@@ -682,7 +682,10 @@ export function pipeline(state,{execute,install,runBatch,dropResult,keepPreview,
     $("toggleSettings").setAttribute("aria-expanded",String(open));
   }
   $("toggleSettings").onclick=()=>expand($("toggleSettings").getAttribute("aria-expanded")!=="true");
-  $("pipeline").onclick=start;
+  $("pipeline").onclick=()=>{
+    if (active) return returnToPanel();
+    start();
+  };
   $("buildExample").onclick=()=>{
     if (steps.length && full()) return problem(Error(limit));
     if (steps.length) park();

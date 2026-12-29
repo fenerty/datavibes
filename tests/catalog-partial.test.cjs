@@ -1,7 +1,6 @@
 const test = require("node:test");
+const {openHome}=require("../scripts/capture-start.cjs");
 const assert = require("node:assert/strict");
-const path = require("node:path");
-const {pathToFileURL} = require("node:url");
 const {chromium} = require("playwright");
 const {examples} = require("../src/project.js");
 
@@ -28,8 +27,7 @@ test("Catalog distinguishes skipped relationship checks from passes after a part
   page.setDefaultTimeout(15000);
   const dialog = page.locator("#dialog");
   const command = name=>dialog.getByRole("button",{name,exact:true}).click();
-  await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
-  await page.locator("#lesson").waitFor();
+  await openHome(page);
   await page.click("#project");
   await command("Open project");
   await dialog.locator("input[type=file]").setInputFiles({

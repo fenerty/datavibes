@@ -1,7 +1,7 @@
 const test=require("node:test");
+const {openCycling}=require("../scripts/capture-start.cjs");
 const assert=require("node:assert/strict");
-const fs=require("node:fs"),path=require("node:path");
-const {pathToFileURL}=require("node:url");
+const fs=require("node:fs");
 const {testPage}=require("./helpers/browser.cjs");
 
 async function notebook(t) {
@@ -11,8 +11,7 @@ async function notebook(t) {
   page.setDefaultTimeout(15000);
   page.on("pageerror",e=>errors.push(e.message));
   page.on("request",r=>{if (/^https?:/.test(r.url())) errors.push("Unexpected network request");});
-  await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
-  await page.locator("#lesson").waitFor();
+  await openCycling(page);
   await page.evaluate(()=>{
     const send=Worker.prototype.postMessage;
     window.statements=[];

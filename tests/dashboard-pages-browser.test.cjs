@@ -1,4 +1,5 @@
 const test=require("node:test");
+const {openHome,openCycling}=require("../scripts/capture-start.cjs");
 const assert=require("node:assert/strict");
 const {chromium}=require("playwright");
 const path=require("node:path");
@@ -20,9 +21,7 @@ test("the guide builds two pages from Gold, keeps filters scoped and refreshes w
     }
     const page=await fresh(1360);
     const html=await captureReports({page,shot:async()=>{},open:async()=>{
-      if (page.url()===url) await page.reload();
-      else await page.goto(url);
-      await page.locator("#lesson").waitFor();
+      await openHome(page,url);
     }});
     await page.close();
 
@@ -48,8 +47,7 @@ test("page commands commit inline names and keep cloned titles distinct during p
   const command=name=>dialog.getByRole("button",{name,exact:true}).click();
   const active=()=>board.getByRole("tab",{selected:true}).innerText();
   const name=board.getByRole("textbox",{name:"Page name"});
-  await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
-  await page.locator("#lesson").waitFor();
+  await openCycling(page);
   await page.click("#dashboards");
   await click("Edit");
   await click("Add page");

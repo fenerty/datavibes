@@ -756,7 +756,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
   }
   $("nbFind").onclick=find;
   document.addEventListener("keydown",e=>{
-    if (!book || running || $("notebookPanel").hidden || document.querySelector("dialog[open]") ||
+    if (!book || running || $("notebookPanel").hidden || !$("homePanel").hidden || document.querySelector("dialog[open]") ||
         e.isComposing || e.altKey || e.shiftKey || !(e.ctrlKey || e.metaKey)) return;
     if (e.key.toLowerCase()==="f") {
       e.preventDefault();

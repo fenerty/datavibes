@@ -187,12 +187,14 @@ const boards=dashboards(state,{install,runBatch,updateTabs:()=>objects.updateTab
 const explorer=catalogNavigation({state,snapshot,identity,runBatch,
   openWorkflow(id,task){showPanel("jobs");jobs.openWorkflow(id,task);},
   openRun(id,index){showPanel("jobs");jobs.openRun(id,index);},drawCatalog,showPanel,openQuery,boards,busy:()=>!!job});
-const builder = pipeline(state,{execute,install,runBatch,dropResult,keepPreview,createSchema,showSQL,enterEditor:()=>{showPanel("editor");parkResults();},
+const builder = pipeline(state,{returnToPanel:()=>recent.leave(),execute,install,runBatch,dropResult,keepPreview,createSchema,showSQL,enterEditor:()=>{showPanel("editor");parkResults();},
   openProject:form.saveProject,showLineage:key=>{state.selected=key;drawCatalog();showPanel("lineage");},
   importFiles:form.importFiles,createDashboard:boards.create});
 const positions=new WeakMap();
 const editorKeys=editorShortcuts(editor,()=>objects.focusTabs());
 const objects=workspaceObjects(state,{boards,notebook,showPanel,selectDraft,changed:saving.changed,positions,rememberPosition,
+  importFiles:form.importFiles,createJob:()=>jobs.create(),openJob:id=>jobs.open(id),renderHome:()=>recent.render(),
+  launchPipeline:()=>state.catalog.length?builder.startFrom(state.selected):form.importFiles(),
   identity,versions:openVersions,checkpoint,beforeDelete:(type,item)=>versions.beforeDelete(type,item),historyOn:()=>versions.enabled,
   selectMatch(hit) {
     // A search highlight, like an error location, isn't a run selection.
@@ -210,7 +212,7 @@ const objects=workspaceObjects(state,{boards,notebook,showPanel,selectDraft,chan
   }});
 const versions=versionHistory({state,snapshot,identity,objects,changed:saving.changed,runBatch});
 $("nbVersions").onclick=()=>openVersions("Notebook",notebook.snapshot());
-const recent=recentWorkspaces(state,{objects,saving,form,snapshot,install});
+const recent=recentWorkspaces(state,{objects,saving,form,snapshot,install,query:newQuery});
 function highlighted(draft) {
   return diagnostic && diagnostic.draft===draft &&
     diagnostic.start===editor.selectionStart && diagnostic.end===editor.selectionEnd;
@@ -239,7 +241,7 @@ async function taskInputs(sql,target) {
   if (target) checkEdges(state.catalog,target,depends);
   return depends;
 }
-const jobs=createJobs(state,{local,openSource:objects.openSource,snapshot,identity,runBatch,run:attempts.perform,taskInputs,install,changed:saving.changed,draftChanged:saving.draftChanged,
+const jobs=createJobs(state,{local,showPanel,rememberJob:objects.rememberJob,importFiles:form.importForJob,openSource:objects.openSource,snapshot,identity,runBatch,run:attempts.perform,taskInputs,install,changed:saving.changed,draftChanged:saving.draftChanged,
   stop(){attempts.stop();job?.close();},choose,openQuery,
   openQuality,
   load:()=>openHistory(state,()=>{jobs.show();saving.changed();})});
@@ -290,7 +292,7 @@ function busy(active, message) {
   $("queryParameters").inert=$("queryHistory").inert=$("insertParameter").disabled=$("formatSQL").disabled=active;
   $("sqlHelp").disabled=$("findSQL").disabled=active;
   if (active) {dismissCompletion();finder.close();}
-  $("openTabs").inert=$("objectBrowser").inert=active;
+  $("homePanel").inert=$("openTabs").inert=$("objectBrowser").inert=active;
   $("fileTree").inert=$("toggleFiles").disabled=$("createSchema").disabled=active;
   for (const element of document.querySelectorAll("#home, nav button, #queryStatus, #saveQuery, #compareQuery, #tree button, #examples, #reset, #queryTable, #saveView, #download, #import, #refresh, #saveProject, #saveStatus, #reviewCopies, #searchAll, #layerBadge, #inspect button:not([role=tab][aria-selected=true]), #about, #actions button, #close"))
     element.disabled = active;
@@ -388,10 +390,10 @@ function showResult(data,sql,status,presentation) {
 async function install(project,{
   replace=false,focus,validate,expected,reviewHeaders=false,imported=false,initialFolders,
   guidedSave=false,workspace,preview=true,folderPlan,fileRefresh=false,recovery,
-  fromCell=false,fromJob=false,definition,remembered,pipelineEdit
+  fromCell=false,fromJob=false,createJob=false,definition,remembered,pipelineEdit
 }={}) {
   if (job) return;
-  const firstDashboardImport=imported && panel==="dashboard" && !state.catalog.length;
+  const firstDashboardImport=imported && !recent.visible() && panel==="dashboard" && !state.catalog.length;
   if(imported && !replace) builder.checkImport();
   const replacingView=!replace && validate && focus && state.project.views.some(v=>keyOf(v)===focus);
   if (replacingView && !guidedSave) {
@@ -508,6 +510,7 @@ async function install(project,{
     if (!successful) candidate.close();
     if (job===candidate) { job = null; busy(false); }
   }
+  recent.leave();
   if (restored) {
     resume(restored);
     if (restored.session) objects.resume(restored.session);
@@ -527,7 +530,8 @@ async function install(project,{
     drawCatalog();
   } else if (imported) {
     openQuery({title:"Query "+focus,target:focus,sql:queryOf(current()),layer:current().layer==="bronze"?"silver":current().layer});
-    if (firstDashboardImport) {
+    if (createJob) await jobs.create();
+    else if (firstDashboardImport) {
       showPanel("dashboard");
       boards.create(focus);
     } else builder.start();
@@ -805,6 +809,7 @@ function showPanel(name,deferred=false,column,rule) {
   if (job) return;
   const t = current();
   if (!["editor","dashboard","jobs","notebook","workspace","history","columns"].includes(name) && !t) return form.importFiles();
+  recent.leave();
   dismissCompletion();
   finder.close();
   if (panel==="editor" && name!=="editor") rememberView();
@@ -1044,7 +1049,7 @@ function reset(restart=true) {
   $("notice").hidden = true;
   $("inspect").replaceChildren();
   dropResult();
-  if (restart) openQuery({title:"New query",sql:"",note:"Start with Import files or load the cycling example under Project."});
+  if (restart) openQuery({title:"New query",sql:"",note:"Import files to create tables, or write a SELECT query."});
   else {
     $("examples").replaceChildren();
     $("context").textContent = "";
@@ -1196,7 +1201,13 @@ $("details").onclick = () => modal("Query details",
   node("h3","Direct inputs"),node("p",result.depends.join(", ") || "No catalog tables"),
   node("h3",result.status?"Base query before the preview filter":result.scope || (result.selection?"Executed selection":"Executed SQL")),node("pre",result.sql,"readout"),
   node("p",previous()?"These rows belong to a previous run. Run the current SQL to export.":"Parquet export reruns the full query with all columns and their original data types."));
-$("newQuery").onclick = () => openQuery({title:"New query "+(state.drafts.length+1),sql:"",target:state.selected});
+function newQuery() {
+  const [first]=state.drafts;
+  if (recent.visible() && state.drafts.length===1 && first.folder===undefined && !first.sql && !first.original)
+    return selectDraft(0);
+  openQuery({title:"New query "+(state.drafts.length+1),sql:"",target:state.selected});
+}
+$("newQuery").onclick=newQuery;
 $("reset").onclick = () => {
   const draft = state.drafts[state.active];
   function restore() {

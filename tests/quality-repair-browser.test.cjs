@@ -1,7 +1,6 @@
 const test=require("node:test");
+const {openHome}=require("../scripts/capture-start.cjs");
 const assert=require("node:assert/strict");
-const path=require("node:path");
-const {pathToFileURL}=require("node:url");
 const {chromium}=require("playwright");
 const {examples,demoQueries}=require("../src/project.js");
 
@@ -31,8 +30,7 @@ test("editing a failed expectation keeps the task order and permits a targeted r
       workspace:{selected:"gold.weekly_miles",panel:"editor",drafts:[{title,sql,original:sql}],
         active:0,others:[],pipeline:null,chart:null}
     };
-    await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
-    await page.locator("#lesson").waitFor();
+    await openHome(page);
     await page.click("#project");
     await click("Open project");
     await dialog.locator("input[type=file]").setInputFiles({

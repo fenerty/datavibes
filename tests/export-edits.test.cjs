@@ -1,8 +1,7 @@
 const test = require("node:test");
+const {openCycling}=require("../scripts/capture-start.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const path = require("node:path");
-const {pathToFileURL} = require("node:url");
 const {chromium} = require("playwright");
 
 test("saved exports keep their own filters and follow the intended visualizations through edits",
@@ -37,8 +36,7 @@ test("saved exports keep their own filters and follow the intended visualization
     return JSON.parse(html.match(/<script id="snapshot" type="application\/json">([^<]+)<\/script>/)[1]);
   }
 
-  await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
-  await page.locator("#lesson").waitFor();
+  await openCycling(page);
   await page.locator("#dashboards").click();
   await board.locator(".plotPoint").first().waitFor();
   const distance = board.locator("#dashFilters select").nth(1);

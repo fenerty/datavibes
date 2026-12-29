@@ -9,14 +9,12 @@ const source=`SELECT * FROM (VALUES
 
 async function captureDetail({page,open,shot}){
   await page.setViewportSize({width:1360,height:920});
-  await open();
+  await open("home");
   const dialog=page.locator("#dialog"),editor=page.locator("#sql");
   const command=name=>dialog.getByRole("button",{name,exact:true}).click();
   const ready=()=>page.locator("#next:enabled:visible").waitFor();
   const fields=page.locator("#settings");
-  await page.click("#project");
-  await command("Clear workspace");
-  await command("Clear workspace");
+  await page.click("#homeQuery");
   await editor.fill(source);
   await page.click("#saveView");
   await dialog.getByLabel("View name").fill("orders");

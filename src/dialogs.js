@@ -15,6 +15,12 @@ export function dialogs(state, options) {
   const {install}=options;
   const folder=(refresh=false,keep,replace)=>folderDialog(state,options,refresh,keep,replace);
   const importFiles=initial=>importDialog(state,options,folder,initial);
+  // Scope the return route to this dialog. Canceling it cannot redirect
+  // a subsequent header import or the next project.
+  function importForJob() {
+    const route={...options,install:(project,args)=>install(project,{...args,createJob:true})};
+    importDialog(state,route,(...args)=>folderDialog(state,route,...args));
+  }
 
   function createSchema(commit) {
     const name=textbox("");
@@ -122,5 +128,5 @@ export function dialogs(state, options) {
       note("Engine · DuckDB "+(state.version || "starting")));
     action("Open-source notices",()=>download(binary("notices"),"datavibes-notices.txt"));
   }
-  return {importFiles,saveView,createSchema,about,folder,...projectDialogs(state,{...options,folder})};
+  return {importFiles,importForJob,saveView,createSchema,about,folder,...projectDialogs(state,{...options,folder})};
 }

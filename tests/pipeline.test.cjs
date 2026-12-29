@@ -1,4 +1,5 @@
 const test = require("node:test");
+const {openCycling}=require("../scripts/capture-start.cjs");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const {pathToFileURL} = require("node:url");
@@ -48,7 +49,7 @@ test("guided joins, late issues, filters, and recovery of an edited step", {time
     await page.locator("#run").click();
     await ready();
   };
-  await page.goto(url);
+  await openCycling(page,url);
   await rows.first().waitFor();
   await page.locator("#import").click();
   await page.locator("#content input[type=file]").setInputFiles(files);
@@ -142,7 +143,7 @@ test("editable steps keep user SQL, safe defaults, and saved definitions on narr
     await sql.press("Control+Enter");
     await ready();
   };
-  await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
+  await openCycling(page);
   await click("#buildExample");
   await ready();
   assert.ok(await page.locator("#runOptions").isHidden());

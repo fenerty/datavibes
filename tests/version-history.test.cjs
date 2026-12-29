@@ -1,8 +1,8 @@
 const test=require("node:test");
+const {openHome,openCycling}=require("../scripts/capture-start.cjs");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
-const {pathToFileURL}=require("node:url");
 const {testPage}=require("./helpers/browser.cjs");
 const {captureObjects}=require("../scripts/capture-objects.cjs");
 const {versionItems,readArchive,changedSpan,describeSource}=require("../src/version-source.js");
@@ -86,8 +86,7 @@ async function setup(t){
   page.on("request",r=>{if(/^https?:/.test(r.url())) errors.push("Unexpected network request");});
   t.after(()=>assert.deepEqual(errors,[]));
   const open=async()=>{
-    await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
-    await page.locator("#lesson").waitFor();
+    await openCycling(page);
   };
   const dialog=page.locator("#dialog");
   const command=name=>dialog.getByRole("button",{name,exact:true}).click();
@@ -151,8 +150,7 @@ test("compare two versions, copy one, preserve working tabs and explicitly recon
   const spec=JSON.parse(buffer);
   assert.ok(spec.workspace.identity.length>4);
   assert.doesNotMatch(buffer.toString(),/Without a draft|All accepted rides/);
-  await page.reload();
-  await page.locator("#lesson").waitFor();
+  await openHome(page);
   await page.click("#project");
   await command("Open project");
   await dialog.locator('input[accept=".json"]').setInputFiles({name:"weekly.json",mimeType:"application/json",buffer});

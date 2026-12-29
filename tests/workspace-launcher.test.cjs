@@ -1,4 +1,5 @@
 const test = require("node:test");
+const {startCycling}=require("../scripts/capture-start.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const http = require("node:http");
@@ -92,7 +93,7 @@ test("a real localhost navigation runs the app in a secure browser context with 
   const response=await page.goto(url);
   assert.equal(response.status(),200);
   await page.context().setOffline(true);
-  await page.locator("#lesson").waitFor();
+  await startCycling(page);
   assert.deepEqual(await page.locator("#results tbody td:last-child").allTextContents(),["104","91","78"]);
   assert.deepEqual(await page.evaluate(async()=>[
     location.origin, isSecureContext, typeof window.showOpenFilePicker, typeof window.showDirectoryPicker, typeof window.localJobs,

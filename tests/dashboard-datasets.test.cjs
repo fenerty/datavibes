@@ -1,7 +1,7 @@
 const test=require("node:test");
+const {openHome}=require("../scripts/capture-start.cjs");
 const assert=require("node:assert/strict");
-const fs=require("node:fs"),path=require("node:path");
-const {pathToFileURL}=require("node:url");
+const fs=require("node:fs");
 const {chromium}=require("playwright");
 const {captureDatasets}=require("../scripts/capture-datasets.cjs");
 const {openExample}=require("../scripts/dashboard-example.cjs");
@@ -30,8 +30,7 @@ test("Borough trips keeps mapped defaults, private dataset SQL and a fixed compa
     return JSON.parse(await download("Download project"));
   };
   await captureDatasets({page,shot:async()=>{},open:async()=>{
-    await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
-    await page.locator("#lesson").waitFor();
+    await openHome(page);
   }});
   await page.click("#dashExport");
   await dialog.locator("#shareDriver").selectOption({label:"Trips by borough"});

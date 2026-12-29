@@ -1,9 +1,9 @@
 const test = require("node:test");
+const {openHome}=require("../scripts/capture-start.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const {pathToFileURL} = require("node:url");
 const {chromium} = require("playwright");
 const {run} = require("../cli/datavibes.cjs");
 
@@ -37,8 +37,7 @@ test("offline Catalog follows CLI impact to an exact check and widget, then back
   page.on("request", r => { if (/^https?:/.test(r.url())) errors.push(r.url()); });
   const dialog = page.locator("#dialog");
   const command = name => dialog.getByRole("button",{name,exact:true}).click();
-  await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
-  await page.locator("#lesson").waitFor();
+  await openHome(page);
   await page.click("#project");
   await command("Open project");
   await dialog.locator("input").setInputFiles(built.output);

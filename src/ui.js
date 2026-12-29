@@ -56,7 +56,7 @@ export function modal(title,...children) {
   $("dialog").scrollTop = 0;
 }
 export function problem(error) {
-  const target = $($("dialog").open?"error":"notice");
+  const target = $($("dialog").open?"error":$("homePanel") && !$("homePanel").hidden?"homeError":"notice");
   target.hidden = false;
   target.textContent = error.message || String(error);
 }

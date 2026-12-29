@@ -1,9 +1,8 @@
 const test=require("node:test");
+const {openHome,openCycling}=require("../scripts/capture-start.cjs");
 const assert=require("node:assert/strict");
 const {openCatalogRelation}=require("../scripts/capture-catalog.cjs");
 const fs=require("node:fs");
-const path=require("node:path");
-const {pathToFileURL}=require("node:url");
 const {testPage}=require("./helpers/browser.cjs");
 
 async function fresh(t) {
@@ -13,8 +12,7 @@ async function fresh(t) {
   page.on("pageerror",e=>errors.push(e.message));
   page.on("request",r=>{if (/^https?:/.test(r.url())) errors.push("Unexpected network request");});
   t.after(()=>assert.deepEqual(errors,[]));
-  await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
-  await page.locator("#lesson").waitFor();
+  await openCycling(page);
 
   const dialog=page.locator("#dialog");
   const command=name=>dialog.getByRole("button",{name,exact:true}).click();
@@ -54,8 +52,7 @@ async function fresh(t) {
     return fs.readFileSync(await download.path());
   };
   const reopen=async buffer=>{
-    await page.reload();
-    await page.locator("#lesson").waitFor();
+    await openHome(page);
     // A named query can exactly match the built-in lesson. Observe the real
     // worker so a hidden or discarded preview cannot pass as an idle reopen.
     await page.evaluate(()=>{

@@ -1,9 +1,8 @@
 const test=require("node:test");
+const {openHome,openCycling}=require("../scripts/capture-start.cjs");
 const assert=require("node:assert/strict");
 const {openCatalogRelation}=require("../scripts/capture-catalog.cjs");
 const fs=require("node:fs");
-const path=require("node:path");
-const {pathToFileURL}=require("node:url");
 const {chromium}=require("playwright");
 
 test("legacy recipes, safe recovery, and stored pipeline settings in a fresh session",{timeout:90000},async t=>{
@@ -40,16 +39,14 @@ test("legacy recipes, safe recovery, and stored pipeline settings in a fresh ses
     await command("Open and run");
     await done();
   };
-  await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
-  await page.locator("#lesson").waitFor();
+  await openCycling(page);
   await click("#buildExample");
   await click("#next:enabled");
   await page.locator("#statuses").getByText("1 repeat").click();
   await done();
   const filtered=await save(false);
   assert.equal(filtered.workspace.status,"repeat");
-  await page.reload();
-  await page.locator("#lesson").waitFor();
+  await openHome(page);
   await open(filtered);
   assert.equal(await page.locator("#results tbody tr").count(),1);
   assert.equal(await page.locator("#results tbody td").first().textContent(),"repeat");

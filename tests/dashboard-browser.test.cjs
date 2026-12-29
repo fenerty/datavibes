@@ -1,4 +1,5 @@
 const test = require("node:test");
+const {openCycling}=require("../scripts/capture-start.cjs");
 const assert = require("node:assert/strict");
 const {openCatalogRelation}=require("../scripts/capture-catalog.cjs");
 const fs = require("node:fs");
@@ -38,8 +39,7 @@ async function cyclingDashboard(t) {
     }, expected.map(String));
     assert.deepEqual(await page.locator("#notice:visible, #error:visible").allTextContents(), []);
   }
-  await page.goto(url);
-  await page.locator("#lesson").waitFor();
+  await openCycling(page,url);
   await page.locator("#dashboards").click();
   await counters(91, 5, 18.2);
   return {page, board, dialog, button, command, counters, unexpected};

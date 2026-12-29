@@ -1,8 +1,7 @@
 const test=require("node:test");
+const {openHome}=require("../scripts/capture-start.cjs");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
-const {pathToFileURL}=require("node:url");
-const path=require("node:path");
 const {launch}=require("../cli/runner.cjs");
 const {projectDocument,examples}=require("../src/project.js");
 const {objectIdentity}=require("../src/identity.js");
@@ -38,10 +37,9 @@ test("lineage separates current SQL impact from recorded task references, preser
   const errors=[];
   page.on("pageerror",e=>errors.push(e.message));
   page.on("request",r=>{if(/^https?:/.test(r.url())) errors.push("Network");});
-  await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
+  await openHome(page);
   const dialog=page.locator("#dialog");
   const cmd=name=>dialog.getByRole("button",{name,exact:true}).click();
-  await page.locator("#lesson").waitFor();
   await page.click("#project");
   await cmd("Open project");
   await dialog.locator('input[accept=".json"]').setInputFiles({name:"rides.json",mimeType:"application/json",buffer:Buffer.from(await demo())});

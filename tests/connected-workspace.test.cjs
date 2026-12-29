@@ -1,8 +1,7 @@
+const {openHome,openCycling}=require("../scripts/capture-start.cjs");
 const {test}=require("node:test");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
-const path=require("node:path");
-const {pathToFileURL}=require("node:url");
 const {chromium}=require("playwright");
 const {practiceFiles,folderPicker}=require("../scripts/capture-folder.cjs");
 
@@ -29,13 +28,12 @@ test("one rides project from overlapping files through failed quality, repair, f
   const cells=()=>page.locator('.nb-cell[data-type="sql"]');
   const jobs=()=>page.locator("#jobs");
   const runRows=()=>jobs().locator(".jobRuns tbody tr");
-  async function fresh() {
+  async function fresh(start) {
     page=await browser.newPage({offline:true,serviceWorkers:"block",viewport:{width:1360,height:900}});
     page.setDefaultTimeout(15000);
     page.on("pageerror",error=>errors.push(error.message));
     page.on("request",r=>{if (/^https?:/.test(r.url())) errors.push(r.url());});
-    await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
-    await page.locator("#lesson").waitFor();
+    await start(page);
   }
   async function query(expected) {
     await click("run");
@@ -64,7 +62,7 @@ test("one rides project from overlapping files through failed quality, repair, f
     assert.deepEqual(await board().locator(".dashNumber").allTextContents(),expected.map(String));
   }
 
-  await fresh();
+  await fresh(openCycling);
   await click("import");
   await dialog().locator("input[type=file]").setInputFiles([january,february]);
   await command("Import tables");
@@ -243,7 +241,7 @@ test("one rides project from overlapping files through failed quality, repair, f
   assert.ok(project.workspace.pipeline);
   await page.close();
 
-  await fresh();
+  await fresh(openHome);
   await click("project");
   await command("Open project");
   await dialog().locator('input[type=file]').setInputFiles({

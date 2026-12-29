@@ -1,4 +1,5 @@
 const test=require("node:test");
+const {startCycling}=require("../scripts/capture-start.cjs");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
@@ -62,7 +63,7 @@ async function session(t,address=url) {
   const page=await context.newPage();
   await page.goto(address);
   await context.setOffline(true);
-  await page.locator("#lesson").waitFor();
+  await startCycling(page);
   assert.deepEqual(await page.evaluate(()=>indexedDB.databases()),[]);
   return page;
 }
@@ -219,10 +220,10 @@ test("a shared hosting origin remembers only definitions and asks for files on e
   await page.click("#home");
   await page.click(".forget-workspace");
   await command(page,"Forget");
-  await page.locator(".recent-list > p").waitFor();
+  await page.locator("#recentList").getByText(/Choose Project .* Remember workspace/).waitFor();
   assert.deepEqual(await entries(page),[]);
   await page.reload();
-  await page.locator("#lesson").waitFor();
+  await page.locator("#homePanel").waitFor();
   assert.ok(await page.isHidden("#saveStatus"));
 });
 
@@ -300,8 +301,7 @@ test("a duplicate name cannot replace another remembered workspace",
   await remembered(page);
   const original=await entries(page);
   await page.reload();
-  await command(page,"Cycling example");
-  await page.locator("#lesson").waitFor();
+  await startCycling(page);
   await page.click("#project");
   await command(page,"Remember workspace");
   await page.fill("#recentName","MONTHLY REVIEW");

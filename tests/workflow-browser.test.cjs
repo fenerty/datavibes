@@ -1,7 +1,7 @@
 const test=require("node:test");
+const {openHome,openCycling}=require("../scripts/capture-start.cjs");
 const assert=require("node:assert/strict");
-const fs=require("node:fs"),path=require("node:path");
-const {pathToFileURL}=require("node:url");
+const fs=require("node:fs");
 const {launch}=require("../cli/runner.cjs");
 
 test("two local jobs preserve task identity, reject stale pins and never reopen with repair authority",{
@@ -14,8 +14,7 @@ test("two local jobs preserve task identity, reject stale pins and never reopen 
   page.setDefaultTimeout(12000);
   page.on("pageerror",err=>errors.push(err.message));
   page.on("request",req=>{if(/^https?:/.test(req.url())) errors.push("Unexpected network request");});
-  await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
-  await page.locator("#lesson").waitFor();
+  await openCycling(page);
 
   const jobs=page.locator("#jobs"),dialog=page.locator("#dialog");
   const button=(root,name)=>root.getByRole("button",{name,exact:true});
@@ -152,8 +151,7 @@ test("two local jobs preserve task identity, reject stale pins and never reopen 
   assert.equal(failed.tasks[0].taskId,repair.tasks[0].taskId);
   assert.equal(failed.workflowId,saved.jobs.workflows[0].id);
   assert.equal(saved.jobs.runs[0].workflowId,saved.jobs.workflows[1].id);
-  await page.reload();
-  await page.locator("#lesson").waitFor();
+  await openHome(page);
   await page.click("#project");
   await cmd("Open project");
   await dialog.locator('input[accept=".json"]').setInputFiles({name:"monthly.json",mimeType:"application/json",buffer:bytes});

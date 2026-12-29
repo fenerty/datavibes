@@ -1,7 +1,7 @@
 const test=require("node:test");
+const {openHome}=require("../scripts/capture-start.cjs");
 const assert=require("node:assert/strict");
 const fs=require("node:fs"),path=require("node:path"),os=require("node:os");
-const {pathToFileURL}=require("node:url");
 const {chromium}=require("playwright");
 const {read,validate}=require("../cli/manifest.cjs");
 const {run}=require("../cli/datavibes.cjs");
@@ -99,8 +99,7 @@ test("CLI Gold dashboard opens offline with linked defaults and editable richer 
   t.after(()=>browser.close());
   const page=await browser.newPage({offline:true,serviceWorkers:"block"});
   page.setDefaultTimeout(12000);
-  await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
-  await page.locator("#lesson").waitFor();
+  await openHome(page);
   const dialog=page.locator("#dialog");
   const click=name=>dialog.getByRole("button",{name,exact:true}).click();
   await page.click("#project");

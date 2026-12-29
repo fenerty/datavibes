@@ -1,4 +1,5 @@
 const test = require("node:test");
+const {openHome}=require("../scripts/capture-start.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -64,8 +65,7 @@ async function exportSnapshot(browser, file, unexpected) {
   const dialog = page.locator("#dialog");
   const command = name => dialog.getByRole("button", {name, exact:true}).click();
   const picker = dialog.locator('input[type="file"]');
-  await page.goto(app);
-  await page.locator("#lesson").waitFor();
+  await openHome(page,app);
   await page.locator("#project").click();
   await command("Open project");
   await picker.setInputFiles({

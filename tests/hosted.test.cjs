@@ -1,4 +1,5 @@
 const test = require("node:test");
+const {startCycling}=require("../scripts/capture-start.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -36,6 +37,7 @@ async function checkSession(t,offline) {
 
   await page.goto(url);
   await context.setOffline(offline);
+  await startCycling(page);
   await page.locator("#results").getByText("91",{exact:true}).waitFor();
   await page.click("#import");
   await page.locator("#content input[type=file]").setInputFiles({
