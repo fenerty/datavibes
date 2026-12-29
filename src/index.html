@@ -232,6 +232,29 @@
           </div>
           <div id="queryParameters" class="parameter-bar" role="group" aria-label="Query parameters" hidden></div>
           <div id="flowGraph" hidden></div>
+          <div id="sqlFind" role="search" aria-label="Search this query" hidden>
+            <button id="toggleReplace" aria-label="Toggle replace" aria-expanded="false" aria-controls="sqlReplace" title="Toggle replace"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+            <div class="findInputs">
+              <input id="sqlTerm" aria-label="Find in query" placeholder="Find in query" maxlength="500" autocomplete="off" spellcheck="false">
+              <input id="sqlReplace" aria-label="Replace with" placeholder="Replace with" maxlength="16000" autocomplete="off" spellcheck="false" hidden>
+            </div>
+            <div class="findActions">
+              <div>
+                <button id="sqlCase" aria-label="Match case" aria-pressed="false" title="Match case">Aa</button>
+                <button id="sqlScope" aria-label="Find in selection" aria-pressed="false" title="Find in selection">Selection</button>
+                <span id="sqlFindStatus" role="status"></span>
+                <button id="sqlPrev" aria-label="Previous match" title="Previous match (Shift+Enter)">↑</button>
+                <button id="sqlNext" aria-label="Next match" title="Next match (Enter)">↓</button>
+                <button id="closeFind" aria-label="Close find" title="Close find (Esc)">×</button>
+              </div>
+              <div id="replaceActions" hidden>
+                <span id="findDelete">Empty deletes</span>
+                <button id="replaceOne">Replace</button>
+                <button id="replaceEvery">Replace all</button>
+              </div>
+            </div>
+            <span id="findIssue" role="alert" hidden></span>
+          </div>
           <div class="codebox">
             <pre id="lines" aria-hidden="true"></pre>
             <div class="code">
@@ -239,7 +262,7 @@
               <textarea id="sql" aria-label="SQL query" maxlength="16000" aria-describedby="context" wrap="off" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off"></textarea>
             </div>
           </div>
-          <div class="hint"><button id="insertParameter" aria-haspopup="dialog">+ Parameter</button><button id="formatSQL" aria-keyshortcuts="Control+Shift+F Meta+Shift+F" title="Format SQL (Ctrl/⌘ + Shift + F)">Format SQL</button><span id="completeHint">Ctrl + Space to complete</span><span id="shortcut">Ctrl + Enter to run</span></div>
+          <div class="hint"><button id="insertParameter" aria-haspopup="dialog">+ Parameter</button><button id="formatSQL" aria-keyshortcuts="Control+Shift+F Meta+Shift+F" title="Format SQL (Ctrl/⌘ + Shift + F)">Format SQL</button><button id="findSQL" aria-keyshortcuts="Control+f Meta+f" aria-expanded="false" aria-controls="sqlFind" title="Find and replace in query (Ctrl/⌘ + F)">Find</button><span id="completeHint">Ctrl + Space to complete</span><span id="shortcut">Ctrl + Enter to run</span></div>
           <div id="flowPreview" role="group" aria-label="Step preview" hidden></div>
           <div id="flowInput" hidden></div>
           <div class="resultsbar">

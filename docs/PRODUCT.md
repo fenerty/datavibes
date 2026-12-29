@@ -26,6 +26,8 @@ Keep the active document visible in a Files sidebar with its siblings. Make favo
 
 ## SQL editor and query history
 
+Let people search and replace text in one SQL query or a selected section, with visible matches, keyboard navigation and one-step undo. Keep the result visible and label it as previous after an edit.
+
 Return to a recent SQL tab with the same filtered grid, selected range or chart. Preserve the distinction between the current query and a previous run. Never spend compute automatically to recreate an evicted result. Keep these previews transient and bound their combined size.
 
 Run up to ten checked statements in sequence. Keep earlier results visible after a failure and show which input tables were actually read. Use one bounded preview grid in the editor and notebook, with keyboard selection, filtering, export and chart preferences. Search and combine typed conditions within the preview, then select a rectangle by keyboard, mouse or touch to see its numeric count, sum and average. Distinguish SQL nulls from text during filtering and explain skipped cells. Name a temporary read for reuse in this session. Keep the last chart and measure when switching to Table. Removing the chart is a separate action.

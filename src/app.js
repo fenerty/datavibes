@@ -1,3 +1,4 @@
+import {sqlFind} from "./sql-find.js";
 import {queryPreviews} from "./query-previews.js";
 import {formatInput,formatShortcut} from "./format-action.js";
 import {localRun} from "./local-run.js";
@@ -42,6 +43,7 @@ const identity=objectIdentity();
 const editor = $("sql");
 let editorDocument;
 function showSQL(owner,text) {
+  finder.close();
   if (owner!==editorDocument || editor.value!==text) {
     // Chromium can keep native Undo across .value assignments, including
     // two blank queries. Reattach at document switches or text replacement
@@ -100,6 +102,11 @@ function rememberFailure(error) {
 }
 const sessionTables=()=>engine && !engine.closed?engine.views || []:[];
 const dismissCompletion=attachCompletion(editor,()=>state.catalog.concat(sessionTables()));
+const finder=sqlFind(editor,({start,end})=>{
+  editor.setSelectionRange(start,end);
+  diagnostic={draft:state.drafts[state.active],start,end};
+  updateRunLabel();
+});
 const inputs=parameterBar($("queryParameters"),(key,edit)=>{
   $("notice").hidden=true;
   if (state.drafts[state.active].folder===undefined)
@@ -224,7 +231,8 @@ function busy(active, message) {
   $("content").inert=active;
   $("statementTabs").inert=$("results").inert=$("nameResult").disabled=active;
   $("queryParameters").inert=$("queryHistory").inert=$("insertParameter").disabled=$("formatSQL").disabled=active;
-  if (active) dismissCompletion();
+  $("findSQL").disabled=active;
+  if (active) {dismissCompletion();finder.close();}
   $("openTabs").inert=$("objectBrowser").inert=active;
   $("fileTree").inert=$("toggleFiles").disabled=active;
   for (const element of document.querySelectorAll("#home, nav button, #queryStatus, #saveQuery, #compareQuery, #tree button, #examples, #reset, #queryTable, #saveView, #download, #import, #refresh, #saveProject, #saveStatus, #reviewCopies, #searchAll, #layerBadge, #inspect button:not([role=tab][aria-selected=true]), #about, #actions button, #close"))
@@ -717,6 +725,7 @@ function showPanel(name,deferred=false,column,rule) {
   const t = current();
   if (!["editor","dashboard","jobs","notebook","workspace","history"].includes(name) && !t) return form.importFiles();
   dismissCompletion();
+  finder.close();
   if (panel==="editor" && name!=="editor") rememberView();
   if (builder.active) {
     builder.leave();
@@ -951,12 +960,15 @@ function reset(restart=true) {
   busy(false,"Ready to connect");
 }
 
-$("sql").oninput = () => {
+$("sql").oninput = event => {
   diagnostic=null;
   if (builder.active) return builder.edit();
   paint();
   const draft = state.drafts[state.active];
   if (draft) draft.sql = editor.value;
+  // A range selected by native Undo is not a request to run a fragment.
+  if (event.inputType==="historyUndo" || event.inputType==="historyRedo")
+    diagnostic={draft,start:editor.selectionStart,end:editor.selectionEnd};
   inputs.show(draft);
   updateRunLabel();
   $("context").textContent = "Custom query · Run to refresh results.";
@@ -1009,6 +1021,7 @@ $("queryParameters").onkeydown=async e=>{
 };
 $("formatSQL").onclick=()=>formatInput(editor);
 editor.onkeydown = e => {
+  if (!job && !builder.active && finder.shortcut(e)) return;
   if (!builder.active && formatShortcut(e)) {
     e.preventDefault();
     if (!job) formatInput(editor);

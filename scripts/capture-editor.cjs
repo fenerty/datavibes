@@ -62,7 +62,8 @@ WHERE dv_status = 'accepted'
   await page.click("#saveQuery");
   await page.locator("#dialog").getByLabel("Name",{exact:true}).fill("Ride distances");
   await command("Save");
-  await sql.evaluate((el,i)=>{el.focus();el.setSelectionRange(i,el.value.length);},both.indexOf(sum));
+  const selectTotal=()=>sql.evaluate((el,i)=>{el.focus();el.setSelectionRange(i,el.value.length);},both.indexOf(sum));
+  await selectTotal();
   const run=page.getByRole("button",{name:"Run selection",exact:true});
   await advance(28);
   await run.click();
@@ -70,6 +71,37 @@ WHERE dv_status = 'accepted'
   assert.deepEqual(await results.allTextContents(),["36"]);
   await sql.focus();
   await shot("editor-parameter");
+
+  // The same alias appears in both statements. Narrow the scope before
+  // replacing, undo once, then resume the parameter exercise.
+  await selectTotal();
+  await sql.press("Control+f");
+  const find=page.locator("#sqlFind"),term=find.getByLabel("Find in query");
+  const match=find.getByRole("status");
+  const tool=name=>find.getByRole("button",{name,exact:true}).click();
+  await term.fill("AS miles");
+  assert.equal(await match.innerText(),"2 of 2");
+  await term.press("Enter");
+  assert.equal(await match.innerText(),"1 of 2");
+  await term.press("Shift+Enter");
+  assert.equal(await match.innerText(),"2 of 2");
+  await tool("Find in selection");
+  assert.equal(await match.innerText(),"1 of 1");
+  assert.equal(await page.locator("#run").getAttribute("aria-label"),"Run");
+  await tool("Toggle replace");
+  await find.getByLabel("Replace with").fill("AS short_miles");
+  await shot("editor-find");
+  await tool("Replace all");
+  assert.equal(await sql.inputValue(),rows+"\n\n"+sum.replace("AS miles","AS short_miles"));
+  assert.equal(await match.innerText(),"No matches");
+  await page.locator("#previousRun:visible").waitFor();
+  assert.deepEqual(await results.allTextContents(),["36"]);
+  await page.keyboard.press("Escape");
+  assert.ok(await sql.evaluate(el=>el===document.activeElement));
+  await sql.press("Control+z");
+  assert.equal(await sql.inputValue(),both);
+  assert.equal(await value.inputValue(),"15");
+  await selectTotal();
   await value.fill("31");
   assert.equal(await results.count(),0);
   await advance(42);

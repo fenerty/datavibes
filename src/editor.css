@@ -51,9 +51,9 @@
 #previousRun {font-weight:600;color:var(--ink);background:var(--wash);border-radius:4px;padding:3px 6px}
 #editor.previous :is(#download,#nameResult,#queryPlan,#resultLineage,.fullHint,#lesson),
 :is(#editor.previous,.nb-cell.stale) :is(.chartControls button,.chartNotice,.previewExport) {display:none}
-:is(#insertParameter,#formatSQL) {border:0;padding:0 3px;color:var(--blue);font-size:12px}
+:is(#insertParameter,#formatSQL,#findSQL) {border:0;padding:0 3px;color:var(--blue);font-size:12px}
 #shortcut {margin-left:auto}
-.building :is(#insertParameter,#formatSQL,#queryParameters) {display:none}
+.building :is(#insertParameter,#formatSQL,#findSQL,#queryParameters) {display:none}
 .parameter-bar {display:flex;flex-wrap:wrap;gap:9px 14px;max-height:min(27dvh,220px);overflow:auto;padding:3px 3px 10px;margin:0 -3px}
 .param-field {width:215px;max-width:100%}
 .param-field label {font-weight:600;display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;padding-bottom:2px;color:var(--ink)}
@@ -171,4 +171,35 @@
   #content .chartTransfer,#content .chartTransfer .dashCreate {gap:8px}
   #content .chartTransfer :is(input:not([type=checkbox]),select) {padding:5px 8px;margin-top:2px}
   #dialog:has(.chartTransfer) #actions {bottom:-14px;margin-top:6px;padding-block:8px}
+}
+
+/* The strip stays above the code so it never obscures the first match. */
+#sqlFind {display:grid;grid-template-columns:26px minmax(136px,1fr) auto;gap:5px;align-items:start;
+  max-width:580px;margin:0 0 6px auto;padding:6px;border:1px solid var(--edge);background:var(--surface);
+  border-radius:6px;font-size:12px}
+#sqlFind :is(input,button) {height:28px;font-size:12px;padding:3px 6px}
+#sqlFind input {display:block;width:100%;font:12px/18px var(--mono)}
+#sqlFind button {background:transparent;border-color:transparent;white-space:nowrap;min-width:25px}
+#sqlFind button:hover:enabled {background:var(--wash)}
+#sqlFind button[aria-pressed=true] {background:var(--wash);border-color:var(--action);color:var(--blue)}
+#sqlFind button:disabled {opacity:.55}
+#sqlFind :is(#toggleReplace,#sqlNext,#sqlPrev,#closeFind) {font-size:18px;line-height:18px}
+#sqlFind #toggleReplace {display:grid;place-items:center}
+#toggleReplace[aria-expanded=true] svg {transform:rotate(90deg)}
+#sqlFind .findActions>div {display:flex;align-items:center;justify-content:flex-end;gap:2px;flex-wrap:wrap}
+#sqlFind :is(.findActions,.findInputs) {display:grid;gap:5px}
+#sqlFind :is(#replaceOne,#replaceEvery) {border-color:var(--edge);padding-inline:9px}
+#sqlFindStatus {text-align:center;min-width:65px;color:var(--quiet)}
+#findDelete {margin-right:auto;font-size:11px;color:var(--quiet)}
+#findIssue {grid-column:1/-1;color:var(--rust)}
+#paint::highlight(dv-find) {background:#ffed8b;color:#241b04}
+#paint::highlight(dv-current) {background:#ffae52;color:#211202}
+#editor:has(#sqlFind:not([hidden])) #sql:not(:focus)::selection {background:transparent}
+#editor {container-type:inline-size}
+@container (max-width:520px) {
+  #sqlFind {grid-template-columns:26px 1fr}
+  #sqlFind .findActions {grid-column:1/-1}
+  #sqlFind :is(#toggleReplace,#sqlNext,#sqlPrev,#closeFind) {padding:2px;min-width:22px}
+  #sqlFind .findActions>div {gap:1px}
+  #sqlFindStatus {flex:1;min-width:44px}
 }
