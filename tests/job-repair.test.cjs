@@ -148,6 +148,33 @@ test("repair rechecks private dashboard SQL and reuses a plain Gold dashboard",a
   assert.doesNotMatch(JSON.stringify(result.row),/current_date/);
 });
 
+test("dashboard repair follows actual file names, private SQL and linked fields across schemas",async()=>{
+  const job=workspace();
+  const file={layer:"dataset",kind:"table",name:"sales",columns:[["id","INTEGER"]],depends:[]};
+  const direct="catalog:dataset.sales";
+  const dataset={name:"sales",columns:file.columns,sql:"SELECT id FROM silver.sales",depends:["silver.sales"]};
+  job.catalog.push(file);
+  job.project.sources.push({layer:file.layer,name:file.name,format:"csv"});
+  job.project.boards.items.push({name:"Linked",source:direct,datasets:[dataset],
+    widgets:[widget({...file,layer:"catalog:dataset"},"counter"),widget({...dataset,layer:"dataset"},"counter")],
+    filters:[{source:direct,column:"id",mappings:[{source:"bronze.items",column:"id"}]}]});
+  const request=job.request;
+  job.request=m=>m.op==="dashboardDataset"?dataset:request(m);
+  job.fail="dataset.sales";
+  const {baseline,row}=await execute(job);
+  assert.equal(row.tasks.at(-1).status,"skipped");
+  assert.deepEqual(row.tasks.at(-1).dependsOn,["dataset.sales","silver.sales","bronze.items"]);
+  assert.doesNotMatch(JSON.stringify(row),/catalog:dataset|SELECT/);
+  job.fail=null;
+  const result=await execute(job,baseline);
+  assert.equal(result.ok,true);
+  assert.deepEqual(result.repair.rerun,["sql:dataset.sales","dashboard:Linked"]);
+  const sql=job.calls.filter(m=>m.op==="run").map(m=>m.sql);
+  assert.equal(sql.filter(s=>s.includes('FROM "dataset"."sales" AS g')).length,2);
+  assert.ok(sql.some(s=>s.includes(dataset.sql)));
+  assert.ok(sql.some(s=>s.includes('FROM "bronze"."items" AS g')));
+});
+
 test("changing a reader setting or reviewed folder exclusion invalidates repair even with unchanged headers",async()=>{
   const job=workspace();
   const {baseline}=await execute(job);

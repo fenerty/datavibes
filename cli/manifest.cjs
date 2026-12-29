@@ -2,6 +2,7 @@ const {validateName, recipe, parseRecipe, queryOf, keyOf, maxProjectBytes} = req
 const {isRelationName, schemaNames, sourceKey} = require("../src/schemas.js");
 const {projectName} = require("../src/workspace.js");
 const {readBoards, validateBoards} = require("../src/dashboard-model.js");
+const {dashboardKey,catalogKey} = require("../src/dashboard-source.js");
 const {validateDashboard, validateCheck} = require("../src/job-runner.js");
 const {readAnnotations, validateAnnotations} = require("../src/catalog-model.js");
 const files = require("./files.cjs");
@@ -17,6 +18,14 @@ function list(items, limit, label, min = 0) {
   if (!Array.isArray(items) || items.length > limit || items.length < min)
     throw Error("Expected " + min + " to " + limit + " " + label + ".");
   return items;
+}
+
+// A v1 manifest names only catalog relations, even for a schema named
+// "dataset". Encode that distinction at the dashboard model boundary.
+function dashboardSource(key) {
+  if (!isRelationName(key)) throw Error("Name each dashboard source schema.table or schema.view.");
+  const [layer,name]=key.split(".");
+  return dashboardKey({layer,name});
 }
 
 function board({name, source, filters = [], widgets, pages, page, applyMode}) {
@@ -55,12 +64,14 @@ function board({name, source, filters = [], widgets, pages, page, applyMode}) {
   });
   const fields = new Set();
   for (const filter of dropdowns) for (const f of [filter,...(filter.mappings || [])]) {
-    if (!design.some(w => w.kind !== "text" && w.source === f.source)) throw Error("A filter must target a widget's Gold view.");
+    if (!design.some(w => w.kind !== "text" && w.source === f.source)) throw Error("A filter must target a widget's table or view.");
     const key = JSON.stringify([f.source, f.column]);
     if (fields.has(key)) throw Error("Duplicate dashboard filter.");
     fields.add(key);
   }
-  return {name, source, widgets:design, filters:dropdowns, pages, page, applyMode};
+  for (const item of [...design,...dropdowns,...dropdowns.flatMap(f=>f.mappings || [])])
+    item.source=dashboardSource(item.source);
+  return {name, source:dashboardSource(source), widgets:design, filters:dropdowns, pages, page, applyMode};
 }
 
 function source(dir) {
@@ -167,7 +178,7 @@ function writeAnnotations(dir, original, annotations) {
 function serialize(project, catalog) {
   const {boards} = project;
   const model=project.jobs?.runs[0]?.tasks.find(task=>task.kind==="dbt" && task.output);
-  const selected = boards ? boards.items[0].source : model?.output ?? keyOf(project.views.at(-1) ?? catalog.at(-1));
+  const selected = boards ? catalogKey(boards.items[0].source) : model?.output ?? keyOf(project.views.at(-1) ?? catalog.at(-1));
   const table = catalog.find(t => keyOf(t) === selected);
   const sql = queryOf(table);
   const draft = {title:"Query " + selected, target:selected, sql, original:sql,

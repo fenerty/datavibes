@@ -1,4 +1,5 @@
-import {isGoldView} from "./dashboard-source.js";
+import {catalogKey,dashboardKey,dashboardLabel} from "./dashboard-source.js";
+import {relationKind} from "./schemas.js";
 import { $, action, button, dismiss, field, grid, modal, node, select, textbox } from "./ui.js";
 import { dashboardSQL, optionsSQL } from "./dashboard-sql.js";
 import { editFilter, addWidget, createBoard, inspector, manageBoard } from "./dashboard-editor.js";
@@ -12,7 +13,7 @@ import {activeFilters,clonePage,matches,onPage,pageOf,remapControls} from "./das
 import {pageStrip} from "./dashboard-pages.js";
 import {qualityScope} from "./catalog-impact.js";
 import {renderExtra} from "./dashboard-extra.js";
-import {bindDatasets,bindings,dashboardTables,datasetTables,inputsOf} from "./dashboard-data.js";
+import {bindDatasets,bindings,dashboardTables,inputsOf} from "./dashboard-data.js";
 import {activeChip,advancedPicker,applyBar,choiceText,scopeText} from "./dashboard-controls.js";
 import {contains,filterChanges,readChoice} from "./dashboard-choices.js";
 import {editDatasets,hasDatasetDraft} from "./dashboard-datasets.js";
@@ -33,7 +34,7 @@ function iconButton(name,fn,path,cls="") {
   return b;
 }
 
-export function dashboards(state,{table:catalogTable,install,runBatch,show:enter,updateTabs,queryBatch,openQuery,openQuality,stop,startPipeline,saveProject,snapshot,changed,draftChanged,destination,checkpoint,beforeDelete,openVersions}) {
+export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBatch,openQuery,openQuality,stop,importFiles,saveProject,snapshot,changed,draftChanged,destination,checkpoint,beforeDelete,openVersions}) {
   const root=$("dashboard"),head=$("dashHead"),filters=$("dashFilters"),canvas=$("dashGrid");
   const status=$("dashStatus"),panel=$("dashInspector");
   const plots=plotArea();
@@ -48,7 +49,7 @@ export function dashboards(state,{table:catalogTable,install,runBatch,show:enter
   }
   const board=()=>state.boards?.items[state.boards.active];
   const catalog=()=>dashboardTables(state.catalog,board());
-  const table=key=>key.startsWith("dataset.")?datasetTables(board()).find(t=>keyOf(t)===key):catalogTable(key);
+  const table=key=>catalog().find(t=>keyOf(t)===key);
   const control=ref=>board().filters.find(f=>bindings(f).some(b=>matches(b,ref)));
   const defaults=current=>current?.filters.flatMap(f=>f.initial===undefined?[]:[{source:f.source,column:f.column,value:f.initial}]) || [];
   const names=()=>state.boards?.items.map(item=>item.name) || [];
@@ -172,7 +173,8 @@ export function dashboards(state,{table:catalogTable,install,runBatch,show:enter
     }else focusInspector();
   }
   function create(key) {
-    createBoard(state.catalog.filter(isGoldView),key,names(),destination(),append);
+    const selected=state.catalog.find(t=>keyOf(t)===key);
+    createBoard(dashboardTables(state.catalog),selected && dashboardKey(selected),names(),destination(),append);
   }
   async function open() {
     if (!board() && state.project.demo && state.tutorial?.every(v=>state.project.views.includes(v))) {
@@ -194,7 +196,7 @@ export function dashboards(state,{table:catalogTable,install,runBatch,show:enter
   }
   function manage() {
     const {items,active}=state.boards;
-    manageBoard(board(),state.catalog.filter(isGoldView),names().filter((_,i)=>i!==active),()=>{
+    manageBoard(board(),dashboardTables(state.catalog),names().filter((_,i)=>i!==active),()=>{
       renderHeader();
       renderFilters();
       checkpoint("Updated "+board().name);
@@ -210,19 +212,21 @@ export function dashboards(state,{table:catalogTable,install,runBatch,show:enter
     },()=>openVersions("Dashboard",board()));
   }
   function empty() {
-    const gold=state.catalog.filter(isGoldView);
+    const tables=state.catalog;
     const box=node("div",null,"dashEmpty");
-    box.append(node("h2",gold.length?"Create a dashboard":"Start with a Gold table"),
-      info(gold.length?"Choose a saved Gold table to build interactive charts, counters, and tables.":
-        "Use the pipeline to prepare your data and save a Gold summary. You can return here to explore it."));
-    if (gold.length) {
-      for (const t of gold) {
+    box.append(node("h2",tables.length?"Create a dashboard":"Add data to get started"),
+      info(tables.length?"Choose a table or view to build interactive charts, counters, and tables.":
+        "Import a local file to use as your first dashboard dataset."));
+    if (tables.length) {
+      for (const t of tables) {
+        const key=keyOf(t),kind=relationKind(t)==="table"?"Table":"View";
         const row=node("div",null,"dashRow");
-        row.append(node("strong",keyOf(t)),node("span",t.columns.length+" columns"),
-          button("Create dashboard",()=>create(keyOf(t))));
+        const start=button("Create dashboard",()=>create(key));
+        start.setAttribute("aria-description",kind+" "+key);
+        row.append(node("strong",key),node("span",kind+" · "+t.columns.length+(t.columns.length===1?" column":" columns")),start);
         box.append(row);
       }
-    } else box.append(button("Open pipeline",startPipeline,"dashPrimary"));
+    } else box.append(button("Import files",()=>importFiles(),"dashPrimary"));
     canvas.replaceChildren(box);
     box.querySelector("button").focus();
   }
@@ -347,7 +351,7 @@ export function dashboards(state,{table:catalogTable,install,runBatch,show:enter
         share.className="hasExport";
         share.title="Review saved export · "+current.exportSettings.title;
       }
-      tools.append(button("New dashboard",()=>create(current.source),"dashAdd"),share);
+      tools.append(button("New dashboard",()=>create(catalogKey(current.source)),"dashAdd"),share);
     }
     tools.append(toggle);
     for (const b of tools.querySelectorAll(".dashAdd")) b.setAttribute("aria-label",b.textContent);
@@ -424,7 +428,7 @@ export function dashboards(state,{table:catalogTable,install,runBatch,show:enter
     const wrap=node("div",null,"dashChoice");
     const used=board().widgets.some(w=>w.kind!=="text" && bindings(def).some(b=>w.source===b.source));
     const multi=!def.mappings && board().widgets.some(w=>w.kind!=="text" && w.source!==def.source);
-    const title=(multi?def.source+" · ":"")+labelOf(def.column)+(used?"":" (unused)");
+    const title=(multi?dashboardLabel(def.source)+" · ":"")+labelOf(def.column)+(used?"":" (unused)");
     pick.disabled=!used;
     wrap.append(field(title,pick));
     wrap.title=scopeText(board(),def)+(answer?.more?" · First 200 choices":"");
@@ -508,8 +512,8 @@ export function dashboards(state,{table:catalogTable,install,runBatch,show:enter
     }
     if (sources.size<=1) {
       const source=[...sources][0] || current.source;
-      const about=node("span",source,"dashSource");
-      about.title=source.startsWith("dataset.")?"Dashboard dataset":state.project.demo?"Synthetic cycling example":"Saved Gold view";
+      const about=node("span",dashboardLabel(source),"dashSource");
+      about.title=source.startsWith("dataset.")?"Dashboard dataset":relationKind(table(source))==="table"?"File table":"Saved view";
       filters.append(about);
     }
   }
@@ -520,12 +524,12 @@ export function dashboards(state,{table:catalogTable,install,runBatch,show:enter
     const {sql,materialization}=result;
     const content=node("div",null,"dashDetails");
     const rowCount=n=>n.toLocaleString()+(n===1?" row":" rows");
-    let source=w.source;
+    let source=dashboardLabel(w.source);
     if (result.error) source+=" · "+result.error;
-    else if (materialization?.mode==="live") source+=w.source.startsWith("dataset.")?" · Dashboard query":" · Live Gold view";
+    else if (materialization?.mode==="live") source+=w.source.startsWith("dataset.")?" · Dashboard query":" · Live "+relationKind(table(w.source));
     else if (materialization) {
       const {mode,rows}=materialization;
-      source+=" · "+(mode==="built"?"Built":"Reused")+" Gold in memory · "+rowCount(rows)+" before dashboard filters";
+      source+=" · "+(mode==="built"?"Built":"Reused")+" in memory · "+rowCount(rows)+" before dashboard filters";
     }
     content.append(info(source),node("pre",sql,"readout"));
     if (result.rows) content.append(info("Query result · "+(result.more?"First 200 rows":rowCount(result.rows.length))),
@@ -535,7 +539,7 @@ export function dashboards(state,{table:catalogTable,install,runBatch,show:enter
     modal(w.title,content);
     if (sql) action("Edit SQL",()=>{
       dismiss();
-      openQuery({title:w.title,sql,target:w.source,layer:"gold"});
+      openQuery({title:w.title,sql,target:inputsOf(board(),w.source)[0],layer:"gold"});
     },"accent");
   }
   function tile(w,index) {
@@ -623,7 +627,7 @@ export function dashboards(state,{table:catalogTable,install,runBatch,show:enter
       card.append(info("No matching rows"));
     } else if (w.kind==="scatter" || w.kind==="pivot"){
       card.append(renderExtra(w,rows,clipped,plots));
-      if(editing || board().widgets.some(item=>item.source!==w.source)) card.append(node("small",w.source,"dashFoot"));
+      if(editing || board().widgets.some(item=>item.source!==w.source)) card.append(node("small",dashboardLabel(w.source),"dashFoot"));
       return card;
     } else if (w.kind==="table") {
       card.append(grid(result.fields,rows,result.types));
@@ -633,16 +637,16 @@ export function dashboards(state,{table:catalogTable,install,runBatch,show:enter
       if (w.sort==="recent") rows.reverse();
       const choice=usedFilters(index).find(f=>f.column===w.group);
       const selectedIndices=choice?rows.flatMap(([v],i)=>contains(choice.value,v)?[i]:[]):[];
-      const chart={...w,selected:selectedIndices[0]??-1,selectedIndices,pointAction:()=>editing?"Edit "+w.title:"Filter "+w.source+" by "+w.group};
+      const chart={...w,selected:selectedIndices[0]??-1,selectedIndices,pointAction:()=>editing?"Edit "+w.title:"Filter "+dashboardLabel(w.source)+" by "+w.group};
       card.append(plots.chart(chart,rows,(value,_,keyboard)=>editing?selectTile(index):
         setFilter({source:w.source,column:w.group},value,{index,value,keyboard})));
       parts.push(describeMetric(w)+" by "+w.group.replaceAll("_"," "));
       if (clipped) parts.push((w.sort==="recent"?"Last ":w.sort==="value"?"Top ":"First ")+rows.length+" groups");
     }
     if (parts[0]===w.title) parts.shift();
-    if (editing || board().widgets.some(item=>item.source!==w.source)) parts.push(w.source);
+    if (editing || board().widgets.some(item=>item.source!==w.source)) parts.push(dashboardLabel(w.source));
     if (!parts.length && w.kind!=="counter") parts.push("Select a mark to filter");
-    if (!parts.length) parts.push(w.source);
+    if (!parts.length) parts.push(dashboardLabel(w.source));
     card.append(node("small",parts.join(" · "),"dashFoot"));
     return card;
   }

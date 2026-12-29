@@ -1,7 +1,8 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
 const duckdb=require("@duckdb/duckdb-wasm/blocking");
-const {readDatasets,dashboardInputs,bindDatasets,datasetTables}=require("../src/dashboard-data.js");
+const {readDatasets,dashboardInputs,bindDatasets,datasetTables,dashboardTables,inputsOf}=require("../src/dashboard-data.js");
+const {dashboardKey,dashboardLabel,catalogKey}=require("../src/dashboard-source.js");
 const {activeFilters,remapControls,clonePage}=require("../src/dashboard-layout.js");
 const {readBoards,validateBoards}=require("../src/dashboard-model.js");
 const {readChoice,contains}=require("../src/dashboard-choices.js");
@@ -54,7 +55,7 @@ test("dataset definitions are bounded and rechecked against worker metadata on i
   for(const list of [
     [data,data],Array.from({length:9},(_,i)=>({...data,name:"x"+i})),
     ...[{name:"Trips"},{name:"a".repeat(64)},{sql:" "},{sql:"x".repeat(12001)},{sql:"a\0b"},
-      {depends:[]},{depends:[alias]},{depends:["silver.x"]},{depends:[source,source]},
+      {depends:[]},{depends:["catalog:dataset.rides"]},{depends:["session.x"]},{depends:["python.x"]},{depends:[source,source]},
       {columns:[]},{columns:[["x","DATE"],["X","INTEGER"]]},
       {columns:Array.from({length:151},(_,i)=>["x"+i,"DATE"])}].map(change=>[{...data,...change}])
   ]) assert.throws(()=>readDatasets(list));
@@ -63,6 +64,35 @@ test("dataset definitions are bounded and rechecked against worker metadata on i
   assert.deepEqual(requests,[{op:"dashboardDataset",sql:data.sql}]);
   for(const changed of [{sql:data.sql+" LIMIT 1"},{columns:gold.columns},{depends:["gold.other"]}])
     await assert.rejects(bindDatasets(saved,async()=>({...data,...changed})),/rides.*Week/);
+});
+
+test("a real dataset schema and private SQL with identical names keep separate fields and dependencies",async()=>{
+  const t={layer:"dataset",kind:"table",name:"rides",columns:[["id","INTEGER"]]};
+  const catalog=[gold,t,{...t,layer:"session"},{...t,layer:"python"},{...t,kind:"temporary"},rides];
+  const key=dashboardKey(t);
+  assert.equal(key,"catalog:dataset.rides");
+  assert.equal(catalogKey(key),"dataset.rides");
+  assert.equal(dashboardLabel(key),"dataset.rides");
+  assert.equal(dashboardLabel(alias),"rides (dashboard)");
+  assert.equal(dashboardKey(gold),source);
+  const wrapped={...t,layer:"catalog:dataset"};
+  assert.deepEqual(dashboardTables(catalog),[gold,wrapped]);
+  const board={...plain,source:key,datasets:[data],widgets:[widget(wrapped,"counter"),total(rides)],
+    filters:[{source:key,column:"id",mappings:[mapped],targets:[0,1]}],
+    exportSettings:{title:"Summary",widgets:[{index:0,title:"First"},{index:1,title:"Second"}],
+      driver:null,groups:[],filters:[{source:key,column:"id",value:"1"},{...mapped,value:"West"}]}};
+  assert.deepEqual(dashboardTables(catalog,board),[gold,wrapped,rides]);
+  assert.deepEqual(inputsOf(board,key),["dataset.rides"]);
+  assert.deepEqual(inputsOf(board,alias),[source]);
+  assert.deepEqual(dashboardInputs(board),["dataset.rides",source]);
+  validateBoards(boards(board),catalog);
+  assert.throws(()=>validateBoards(boards(board),[gold]),/dataset\.rides/);
+  assert.throws(()=>validateBoards(boards({...board,datasets:[]}),catalog));
+  const sameName={...data,sql:"SELECT id AS district FROM dataset.rides",columns:[["district","INTEGER"]],depends:[alias]};
+  const changed={...plain,datasets:[sameName]};
+  validateBoards(boards(changed),catalog);
+  assert.throws(()=>validateBoards(boards(changed),[gold]),/dataset\.rides/);
+  await assert.rejects(bindDatasets(boards(changed),async()=>({...sameName,depends:[source]})),/sources changed/);
 });
 
 test("mapped controls reject duplicate fields, incompatible targets and non-date ranges",()=>{

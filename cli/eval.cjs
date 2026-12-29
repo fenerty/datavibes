@@ -4,13 +4,14 @@ const files = require("./files.cjs");
 const {readSuite} = require("../src/eval-spec.js");
 const {keyOf} = require("../src/project.js");
 const {sourceKey} = require("../src/schemas.js");
+const {catalogKey} = require("../src/dashboard-source.js");
 const {qualitySQL} = require("../src/catalog-model.js");
 
 const defaultFile = "evals.json";
 
 function scaffold({dir,table,input}, {views,sources,boards}) {
   const tables = [...sources.map(sourceKey), ...views.map(keyOf)];
-  const output = table ?? boards?.items[0]?.source ?? tables.at(-1);
+  const output = table ?? (boards ? catalogKey(boards.items[0].source) : tables.at(-1));
   if (!tables.includes(output)) throw Error("Choose a --table from catalog.");
   if (input && (!input.startsWith("bronze.") || !sources.some(s=>sourceKey(s) === input)))
     throw Error("Choose a Bronze table for --input.");

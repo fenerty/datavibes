@@ -518,7 +518,7 @@ test("Catalog and New dashboard use the current workspace folder and allow a one
   const destination=dialog.getByLabel("Destination");
   const selected=()=>destination.locator("option:checked").textContent();
   const title=dialog.getByLabel("Dashboard name");
-  assert.equal(await dialog.getByLabel("Gold table").inputValue(),"gold.ride_log");
+  assert.equal(await dialog.getByLabel("Table or view").inputValue(),"gold.ride_log");
   assert.equal(await selected(),"Workspace / Cycling / Reports");
   await title.fill("Ride summary");
   await command("Create dashboard");
@@ -551,7 +551,7 @@ test("a dashboard survives tab close and folder reopen, and prevents deleting a 
   const name="Cycling summary";
   await create("Folder","Reviews");
   await create("Dashboard");
-  await dialog.getByLabel("Gold table").selectOption("gold.weekly_miles");
+  await dialog.getByLabel("Table or view").selectOption("gold.weekly_miles");
   await dialog.getByLabel("Dashboard name").fill(name);
   await dialog.getByLabel("Main metric").selectOption("by_ride_id");
   await command("Create dashboard");
@@ -622,7 +622,7 @@ test("opening a dashboard from Workspace keeps Stop, Retry and the loaded dashbo
   assert.equal(await total.innerText(),"91");
   assert.equal(await page.locator("#dashHead .dashName:focus").count(),1);
   await page.locator("#dashboard .dashInspect").first().click();
-  assert.match(await dialog.innerText(), /Live Gold view/);
+  assert.match(await dialog.innerText(), /Live view/);
   await page.keyboard.press("Escape");
   await page.getByRole("button",{name:"New dashboard",exact:true}).press("Enter");
   await dialog.getByLabel("Start with").selectOption("empty");

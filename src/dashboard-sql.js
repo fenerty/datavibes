@@ -1,4 +1,4 @@
-import {isGoldView} from "./dashboard-source.js";
+import {isCatalogSource} from "./dashboard-source.js";
 import { quote, relation, schema, columnMap } from "./transforms.js";
 import {dateField,readChoice,valueMode} from "./dashboard-choices.js";
 
@@ -8,18 +8,16 @@ export function numeric(type) {
     /^(U?(TINYINT|SMALLINT|INTEGER|BIGINT|HUGEINT)|BIGNUM|FLOAT|REAL|DOUBLE|DECIMAL(\(\d+(,\s*\d+)?\))?)$/i.test(type);
 }
 
-function goldColumns(table) {
-  if(table?.layer==="dataset") return columnMap(table.columns);
-  if (!isGoldView(table)) throw Error("Choose a saved Gold view.");
-  return schema(table);
-}
-
-function fromDashboard(table){
-  return table.layer==="dataset"?"(\n"+table.sql+"\n)":relation(table);
+function dashboardSource(table) {
+  if(table?.layer==="dataset" && table.kind===undefined && typeof table.sql==="string")
+    return {columns:columnMap(table.columns),from:"(\n"+table.sql+"\n)"};
+  const raw=table?.layer==="catalog:dataset"?{...table,layer:"dataset"}:table;
+  if (!isCatalogSource(raw)) throw Error("Choose a project table or saved view.");
+  return {columns:schema(raw),from:relation(raw)};
 }
 
 function field(columns, name) {
-  if (!columns.has(name)) throw Error("Choose an existing column from the Gold view.");
+  if (!columns.has(name)) throw Error("Choose an existing column from the data source.");
   return "g." + quote(name);
 }
 
@@ -62,10 +60,10 @@ function checked(sql) {
 // Compare and sort native values. Convert labels to text only for display
 // and the exact-match filters, retaining a separate option for SQL NULL.
 export function optionsSQL(table, column, includeMissingFirst=false) {
-  const columns = goldColumns(table);
+  const {columns,from} = dashboardSource(table);
   const group = field(columns, column);
   return checked(`SELECT ${asLabel(group, columns.get(column))} AS label
-FROM ${fromDashboard(table)} AS g
+FROM ${from} AS g
 GROUP BY ${group}
 ORDER BY ${group} ASC NULLS ${includeMissingFirst?"FIRST":"LAST"}`);
 }
@@ -73,7 +71,7 @@ ORDER BY ${group} ASC NULLS ${includeMissingFirst?"FIRST":"LAST"}`);
 // The worker bounds previews after sorting. Widget limits belong to the
 // renderer so the editable query and Parquet export keep the full result.
 export function dashboardSQL(table, widget, filters = []) {
-  const columns = goldColumns(table);
+  const {columns,from} = dashboardSource(table);
   const {kind, op, group, measure, sort, limit} = widget || {};
   if (!["counter", "bar", "line", "table", "pivot", "scatter"].includes(kind)) throw Error("Choose a dashboard widget.");
   if (!["count", "distinct", "sum", "avg", "min", "max"].includes(op)) throw Error("Choose a calculation.");
@@ -82,7 +80,7 @@ export function dashboardSQL(table, widget, filters = []) {
   const dimension = group === null ? null : field(columns, group);
   const metric = measure === null ? null : field(columns, measure);
   const filtered = where(columns, filters);
-  const source = "\nFROM " + fromDashboard(table) + " AS g" + filtered;
+  const source = "\nFROM " + from + " AS g" + filtered;
   if (kind === "scatter") {
     if (group === measure || !numeric(columns.get(group)) || !numeric(columns.get(measure)))
       throw Error("Choose two different numeric fields for the scatter plot.");
@@ -102,7 +100,7 @@ export function dashboardSQL(table, widget, filters = []) {
     if (!metric) throw Error("Choose a column to count distinct values.");
     value = "count(DISTINCT " + metric + ")";
   } else if (op !== "count") {
-    if (!numeric(columns.get(measure))) throw Error("Choose a numeric measure from the Gold view.");
+    if (!numeric(columns.get(measure))) throw Error("Choose a numeric measure from the data source.");
     value = op + "(" + metric + ")";
   }
   if (kind === "counter") return checked("SELECT " + value + " AS value" + source);

@@ -15,7 +15,7 @@ test("the CLI shares the exact workspace worker and modules under a restricted C
   }
 });
 
-test("only an explicit dashboard copy checks every Gold result column beyond the preview", {timeout:90000}, async () => {
+test("only an explicit dashboard copy checks every result column beyond the preview", {timeout:90000}, async () => {
   const views = [
     {layer:"silver", name:"source", sql:"SELECT i AS id, CASE WHEN i=9999 THEN 'PRIVATE_CAST' ELSE '1' END AS raw FROM range(10000) AS t(i)"},
     {layer:"gold", name:"rides", sql:"SELECT * FROM silver.source"}
@@ -34,8 +34,11 @@ test("only an explicit dashboard copy checks every Gold result column beyond the
     });
     const limited=sql+" LIMIT 300";
     assert.deepEqual(await request({op,sql:limited+"; -- end",checkRows:true}),{sql:limited,columns,depends});
-    for (const invalid of ["SELECT 1","SELECT * FROM silver.source"])
-      await assert.rejects(request({op,sql:invalid,checkRows:true}),/saved Gold views/);
+    const source=sql.replace("gold.rides","silver.source");
+    assert.deepEqual(await request({op,sql:source}),{sql:source,columns,depends:["silver.source"]});
+    await assert.rejects(request({op,sql:source,checkRows:true}),/validate all dataset rows/);
+    for (const invalid of ["SELECT 1","SELECT * FROM range(10)","WITH t AS (SELECT 1) SELECT * FROM t"])
+      await assert.rejects(request({op,sql:invalid,checkRows:true}),/catalog table or saved view/);
   });
 });
 

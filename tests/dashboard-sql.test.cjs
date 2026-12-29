@@ -66,6 +66,24 @@ test("counters aggregate Gold rows and preserve empty results and decimals", () 
   assert.deepEqual(rows(dashboardSQL(sales, {...counter, op:"sum", measure:"value"}, none)), [[null]]);
 });
 
+test("tables and views in arbitrary schemas use quoted names and keep private SQL separate",()=>{
+  for(const [layer,kind] of [["silver","view"],["select","table"],["dataset","table"]]){
+    const ref='"'+layer+'"."order"';
+    const sql="SELECT 2 AS label, 7 AS value";
+    connection.query('CREATE SCHEMA "'+layer+'"; CREATE '+kind+' '+ref+' AS '+sql);
+    const t={layer,kind,name:"order",columns:columns(sql)};
+    for(const item of layer==="dataset"?[t,{...t,layer:"catalog:dataset"}]:[t]){
+      const query=dashboardSQL(item,chart);
+      assert.ok(query.includes("FROM "+ref+" AS g"));
+      assert.deepEqual(rows(query),[["2","7"]]);
+      assert.deepEqual(rows(optionsSQL(item,"label")),[["2"]]);
+    }
+  }
+  const sql='SELECT label, value * 2 AS value FROM "dataset"."order"';
+  const dataset={layer:"dataset",name:"order",sql,columns:columns(sql)};
+  assert.deepEqual(rows(dashboardSQL(dataset,chart)),[["2","14"]]);
+});
+
 test("grouped charts sort by value or typed group and keep nullable labels", () => {
   const a = ["2","30.00"], b = ["10","30.00"], c = ["20",null], d = [null,"1.00"];
   const ranked = dashboardSQL(sales, chart);
@@ -155,7 +173,8 @@ test("the same queries see new Gold records beyond preview and widget limits", (
 });
 
 test("reject invalid sources, fields, filters, operations, sorts, and display limits", () => {
-  for (const source of [{...sales, layer:"silver"}, {...sales, name:"not a table"}, {...sales, columns:[]}]) {
+  for (const source of [{...sales, layer:"session",kind:"view"}, {...sales,layer:"python",kind:"table"},
+    {...sales,layer:"dataset"}, {...sales,layer:"sales",kind:"temporary"}, {...sales, name:"not a table"}, {...sales, columns:[]}]) {
     assert.throws(() => dashboardSQL(source, chart));
     assert.throws(() => optionsSQL(source, "label"));
   }

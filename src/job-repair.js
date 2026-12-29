@@ -9,7 +9,7 @@ export const reusedDetail="Reused successful validation from the original run.";
 // Recheck potentially varying reads even on a matching file snapshot.
 // A false positive here only costs a fresh read.
 export const variableRead=sql=>/\b(current_date|current_timestamp|current_time|localtime|localtimestamp|now|today|tomorrow|yesterday|sample|tablesample|random|uuid|gen_random_uuid)\b/i.test(sql);
-// A dashboard's private SQL can depend on session state even when its Gold inputs match.
+// A dashboard's private SQL can depend on session state even when its inputs match.
 export const needsDatasetValidation=({kind,definition})=>kind==="dashboard" && definition.datasets?.length>0;
 const unique=values=>[...new Set(values)];
 const complete=(project,catalog)=>catalog.length===(project.sources?.length||0)+(project.views?.length||0);
@@ -45,7 +45,7 @@ function definitions(project,catalog) {
   for (const check of project.checks || [])
     records.push({name:check.name,kind:"check",definition:check});
   for (const board of project.boards?.items || []) {
-    const dependsOn=unique(dashboardInputs(board));
+    const dependsOn=dashboardInputs(board);
     records.push({name:board.name,kind:"dashboard",dependsOn,definition:board});
   }
   return records;

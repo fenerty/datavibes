@@ -40,7 +40,7 @@ test("linked snapshots keep active restrictions and only approved views, includi
   // A counter from a different source stays fixed when the view changes.
   await page.locator("#dashEdit").click();
   await board.getByRole("button",{name:/Add visualization$/}).click();
-  await dialog.getByLabel("Gold table").selectOption("gold.weekly_miles");
+  await dialog.getByLabel("Dataset").selectOption("gold.weekly_miles");
   await dialog.getByLabel("Visualization").selectOption("counter");
   await command("Add visualization");
   for (const [name,value] of [["Calculation","sum"],["Field","by_ride_id"]]) {

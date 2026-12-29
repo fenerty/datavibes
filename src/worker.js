@@ -7,6 +7,7 @@ import { isRelationName, isSchemaName, schemaNames, sourceKey, sourceLayer } fro
 import { viewOrder } from "./view-order.js";
 import { readRenames } from "./field-map.js";
 import { dashboardGold } from "./dashboard-gold.js";
+import { isCatalogSource } from "./dashboard-source.js";
 import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-table.js";
 
 // The build prepends DuckDB's blocking browser bindings. This worker owns one
@@ -177,6 +178,8 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
           references.set(node.query_location,name);
         }
         const key = schema + "." + name;
+        if (options.dashboardDataset && (schema==="session" || schema==="python"))
+          throw Error("Dashboard datasets cannot use session views or Python results. Choose a catalog table or saved view.");
         if (schema==="session" && !(interactive && sessionViews.has(key)))
           throw Error("Session views are only available in the current interactive session. Create the view again or use a saved view.");
         if (key==="python.result" && !python)
@@ -751,9 +754,9 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     }
   }
 
-  function requireGoldViews(depends) {
-    if (!depends.length || !depends.every(key=>goldDefinitions.has(key)))
-      throw Error("Choose one or more saved Gold views for this dataset.");
+  function requireDashboardSources(depends) {
+    if (!depends.length || !depends.every(key=>isCatalogSource(catalog.get(key))))
+      throw Error("Choose at least one catalog table or saved view for this dataset.");
   }
 
   function run({sql:input, guided = false, status:filter, inspectChecks = false, parameters, interactive,querySchema}, dashboard = false, cell, named, sample=false) {
@@ -765,7 +768,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     const limit=cell?.capture?maxColumns:guided===true || widePreview?catalogWidth:previewWidth;
     const parsed = inspect(input,limit,{parameters,interactive:widePreview,python:cell?.python,querySchema});
     const {sql, depends, from, allColumns, values} = parsed;
-    if (dashboard) requireGoldViews(depends);
+    if (dashboard) requireDashboardSources(depends);
     const prepared = named ? gold.named(named) : dashboard===true && gold.prepare(parsed);
     const source = prepared ? " FROM (\n" + prepared.sql + "\n)" : from;
     const preview = guided === true ? guidedPreview(source, allColumns, filter, inspectChecks===true) : null;
@@ -901,8 +904,8 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
       } else if (status === "ready" && data.op === "sessionView") {
         postMessage(sessionView(data));
       } else if (status === "ready" && data.op === "dashboardDataset") {
-        const {sql,allColumns,depends,from}=inspect(data.sql,150);
-        requireGoldViews(depends);
+        const {sql,allColumns,depends,from}=inspect(data.sql,150,{dashboardDataset:true,explainMissing:true});
+        requireDashboardSources(depends);
         // Only Add to dashboard requests a full scan. Rebinding a saved
         // dataset on open or refresh still checks just the definition.
         if (data.checkRows===true) {

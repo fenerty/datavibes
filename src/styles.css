@@ -735,7 +735,7 @@ button.dashQuality:hover {text-decoration:underline}
 @@CARDS@@
 .dashEmpty {max-width:580px;width:100%;margin:clamp(40px,9vh,130px) auto 20px}
 .dashEmpty .dashRow {padding:12px 0;border-top:1px solid var(--rule)}
-.dashEmpty strong {font:500 14px var(--mono)}
+.dashEmpty strong {font:500 14px var(--mono);overflow-wrap:anywhere;min-width:0}
 .dashEmpty span {color:var(--quiet)}
 .dashEmpty .dashRow button {margin-left:auto;color:var(--blue)}
 .dashEditing .dashCard {cursor:pointer}

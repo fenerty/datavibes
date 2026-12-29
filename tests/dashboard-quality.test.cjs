@@ -78,7 +78,7 @@ test("dashboard quality follows current Gold checks and stays out of the recipie
   // A second source can warn on the dashboard but be omitted from the export.
   await page.click("#dashEdit");
   await click("Add visualization",board);
-  await dialog.getByLabel("Gold table").selectOption("gold.weekly_miles");
+  await dialog.getByLabel("Dataset").selectOption("gold.weekly_miles");
   await dialog.getByLabel("Visualization").selectOption("counter");
   await click("Add visualization");
   await page.locator("#dashboard:not([aria-busy]) .dashQuality").waitFor();

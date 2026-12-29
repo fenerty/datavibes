@@ -109,6 +109,19 @@
           <figcaption>Each row of <code>gold.ride_log</code> represents one ride. If you build a chart from a monthly summary instead, counting rows counts months.</figcaption>
         </figure>
         </div>
+        <div class="step" id="direct-dashboard">
+          <h3>Count records straight from a file</h3>
+          <p>Starting in an empty workspace? Choose <strong>Dashboards → Import files</strong>. Pick a file and choose <strong>Import tables</strong>. The dashboard dialog opens with the first new table selected.</p>
+          <p>To follow along with the screenshots, use a fresh Cycling example. In the SQL editor’s catalog, expand <code>bronze</code>, hover over <code>rides_a</code> and use the arrow to open it in Catalog. Choose <strong>Create dashboard</strong>. For your own data, start from any imported table or saved view in Catalog.</p>
+          <figure>
+            <a href="images/direct-create.png" target="_blank" rel="noopener"><img src="images/direct-create.png" width="1360" height="850" loading="lazy" alt="Create dashboard with bronze.rides_a, Count rows and No grouping selected."></a>
+            <figcaption>Call it <strong>File check</strong>. Keep <strong>Count rows</strong> and <strong>No grouping</strong>, then choose <strong>Create dashboard</strong>. A file starts with a counter. Add a grouping only if you want those values on the chart.</figcaption>
+          </figure>
+          <figure>
+            <a href="images/direct-count.png" target="_blank" rel="noopener"><img src="images/direct-count.png" width="1360" height="850" loading="lazy" alt="Inspect data and SQL shows a count of three from the first Cycling file."></a>
+            <figcaption>Open <strong>&lt;/&gt;</strong> on <strong>Row count</strong>. The query counts three records from the first file alone. A count includes any repeated records. To share just that number, close the inspector and choose <strong>Export HTML → Review export</strong>. Check every included value before downloading.</figcaption>
+          </figure>
+        </div>
         <div class="step" id="dashboard-pages">
           <h3>Build a two-page report</h3>
           <p>Start a fresh exercise with one Gold row per ride. Put the totals and distance chart on <strong>Overview</strong> and the individual rides on <strong>Ride details</strong>. You can do every step with the dashboard controls.</p>
@@ -119,7 +132,7 @@
           </aside>
           <ol>
             <li>Choose <strong>Project → Open project</strong>. Select the starter, review it and choose the folder. Choose <strong>Open and run → Open project</strong>.</li>
-            <li>Choose <strong>Dashboards → Create dashboard</strong>. Name it <strong>Monthly rides</strong>. Check the <strong>Destination</strong> folder, use <strong>Sum of miles</strong>, group by <code>distance_band</code> and create the dashboard.</li>
+            <li>In <strong>Dashboards</strong>, choose <strong>Create dashboard</strong> beside <code>gold.ride_log</code>. Name it <strong>Monthly rides</strong>. Check the <strong>Destination</strong> folder, use <strong>Sum of miles</strong>, group by <code>distance_band</code> and create the dashboard.</li>
             <li>Choose <strong>Edit</strong>. Edit <strong>Distinct distance band</strong>, change Calculation to <strong>Count rows</strong> and name this counter <strong>Rides</strong>. There are two distance groups and five rides.</li>
             <li>Select <strong>+</strong> beside the page tabs. Type <strong>Ride details</strong> and press Enter. Return to <strong>Overview</strong>. Edit <strong>Average of miles</strong> and choose <strong>Move to page → Ride details</strong>. Repeat for <strong>Ride log records</strong>. Return to <strong>Overview</strong> after each move.</li>
             <li>On Overview, edit <strong>Rides</strong> and choose <strong>Earlier</strong>. Set the width of both remaining counters to <strong>Half</strong>.</li>
@@ -152,7 +165,7 @@
           <p>Choose <strong>&lt;/&gt;</strong> on <strong>Rides</strong>. The dashboard keeps all five rows of <code>gold.ride_log</code> in this tab’s memory. The <code>WHERE</code> clause selects three short rides. <code>count(*)</code> returns one row with the value <strong>3</strong>.</p>
           <figure>
             <a href="images/report-gold.png" target="_blank" rel="noopener"><img src="images/report-gold.png" width="1360" height="920" loading="lazy" alt="The Rides inspector shows five Gold rows before filtering and one query result with a count of three."></a>
-            <figcaption>The first dashboard query builds the table. Look for <strong>Reused Gold in memory</strong> when you filter it. <strong>Live Gold view</strong> means the dashboard ran the saved view directly, for example when the table was too large to keep.</figcaption>
+            <figcaption>The first dashboard query builds the table. Look for <strong>Reused in memory</strong> when you filter it. <strong>Live view</strong> means the dashboard ran the saved view directly, for example when the table was too large to keep.</figcaption>
           </figure>
           <p>Press Escape, then use <strong>&lt;/&gt;</strong> on the fixed chart. Its query has no <code>WHERE</code> clause. Close it and switch to <strong>Ride details</strong> to check all five records. Focus a page tab and use the arrow keys to switch pages. Return to Overview and choose <strong>Reset filters</strong>.</p>
         </div>
@@ -175,7 +188,7 @@
           </aside>
           <ol>
             <li>Choose <strong>Edit → Data</strong>. Set <strong>Start from</strong> to <code>gold.weather</code> and name the dataset <code>weather</code>. Keep the suggested SQL. Choose <strong>Run preview</strong>, check for 21 rows and choose <strong>Create dataset</strong>.</li>
-            <li>On <strong>Canvas</strong>, use <strong>Add visualization → Counter</strong> three times. Name the first <strong>Selected trips</strong> and sum <code>trips</code> from <code>gold.trips</code>. Name the second <strong>Rainfall total (mm)</strong> and sum <code>rain_mm</code> from <code>dataset.weather</code>. Repeat the first counter as <strong>All trips</strong>.</li>
+            <li>On <strong>Canvas</strong>, use <strong>Add visualization → Counter</strong> three times. Name the first <strong>Selected trips</strong> and sum <code>trips</code> from <code>gold.trips</code>. Name the second <strong>Rainfall total (mm)</strong> and sum <code>rain_mm</code> from <strong>weather (dashboard)</strong>. Repeat the first counter as <strong>All trips</strong>.</li>
             <li>Add a <strong>Bar</strong> called <strong>Trips by borough</strong>. Sum <code>trips</code> from <code>gold.trips</code>, group by <code>borough</code> and choose <strong>Full</strong> width.</li>
           </ol>
           <figure>
@@ -186,7 +199,7 @@
         <div class="step">
           <h3>Hold the full week fixed</h3>
           <ol>
-            <li>Choose <strong>Add filter</strong> on <code>gold.trips</code>. Select <strong>Multiple values</strong> and map <code>borough</code> to <code>district</code> on <code>dataset.weather</code>. Uncheck <strong>All trips</strong> and add the filter.</li>
+            <li>Choose <strong>Add filter</strong> on <code>gold.trips</code>. Select <strong>Multiple values</strong> and map <code>borough</code> to <code>district</code> on <strong>weather (dashboard)</strong>. Uncheck <strong>All trips</strong> and add the filter.</li>
             <li>Repeat with <strong>Date range</strong>. Map <code>pickup_date</code> to <code>observed_on</code>. Again uncheck <strong>All trips</strong>.</li>
           </ol>
           <figure>
@@ -1117,12 +1130,12 @@ ORDER BY ride_id</code></pre>
           <p>Use <strong>Remove chart</strong> beside the measure to clear the chart settings and return to the rows. The SQL stays intact.</p>
         </div>
         <div class="step" id="chart-to-dashboard">
-          <h3>Copy a Gold chart to a dashboard</h3>
+          <h3>Copy a query chart to a dashboard</h3>
           <p>Start in a fresh tab with the opening Cycling query, <strong>Did I ride 100 miles?</strong> Save it as <strong>Ride counting rules</strong>. Choose <strong>Run → Bar → Add to dashboard</strong>.</p>
           <p>Keep <strong>Create new dashboard</strong>. Name it <strong>Weekly review</strong>, set the widget title to <strong>Miles by counting rule</strong> and keep <strong>Sum</strong>. You can also choose an existing dashboard and page.</p>
           <figure>
             <a href="images/chart-copy.png" target="_blank" rel="noopener"><img src="images/chart-copy.png" width="1360" height="850" loading="lazy" alt="Add to dashboard shows Weekly review, the dataset name ride_counting_rules and the Sum aggregation."></a>
-            <figcaption>The dashboard groups all query rows by the first column. Repeated labels combine. Preview filters and sorting stay in the editor. Use one saved query over Gold views without parameters or temporary views.</figcaption>
+            <figcaption>The dashboard groups all query rows by the first column. Repeated labels combine. Preview filters and sorting stay in the editor. Use one saved query over project tables or views without parameters or temporary views.</figcaption>
           </figure>
           <p>Choose <strong>Add to dashboard</strong>. Compare the three results. Counting each ride ID once gives 91 miles. Counting every row gives 104, and counting each distance once gives 78.</p>
           <figure>

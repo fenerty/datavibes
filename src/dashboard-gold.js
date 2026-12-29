@@ -1,20 +1,21 @@
-import {isGoldView} from "./dashboard-source.js";
+import {isCatalogSource,isGoldView} from "./dashboard-source.js";
+import {relation} from "./transforms.js";
 // One worker owns one set of files and saved definitions. Never carry tables
 // across workers, or replace the live catalog used by SQL, Jobs and trials.
 const maxRows = 16384;
 const maxBytes = 16 * 1024 * 1024;
 const scalarType = /^(?:U?(?:TINYINT|SMALLINT|INTEGER|BIGINT|HUGEINT)|BOOLEAN|FLOAT|DOUBLE|DECIMAL\(\d+,\s*\d+\)|DATE|TIME|TIMESTAMP(?:_[SMN]S?)?|TIMESTAMP WITH TIME ZONE|INTERVAL|UUID|VARCHAR)$/;
 
-// The dashboard compiler always emits FROM "gold"."<name>" AS g. Offsets in
+// The dashboard compiler emits FROM "<schema>"."<name>" AS g. Offsets in
 // DuckDB's parse tree count UTF-8 bytes, even after a non-ASCII field name.
 // Never search and replace SQL text in labels, comments or filter literals.
 function sourceOf({sql, root, depends}, catalog) {
   const ref = root.from_table;
   if (root.type !== "SELECT_NODE" || ref?.type !== "BASE_TABLE" ||
-      ref.schema_name !== "gold" || ref.alias !== "g" || depends.length !== 1) return;
+      ref.catalog_name || ref.alias !== "g" || depends.length !== 1) return;
   const table = catalog.get(depends[0]);
-  if (!isGoldView(table) || table.name !== ref.table_name) return;
-  const source = '"gold"."' + table.name + '"';
+  if (!isCatalogSource(table) || table.layer !== ref.schema_name || table.name !== ref.table_name) return;
+  const source = relation(table);
   const offset = ref.query_location;
   if (!Number.isInteger(offset) || offset < 0) return;
   const bytes = new TextEncoder().encode(sql);
@@ -86,7 +87,7 @@ export function dashboardGold(catalog, query) {
     const table=catalog.get(key);
     if(!isGoldView(table)) return;
     // Use only the engine's catalog entry. No arbitrary SQL substitutions.
-    return resolve(key,{table,source:'"gold"."'+table.name.replaceAll('"','""')+'"',before:"SELECT * FROM ",after:""});
+    return resolve(key,{table,source:relation(table),before:"SELECT * FROM ",after:""});
   }
   function clear(keep) {
     let released=false;

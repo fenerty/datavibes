@@ -181,9 +181,9 @@ const notebook=createNotebook({runBatch,stop:()=>job?.close(),saveView:form.save
   importBook:doc=>objects.importBook(doc),checkpoint,
   rename:(book,name)=>objects.renameBook(book,name),changed:saving.changed});
 const openQuality=(key,column,rule)=>explorer.start(key,"quality",column,rule);
-const boards=dashboards(state,{table,install,runBatch,updateTabs:()=>objects.updateTabs(),queryBatch,openQuery,openQuality,show:deferred=>showPanel("dashboard",deferred),changed:saving.changed,draftChanged:saving.draftChanged,
+const boards=dashboards(state,{install,runBatch,updateTabs:()=>objects.updateTabs(),queryBatch,openQuery,openQuality,show:deferred=>showPanel("dashboard",deferred),changed:saving.changed,draftChanged:saving.draftChanged,
   checkpoint,beforeDelete:(type,item)=>versions.beforeDelete(type,item),openVersions,
-  destination:()=>objects.destination(),stop:()=>job?.close(),startPipeline:()=>$("pipeline").click(),saveProject:form.saveProject,snapshot});
+  destination:()=>objects.destination(),stop:()=>job?.close(),importFiles:form.importFiles,saveProject:form.saveProject,snapshot});
 const explorer=catalogNavigation({state,snapshot,identity,runBatch,
   openWorkflow(id,task){showPanel("jobs");jobs.openWorkflow(id,task);},
   openRun(id,index){showPanel("jobs");jobs.openRun(id,index);},drawCatalog,showPanel,openQuery,boards,busy:()=>!!job});
@@ -391,6 +391,7 @@ async function install(project,{
   fromCell=false,fromJob=false,definition,remembered,pipelineEdit
 }={}) {
   if (job) return;
+  const firstDashboardImport=imported && panel==="dashboard" && !state.catalog.length;
   if(imported && !replace) builder.checkImport();
   const replacingView=!replace && validate && focus && state.project.views.some(v=>keyOf(v)===focus);
   if (replacingView && !guidedSave) {
@@ -526,7 +527,10 @@ async function install(project,{
     drawCatalog();
   } else if (imported) {
     openQuery({title:"Query "+focus,target:focus,sql:queryOf(current()),layer:"silver"});
-    builder.start();
+    if (firstDashboardImport) {
+      showPanel("dashboard");
+      boards.create(focus);
+    } else builder.start();
   } else if (replace && project.demo && !expected) {
     state.drafts = demoQueries.map(d=>({...d,original:d.sql}));
     selectDraft(0,!window.localNotebook);
@@ -869,7 +873,7 @@ function showPanel(name,deferred=false,column,rule) {
       $("catalogTab-"+tab)?.focus();
     },
     profile:field=>runBatch(request=>runProfile(t,field,msg=>request(msg.sql)),"Profiling column…"),
-    createDashboard:()=>boards.create(keyOf(view)),
+    createDashboard:()=>boards.create(keyOf(t)),
     remove:()=>removeRelation(source,view),
     save:saveAnnotation,check:checkQuality,stop:()=>job?.close(),
     sample:sampleColumn=>{

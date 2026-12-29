@@ -3,6 +3,7 @@ module.exports = {
   branches: ["pipeline-pairs","pipeline-conditions","pipeline-dimensions","pipeline-branches","pipeline-compare","pipeline-path"],
   parsing: ["import-options","folder-fields"],
   pipeline: ["pipeline-schema","pipeline-source","pipeline-total","pipeline-mapping","pipeline-reconnect","pipeline-join","pipeline-grouped","pipeline-measures"],
+  direct: ["direct-create","direct-count"],
   transfer: ["chart-copy","chart-widget"],
   browser: ["sql-browser"],
   scope: ["query-schema","schema-history"],

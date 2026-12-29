@@ -80,9 +80,9 @@ Let a person drop monthly exports into one folder and update all related tables 
 
 ## Dashboards
 
-After saving Gold, let a person pick a table and start with a dashboard they can use immediately. Support more than one named dashboard. In Edit, provide field and calculation choices, counters, comparisons, trends, and detail tables. Keep the layout and source of each visualization visible. Allow inspection of the generated query and a path into the SQL editor. Make filters work across visualizations using the same table. Show scope, missing values, and display limits clearly.
+Let a person start a dashboard directly from a local file table or saved view, regardless of its schema. Keep the choice to share individual results separate from the choice to explore data locally. Support more than one named dashboard. In Edit, provide field and calculation choices, counters, comparisons, trends, and detail tables. Keep the layout and source of each visualization visible. Allow inspection of the generated query and a path into the SQL editor. Make filters work across visualizations using the same table. Show scope, missing values, and display limits clearly.
 
-Separate dataset authoring from layout on Data and Canvas. Let a beginner select a Gold view and preview the generated read-only query. Let an analyst refine the same query privately, share it across charts within this dashboard, and apply a checked change. Support two measures with units, pivot tables, scatterplots and plain text. Keep each preview bounded. Make missing pairs visible.
+Separate dataset authoring from layout on Data and Canvas. Let a beginner select a table or view and preview the generated read-only query. Let an analyst refine the same query privately, share it across charts within this dashboard, and apply a checked change. Support two measures with units, pivot tables, scatterplots and plain text. Keep each preview bounded. Make missing pairs visible.
 
 Let a date range or a set of exact values apply to different fields in different datasets. Show affected charts and fixed comparisons. Allow clearing one selection or all of them. Only keep defaults the author explicitly saves. Keep reviewed HTML exports independent of later interactive changes.
 
@@ -120,7 +120,7 @@ For independent scoring, freeze the submitted solution and test it against separ
 
 Let the author review and download one dashboard as an interactive, self-contained HTML snapshot. Let the recipient inspect and compare published chart values and switch between explicitly approved filtered views offline. Make the date and fixed scope clear. Keep detail rows and the underlying lakehouse out of the file. Start a new report on the active page. Let the author include charts from other pages and rename titles for sharing. Keep page names private. Remember which widgets respond to each saved restriction, even when the author later edits the dashboard. Show every value being shared, including optional views. Exporting never sends a file or grants access to the live project.
 
-Copy a saved Gold query chart into a new or existing dashboard. Explain grouping and aggregation before copying. Preserve the query, create an independently editable dataset, and keep preview rows, temporary filters and unsaved SQL out of the transfer.
+Copy a saved query chart over persistent local sources into a new or existing dashboard. Explain grouping and aggregation before copying. Preserve the query, create an independently editable dataset, and keep preview rows, temporary filters and unsaved SQL out of the transfer.
 
 Let the author choose immediate filtering or one Apply action for several changes. Keep the current charts and applied choices visible until Apply. Show the differences, allow Cancel, and keep pending choices out of saves and exports. Restore saved defaults separately from clearing filters. Retain missing selections across refresh to avoid silently widening the result.
 

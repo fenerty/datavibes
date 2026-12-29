@@ -165,7 +165,7 @@ test("one rides project from overlapping files through failed quality, repair, f
   await click("workspaceNav");
   await click("createObject");
   await button(page.locator("#objectBrowser"),"Dashboard").click();
-  await dialog().getByLabel("Gold table").selectOption("gold.ride_log");
+  await dialog().getByLabel("Table or view").selectOption("gold.ride_log");
   await dialog().getByLabel("Dashboard name").fill("Mileage report");
   await dialog().getByLabel("Group by").selectOption("distance_band");
   await command("Create dashboard");

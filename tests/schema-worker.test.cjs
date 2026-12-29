@@ -272,16 +272,60 @@ test("folder row reconciliation, additions and conflicts stay scoped to the qual
   await assert.rejects(start({...project,sources:[left,conflicting]}),/Conflicting records.*returns\.orders/);
 });
 
-test("an input in Gold remains a table and cannot replace a saved dashboard view",async t=>{
+test("a Gold file is a dashboard table without becoming a named Pipeline preview",async t=>{
   const start=await runner(t);
   const {request,catalog}=await start({sources:[{...input,layer:"gold"},{...input,layer:"silver"}],
     views:[{layer:"gold",name:"report",sql:"SELECT * FROM gold.orders"}]});
   assert.deepEqual(catalog.map(t=>t.kind),["table","table","view"]);
   const sql="SELECT * FROM gold.orders";
   assert.deepEqual((await request({op:"run",sql})).rows,[["001","25"],["002","40"]]);
-  await request({op:"dashboard",sql:'SELECT count(*) FROM "gold"."report" AS g'});
-  // The dashboard request retries after clearing the cached report.
-  for (const op of ["dashboardDataset","dashboard"])
-    await assert.rejects(request({op,sql}),/saved Gold views/);
+  for (const source of ["report","orders"]) {
+    const result=await request({op:"dashboard",sql:'SELECT count(*) FROM "gold"."'+source+'" AS g'});
+    assert.deepEqual(result.materialization,{mode:"built",rows:2});
+    assert.deepEqual(result.depends,["gold."+source]);
+  }
+  assert.deepEqual((await request({op:"dashboardDataset",sql})).depends,["gold.orders"]);
   await assert.rejects(request({op:"reuse",key:"gold.orders",enabled:true}),/saved Gold view/);
+  await assert.rejects(request({op:"goldPreview",key:"gold.orders"}),/saved Gold view/);
+});
+
+test("dashboard reuse keeps qualified file and view identities, scope, and volatility",async t=>{
+  const start=await runner(t);
+  const {request}=await start({schemas:[...registry,"dataset"],sources:[sales,returns,input],views:[
+    {layer:"select",name:"orders",sql:"SELECT id FROM sales.orders WHERE price=25"},
+    {layer:"dataset",name:"orders",sql:'SELECT id FROM "select".orders WHERE false'},
+    {layer:"sales",name:"clock",sql:"SELECT current_timestamp AS t"},
+    {layer:"sales",name:"report",sql:"SELECT * FROM sales.clock"}
+  ]});
+  const dash=(layer,name="orders")=>request({op:"dashboard",
+    sql:`SELECT count(*) AS "café", '🚲 "sales"."orders" AS g' FROM "${layer}"."${name}" AS g`});
+  for (const name of ["clock","report"])
+    assert.deepEqual((await dash("sales",name)).materialization,{mode:"live"});
+  for (const [layer,rows] of [["sales",2],["returns",1],["select",1],["dataset",0]]) {
+    const result=await dash(layer);
+    assert.deepEqual(result.materialization,{mode:"built",rows});
+    assert.deepEqual(result.rows,[[rows,'🚲 "sales"."orders" AS g']]);
+    assert.deepEqual(result.depends,[layer+".orders"]);
+    assert.deepEqual((await dash(layer)).materialization,{mode:"reused",rows});
+  }
+  // The same four slots are shared across all schemas. A fifth source stays live.
+  assert.deepEqual((await dash("bronze")).materialization,{mode:"live"});
+  const sql='SELECT g.id, r.reason FROM "sales"."orders" AS g JOIN "returns"."orders" r USING(id)';
+  const result=await request({op:"dashboard",sql});
+  assert.deepEqual(result.rows,[["002","late"]]);
+  assert.deepEqual(result.materialization,{mode:"live"});
+  const meta=await request({op:"dashboardDataset",sql,checkRows:true});
+  assert.deepEqual(meta.depends.sort(),["returns.orders","sales.orders"]);
+  assert.deepEqual(meta.columns,[["id","VARCHAR"],["reason","VARCHAR"]]);
+  assert.deepEqual((await request({op:"dashboardDataset",sql:"SELECT * FROM dataset.orders"})).depends,["dataset.orders"]);
+  await assert.rejects(request({op:"dashboardDataset",sql:"SELECT * FROM sales.not_here"}),/sales\.not_here is not in the catalog/);
+  await request({op:"sessionView",sql,name:"pending"});
+  await assert.rejects(request({op:"dashboardDataset",sql:"SELECT * FROM session.pending"}),/Dashboard datasets cannot use session/);
+  for (const op of ["dashboard","dashboardDataset"]) {
+    for (const ref of ["session.pending","python.result","temp.main.dv_gold_0","read_csv('private.csv')","orders"])
+      await assert.rejects(request({op,sql:"SELECT * FROM "+ref,interactive:true,querySchema:"sales"}),/session|python|catalog|disabled/i);
+    await assert.rejects(request({op,sql:"SELECT count(*) FROM range(10)"}),/catalog table or saved view/);
+    await assert.rejects(request({op,sql:"SELECT :id FROM sales.orders",parameters:[{name:"id",type:"text",value:"test"}]}));
+    await assert.rejects(request({op,sql:"SELECT $1 FROM sales.orders"}),/parameters/);
+  }
 });

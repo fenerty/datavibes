@@ -23,7 +23,7 @@ async function captureImpact({page,shot,open}) {
   await page.click("#workspaceNav");
   await page.click("#createObject");
   await button(page.locator("#objectBrowser"),"Dashboard").click();
-  await dialog.getByLabel("Gold table").selectOption("gold.weekly_miles");
+  await dialog.getByLabel("Table or view").selectOption("gold.weekly_miles");
   await dialog.getByLabel("Dashboard name").fill("Weekly totals");
   await dialog.getByLabel("Start with").selectOption("empty");
   await button(dialog,"Create dashboard").click();

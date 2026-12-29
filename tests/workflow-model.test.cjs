@@ -2,7 +2,8 @@ const test=require("node:test");
 const assert=require("node:assert/strict");
 const {randomUUID}=require("node:crypto");
 const {workflowOrder,readWorkflow,readWorkflows,workflowSources,workflowInputs,workflowRevision}=require("../src/workflow-model.js");
-const {versionItems,readArchive,describeSource}=require("../src/version-source.js");
+const {versionItems,readArchive,describeSource,dependencies}=require("../src/version-source.js");
+const {widget}=require("../src/dashboard-presets.js");
 const {gitFiles,gitChanges}=require("../src/git-files.js");
 const {objectIdentity}=require("../src/identity.js");
 const {readJobs}=require("../src/job-model.js");
@@ -57,6 +58,35 @@ test("only jobs using extended Run if conditions require version 22",()=>{
   }
   next.condition="allFailed";
   assert.equal(recipe(project,catalog).version,1);
+});
+
+test("dashboard source versions and pins distinguish a catalog table from private SQL of the same name",async()=>{
+  const identity=objectIdentity();
+  const file={layer:"dataset",kind:"table",name:"sales",columns:[["id","INTEGER"]]};
+  const other={...file,layer:"retail"};
+  const catalog=[file,other];
+  const dataset={name:"sales",sql:"SELECT id FROM retail.sales",columns:file.columns,depends:["retail.sales"]};
+  const source="catalog:dataset.sales";
+  const board={name:"Sales",source,datasets:[dataset],widgets:[widget({...file,layer:"catalog:dataset"},"counter")],
+    filters:[],exportSettings:{title:"PRIVATE",widgets:[{index:0,title:"Total"}],driver:null,groups:[],filters:[]}};
+  const items=()=>versionItems({drafts:[],boards:{items:[board]}},identity);
+  const snapshots=JSON.stringify({format:"datavibes-source-v1",items:items()});
+  assert.doesNotMatch(snapshots,/PRIVATE|exportSettings/);
+  const saved=readArchive(snapshots);
+  assert.deepEqual(dependencies(saved[0],catalog),["dataset.sales","retail.sales"]);
+  assert.throws(()=>dependencies(saved[0],[other]),/dataset\.sales/);
+  const sources=items=>workflowSources({project:{},catalog,items});
+  const task=pinned((await sources(saved))[0]);
+  const workflow=job([task]);
+  assert.deepEqual(workflowInputs(workflow,await sources(items())),[]);
+  board.widgets[0].source="dataset.sales";
+  const switched=await sources(items());
+  assert.throws(()=>workflowInputs(workflow,switched),/changed/);
+  board.widgets[0].source=source;
+  dataset.depends=["dataset.sales"];
+  dataset.sql="SELECT id FROM dataset.sales";
+  const changed=await sources(items());
+  assert.throws(()=>workflowInputs(workflow,changed),/changed/);
 });
 
 test("only bounded immutable references can be stored in task definitions",()=>{

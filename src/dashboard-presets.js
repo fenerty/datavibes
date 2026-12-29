@@ -1,4 +1,5 @@
 import { numeric } from "./dashboard-sql.js";
+import {relationKind} from "./schemas.js";
 import { keyOf } from "./project.js";
 
 export const kinds=[["counter","Counter"],["bar","Bar"],["line","Line"],["table","Table"],
@@ -13,8 +14,8 @@ export const operations=[["count","Count rows"],["distinct","Count distinct"],["
 export const colors=[["blue","Blue"],["teal","Teal"],["purple","Purple"],["orange","Orange"],["rose","Rose"]];
 export const labelOf=value=>value.replaceAll("_"," ").replace(/^./,c=>c.toUpperCase());
 export const dateType=type=>/^(DATE|TIMESTAMP)/.test(type);
-export function describeMetric({op,measure,secondMeasure,source}) {
-  if (op==="count") return source?.startsWith("dataset.")?"Dataset rows":"Gold rows";
+export function describeMetric({op,measure,secondMeasure}) {
+  if (op==="count") return "Row count";
   const field=measure.replaceAll("_"," ");
   if (op==="distinct") return "Distinct "+field;
   return operations.find(([id])=>op===id)[1]+" of "+field+(secondMeasure?" and "+secondMeasure.replaceAll("_"," "):"");
@@ -63,7 +64,7 @@ export function suggested(table,name,measure,group) {
   }
   const counters=widgets.filter(w=>w.kind==="counter");
   if (counters.length<3) for (const w of counters) w.width=counters.length===1?"full":"half";
-  widgets.push(widget(table,"table",{group}));
+  if (relationKind(table)!=="table") widgets.push(widget(table,"table",{group}));
   return {name,source,widgets,filters};
 }
 

@@ -111,9 +111,10 @@ test("validate positions, limits and allowlisted settings with empty or full boa
   for (const invalid of [null, {}, {active:0,items:[]}, {...boards,active:2}, {...boards,active:-1},
     {...boards,active:0.5}, {...boards,items:Array(13).fill(board)}])
     assert.throws(() => readBoards(invalid), /dashboard/);
-  for (const change of [{name:" "},{name:"x".repeat(81)},{name:"a\nb"},{source:"silver.sales"},
+  for (const change of [{name:" "},{name:"x".repeat(81)},{name:"a\nb"},{source:"session.sales"},
+    {source:"catalog:sales.orders"},{source:"catalog:dataset.INVALID"},{source:"dataset.missing"},
     {widgets:null},{widgets:Array(17).fill(widget)},{filters:Array(5).fill(board.filters[0])},
-    {filters:[{source,column:""}]},{filters:[{source:"bronze.orders",column:"id"}]}])
+    {filters:[{source,column:""}]},{filters:[{source:"python.orders",column:"id"}]}])
     assert.throws(() => readBoards({active:0,items:[{...board,...change}]}), /dashboard/);
   for (const change of [{title:""},{title:"x".repeat(121)},{kind:"html"},{measure:"\0"},{measure:null},
     {group:null},{source:"gold.sales.extra"},{source:"gold.INVALID"},{op:"median"},{sort:"random"},
@@ -153,6 +154,30 @@ test("a dashboard without saved exports requires version 4, a workspace and ever
     assert.throws(() => readProject(doc));
   }
   assert.throws(() => readWorkspace({...workspace, boards:undefined}), /workspace/);
+});
+
+test("only dashboard bindings outside saved Gold views require the wider source contract", () => {
+  const input="bronze.orders";
+  const doc=recipe(project,catalog,workspace);
+  for(const change of [
+    b=>b.source=input,
+    b=>b.widgets[2].source=input,
+    b=>b.filters[0].source=input,
+    b=>b.filters[1].mappings=[{source:input,column:"id"}],
+    b=>b.datasets=[{name:"ids",sql:"SELECT id FROM bronze.orders",columns:[["id","VARCHAR"]],depends:[input]}]
+  ]) {
+    const edited=structuredClone(workspace);
+    const first=edited.boards.items[0];
+    change(first);
+    const saved=recipe(project,catalog,edited);
+    assert.equal(saved.version,26);
+    assert.deepEqual(readProject(saved),saved);
+    assert.deepEqual(saved.workspace,edited);
+    validateBoards(saved.workspace.boards,catalog);
+    assert.throws(()=>readProject({...doc,workspace:edited}));
+    assert.throws(()=>readProject({...saved,inputs:[]}),/bronze\.orders/);
+    assert.throws(()=>validateBoards(edited.boards,catalog.slice(1)),/bronze\.orders/);
+  }
 });
 
 test("preserve folder rules and the legacy formats when omitting dashboard settings", () => {

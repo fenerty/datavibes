@@ -335,10 +335,12 @@ test("the real offline worker handles saved batches, notebook reads and monthly 
   t.after(()=>folder.remove());
   const file=path.join(folder.path,"rides.csv");
   fs.writeFileSync(file,"id,miles\n001,30\n002,25\n003,13\n004,10\n005,13\n");
-  const {data,diagnostics,query,scan,audit}=await fixture();
+  const {data,diagnostics,query,scan,audit,report}=await fixture();
   const {project}=data;
+  project.schemas=["bronze","silver","gold","dataset"];
+  project.views.push({layer:"dataset",name:"rides",sql:"SELECT id FROM bronze.rides"});
   diagnostics.condition="done";
-  await withSession({sources:[{...project.sources[0],path:file}],views:project.views},async({catalog,request})=>{
+  await withSession({sources:[{...project.sources[0],path:file}],views:project.views,schemas:project.schemas},async({catalog,request})=>{
     data.catalog=catalog;
     data.request=async msg=>{
       data.calls.push(msg);
@@ -377,5 +379,20 @@ test("the real offline worker handles saved batches, notebook reads and monthly 
     assert.equal(failed.byKind("query").status,"failed");
     assert.deepEqual(failed.byKind("query").reads,[]);
     assert(!data.calls.some(msg=>msg.op==="run" && msg.sql.includes("SELECT 22")));
+
+    // A dashboard may use the real dataset.rides and a private dataset
+    // named rides in two different widgets. Evidence follows executed SQL.
+    const board=data.items.find(item=>item.type==="Dashboard").source;
+    const parsed=await request({op:"dashboardDataset",sql:"SELECT id FROM bronze.rides"});
+    board.datasets=[{name:"rides",...parsed}];
+    board.widgets[0].source="catalog:dataset.rides";
+    board.widgets.push({...board.widgets[0],source:"dataset.rides"});
+    data.parameters=[];
+    data.workflow.tasks=[{...report,after:[],revision:(await workflowSources(data)).find(s=>s.kind==="dashboard").revision}];
+    const chart=await data.run();
+    assert.equal(chart.ok,true);
+    assert.deepEqual(chart.byKind("dashboard").reads,["dataset.rides","bronze.rides"]);
+    assert.deepEqual(chart.byKind("dashboard").dependsOn,chart.byKind("dashboard").reads);
+    assert.doesNotMatch(JSON.stringify(chart.row),/catalog:dataset|SELECT/);
   });
 });
