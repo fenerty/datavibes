@@ -1,3 +1,4 @@
+import {isGoldView} from "./dashboard-source.js";
 import {action,button,dismiss,field,grid,modal,node,select,textbox} from "./ui.js";
 import {datasetKey,readDatasets,bindings} from "./dashboard-data.js";
 import {validateBoards} from "./dashboard-model.js";
@@ -8,7 +9,7 @@ import {keyOf,queryOf} from "./project.js";
 const drafts=new WeakMap();
 export const hasDatasetDraft=board=>drafts.has(board);
 export function editDatasets(container,board,catalog,{runBatch,stop,apply,preferred,draftChanged}){
-  const tables=catalog.filter(t=>t.layer==="gold");
+  const tables=catalog.filter(isGoldView);
   const items=board.datasets || [];
   const nav=node("nav"),body=node("div",null,"dvQuery");
   container.replaceChildren(nav,body);

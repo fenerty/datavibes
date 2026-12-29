@@ -37,7 +37,7 @@ test("local preview follows the selected file, preserves editable aliases and im
   await cells.first().waitFor();
   assert.deepEqual(await cells.allTextContents(),["001",html,"002","PRIVATE_ROW"]);
   assert.equal(await dialog.locator("img").count(),0);
-  await dialog.getByLabel(/first\.csv/).fill("orders");
+  await dialog.getByLabel(/first\.csv →/).fill("orders");
   await button("Schema").click();
   assert.deepEqual(await cells.allTextContents(),["id","VARCHAR","memo","VARCHAR"]);
   await button("second.csv").press("Enter");
@@ -48,15 +48,15 @@ test("local preview follows the selected file, preserves editable aliases and im
   assert.equal(await cells.count(),20);
   assert.equal(await cells.last().textContent(),"9");
   assert.match(await dialog.innerText(),/First 10 rows · 2 columns/);
-  assert.equal(await dialog.getByLabel(/first\.csv/).inputValue(),"orders");
-  await dialog.getByLabel(/second\.csv/).fill("orders");
-  await button("Import to Bronze").click();
+  assert.equal(await dialog.getByLabel(/first\.csv →/).inputValue(),"orders");
+  await dialog.getByLabel(/second\.csv →/).fill("orders");
+  await button("Import tables").click();
   await dialog.locator("#error",{hasText:"already in use"}).waitFor();
-  assert.equal(await dialog.getByLabel(/second\.csv/).getAttribute("aria-invalid"),"true");
+  assert.equal(await dialog.getByLabel(/second\.csv →/).getAttribute("aria-invalid"),"true");
   assert.match(await page.locator("#results").innerText(),/91/);
-  await dialog.getByLabel(/second\.csv/).fill("items");
+  await dialog.getByLabel(/second\.csv →/).fill("items");
   assert.equal(await dialog.locator("[aria-invalid]").count(),0);
-  await button("Import to Bronze").click();
+  await button("Import tables").click();
   await dialog.waitFor({state:"hidden"});
   await page.locator("#next:enabled").waitFor();
   assert.match(await page.inputValue("#sql"),/orders/);
@@ -81,7 +81,7 @@ test("Parquet retains types, failed files and cancelled previews leave the curre
   await files.setInputFiles(csv("empty.csv",""));
   await dialog.locator(".import-preview .warning").waitFor();
   assert.equal(await cells.count(),0);
-  await button("Import to Bronze").click();
+  await button("Import tables").click();
   await dialog.locator("#error",{hasText:"empty"}).waitFor();
   const wide=csv("x".repeat(158)+".csv",Array.from({length:151},(_,i)=>"column_"+i).join(",")+"\n"+"a,".repeat(150)+"b\n");
   await files.setInputFiles([wide,parquet]);
@@ -103,7 +103,7 @@ test("Parquet retains types, failed files and cancelled previews leave the curre
   });
   await cells.first().waitFor();
   assert.deepEqual(await cells.allTextContents(),["002","PRIVATE_ROW"]);
-  assert.equal(await dialog.getByLabel(/dropped\.csv/).inputValue(),"dropped");
+  assert.equal(await dialog.getByLabel(/dropped\.csv →/).inputValue(),"dropped");
   await button("Cancel").click();
   assert.equal(await dialog.isVisible(),false);
   assert.deepEqual(await page.evaluate(async()=>[localStorage.length,sessionStorage.length,(await indexedDB.databases()).length]),[0,0,0]);

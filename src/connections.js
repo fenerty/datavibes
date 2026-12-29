@@ -1,5 +1,6 @@
 import { $, action, button, dialogSignal, modal, node, picker, problem } from "./ui.js";
 import { folderPicker, listFiles } from "./folder-picker.js";
+import { sourceKey, sourceLayer } from "./schemas.js";
 
 // A path under a shared domain cannot isolate IndexedDB or file capabilities.
 export const isolated=window.top===window && !(window.localJobs || window.localNotebook) && [
@@ -8,8 +9,12 @@ export const isolated=window.top===window && !(window.localJobs || window.localN
 const reusable=isolated && typeof window.showOpenFilePicker==="function";
 const read={mode:"read"};
 
+// Only bronze may use the original short key. Keeping it stable avoids
+// prompting again on unchanged folders, including after a project upgrade.
+const linkId=source=>sourceLayer(source)==="bronze"?source.name:sourceKey(source);
+
 export async function manifestKey(sources) {
-  const manifests=sources.filter(s=>s.pattern).map(s=>[s.name,s.manifest.map(f=>[f.name,f.hash])]);
+  const manifests=sources.filter(s=>s.pattern).map(s=>[linkId(s),s.manifest.map(f=>[f.name,f.hash])]);
   const bytes=new TextEncoder().encode(JSON.stringify(manifests));
   const digest=await crypto.subtle.digest("SHA-256",bytes);
   return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
@@ -21,10 +26,12 @@ export function bindings(project,links) {
   if (!isolated || !links || project.demo) return null;
   const folder=project.folder?.handle===links.folder?links.folder:null;
   const files=[];
+  const byTable=new Map(links.files.map(t=>[sourceKey(t),t]));
   for (const source of project.sources) {
     if (source.pattern) continue;
-    const link=links.files.find(t=>t.name===source.name && t.file===source.file);
-    if (link) files.push({name:source.name,handle:link.handle,size:link.file.size,lastModified:link.file.lastModified});
+    const link=byTable.get(sourceKey(source));
+    if (link && link.file===source.file) files.push({layer:source.layer,name:source.name,
+      handle:link.handle,size:link.file.size,lastModified:link.file.lastModified});
   }
   if (!folder && !files.length) return null;
   return {folder,files,...(folder?{fingerprint:project.folder.fingerprint}:{})};
@@ -48,6 +55,7 @@ export function connectionSettings(project,existing) {
   enabled.checked=!!existing;
   const options=node("div",null,"link-options");
   const files=[];
+  const linked=new Map(existing?.files.map(t=>[sourceKey(t),t]));
   const folder=project.folder?.handle || null;
   const available=!!folder || (reusable && project.sources.some(s=>!s.pattern));
   const label=node("label",null,"recent-check");
@@ -67,9 +75,11 @@ export function connectionSettings(project,existing) {
     choice.append(include,"Link folder · "+folder.name);
     options.append(choice);
   } else if (folder) options.append(node("div","Folder · "+folder.name,"link-source"));
-  for (const {name,file,format,pattern} of project.sources) {
-    if (pattern) continue;
-    const entry={name,file,handle:existing?.files.find(t=>t.name===name && t.file===file)?.handle};
+  for (const source of project.sources) {
+    if (source.pattern) continue;
+    const {layer,name,file,format}=source, key=sourceKey(source);
+    const old=linked.get(key);
+    const entry={layer,name,file,handle:old?.file===file?old?.handle:undefined};
     files.push(entry);
     const row=node("div",null,"link-source");
     const link=button(entry.handle?"Linked":"Link file",async()=>{
@@ -81,7 +91,7 @@ export function connectionSettings(project,existing) {
         if (signal.aborted) return;
         const next=chosen.file;
         if (next.name!==file.name || next.size!==file.size || next.lastModified!==file.lastModified)
-          throw Error("Choose the same, unmodified file as bronze."+name+". Open a project to replace an input.");
+          throw Error("Choose the same, unmodified file as "+key+". Open a project to replace an input.");
         entry.handle=chosen.handle;
         link.textContent="Linked";
         link.disabled=true;
@@ -90,8 +100,8 @@ export function connectionSettings(project,existing) {
       finally {entry.busy=false;link.disabled=!!entry.handle;}
     });
     link.disabled=!!entry.handle || !reusable;
-    const desc=node("span","bronze."+name+" · "+file.name);
-    desc.id="link-"+name;
+    const desc=node("span",key+" · "+file.name);
+    desc.id="link-"+linkId(source);
     link.setAttribute("aria-describedby",desc.id);
     row.append(desc,reusable?link:node("small","Choose again on open"));
     options.append(row);
@@ -103,8 +113,8 @@ export function connectionSettings(project,existing) {
     if (files.some(item=>item.busy)) throw Error("Wait for the file to finish loading.");
     const unlinked=files.find(item=>!item.handle);
     if (reusable && unlinked && !existing) {
-      $("link-"+unlinked.name).nextElementSibling.focus();
-      throw Error("Link the file for bronze."+unlinked.name+" or turn off Remember data connections.");
+      $("link-"+linkId(unlinked)).nextElementSibling.focus();
+      throw Error("Link the file for "+sourceKey(unlinked)+" or turn off Remember data connections.");
     }
     return {folder:include.checked?folder:null,files:files.filter(t=>t.handle)};
   }};
@@ -114,6 +124,7 @@ export function connectionSettings(project,existing) {
 // startup only queries permissions. Never fall back to a similar filename.
 export async function inspectConnections(spec,connections,signal) {
   const known=isolated?connections:null;
+  const linked=new Map(known?.files.map(t=>[sourceKey(t),t]));
   const inputs=[];
   let directory;
   for (const input of spec.inputs) {
@@ -121,7 +132,7 @@ export async function inspectConnections(spec,connections,signal) {
       directory??={handle:known?.folder};
       continue;
     }
-    const link=known?.files.find(t=>t.name===input.name);
+    const link=linked.get(sourceKey(input));
     const row={input,handle:link?.handle,link};
     inputs.push(row);
     if (!link) continue;
@@ -170,7 +181,7 @@ export function repairConnections(spec,selection,open,back,message) {
       directory.prompt=false;
       summary.textContent="Selected folder · "+binding.name;
     });
-    const summary=node("div",directory.files?"Connected · "+(directory.handle?.name || directory.name):"Reconnect the folder for "+spec.inputs.filter(t=>t.pattern).map(t=>t.pattern).join(", "));
+    const summary=node("div",directory.files?"Connected · "+(directory.handle?.name || directory.name):"Reconnect the folder for "+spec.inputs.filter(t=>t.pattern).map(t=>sourceKey(t)+" · "+t.pattern).join(", "));
     box.append(summary,choose.root);
     if (directory.prompt) {
       grant=button("Allow folder access",async()=>{
@@ -180,10 +191,10 @@ export function repairConnections(spec,selection,open,back,message) {
     }
   }
   for (const row of inputs) {
-    const {name,format}=row.input;
+    const {format}=row.input;
     const group=node("div",null,"link-source");
     const label=node("span");
-    const render=()=>label.textContent="bronze."+name+" · "+(row.file?
+    const render=()=>label.textContent=sourceKey(row.input)+" · "+(row.file?
       (row.changed?"File changed · ":"")+row.file.name:"Choose a "+format.toUpperCase()+" file");
     const set=(file,handle)=>{
       if (signal.aborted) return;
@@ -231,7 +242,7 @@ export function repairConnections(spec,selection,open,back,message) {
     if (row.prompt) group.append(grant);
     if (reusable && row.handle) group.append(button("Choose file",()=>load(()=>pickFile(format))));
     else group.append(once);
-    label.id="input-"+name;
+    label.id="input-"+linkId(row.input);
     for (const control of group.querySelectorAll("button,input")) control.setAttribute("aria-describedby",label.id);
     render();
     box.append(group);
@@ -248,8 +259,8 @@ export function repairConnections(spec,selection,open,back,message) {
     }
     const missing=inputs.find(row=>!row.file);
     if (missing) {
-      $("input-"+missing.input.name).nextElementSibling.focus();
-      throw Error("Reconnect bronze."+missing.input.name+" to open this workspace.");
+      $("input-"+linkId(missing.input)).nextElementSibling.focus();
+      throw Error("Reconnect "+sourceKey(missing.input)+" to open this workspace.");
     }
     return open();
   },"accent");

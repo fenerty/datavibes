@@ -46,7 +46,7 @@ test("group direct children by rule, skipping hidden, temporary and export files
 test("each table needs a valid name, an input and exclusive ownership of matching files", () => {
   const files = [file("rides.csv")];
   const all = {...rides, name:"all", pattern:"*.csv"};
-  assert.throws(() => matchFiles(files, []), /Bronze tables/);
+  assert.throws(() => matchFiles(files, []), /tables for the folder/);
   assert.throws(() => matchFiles(files, [rides, rides]), /second bronze\.rides/);
   for (const name of ["", "Rides", "x.x", "1a", "bad name", "x".repeat(64)])
     assert.throws(() => matchFiles(files, [{...rides,name}]), /table name/);
@@ -66,8 +66,25 @@ test("preflight caps the full selection and matched bytes before reading any inp
   const copies = Array.from({length:129}, (_,i) => file("rides"+i+".csv"));
   assert.throws(() => matchFiles(copies, [rides]), /128 files/);
   assert.throws(() => matchFiles(Array(10001).fill(large), [rides]), /10,000/);
-  assert.throws(() => matchFiles([large], Array(33).fill(rides)), /32 Bronze tables/);
+  assert.throws(() => matchFiles([large], Array(33).fill(rides)), /32 tables/);
   assert.equal(reads, 0);
+});
+
+test("folder rules and previous snapshots belong to one qualified table", async () => {
+  const bronze = {name:"orders",format:"csv",pattern:"shop-*.csv"};
+  const web = {...bronze,layer:"web",pattern:"web-*.csv"};
+  const files = [file("shop-01.csv"),file("web-01.csv")];
+  assert.throws(()=>matchFiles(files,[bronze,{...web,layer:"bronze"}]),/second bronze\.orders/);
+  assert.throws(()=>matchFiles(files,[bronze,{...web,pattern:"*.csv"}]),/bronze\.orders and web\.orders/);
+  for (const layer of ["session","python","invalid.name",null])
+    assert.throws(()=>matchFiles(files,[{...web,layer}]),/schema/);
+  const first = await scanFiles(files,[bronze,web]);
+  const [a,b] = await scanFiles([file("shop-01.csv","id\n2\n"),files[1]],
+    [web,{...bronze,layer:"bronze"}],first);
+  assert.deepEqual([a.layer,b.layer],["web","bronze"]);
+  assert.deepEqual([a.manifest[0].change,b.manifest[0].change],["unchanged","changed"]);
+  const [moved] = await scanFiles(files,[{...web,layer:"sales"}],first);
+  assert.equal(moved.manifest[0].change,"added");
 });
 
 test("snapshot files are independent and identical bytes count once per alias", async () => {

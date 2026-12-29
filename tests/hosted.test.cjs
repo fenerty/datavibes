@@ -41,7 +41,7 @@ async function checkSession(t,offline) {
   await page.locator("#content input[type=file]").setInputFiles({
     name:"weekly.csv",mimeType:"text/csv",buffer:Buffer.from("ride,miles\nA001,17\nA002,25\n")
   });
-  await command("Import to Bronze");
+  await command("Import tables");
   await page.locator("#results").getByText("A001",{exact:true}).waitFor();
   await page.fill("#sql","SELECT sum(miles::INTEGER) AS total FROM bronze.weekly");
   await page.click("#run");

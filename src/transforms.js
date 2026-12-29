@@ -54,7 +54,7 @@ export function silverSQL(tables, options) {
   const seen = new Set();
   const combined = tables.map(table => {
     const current = schema(table);
-    if (table.layer === "gold") throw Error("Choose Bronze or Silver inputs for this check.");
+    if (table.layer === "gold" && table.kind!=="table") throw Error("Choose Bronze or Silver inputs for this check.");
     const source = table.layer + "." + table.name;
     if (seen.has(source)) throw Error("Select each table only once.");
     seen.add(source);

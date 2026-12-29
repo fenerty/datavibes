@@ -46,5 +46,27 @@ async function captureSchemas({page,shot,open}) {
   await shot("schema-replace");
   await command("Replace view");
   await dialog.waitFor({state:"hidden"});
+  // Reuse the downloadable practice files for a pair of local schemas.
+  await open();
+  await page.click("#import");
+  const {practiceFiles}=require("./capture-folder.cjs");
+  const months=["january","february"];
+  await dialog.locator("input[type=file]").setInputFiles(months.map((_,i)=>{
+    const name="rides-0"+(i+1)+".csv";
+    return {name,mimeType:"text/csv",buffer:Buffer.from(practiceFiles[name])};
+  }));
+  for(const [i,month] of months.entries()){
+    const row=dialog.locator(".import-files-row").nth(i);
+    await row.getByRole("combobox").selectOption("");
+    await dialog.getByLabel("Schema name").fill(month);
+    await command("Create");
+    await row.getByRole("textbox").fill("rides");
+  }
+  await dialog.locator(".import-preview tbody td").filter({hasText:"005"}).waitFor();
+  await shot("schema-files",dialog);
+  await command("Import tables");
+  await dialog.waitFor({state:"hidden"});
+  await page.locator("#next:enabled").waitFor();
+  for(const month of months)await page.locator('[data-schema="'+month+'"]').getByText("rides",{exact:true}).first().waitFor({state:"attached"});
 }
 module.exports={captureSchemas};

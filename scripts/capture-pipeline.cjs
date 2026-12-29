@@ -45,7 +45,7 @@ async function capturePipeline({page,shot,open}) {
     ["ride_id","VARCHAR","miles","VARCHAR","route","VARCHAR"]);
   await shot("pipeline-schema",dialog);
   await page.setViewportSize({width:1360,height:940});
-  await command("Import to Bronze");
+  await command("Import tables");
   await ready();
   assert.equal(await rows.count(),3);
   await page.click("#appendAll");
@@ -113,7 +113,7 @@ async function capturePipeline({page,shot,open}) {
   }
 
   await choose(["sales.csv","refunds.csv"]);
-  await command("Import to Bronze");
+  await command("Import tables");
   await ready();
   await setting("Source table").selectOption("bronze.sales");
   await setting("Combine tables").selectOption("left");

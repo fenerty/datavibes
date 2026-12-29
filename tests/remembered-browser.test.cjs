@@ -92,7 +92,7 @@ async function importLedger(page) {
     input.files=transfer.files;
     input.dispatchEvent(new Event("change",{bubbles:true}));
   });
-  await command(page,"Import to Bronze");
+  await command(page,"Import tables");
   await page.locator("#results").getByText("PRIVATE_JAN",{exact:true}).waitFor();
 }
 
@@ -485,4 +485,80 @@ test("a linked folder opens quietly when unchanged and reviews new matching file
   await page.click("#run");
   await page.locator("#results tbody tr").first().waitFor();
   assert.equal(await page.locator("#results tbody tr").count(),7);
+});
+
+test("reconnect and refresh bind same-named orders to their own files and release only the replaced link",
+  {timeout:90000},async t=>{
+  const page=await session(t);
+  const dialog=page.locator("#dialog");
+  const layers=["bronze","sales"];
+  const sql="SELECT a.amount,b.amount FROM bronze.orders a CROSS JOIN sales.orders b";
+  const project={
+    version:24,name:"Orders",sample:false,schemas:[...layers,"silver","gold"],
+    inputs:layers.map(layer=>({layer,name:"orders",format:"csv",columns:[["id","VARCHAR"],["amount","VARCHAR"]]})),
+    views:[],workspace:{drafts:[{title:"Check both",sql,original:sql}],
+      active:0,selected:"sales.orders",panel:"editor",pipeline:null,others:[],chart:null}
+  };
+  await write(page,{"bronze.csv":"id,amount\n001,10\n","sales.csv":"id,net\n001,20\n"});
+  await page.click("#project");
+  await command(page,"Open project");
+  await dialog.locator("input[type=file]").setInputFiles({
+    name:"orders.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(project))});
+  await command(page,"Review project");
+  for (const layer of layers) {
+    await dialog.getByLabel(layer+".orders · CSV").evaluate(async (input,layer)=>{
+      const directory=await navigator.storage.getDirectory();
+      const handle=await directory.getFileHandle(layer+".csv");
+      const transfer=new DataTransfer();
+      transfer.items.add(await handle.getFile());
+      input.files=transfer.files;
+      input.dispatchEvent(new Event("change",{bubbles:true}));
+    },layer);
+  }
+  await command(page,"Open without preview");
+  await dialog.getByRole("group",{name:"sales.orders"}).getByLabel(/File field for amount/).selectOption("net");
+  assert.equal(await dialog.getByLabel("bronze.orders · CSV").getAttribute("aria-invalid"),null);
+  await command(page,"Open without preview");
+  await dialog.waitFor({state:"hidden"});
+  await settings(page);
+  await page.check("#resumeStartup");
+  await page.check("#rememberConnections");
+  for (const layer of layers) {
+    await page.evaluate(layer=>window.pick=layer+".csv",layer);
+    const row=dialog.locator(".link-source").filter({hasText:layer+".orders"});
+    await row.getByRole("button",{name:"Link file"}).click();
+    await row.getByRole("button",{name:"Linked"}).waitFor();
+  }
+  await command(page,"Remember");
+  await remembered(page);
+  await page.reload();
+  await remembered(page);
+  assert.deepEqual(await page.evaluate(()=>activity.reads),["bronze.csv","sales.csv"]);
+  await page.click("#run");
+  await page.locator("#results tbody tr").first().waitFor();
+  assert.deepEqual(await page.locator("#results td").allTextContents(),["10","20"]);
+
+  await page.click("#project");
+  await command(page,"Refresh files");
+  const replacement=(layer,rows)=>dialog.locator(".replacement-list:visible").getByLabel(layer+".orders").setInputFiles(rows?{
+    name:layer+".csv",mimeType:"text/csv",buffer:Buffer.from(rows)}:[]);
+  await replacement("bronze","id,cost\n002,5\n");
+  await replacement("sales","id,amount\n002,30\n003,40\n");
+  await command(page,"Review files");
+  const region=name=>dialog.getByRole("region",{name});
+  await region("bronze.orders").getByLabel(/File field for amount/).selectOption("cost");
+  assert.equal(await region("bronze.orders").locator("strong").innerText(),"1 row · 2 columns");
+  assert.match(await region("sales.orders").innerText(),/2 rows[\s\S]*Original headers restored/);
+  await command(page,"Back");
+  await replacement("bronze",null);
+  await command(page,"Review files");
+  await command(page,"Apply refresh");
+  await dialog.waitFor({state:"hidden"});
+  const saved=await committed(page,entry=>entry.files.length===1);
+  assert.deepEqual(saved.files,["bronze.csv"]);
+  assert.deepEqual(JSON.parse(saved.json).inputs.map(s=>s.renames),[undefined,undefined]);
+  await page.reload();
+  await reconnect(page);
+  assert.deepEqual(await page.evaluate(()=>activity.reads),["bronze.csv"]);
+  assert.match(await dialog.locator(".link-source").filter({hasText:"sales.orders"}).innerText(),/Choose a CSV/);
 });

@@ -67,7 +67,7 @@ test("monthly line summaries keep distinct receipts, rejected rows and named mea
   await page.locator("#lesson").waitFor();
   await page.click("#import");
   await dialog.locator("input[type=file]").setInputFiles(records);
-  await command("Import to Bronze");
+  await command("Import tables");
   await ready();
   await page.click("#next");
   await settings.getByLabel("Check repeats").waitFor();

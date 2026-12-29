@@ -3,7 +3,7 @@ import { createColumnTracer, sqlReferences } from "./column-lineage.js";
 import { prepareParameters } from "./parameters.js";
 import { engineError, locate, preflight, statementAt } from "./interactive-sql.js";
 import { inputOptions } from "./input-options.js";
-import { isRelationName, schemaNames } from "./schemas.js";
+import { isRelationName, schemaNames, sourceKey, sourceLayer } from "./schemas.js";
 import { viewOrder } from "./view-order.js";
 import { readRenames } from "./field-map.js";
 import { dashboardGold } from "./dashboard-gold.js";
@@ -190,10 +190,10 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     } catch (error) { throw engineError(error,source,sql); }
   }
 
-  function describe(sql, limit, inputName, values, source) {
+  function describe(sql, limit, input, values, source) {
     const meta = queryWithValues("DESCRIBE " + sql, values, source);
     if (meta.numRows > limit) {
-      if (inputName) changed(inputName, "extra columns exceed the " + limit + " column limit");
+      if (input) changed(input, "extra columns exceed the " + limit + " column limit");
       throw Error("Choose up to " + limit + " columns.");
     }
     const names = meta.getChildAt(0), types = meta.getChildAt(1);
@@ -239,57 +239,77 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     return tableInfo;
   }
 
-  function changed(name, detail, columns) {
-    const error=Error("Input changed for bronze." + name + ": " + detail +
+  function inputRef(source) {
+    const layer=sourceLayer(source);
+    return {name:source.name,...(layer==="bronze"?{}:{layer})};
+  }
+
+  function changed(source, detail, columns) {
+    const error=Error("Input changed for " + sourceKey(source) + ": " + detail +
       ". Choose a file matching the saved format, column names, and types.");
-    if (columns) error.mismatch={name,columns};
+    if (columns) error.mismatch={...inputRef(source),columns};
     throw error;
   }
 
-  function expectedSchemas(sources, expected) {
+  function expectedSchemas(sources, expected, registered) {
+    function checkedKey(input) {
+      if (!input || !registered.includes(sourceLayer(input)) || typeof input.name!=="string" ||
+          !isRelationName(sourceKey(input))) throw Error("Choose an existing project schema and a valid table name.");
+      if (!["csv","parquet"].includes(input.format)) throw Error("Select a CSV or Parquet file.");
+      return sourceKey(input);
+    }
+    const keys=new Set();
+    for (const source of sources) {
+      const key=checkedKey(source);
+      if (keys.has(key)) throw Error("A table named "+key+" already exists.");
+      keys.add(key);
+    }
     // Project open requires a complete mapping. Subsequent worker restarts
     // can also contain new imports, which have no previous schema yet.
     if (expected === undefined) return sources.map(s => s.columns);
     if (!Array.isArray(expected)) throw Error("Invalid project inputs.");
-    const byName = new Map();
+    const byKey = new Map();
     for (const input of expected) {
-      if (byName.has(input.name)) changed(input.name, "duplicate project input");
-      if (!Array.isArray(input.columns)) changed(input.name, "missing saved schema");
-      byName.set(input.name, input);
+      const key=checkedKey(input);
+      if (byKey.has(key)) changed(input, "duplicate project input");
+      if (!Array.isArray(input.columns)) changed(input, "missing saved schema");
+      byKey.set(key,input);
     }
-    const schemas = sources.map(({name, format}) => {
-      const spec = byName.get(name);
-      if (!spec) changed(name, "extra or duplicate input");
-      if (spec.format !== format) changed(name, "expected " + spec.format + ", received " + format);
-      byName.delete(name);
+    const schemas = sources.map(source => {
+      const key=sourceKey(source);
+      const spec = byKey.get(key);
+      if (!spec) changed(source, "extra input");
+      if (spec.format !== source.format) changed(source, "expected " + spec.format + ", received " + source.format);
+      byKey.delete(key);
       return spec.columns;
     });
-    if (byName.size) changed(byName.keys().next().value, "missing input");
+    if (byKey.size) changed(byKey.values().next().value, "missing input");
     return schemas;
   }
 
-  function bronzeQuery(name, reader, expected, renames, csv, folder) {
+  function inputQuery(source, reader, expected, folder) {
+    const {renames,csv}=source;
     const from = " FROM " + reader;
     if (expected === undefined && renames === undefined) return "SELECT *" + from;
     if (!Array.isArray(expected) || !expected.length || expected.length > catalogWidth ||
         expected.some(pair => !Array.isArray(pair) || pair.length !== 2 ||
           pair.some(s => typeof s !== "string" || !s || s.includes("\0"))))
-      changed(name, "invalid saved columns");
+      changed(source, "invalid saved columns");
     // Compare the whole file against the explicitly mapped header names,
     // then expose only the original names and order to downstream SQL.
     const saved = expected;
     if (renames !== undefined) {
       let fields;
       try { fields = new Map(readRenames(renames, saved)); }
-      catch { changed(name, "invalid field mapping"); }
+      catch { changed(source, "invalid field mapping"); }
       expected = saved.map(([key, type]) => [fields.get(key) ?? key, type]);
     }
     // Convert only after matching raw headers. A stored DATE in the
     // logical schema is still a VARCHAR in the selected CSV file.
     if (csv?.types) expected = expected.map(([key]) => [key,"VARCHAR"]);
     const wanted = new Map(expected);
-    if (wanted.size !== expected.length) changed(name, "duplicate saved column");
-    const actual = describe("SELECT *" + from, catalogWidth, name);
+    if (wanted.size !== expected.length) changed(source, "duplicate saved column");
+    const actual = describe("SELECT *" + from, catalogWidth, source);
     const found = new Map(actual);
     const short = s => s.length > 60 ? s.slice(0, 59) + "…" : s;
     const missing = expected.filter(([key]) => !found.has(key));
@@ -302,12 +322,12 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
       if (!folder) details.push("extra " + list(extra));
       else for (const [field,type] of extra) {
         const known=folder.ignored.get(field) ?? folder.additions.get(field);
-        if (known!==undefined && known!==type) changed(name,"type of excluded field " + short(field) + " changed");
+        if (known!==undefined && known!==type) changed(source,"type of excluded field " + short(field) + " changed");
         if (!known) {
-          if (!folder.review) changed(name,"extra " + list(extra));
+          if (!folder.review) changed(source,"extra " + list(extra));
           folder.additions.set(field,type);
           if (folder.ignored.size + folder.additions.size > 64)
-            changed(name,"more than 64 excluded fields");
+            changed(source,"more than 64 excluded fields");
         }
       }
     }
@@ -315,7 +335,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
       const [key, type] = types[0];
       details.push("type of " + short(key) + " expected " + short(type) + ", found " + short(found.get(key)));
     }
-    if (details.length) changed(name, details.join(" · "), actual);
+    if (details.length) changed(source, details.join(" · "), actual);
     // UNION ALL, ORDER BY position, and SELECT * must see the saved order.
     // Only names confirmed against DuckDB's metadata enter this projection.
     const projection = expected.map(([key], i) => key === saved[i][0] ? quote(key) : quote(key) + " AS " + quote(saved[i][0]));
@@ -324,12 +344,13 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
 
   // Only explicit conversions can change the CSV text defaults. Check
   // every row before binding, including any values after the preview.
-  function typedCSV(name, sql, csv) {
+  function typedCSV(source, sql) {
+    const {csv}=source;
     if (!csv?.types) return sql;
-    const fields = new Map(describe(sql,catalogWidth,name));
+    const fields = new Map(describe(sql,catalogWidth,source));
     const casts=[], invalid=[];
     for (const [key,kind] of csv.types) {
-      if (fields.get(key)!=="VARCHAR") changed(name,"missing text field " + key);
+      if (fields.get(key)!=="VARCHAR") changed(source,"missing text field " + key);
       const col=quote(key), trimmed="trim("+col+")";
       let expression;
       if (kind==="integer" || kind==="decimal") {
@@ -349,7 +370,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     const counts=connection.query("SELECT "+invalid.join(", ")+from);
     for (const [i,[key]] of csv.types.entries()) {
       const n=Number(counts.getChildAt(i).get(0));
-      if (n) throw Error("Cannot convert "+n.toLocaleString()+(n===1?" value":" values")+" in "+key+
+      if (n) throw Error("Cannot convert "+n.toLocaleString()+(n===1?" value":" values")+" in "+key+" on "+sourceKey(source)+
         ". Choose another type or keep the column as text.");
     }
     return "SELECT * REPLACE ("+casts.join(", ")+")"+from;
@@ -358,7 +379,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
   // A malformed row can make automatic dialect detection skip the header
   // or fall back to one text column. Pin unambiguous header separators and
   // leave quoted commas, embedded newlines and escaped quotes to DuckDB.
-  function csvDialect(input, name, folder, csv) {
+  function csvDialect(input, key, folder, csv) {
     const prefix = new FileReaderSync().readAsText(input.slice(0, 65536));
     const separators = new Set();
     let quoted = false, named = false, complete = input.size <= 65536;
@@ -369,7 +390,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
       else if (c.trim()) named = true;
     }
     if (complete && (!named || quoted))
-      throw Error("Check the CSV header for bronze." + name + ". Use a nonempty first row and close any quoted fields.");
+      throw Error("Check the CSV header for " + key + ". Use a nonempty first row and close any quoted fields.");
     // A standalone export may use another common delimiter. For a mixed
     // or unusually long header keep detection, but reject a collapsed row.
     const delimiter = csv?.delimiter ?? (folder ? "," : complete && separators.size <= 1 ? [...separators][0] || "," : null);
@@ -380,18 +401,19 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
 
   function registerInputs(sources, schemas) {
     const paths = [];
-    const readers = sources.map(({name, format, file, files, csv}) => {
+    const readers = sources.map(source => {
+      const {format,file,files,csv}=source;
+      const key=sourceKey(source);
       const batch = files === undefined ? [file] : files;
-      if (!Array.isArray(batch) || !batch.length) throw Error("No files selected for bronze." + name + ".");
+      if (!Array.isArray(batch) || !batch.length) throw Error("No files selected for " + key + ".");
       return batch.map(input => {
-        if (!(input instanceof File) || !["csv", "parquet"].includes(format))
-          throw Error("Select a CSV or Parquet file.");
-        if (!input.size) throw Error("A selected file for bronze." + name + " is empty.");
+        if (!(input instanceof File)) throw Error("Select a CSV or Parquet file.");
+        if (!input.size) throw Error("A selected file for " + key + " is empty.");
         const path = "input_" + paths.length + "." + format;
         paths.push(path);
         db.registerFileHandle(path, input, duckdb.DuckDBDataProtocol.BROWSER_FILEREADER, true);
         if (format === "parquet") return {sql:"read_parquet('" + path + "', hive_partitioning=false)"};
-        const {dialect,multi} = csvDialect(input, name, files !== undefined, csv);
+        const {dialect,multi} = csvDialect(input, key, files !== undefined, csv);
         return {sql:"read_csv('" + path + "', header=true, all_varchar=true, parallel=false, strict_mode=true" +
           dialect + ")", multi};
       });
@@ -400,11 +422,13 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     return readers;
   }
 
-  function addFolder({name, format, recordKey, files, ignoredColumns, csv}, readers, expected, review) {
+  function addFolder(source, readers, expected, review) {
+    const {name,format,recordKey,files,ignoredColumns}=source;
+    const layer=sourceLayer(source), table=sourceKey(source);
     const extras=expected && {ignored:new Map(ignoredColumns),additions:new Map(),review};
     function folderCounts(raw,kept) {
       const additions=extras?.additions.size?[...extras.additions]:null;
-      return {name,raw,kept,...(additions?{additions}:{})};
+      return {...inputRef(source),raw,kept,...(additions?{additions}:{})};
     }
     let columns = expected, fields, key;
     // Aggregate complete typed records within each file, including nulls.
@@ -412,21 +436,21 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     // Loading one file at a time avoids a deep UNION for long histories.
     for (const [i, reader] of readers.entries()) {
       try {
-        const sql = typedCSV(name,bronzeQuery(name, reader.sql, columns, undefined, csv, extras),csv);
-        if (reader.multi && !columns && describe(sql,catalogWidth,name).length===1)
+        const sql = typedCSV(source,inputQuery(source,reader.sql,columns,extras));
+        if (reader.multi && !columns && describe(sql,catalogWidth,source).length===1)
           throw Error("Invalid Input Error: ambiguous CSV separator.");
         if (readers.length === 1 && recordKey === null) {
           // No cross-file overlap is possible. Skip both grouping passes.
-          addRelation("table", "bronze", name, sql, [], true);
-          const raw = Number(scalar(connection.query("SELECT count(*) FROM " + relation("bronze", name))));
+          addRelation("table", layer, name, sql, [], true);
+          const raw = Number(scalar(connection.query("SELECT count(*) FROM " + relation(layer, name))));
           return folderCounts(raw,raw);
         }
         if (i === 0) {
-          columns ??= describe(sql, catalogWidth, name);
+          columns ??= describe(sql, catalogWidth, source);
           fields = columns.map((_, n) => "c" + n);
           key = fields[columns.findIndex(([label]) => label === recordKey)];
           if (recordKey !== null && !key)
-            throw Error("Choose an existing record key column for bronze." + name + ".");
+            throw Error("Choose an existing record key column for " + table + ".");
         }
         const dest = i === 0 ? "CREATE TEMP TABLE dv_files AS " : "INSERT INTO dv_files ";
         connection.query(dest + "SELECT *, count(*) AS copies FROM (" + sql +
@@ -436,8 +460,10 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
         // disabling strict mode. Give a correction the user can make instead.
         error=engineError(error);
         if (format === "csv" && /^(Invalid Input|Conversion) Error/i.test(error.message))
-          throw Error("Could not read " + files[i].name + " for bronze." + name +
+          throw Error("Could not read " + files[i].name + " for " + table +
             ". Check the CSV header, separator, field counts, quotes, and line endings.");
+        if (format === "parquet" && /^(Invalid Input|Conversion|IO) Error/i.test(error.message))
+          throw Error("Could not read " + files[i].name + " for " + table + ". Check the Parquet file.");
         throw Error(error.message + " Check " + files[i].name + ".");
       }
     }
@@ -454,14 +480,14 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     const count = i => Number(stats.getChildAt(i).get(0));
     const raw = count(0), kept = count(1);
     if (!Number.isSafeInteger(raw) || !Number.isSafeInteger(kept))
-      throw Error("Too many rows to count exactly in bronze." + name + ".");
-    if (key && count(3)) throw Error("Missing or blank record keys in bronze." + name + ". Check the selected column.");
-    if (key && count(4)) throw Error("Conflicting records share a key in bronze." + name + ". Review the source files.");
+      throw Error("Too many rows to count exactly in " + table + ".");
+    if (key && count(3)) throw Error("Missing or blank record keys in " + table + ". Check the selected column.");
+    if (key && count(4)) throw Error("Conflicting records share a key in " + table + ". Review the source files.");
 
     // Materialize only the kept rows in this worker's in-memory database.
     const projection = columns.map(([label], i) => fields[i] + " AS " + quote(label));
     const repeat = kept > count(2) ? ", LATERAL range(kept)" : "";
-    addRelation("table", "bronze", name, "SELECT " + projection.join(",") + " FROM dv_counts" + repeat, [], true);
+    addRelation("table", layer, name, "SELECT " + projection.join(",") + " FROM dv_counts" + repeat, [], true);
     connection.query("DROP TABLE dv_counts");
     return folderCounts(raw,kept);
   }
@@ -520,9 +546,9 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
       if (views.has(key)) throw Error("A view named "+key+" already exists.");
       views.set(key,view);
     }
-    const schemas = expectedSchemas(sources, expected);
+    const schemas = expectedSchemas(sources, expected, registered);
     for (const source of sources) if (source.files !== undefined && source.renames !== undefined)
-      changed(source.name, "renamed fields apply only to standalone files");
+      changed(source, "renamed fields apply only to standalone files");
     for (const [i,s] of sources.entries()) inputOptions({...s,columns:schemas[i],pattern:!!s.files});
     await loadEngine(data);
     const readers = registerInputs(sources, registered);
@@ -532,15 +558,16 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
       else {
         const {sql,multi} = readers[i][0];
         try {
-          const raw = bronzeQuery(source.name, sql, schemas[i], source.renames, source.csv);
-          const bronze = typedCSV(source.name,raw,source.csv);
-          const table = addRelation("table", "bronze", source.name, bronze);
+          const raw = inputQuery(source,sql,schemas[i]);
+          const table = addRelation("table",sourceLayer(source),source.name,typedCSV(source,raw));
           if (multi && table.columns.length===1) throw Error("Invalid Input Error: ambiguous CSV separator.");
         } catch (error) {
           error=engineError(error);
           if (source.format === "csv" && /^(Invalid Input|Conversion) Error/i.test(error.message))
-            throw Error("Cannot parse bronze." + source.name +
+            throw Error("Cannot parse " + sourceKey(source) +
               ". Check the CSV header, separators, quoting, column count, and consistent line endings.");
+          if (source.format === "parquet" && /^(Invalid Input|Conversion|IO) Error/i.test(error.message))
+            throw Error("Cannot parse " + sourceKey(source) + ". Check the Parquet file.");
           throw error;
         }
       }
@@ -695,6 +722,11 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     }
   }
 
+  function requireGoldViews(depends) {
+    if (!depends.length || !depends.every(key=>goldDefinitions.has(key)))
+      throw Error("Choose one or more saved Gold views for this dataset.");
+  }
+
   function run({sql:input, guided = false, status:filter, inspectChecks = false, parameters, interactive}, dashboard = false, cell, named, sample=false) {
     const start = performance.now();
     if (filter !== undefined && (guided !== true || !statusNames.includes(filter)))
@@ -704,7 +736,8 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     const limit=cell?.capture?maxColumns:guided===true || widePreview?catalogWidth:previewWidth;
     const parsed = inspect(input,limit,parameters,widePreview,cell?.python);
     const {sql, depends, from, allColumns, values} = parsed;
-    const prepared = named ? gold.named(named) : dashboard && gold.prepare(parsed);
+    if (dashboard) requireGoldViews(depends);
+    const prepared = named ? gold.named(named) : dashboard===true && gold.prepare(parsed);
     const source = prepared ? " FROM (\n" + prepared.sql + "\n)" : from;
     const preview = guided === true ? guidedPreview(source, allColumns, filter, inspectChecks===true) : null;
     const columns = preview?.columns ?? allColumns.slice(0,previewWidth);
@@ -760,7 +793,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
       // A different dashboard table may have used memory this query needs,
       // even during binding. Retry once with the whole budget and live SQL.
       if (!gold.clear()) throw error;
-      return {...run({sql}), materialization:{mode:"live"}};
+      return run({sql},"live");
     }
   }
 
@@ -833,8 +866,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
         postMessage(sessionView(data));
       } else if (status === "ready" && data.op === "dashboardDataset") {
         const {sql,allColumns,depends,from}=inspect(data.sql,150);
-        if(!depends.length || !depends.every(key=>key.startsWith("gold.")))
-          throw Error("Choose one or more saved Gold views for this dataset.");
+        requireGoldViews(depends);
         // Only Add to dashboard requests a full scan. Rebinding a saved
         // dataset on open or refresh still checks just the definition.
         if (data.checkRows===true) {

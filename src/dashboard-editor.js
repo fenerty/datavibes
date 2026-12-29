@@ -1,3 +1,4 @@
+import {isGoldView} from "./dashboard-source.js";
 import { equalName } from "./workspace.js";
 import {bindings} from "./dashboard-data.js";
 import {dateField,readChoice} from "./dashboard-choices.js";
@@ -10,7 +11,7 @@ import { keyOf } from "./project.js";
 import { onPage,pageNames,pageOf } from "./dashboard-layout.js";
 
 const options=columns=>columns.map(([name])=>[name,name]);
-const sources=catalog=>catalog.filter(t=>t.layer==="gold" || t.layer==="dataset").map(t=>[keyOf(t),keyOf(t)]);
+const sources=catalog=>catalog.filter(t=>isGoldView(t) || t.layer==="dataset").map(t=>[keyOf(t),keyOf(t)]);
 const rows=[["","Count rows"]];
 export const dashboardName=(title,names)=>{
   const name=title.trim();

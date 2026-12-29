@@ -1,6 +1,6 @@
 # Build a lakehouse from the command line
 
-Use the same local SQL engine as the browser. A person or a coding agent can map Bronze inputs, write editable Silver and Gold queries, document the catalog, trace columns, test data quality, design dashboards, and build a normal datavibes project. There is no background service, model API, or account.
+Use the same local SQL engine as the browser. A person or a coding agent can map local inputs, write editable Silver and Gold queries, document the catalog, trace columns, test data quality, design dashboards, and build a normal datavibes project. There is no background service, model API, or account.
 
 **Start with synthetic data.** An agent with access to your terminal may see files, rows, query results, and errors. Give it a dedicated workspace. For sensitive work, keep real inputs in a separate environment and inspect the proposed SQL there. Read [security and privacy](../SECURITY.md#command-line-and-coding-agents).
 
@@ -100,7 +100,7 @@ Use `lineage` with a qualified table and an optional exact column name. For the 
 Read the `lineage` object before changing a field.
 
 - `upstream` and `downstream` follow table references or, with `--column`, projected values. Depth is the shortest number of saved views traversed. A literal may have no input column. If `complete` is false, inspect the SQL for unresolved expressions or incomplete paths. `related` lists downstream views reached only by table references. A join or filter can affect which rows contribute even without a value link.
-- `boundaries` lists Bronze tables where the trace stops. Files may come from Python or another materialization. The project cannot tell how those files were produced.
+- `boundaries` lists file tables where the trace stops. Files may come from Python or another materialization. The project cannot tell how those files were produced.
 - `checks` lists catalog expectations, including rules on another table that reference this one. `charts` lists dashboard widgets and filters. These are bindings in the project, independent of job SQL checks or earlier runs. Use `quality` or `validate` to check the current inputs.
 - Each binding has a `via` table and a `depth` of zero for a direct use or greater for a downstream use. A `scope` of `column` indicates a known field binding. `table` covers a whole-table trace. `possible` flags a downstream object whose rows may change even though the column trace does not establish a direct value dependency. Check those objects separately.
 - Indexes are zero-based. A check's `index` selects the expectation on its table or column. For a dashboard, `board` selects the dashboard and `index` selects a widget or a filter according to `kind`. The browser also marks widgets included in saved exports and lists saved export filters without their values.
@@ -164,7 +164,7 @@ For variations, try `init DIR --example high-street` and `eval DIR`. Only the ex
 
 ## Author a project
 
-Run `init` without an example. Put a CSV or Parquet file for each Bronze table under `data/`. Edit `datavibes.json` in the new directory. Start with just the inputs and run `catalog` to discover types. Add SQL files in any order and test each query as you go. No import server or database initialization is needed.
+Run `init` without an example. Put a CSV or Parquet file for each input table under `data/`. Edit `datavibes.json` in the new directory. Start with just the inputs and run `catalog` to discover types. Add SQL files in any order and test each query as you go. No import server or database initialization is needed.
 
 The following smaller manifest works with the files from the rides exercise.
 
@@ -194,9 +194,9 @@ The following smaller manifest works with the files from the rides exercise.
 }
 ```
 
-- **Inputs** are required. Use up to 1,024 unique aliases. Each starts with a lowercase ASCII letter or underscore and uses up to 63 lowercase letters, digits, and underscores. CSV fields start as text. Parquet preserves types. Use one file per alias. To combine exports, declare several aliases and write an explicit union or join in Silver.
+- **Inputs** are required. Use up to 1,024 unique qualified names. A bare input name such as `orders` means `bronze.orders`. To use another schema, write `{"name":"sales.orders","file":"data/orders.csv"}` in `inputs` and include `sales` in `schemas`. A table and a view cannot occupy the same name in a schema. Each part starts with a lowercase ASCII letter or underscore and uses up to 63 lowercase letters, digits, and underscores. CSV fields start as text. Parquet preserves types. Use one file per alias. To combine exports, declare several aliases and write an explicit union or join in Silver.
 - **Files** use paths relative to DIR with forward slashes. Use ordinary files, never links, URL or parent paths. SQL and JSON use UTF-8. Keep the directory stable during a run.
-- **Schemas** are optional. Add `"schemas": ["bronze", "silver", "gold", "sales"]` to the version 1 manifest to enable a view such as `sales.orders`. Include the three original schemas and use distinct input-style names, up to 64 schemas total. System and session names are reserved. An explicit list requires browser project version 23. Inputs still use Bronze, dashboards use Gold and training exercises require the original manifest without a schema list.
+- **Schemas** are optional. Add `"schemas": ["bronze", "silver", "gold", "sales"]` to the version 1 manifest to use `sales` for tables and views. Include the three original schemas and use distinct input-style names, up to 64 schemas total. System and session names are reserved. An explicit list needs browser project version 23 or later. A file table outside Bronze needs version 24. Dashboard sources remain saved Gold views. Keep bare Bronze input names for Python, native Jobs and training exercises. Training exercises require the original manifest without a schema list.
 - **Views** are optional. List up to 1,024 qualified names. Each file is one SELECT or WITH query, up to 16,000 characters. Omit CREATE VIEW. Use any declared schema, or Silver and Gold without a schema list. Reference any declared input or view by its two-part name. The worker resolves dependencies before creating views. A Silver view can read a Gold view. A cycle fails validation. The worker blocks external readers and unsupported statements.
 - **Annotations** are optional. Use one entry per table or column, up to 1,024 entries and 64 expectations per project. Each target accepts a description of up to 2,000 characters, up to 12 case-insensitively unique tags of up to 60 characters, and one expectation of each applicable type.
 - **Checks** are optional. Each of up to 64 named queries must return exactly one Boolean cell. Only true passes. Test complete results with aggregates such as `SELECT count(*) = 5 AND sum(miles) = 91 FROM gold.ride_log`. For an exception table, assert the expected count even when it should be zero. A normal build omits these checks. Use `run` to include them in the workspace and **Jobs → Run now** to rerun them.

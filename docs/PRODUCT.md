@@ -88,7 +88,7 @@ Refresh the visible dashboard with the rest of the lakehouse. Reopening a projec
 
 ## Build from the terminal
 
-Start with a named project and a dedicated input directory. Declare read-only Bronze inputs, named views that can reference each other across schemas, dashboard bindings, and checks. Make it easy to discover a schema, test an assumption, and correct a failing query. An agent should be able to do all of this without operating a browser UI. Preserve meaningful exit codes and machine-readable results.
+Start with a named project and a dedicated input directory. Declare read-only file inputs, named views that can reference each other across schemas, dashboard bindings, and checks. Make it easy to discover a schema, test an assumption, and correct a failing query. An agent should be able to do all of this without operating a browser UI. Preserve meaningful exit codes and machine-readable results.
 
 Build a normal project that opens in the workspace. A person can follow lineage, change SQL, edit charts, refresh the data, and save their own copy. Previous projects must keep their visual steps, drafts, dashboards, and export settings. Retire both request and reply dialogs. Document CLI and UI changes together and keep a separate visual guide with real synthetic examples.
 
@@ -142,7 +142,7 @@ Start from the familiar Databricks workflow for each supported task. Use the [wo
 
 A difference should protect the user, solve a concrete local problem or reflect a real technical boundary. For example, a separate review before running native code protects files on the user's machine. Retain useful teaching tools by choice. A past layout, a familiar example or a color convention alone cannot justify a restriction. Record gaps honestly until the workflow has been tested.
 
-The current app opens Cycling on a fresh start and still limits file imports, guided transformations and dashboard sources to specific schemas. These are current limitations. [Medallion architecture](https://docs.databricks.com/aws/en/lakehouse/medallion) is a useful pattern to teach. The design goal is to let people choose their own schemas and examples, start from Home or resume work by choice. Preserve existing projects and SQL as these defaults evolve. Keep generated SQL visible and editable, and never use a layer name as evidence of quality or permission to share.
+Choose a destination schema for each local file or folder rule. Make same-named inputs distinguishable on save, reconnect and refresh. The current app opens Cycling on a fresh start and still limits guided transformations and dashboard sources to specific schemas. These are current limitations. [Medallion architecture](https://docs.databricks.com/aws/en/lakehouse/medallion) is a useful pattern to teach. The design goal is to let people choose their own schemas and examples, start from Home or resume work by choice. Preserve existing projects and SQL as these defaults evolve. Keep generated SQL visible and editable, and never use a layer name as evidence of quality or permission to share.
 
 Retain drafts when inspecting a table. Make keyboard navigation, visible focus, dark mode, narrow screens, long names, and useful empty states part of each feature. Prefer a small working tool to a disabled control for a future idea. Keep promotional and social links out of private sessions.
 

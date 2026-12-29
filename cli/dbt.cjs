@@ -141,7 +141,7 @@ async function importDbt(opts, report=()=>{}, validated) {
     }
     if (!repeat) try { fs.rmdirSync(folder); } catch { /* nonempty */ }
     if (error instanceof QueryError)
-      throw Error("Could not bind the imported project. Check Bronze formats and schemas, SQL functions and translated table names.");
+      throw Error("Could not bind the imported project. Check input formats and schemas, SQL functions and translated table names.");
     throw error;
   }
 }

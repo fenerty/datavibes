@@ -1,3 +1,5 @@
+import {sourceKey,sourceLayer} from "./schemas.js";
+import {destinations} from "./destinations.js";
 import { $, action, button, field, modal, node, problem, select, textbox } from "./ui.js";
 import { folderPicker, matchSummary } from "./folder-picker.js";
 import { matchFiles } from "./folder-files.js";
@@ -16,15 +18,23 @@ function defaultRule(files,used) {
 
 // A table can move from one local file to a folder without changing any SQL.
 // A new table must have a new name. Existing tables require explicit selection.
-function ruleRow(rule,fixed,singles,onChange,remove) {
+function ruleRow(rule,fixed,singles,destination,onChange,remove) {
   const box=node("div",null,"folderRule");
   const name=textbox(rule.name),pattern=textbox(rule.pattern);
   name.readOnly=fixed;
   pattern.maxLength=255;
-  const target=select([["","New table"],...singles.map(s=>[s.name,"Replace bronze."+s.name])]);
+  const token=s=>sourceLayer(s)==="bronze"?s.name:sourceKey(s);
+  const target=select([["","New table"],...singles.map(s=>[token(s),"Replace "+sourceKey(s)])]);
+  const selected=()=>singles.find(s=>token(s)===target.value);
+  const initial=fixed?sourceLayer(rule):destination.initial;
+  const schema=destination.picker(initial,onChange,()=>{
+    const index=Array.from(box.parentElement.children).indexOf(box)+1;
+    return "New schema for folder rule "+index;
+  });
+  schema.disabled=fixed;
   if (!fixed && singles.length) box.append(field("Destination",target));
   const line=node("div",null,"ruleFields");
-  line.append(field("Bronze table",name),field("Filename pattern",pattern));
+  line.append(field("Destination schema",schema),field("Table name",name),field("Filename pattern",pattern));
   if (!fixed && remove) line.append(button("Remove",remove,"linkAction"));
   const id=node("div");
   box.append(line,id);
@@ -34,7 +44,7 @@ function ruleRow(rule,fixed,singles,onChange,remove) {
   delimiter.onchange=onChange;
   box.append(csv);
   function showFormat(){
-    const format=(fixed?rule.format:singles.find(s=>s.name===target.value)?.format);
+    const format=(fixed?rule.format:selected()?.format);
     csv.hidden=format?format!=="csv":/\.parquet$/i.test(pattern.value.trim());
   }
   function setKey({columns,recordKey,csv:settings}) {
@@ -50,17 +60,21 @@ function ruleRow(rule,fixed,singles,onChange,remove) {
   setKey(rule);
   target.onchange=()=>{
     name.readOnly=!!target.value;
-    name.value=target.value || rule.name;
-    setKey(singles.find(s=>s.name===target.value) || rule);
+    const current=selected();
+    schema.disabled=!!current;
+    schema.value=current?sourceLayer(current):initial;
+    name.value=current?.name ?? rule.name;
+    setKey(selected() || rule);
     onChange();
   };
   name.oninput=onChange;
   pattern.oninput=()=>{ showFormat(); onChange(); };
-  return {box,setKey,read(){
-    const replacing=singles.find(s=>s.name===target.value);
+  return {box,setKey,blank:()=>!name.value.trim() && !pattern.value.trim(),read(){
+    const replacing=selected();
     const alias=name.value.trim();
-    if (!replacing && singles.some(s=>s.name===alias))
-      throw Error("Choose Replace bronze."+alias+" under Destination to switch this table to a folder.");
+    const layer=schema.value,qualified=layer+"."+alias;
+    if (!replacing && singles.some(s=>sourceKey(s)===qualified))
+      throw Error("Choose Replace "+qualified+" under Destination to switch this table to a folder.");
     const value=pattern.value.trim();
     const format=(fixed?rule.format:replacing?.format) || (/\.parquet$/i.test(value)?"parquet":"csv");
     const origin=fixed?rule:replacing;
@@ -69,7 +83,7 @@ function ruleRow(rule,fixed,singles,onChange,remove) {
       if(delimiter.value!==",") options.delimiter=delimiter.value;
       if(origin?.csv?.types) options.types=origin.csv.types;
     }
-    return {name:alias,pattern:value,format,recordKey:key?.value||null,columns:origin?.columns,
+    return {layer,name:alias,pattern:value,format,recordKey:key?.value||null,columns:origin?.columns,
       ...(Object.keys(options).length?{csv:options}:{}),
       ...(origin?.ignoredColumns?{ignoredColumns:origin.ignoredColumns}:{})};
   }};
@@ -79,7 +93,8 @@ export function folderDialog(state,{install,snapshot,saving,organizer},refresh,k
   const base=replace?{sources:[],views:[],demo:false}:state.project;
   const existing=base.sources.filter(s=>s.pattern);
   const singles=base.sources.filter(s=>!s.pattern);
-  const views=base.views.filter(v=>v.layer==="bronze");
+  const views=base.views;
+  const destination=destinations(state.project);
   const rows=[],rules=node("div"),matches=node("div",null,"matchList");
   const add=button("Add table",()=>{
     const box=addRule({name:"",pattern:"",recordKey:null});
@@ -91,11 +106,11 @@ export function folderDialog(state,{install,snapshot,saving,organizer},refresh,k
   const picker=folderPicker(selected=>{
     files=selected;
     submit.disabled=!files;
-    if (files && !rows.length) addRule(defaultRule(files,new Set([...singles,...views].map(s=>s.name))));
+    if (files && !rows.length) addRule(defaultRule(files,new Set([...singles,...views].filter(t=>sourceLayer(t)===destination.initial).map(s=>s.name))));
     update();
   });
   function addRule(rule,fixed=false) {
-    const row=ruleRow(rule,fixed,singles,update,rows.length?()=>{
+    const row=ruleRow(rule,fixed,singles,destination,update,rows.length?()=>{
       rows.splice(rows.indexOf(row),1);
       row.box.remove();
       update();
@@ -107,10 +122,13 @@ export function folderDialog(state,{install,snapshot,saving,organizer},refresh,k
   }
   function update() {
     $("error").hidden=true;
+    destination.sync();
     add.hidden=!rows.length || rows.length>=32;
     matches.replaceChildren();
     if (!files) return;
-    try { matches.append(...matchSummary(files,rows.map(r=>r.read()))); }
+    const active=rows.filter(r=>!r.blank());
+    if(!active.length)return;
+    try { matches.append(...matchSummary(files,active.map(r=>r.read()))); }
     catch(e) { matches.append(node("p",e.message,"warning")); }
   }
   const form=node("div",null,"folderForm");
@@ -119,7 +137,7 @@ export function folderDialog(state,{install,snapshot,saving,organizer},refresh,k
   else if(replace) form.append(node("p","Save your work first. Connecting this folder closes the current project and disconnects autosave.","loss"));
   const choice=folderChoice(form,state.project,organizer,keep);
   if (refresh && !base.folder.handle) form.append(node("p","Select the folder once to refresh all its tables."));
-  form.append(rules,add,matches,node("p","Use * for changing text, like rides-*.csv. Each file can feed one folder table. Copies and overlaps are checked separately for each table.","folderTip"));
+  form.append(rules,destination.editor,add,matches,node("p","Use * for changing text, like rides-*.csv. Each file can feed one folder table. Copies and overlaps are checked separately for each table.","folderTip"));
   modal(refresh?"Refresh folder":existing.length?"Manage folder":"Connect a folder",form);
   for (const source of existing) addRule(source,true);
   update();
@@ -132,25 +150,25 @@ export function folderDialog(state,{install,snapshot,saving,organizer},refresh,k
       const next=rows.map(row=>row.read());
       // Check every destination before folding replacements into the catalog.
       matchFiles(files,next);
-      for (const rule of next) if (views.some(v=>v.name===rule.name))
-        throw Error("A view named bronze."+rule.name+" already exists.");
-      const sources=base.sources.map(s=>next.find(r=>r.name===s.name) || s);
-      const added=next.filter(r=>!base.sources.some(s=>s.name===r.name));
+      for (const rule of next) if (views.some(v=>sourceKey(v)===sourceKey(rule)))
+        throw Error("A view named "+sourceKey(rule)+" already exists.");
+      const sources=base.sources.map(s=>next.find(r=>sourceKey(r)===sourceKey(s)) || s);
+      const added=next.filter(r=>!base.sources.some(s=>sourceKey(s)===sourceKey(r)));
       sources.push(...added);
-      const resume=!!base.sources.length && next.some(t=>base.sources.some(s=>s.name===t.name));
+      const resume=!!base.sources.length && next.some(t=>base.sources.some(s=>sourceKey(s)===sourceKey(t)));
       const workspace=resume?readWorkspace(snapshot()):undefined;
       // A pipeline with only one table previously had no join candidate.
       if (workspace && base.sources.length===1 && added.length) {
         for (const pipeline of [workspace.pipeline,...workspace.others])
-          if (pipeline) pipeline.steps[0].right="bronze."+added[0].name;
+          if (pipeline) pipeline.steps[0].right=sourceKey(added[0]);
       }
       const plan={files,previous:base.sources,confirm:existing.length?"Apply refresh":replace && !state.project.demo?"Start new and connect":"Connect folder"};
       if (!refresh) plan.editKeys=keys=>{
-        rows.forEach((row,i)=>row.setKey(keys.find(k=>k.name===next[i].name)));
+        rows.forEach((row,i)=>row.setKey(keys.find(k=>sourceKey(k)===sourceKey(next[i]))));
         recheck=true;
       };
-      await install({...base,sources,folder:binding},{folderPlan:plan,workspace,replace:resume || replace,
-        imported:!resume,focus:"bronze."+next[0].name,
+      await install({...base,...destination.registry(base,sources),sources,folder:binding},{folderPlan:plan,workspace,replace:resume || replace,
+        imported:!resume,focus:sourceKey(next[0]),
         initialFolders:choice?.input.checked?choice.tree:undefined});
     } while (recheck);
   }

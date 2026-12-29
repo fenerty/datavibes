@@ -119,8 +119,8 @@ export async function executeWorkflow({workflow,project,catalog,items,parameters
   const signature=await workflowRevision({
     bound,views:views.map(({layer,name,sql})=>({layer,name,sql})),
     schema:catalog.map(({layer,name,columns})=>({layer,name,columns})),
-    inputs:project.sources?.map(({name,format,pattern,recordKey,renames,csv,ignoredColumns,files})=>
-      ({name,format,pattern,recordKey,renames,csv,ignoredColumns,count:files?.length}))
+    inputs:project.sources?.map(({layer,name,format,pattern,recordKey,renames,csv,ignoredColumns,files})=>
+      ({layer,name,format,pattern,recordKey,renames,csv,ignoredColumns,count:files?.length}))
   });
   const repair=baseline===undefined || baseline===null?null:workflowRepair(baseline,job);
   if(repair && !repair.eligible) throw Error(repair.reason);

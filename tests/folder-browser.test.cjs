@@ -79,14 +79,14 @@ test("refresh a folder through Gold without double counting or replacing a good 
   await dialog.locator('input[type="file"]').setInputFiles({
     name:"rides.csv",mimeType:"text/csv",buffer:Buffer.from(january)
   });
-  await button("Import to Bronze").click();
+  await button("Import tables").click();
   await ready();
   const initial = {"rides-jan.csv":january, "notes.csv":"other\nPRIVATE_IGNORED\n"};
   await files(initial);
   await click("#import");
   await button("Choose folder").click();
   await button("Choose folder").click();
-  await dialog.getByLabel("Destination").selectOption("rides");
+  await dialog.getByRole("combobox",{name:"Destination",exact:true}).selectOption("rides");
   await dialog.getByLabel("Filename pattern").fill("rides-*.csv");
   await button("Review files").click();
   await button("Connect folder").click();
@@ -154,7 +154,7 @@ test("refresh a folder through Gold without double counting or replacing a good 
   assert.match(removed, /2 removed/);
   assert.match(removed, /4 → 2 kept/);
   await button("Back").click();
-  assert.equal(await dialog.getByLabel("Bronze table").inputValue(), "rides");
+  assert.equal(await dialog.getByLabel("Table name").inputValue(), "rides");
   assert.equal(await dialog.getByLabel("Filename pattern").inputValue(), "rides-*.csv");
   await click("#close");
   await checkGold(95, 4);
@@ -185,7 +185,7 @@ test("refresh a folder through Gold without double counting or replacing a good 
   await status.filter({hasText:"Passed"}).waitFor();
   await files(both);
   const candidate=await review();
-  assert.match(candidate,/0 of 1 expectations passed/);
+  assert.match(candidate,/0 of 1 expectation passed/);
   assert.match(candidate,/2 failed rows/);
   await button("Back").click();
   await click("#close");

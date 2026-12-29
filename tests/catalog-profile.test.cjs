@@ -73,7 +73,7 @@ test("profiles wait for Run, can be stopped and never put observed values in a s
   const file = dialog.locator("input[type=file]");
   await page.click("#import");
   await file.setInputFiles(input);
-  await command("Import to Bronze");
+  await command("Import tables");
   await page.locator("#next:visible:enabled").waitFor();
   await page.click('[data-panel="columns"]');
   await page.click("#catalogTab-profile");

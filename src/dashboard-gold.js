@@ -1,3 +1,4 @@
+import {isGoldView} from "./dashboard-source.js";
 // One worker owns one set of files and saved definitions. Never carry tables
 // across workers, or replace the live catalog used by SQL, Jobs and trials.
 const maxRows = 16384;
@@ -12,7 +13,7 @@ function sourceOf({sql, root, depends}, catalog) {
   if (root.type !== "SELECT_NODE" || ref?.type !== "BASE_TABLE" ||
       ref.schema_name !== "gold" || ref.alias !== "g" || depends.length !== 1) return;
   const table = catalog.get(depends[0]);
-  if (table?.layer !== "gold" || table.name !== ref.table_name) return;
+  if (!isGoldView(table) || table.name !== ref.table_name) return;
   const source = '"gold"."' + table.name + '"';
   const offset = ref.query_location;
   if (!Number.isInteger(offset) || offset < 0) return;
@@ -83,7 +84,7 @@ export function dashboardGold(catalog, query) {
   }
   function named(key){
     const table=catalog.get(key);
-    if(table?.layer!=="gold") return;
+    if(!isGoldView(table)) return;
     // Use only the engine's catalog entry. No arbitrary SQL substitutions.
     return resolve(key,{table,source:'"gold"."'+table.name.replaceAll('"','""')+'"',before:"SELECT * FROM ",after:""});
   }

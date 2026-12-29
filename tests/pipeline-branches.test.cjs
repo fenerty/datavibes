@@ -51,7 +51,7 @@ test("the graph previews a newly selected right input before its first run", {ti
   const files={...samples,"adjustments.csv":"order_id,adjustment\n01,8\n02,2\n"};
   await dialog.locator("input[type=file]").setInputFiles(Object.entries(files).map(([name,data])=>
     ({name,mimeType:"text/csv",buffer:Buffer.from(data)})));
-  await command("Import to Bronze");
+  await command("Import tables");
   await hidden();
   await ready();
   await page.click("#flowMap");
@@ -193,7 +193,7 @@ test("a count branch survives dropping an unused measure, then its path can be r
   await page.click("#newMenu");
   await page.click("#newData");
   await dialog.locator("input[type=file]").setInputFiles({name:"sales.csv",mimeType:"text/csv",buffer:Buffer.from(samples["sales.csv"])});
-  await command("Import to Bronze");
+  await command("Import tables");
   await hidden();
   await ready();
   await page.click("#next");

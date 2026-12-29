@@ -1,5 +1,6 @@
 import {maxProjectBytes,parseRecipe} from "./project.js";
 import {projectName,equalName} from "./workspace.js";
+import {sourceKey} from "./schemas.js";
 
 const database="datavibes-recent";
 const limit=10;
@@ -125,13 +126,17 @@ function kind(handle) {
 function connections(value,spec) {
   if (value==null) return null;
   const {folder,files,fingerprint}=value;
-  const standalone=new Set(spec.inputs.filter(input=>!input.pattern).map(input=>input.name));
+  const standalone=new Set(spec.inputs.filter(input=>!input.pattern).map(sourceKey));
   if (spec.sample || !Array.isArray(files) || files.length>standalone.size) throw Error();
   if (folder!==null && (kind(folder)!=="directory" || !spec.inputs.some(input=>input.pattern))) throw Error();
   const result={folder,files:[]};
-  for (const {name,handle,size,lastModified} of files) {
-    if (!standalone.delete(name) || kind(handle)!=="file") throw Error();
+  for (const {layer,name,handle,size,lastModified} of files) {
+    // A pre-schema grant only binds bronze.name. Never infer a schema
+    // from a matching short name, even if there is just one input.
+    if (typeof name!=="string" || (layer!==undefined && typeof layer!=="string") ||
+        !standalone.delete(sourceKey({layer,name})) || kind(handle)!=="file") throw Error();
     const file={name,handle};
+    if (layer!==undefined) file.layer=layer;
     for (const [key,number] of Object.entries({size,lastModified})) {
       if (number===undefined) continue;
       if (!Number.isSafeInteger(number) || number<0) throw Error();

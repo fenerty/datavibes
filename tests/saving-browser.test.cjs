@@ -71,7 +71,7 @@ async function session(t) {
 async function importLedger(page) {
   await page.click("#import");
   await page.locator("#content input[type=file]").setInputFiles(ledger("ledger.csv","PRIVATE_JAN"));
-  await command(page,"Import to Bronze");
+  await command(page,"Import tables");
   await page.locator("#results").getByText("PRIVATE_JAN",{exact:true}).waitFor();
 }
 

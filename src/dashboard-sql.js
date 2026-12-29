@@ -1,3 +1,4 @@
+import {isGoldView} from "./dashboard-source.js";
 import { quote, relation, schema, columnMap } from "./transforms.js";
 import {dateField,readChoice,valueMode} from "./dashboard-choices.js";
 
@@ -9,7 +10,7 @@ export function numeric(type) {
 
 function goldColumns(table) {
   if(table?.layer==="dataset") return columnMap(table.columns);
-  if (table?.layer !== "gold") throw Error("Choose a saved Gold view.");
+  if (!isGoldView(table)) throw Error("Choose a saved Gold view.");
   return schema(table);
 }
 

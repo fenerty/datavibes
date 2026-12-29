@@ -1,6 +1,6 @@
 import {workflowRevision} from "./workflow-model.js";
 import {validateBoards} from "./dashboard-model.js";
-import {bindings,bindDatasets,datasetTables} from "./dashboard-data.js";
+import {bindings,bindDatasets,dashboardTables} from "./dashboard-data.js";
 import {activeFilters} from "./dashboard-layout.js";
 import {dashboardSQL, optionsSQL} from "./dashboard-sql.js";
 import {runQuality} from "./catalog-model.js";
@@ -8,7 +8,7 @@ import {checkInputs,failedBaseline,prepareExecution,reusedDetail} from "./job-re
 
 export async function validateDashboard(layout,catalog,request) {
   await bindDatasets({items:[layout]},request);
-  const sources=catalog.concat(datasetTables(layout));
+  const sources=dashboardTables(catalog,layout);
   const table = item => sources.find(t => t.layer+"."+t.name === item.source);
   const choices=[];
   for (const f of layout.filters){

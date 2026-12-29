@@ -58,7 +58,7 @@ async function main() {
     await page.locator("#connection.ready").waitFor();
     await page.locator("#import").click();
     await page.locator("dialog input[type=file]").first().setInputFiles(files);
-    await page.locator("#actions").getByRole("button", {name:"Import to Bronze", exact:true}).click();
+    await page.locator("#actions").getByRole("button", {name:"Import tables", exact:true}).click();
     await page.locator("#dialog").waitFor({state:"hidden"});
     await page.locator("#results table").waitFor();
     await page.locator("#run:enabled").waitFor();

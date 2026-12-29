@@ -1,3 +1,5 @@
+import {sourceKey,sourceLayer} from "./schemas.js";
+import {destinations} from "./destinations.js";
 import { $, action, button, dialogSignal, dismiss, field, grid, modal, node, picker, select as choose, textbox } from "./ui.js";
 import { Session } from "./engine.js";
 import { queryOf, suggest, validateName } from "./project.js";
@@ -97,7 +99,7 @@ function filePreview(root,validityChanged) {
     showSchema=asSchema;
     schema.setAttribute("aria-pressed",String(asSchema));
     sample.setAttribute("aria-pressed",String(!asSchema));
-    caption.textContent=current.file.name;
+    caption.textContent=current.pick.textContent;
     caption.title=current.file.name;
     if (asSchema && columns) {
       output.replaceChildren(grid(["Column","Type"],columns));
@@ -151,9 +153,10 @@ function filePreview(root,validityChanged) {
     let reader;
     try {
       const file=item.file,format=formatOf(file);
-      const name=item.name;
+      const name=item.name,layer=item.schema.value;
+      const schemas=[...new Set(["bronze","silver","gold",layer])];
       session=reader=new Session();
-      const {catalog}=await reader.start({sources:[{name,file,format,...options(item)}],views:[]});
+      const {catalog}=await reader.start({schemas,sources:[{layer,name,file,format,...options(item)}],views:[]});
       if (session!==reader) return;
       columns=catalog[0].columns;
       item.columns=columns;
@@ -209,9 +212,21 @@ export function folderChoice(form,project,organizer,keep=!project.name) {
 export function importDialog(state,{install,saving,organizer},folder,initial=[]) {
   let replacing=state.project.demo;
   const base=()=>replacing?{sources:[],views:[],demo:false}:state.project;
-  function usedNames() {
+  const destination=destinations(state.project);
+  function suggestNames(){
     const {sources,views}=base();
-    return new Set([...sources,...views.filter(v=>v.layer==="bronze")].map(t=>t.name));
+    const used=new Map();
+    const inSchema=layer=>{
+      if(!used.has(layer))used.set(layer,new Set());
+      return used.get(layer);
+    };
+    for(const t of [...sources,...views])inSchema(sourceLayer(t)).add(t.name);
+    for(const item of rows)if(item.edited)inSchema(item.schema.value).add(item.input.value.trim());
+    for(const [i,item] of rows.entries()){
+      const {schema,input,file}=item;
+      if(!item.edited)input.value=suggest(file.name,inSchema(schema.value));
+      input.setAttribute("aria-label",file.name+" → "+schema.value+" ("+(i+1)+")");
+    }
   }
   const form=node("div",null,"local-import");
   const fileInput=picker(".csv,.parquet",true);
@@ -223,11 +238,11 @@ export function importDialog(state,{install,saving,organizer},folder,initial=[])
   const details=node("div",null,"import-details");
   const header=node("div",null,"import-files-head");
   const total=node("strong");
-  header.append(total,node("strong","Bronze table"));
+  header.append(total,node("strong","Destination schema"),node("strong","Table name"));
   const list=node("div",null,"import-files-list");
   const summary=node("p");
   const preview=node("div",null,"import-preview");
-  details.append(header,list,summary,preview);
+  details.append(header,list,destination.editor,summary,preview);
   const help=node("p","Each file creates a read-only table. CSV needs a header and loads as text. Choose a folder for monthly refreshes.");
   const drop=node("div","Drop CSV or Parquet files here","import-drop");
   if (!replacing && state.project.sources.length) {
@@ -238,20 +253,20 @@ export function importDialog(state,{install,saving,organizer},folder,initial=[])
       const n=state.project.sources.length;
       folderButton.textContent=base().folder?"Manage folder":"Choose folder";
       notice.textContent=replacing?"Save your work first. Importing closes the current project and disconnects autosave.":
-        "Keep the current project and its "+n+" Bronze "+(n===1?"table.":"tables.");
+        "Keep the current project and its "+n+" "+(n===1?"table.":"tables.");
       notice.classList.toggle("loss",replacing);
-      submit.textContent=replacing?"Start new and import":"Import to Bronze";
+      submit.textContent=replacing?"Start new and import":"Import tables";
       $("error").hidden=true;
     }
     for(const [title,replace] of [["Add to workspace",false],["Start new workspace",true]]){
       const input=node("input"),label=node("label");
       input.type="radio";input.name="importScope";input.checked=!replace;
-      input.onchange=()=>{replacing=replace;update();};
+      input.onchange=()=>{replacing=replace;suggestNames();update();};
       label.append(input,title);
       scope.append(label);
     }
     form.append(scope,notice);
-    notice.textContent="Keep the current project and its Bronze tables.";
+    notice.textContent="Keep the current project and its tables.";
   }
   form.append(controls,drop,help);
   if (replacing) form.append(node("p","Importing replaces the cycling example. Save your changes first."+saving.importNotice()));
@@ -269,25 +284,37 @@ export function importDialog(state,{install,saving,organizer},folder,initial=[])
   function load(files) {
     viewer.clear();
     $("error").hidden=true;
-    const used=usedNames();
+    destination.reset();
     rows=[];
     list.replaceChildren();
+    const counts=new Map();
+    for(const file of files) counts.set(file.name,(counts.get(file.name)||0)+1);
     for (const file of files) {
-      const name=suggest(file.name,used);
+      const name=suggest(file.name,new Set());
       const input=textbox(name);
-      input.setAttribute("aria-label",file.name+" → bronze");
-      const destination=node("label");
-      destination.append(node("span","bronze."),input);
+      const index=rows.length+1;
+      const schema=destination.picker(undefined,()=>{
+        $("error").hidden=true;
+        suggestNames();
+        viewer.select(item);
+      },()=>{
+        viewer.select(item);
+        return "New schema for "+item.pick.textContent;
+      });
+      schema.setAttribute("aria-label","Destination schema for "+file.name+" ("+index+")");
       const row=node("div",null,"import-files-row");
-      const pick=button(file.name,()=>viewer.select(item));
+      const label=counts.get(file.name)>1?file.name+" ("+index+")":file.name;
+      const pick=button(label,()=>viewer.select(item));
       pick.title="Preview "+file.name;
       pick.setAttribute("aria-pressed","false");
-      const item={file,name,input,pick,delimiter:"",types:new Map()};
+      const item={file,name,input,pick,schema,delimiter:"",types:new Map()};
       input.onfocus=()=>viewer.select(item);
-      row.append(pick,destination);
+      input.oninput=()=>{item.edited=true;};
+      row.append(pick,schema,input);
       list.append(row);
       rows.push(item);
     }
+    suggestNames();
     submit.removeAttribute("title");
     submit.disabled=details.hidden=!rows.length;
     help.hidden=drop.hidden=!!rows.length;
@@ -308,26 +335,27 @@ export function importDialog(state,{install,saving,organizer},folder,initial=[])
     load(e.dataTransfer.files);
   };
   action("Cancel",dismiss);
-  const submit=action("Import to Bronze",async()=>{
-    const used=usedNames();
+  const submit=action("Import tables",async()=>{
+    const used=new Set([...base().sources,...base().views].map(sourceKey));
     const added=rows.map(item=>{
       const {file,input}=item;
-      const name=input.value.trim();
+      const name=input.value.trim(),layer=item.schema.value;
+      const key=layer+"."+name;
       try {
         validateName(name);
-        if (used.has(name)) throw Error("Choose a different name. bronze."+name+" is already in use.");
+        if (used.has(key)) throw Error("Choose a different name. "+key+" is already in use.");
       } catch (error) {
         input.setAttribute("aria-invalid","true");
         input.focus();
         throw error;
       }
-      used.add(name);
-      return {name,file,format:formatOf(file),...options(item)};
+      used.add(key);
+      return {layer,name,file,format:formatOf(file),...options(item)};
     });
     const resume=viewer.pause();
     try {
-      await install({...base(),sources:[...base().sources,...added]},{
-        replace:replacing,imported:true,focus:"bronze."+added[0].name,
+      await install({...base(),...destination.registry(base(),added),sources:[...base().sources,...added]},{
+        replace:replacing,imported:true,focus:sourceKey(added[0]),
         initialFolders:choice?.input.checked?choice.tree:undefined
       });
     } finally {

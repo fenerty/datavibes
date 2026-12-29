@@ -1,3 +1,5 @@
+import { isSchemaName, sourceKey, sourceLayer } from "./schemas.js";
+
 // Check the entire selection before opening any files. Copies count toward
 // both limits because each file has to be read to recognize a duplicate.
 const maxBytes = 256 * 1024 * 1024;
@@ -42,16 +44,18 @@ export function matchFiles(files, rules) {
   if (!Array.isArray(files) || files.length > maxEntries)
     throw Error("Choose a folder with at most 10,000 files.");
   if (!Array.isArray(rules) || !rules.length || rules.length > maxRules)
-    throw Error("Set up between 1 and "+maxRules+" Bronze tables for the folder.");
+    throw Error("Set up between 1 and "+maxRules+" tables for the folder.");
   const aliases = new Set();
   const matches = rules.map(rule => {
     const {name, format, pattern, recordKey} = rule || {};
     if (typeof name !== "string" || !/^[a-z_][a-z0-9_]{0,62}$/.test(name))
       throw Error("Start each table name with a lowercase letter or underscore. Use up to 63 lowercase letters, numbers, and underscores.");
-    if (aliases.has(name)) throw Error("Choose a different name for the second bronze."+name+" table.");
-    aliases.add(name);
+    if (!isSchemaName(sourceLayer(rule))) throw Error("Choose a valid destination schema for "+name+".");
+    const target = sourceKey(rule);
+    if (aliases.has(target)) throw Error("Choose a different name for the second "+target+" table.");
+    aliases.add(target);
     if (recordKey != null && (typeof recordKey !== "string" || !recordKey.trim() || recordKey.includes("\0")))
-      throw Error("Choose a key column for bronze."+name+" or turn off key matching.");
+      throw Error("Choose a key column for "+target+" or turn off key matching.");
     return matcher(validatePattern(pattern, format));
   });
   const groups = rules.map(() => []);
@@ -65,7 +69,7 @@ export function matchFiles(files, rules) {
     for (const [i, matchesName] of matches.entries()) {
       if (!matchesName(lower)) continue;
       if (owner !== -1)
-        throw Error(name+" matches both bronze."+rules[owner].name+" and bronze."+rules[i].name+". Narrow one of the filename patterns.");
+        throw Error(name+" matches both "+sourceKey(rules[owner])+" and "+sourceKey(rules[i])+". Narrow one of the filename patterns.");
       owner = i;
     }
     if (owner === -1) continue;
@@ -78,8 +82,7 @@ export function matchFiles(files, rules) {
     groups[owner].push(file);
   }
   for (const [i, group] of groups.entries()) {
-    const {name, pattern} = rules[i];
-    if (!group.length) throw Error("No files match "+pattern+" for bronze."+name+". Check the pattern and choose the folder containing the files.");
+    if (!group.length) throw Error("No files match "+rules[i].pattern+" for "+sourceKey(rules[i])+". Check the pattern and choose the folder containing the files.");
     // Sort by filename without locale or filesystem ordering dependencies.
     group.sort((a,b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
   }
@@ -109,10 +112,10 @@ export async function scanFiles(files, rules, previous = [], signal) {
   signal?.throwIfAborted();
   const groups = matchFiles(files, rules);
   if (!globalThis.crypto?.subtle) throw Error("Open datavibes in a browser with Web Crypto to compare file contents.");
-  const sources = rules.map(({name, format, pattern, recordKey = null}) =>
-    ({name, format, pattern, recordKey, files:[], manifest:[]}));
+  const sources = rules.map(({layer, name, format, pattern, recordKey = null}) =>
+    ({layer, name, format, pattern, recordKey, files:[], manifest:[]}));
   for (const [i, source] of sources.entries()) {
-    const old = previous.find(s => s.name === source.name)?.manifest || [];
+    const old = previous.find(s => sourceKey(s) === sourceKey(source))?.manifest || [];
     const hashes = new Map(old.map(item => [item.name, item.hash]));
     const originals = new Map(old.filter(item=>!item.duplicateOf).map(item=>[item.hash,item.name]));
     const copies = new Map();

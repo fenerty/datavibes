@@ -1,8 +1,11 @@
+import {isGoldView} from "./dashboard-source.js";
 import {columnMap} from "./transforms.js";
 
 export const datasetKey=d=>"dataset."+d.name;
 export const bindings=filter=>[filter,...(filter.mappings || [])];
 export const datasetTables=board=>(board.datasets || []).map(d=>({...d,layer:"dataset"}));
+// A project schema named "dataset" must not shadow private dashboard SQL.
+export const dashboardTables=(catalog,board)=>catalog.filter(isGoldView).concat(datasetTables(board));
 export const datasetFor=(board,key)=>board.datasets?.find(d=>datasetKey(d)===key);
 export const inputsOf=(board,key)=>datasetFor(board,key)?.depends || [key];
 export const dashboardInputs=board=>[...new Set([board.source,

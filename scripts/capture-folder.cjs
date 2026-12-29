@@ -42,16 +42,16 @@ async function captureFolder({page,shot,open}) {
   await dialog.locator('input[type="file"]').setInputFiles({
     name:"rides-01.csv",mimeType:"text/csv",buffer:Buffer.from(winter["rides-01.csv"])
   });
-  await dialog.getByLabel(/rides-01\.csv/).fill("rides");
+  await dialog.getByLabel(/rides-01\.csv →/).fill("rides");
   await dialog.locator(".import-preview tbody td").first().waitFor();
   await shot("import",dialog);
-  await command("Import to Bronze");
+  await command("Import tables");
   await ready();
 
   await page.click("#project");
   await command("Connect folder");
   await command("Choose folder");
-  await dialog.getByLabel("Destination").selectOption("rides");
+  await dialog.getByRole("combobox",{name:"Destination",exact:true}).selectOption("rides");
   await dialog.getByLabel("Filename pattern").fill("rides-*.csv");
   await dialog.getByLabel("Match records by").selectOption("ride_id");
   await dialog.locator(".matchList summary").click();

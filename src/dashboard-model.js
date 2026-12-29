@@ -1,3 +1,4 @@
+import {isGoldView} from "./dashboard-source.js";
 import { numeric } from "./dashboard-sql.js";
 import {bindings,datasetTables,readDatasets} from "./dashboard-data.js";
 import {dateField,readChoice,valueMode} from "./dashboard-choices.js";
@@ -203,7 +204,7 @@ export function readBoards(value) {
 export function validateBoards(boards, catalog) {
   if (boards === undefined) return;
   const design = readBoards(boards);
-  const sources = catalog.filter(t => t.layer === "gold").map(t => ["gold."+t.name, t]);
+  const sources = catalog.filter(isGoldView).map(t => ["gold."+t.name, t]);
   for (const board of design.items) {
     const gold = new Map(sources);
     for(const t of datasetTables(board)){

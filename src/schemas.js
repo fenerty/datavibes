@@ -34,6 +34,10 @@ export function addSchema(project,name) {
   return next;
 }
 
+// File inputs can omit bronze for compatibility. Catalog entries always have a layer.
+export const sourceLayer=source=>source.layer===undefined ? "bronze" : source.layer;
+export const sourceKey=source=>sourceLayer(source)+"."+source.name;
+
 // Legacy catalog snapshots omit kind. New entries carry it explicitly.
 export const relationKind=t=>t.kind ?? (t.layer==="bronze" ? "table" : "view");
 export const schemaSQL=name=>original.includes(name) ? name : '"'+name.replaceAll('"','""')+'"';

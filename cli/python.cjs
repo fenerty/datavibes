@@ -32,7 +32,7 @@ function plan({dir, file, table, python, input, format = "csv", replace = false}
   if (fs.readFileSync(script).includes(0)) throw Error("Choose a Python source file.");
   const executable = interpreter(dir, python);
   const original = manifest.source(dir);
-  const {sources} = manifest.read(dir, original, {allowEmpty:true,generatedInputs:[table]});
+  const {sources} = manifest.read(dir, original, {bareInputs:true,allowEmpty:true,generatedInputs:[table]});
   const doc = JSON.parse(original);
   const name = table.slice(7);
   const filename = name + "." + format;

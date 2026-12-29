@@ -134,7 +134,7 @@ Use two independent, explicit opt-ins. A user may protect their current work bef
 
 Version 2 adds a named workspace to the version 1 recipe. The default explicit download includes source aliases and expected schemas, ordered view definitions, editor drafts and their reset text, visual pipeline settings and custom SQL, and the current selection. Keep version 1 readable as a definitions-only project. Exclude file handles, raw source files, results, status counts, plans and errors from project files. Project files are plaintext. Show the contents and warn about SQL, filters, and names before download. Keep all automatic saving options off until explicitly enabled.
 
-On open, review the project and map each Bronze alias to an original or replacement file. Check the selected files against the expected schema before binding dependent views. Validate the workspace and rebind references in a candidate session before replacing the existing tab state. Reconstruct generated queries from typed settings. Preserve custom SQL as text and require Run for uncommitted edits. Use the worker's statement policy for metadata checks as well as previews. Never promote a draft into a saved definition on open. Recompute previews from the newly selected inputs.
+On open, review the project and map each qualified input to an original or replacement file. Check the selected files against the expected schema before binding dependent views. Validate the workspace and rebind references in a candidate session before replacing the existing tab state. Reconstruct generated queries from typed settings. Preserve custom SQL as text and require Run for uncommitted edits. Use the worker's statement policy for metadata checks as well as previews. Never promote a draft into a saved definition on open. Recompute previews from the newly selected inputs.
 
 Reordered inputs use a projection in the saved column order, including after a worker restart. Use the same schema checks for both opening modes. Opening without preview skips the active preview and its counts. Folder projects still reconcile records and evaluate all saved views. The controls still need metadata for a completed Source. A draft's original text is also untrusted. Reset restores the text and requires Run unless the text exactly matches the application-generated table query.
 
@@ -151,6 +151,10 @@ Guided previews count the full query separately from the bounded sample. The cou
 ## Local catalog
 
 ### Schema registry and object identity
+
+Identify a file by its qualified schema and table name. The source collection establishes its kind independently of the schema. A missing source `layer` denotes bronze only for compatibility. Version 24 requires a registry and an explicit layer on every input when any file is outside bronze. Keep existing versions for older projects. Never infer a binding from a short name, path, column list or matching bytes. A schema choice gives no file permissions. Carry qualified identities through worker contracts, header review, standalone and folder replacement, remembered connections, lineage, Jobs and repair. Reject ambiguous bindings before replacing a workspace.
+
+Keep each destination editable alongside the selected file or folder rule. Stage new schema names in the dialog and install them only on successful import. Preserve reviewed options per file, reject collisions with any existing relation and keep explicit replacement separate. Reuse the project's compatibility schemas and quote custom names in generated SQL. Support qualified file declarations in ordinary CLI projects. Keep native output, dbt, evaluation and assignment contracts explicit.
 
 One project is one local catalog. Use two-part names in SQL. The `layer` field on a view or catalog entry stores its schema name. The input and view collections define the object kinds. Keep this distinction in the worker catalog so that a view in bronze never becomes a source file. Preserve schema names even if empty. Quote custom schema identifiers in generated SQL.
 
@@ -176,7 +180,7 @@ Share the impact walk between the CLI and Catalog. Follow qualified references t
 
 Version 3 adds `pattern` and `recordKey` only to folder inputs. A null key means compare all columns. A named key must exist in the saved input schema. Support definitions alone or a full workspace and allow single-file inputs alongside the rules. Continue to emit versions 1 and 2 for projects without folder tables.
 
-One user-selected folder can supply several Bronze tables. Map each to a non-overlapping filename rule and a CSV or Parquet schema. Only direct children qualify. Keep a read-only directory handle in this tab where supported. Otherwise ask for a new directory selection on refresh. Persist rules in a versioned download. Keep handles, paths, scanned file lists, digests and records out of downloads. With separate connection consent, retain the read handle and a single fingerprint of the approved matches in the browser.
+One user-selected folder can supply several file tables. Map each to a non-overlapping filename rule and a CSV or Parquet schema. Only direct children qualify. Keep a read-only directory handle in this tab where supported. Otherwise ask for a new directory selection on refresh. Persist rules in a versioned download. Keep handles, paths, scanned file lists, digests and records out of downloads. With separate connection consent, retain the read handle and a single fingerprint of the approved matches in the browser.
 
 Rebuild a snapshot from the full current set on demand. Read matched bytes into bounded, session-only files so a correction on disk cannot mutate the working snapshot. Compare file contents within a table to skip copies. For records, keep the highest number of identical occurrences in any one file. Alternatively, an explicit key counts identical records once and blocks refresh on blank keys or conflicting values. Never guess a key or choose a winning correction by modification time. Rules act independently per table.
 
@@ -280,13 +284,13 @@ Rebuild on request from the current session using the saved scope. Do not apply 
 
 ## Worker contract
 
-A failed browser start with expected inputs may also return `mismatch` containing the affected standalone table name and the bounded physical schema. Only send this metadata when the caller requested header review. No row values or worker references are included.
+A failed browser start with expected inputs may also return `mismatch` containing the affected qualified standalone table name and the bounded physical schema. Only send this metadata when the caller requested header review. No row values or worker references are included.
 
 One message at a time per worker. Each request receives one reply, either the payload below or `{error: string}`. Ignore results from retired workers. Lowercase ASCII table aliases match `[a-z_][a-z0-9_]{0,62}`. Use quoted identifiers in generated SQL. Dependencies use two-part names such as `bronze.rides`.
 
 | Request | Reply |
 | --- | --- |
-| `{op:"start", core, parquet, json, sources, views, expected?}` | `{version, catalog}`. Core is gzip bytes. Extensions are plain bytes. Standalone sources are `{name, file, format, columns?, renames?}` with a File and format csv or parquet. Views are ordered `{layer, name, sql}` definitions in silver or gold. Optional expected input schemas come from the reviewed project. |
+| `{op:"start", core, parquet, json, sources, views, expected?}` | `{version, catalog}`. Core is gzip bytes. Extensions are plain bytes. Standalone sources are `{layer?, name, file, format, columns?, renames?}` with a File and format csv or parquet. Views are ordered `{layer, name, sql}` definitions in silver or gold. Optional expected input schemas come from the reviewed project. |
 | `{op:"describe", sql}` | `{canonicalSql, allColumns}` after the same statement checks as Run. Used to reconstruct Prepare from a previously completed Source without running a draft preview. |
 | Folder inputs on start | Use `files: File[]` and `recordKey: string or null` instead of one file. Report `folderStats` per table. The optional `checkViews` flag requests full saved-view scans during refresh. |
 | `{op:"run", sql, parameters?}` | `{fields, types, rows, more, ms, depends}` with at most 200 rows. Each row is an array. Render large integers and decimals without losing significant digits. |
@@ -346,7 +350,7 @@ Use the existing pipeline steps and ordered saved views as the source of truth. 
 
 Use the existing task layout for keyboard-accessible graph selection. Keep transformation edges independent from job scheduling. Compare input and output on the same step. Label full cardinalities separately from bounded samples, and compare the same join keys and casts that generate the actual rows. Generate SQL from reviewed settings, including paired join keys, two conditions and secondary grouping. Preserve older SQL byte-for-byte when these settings are absent.
 
-Ask where the import goes before replacing work. Keep text as the safe CSV default and persist only explicit parser and conversion choices. A folder refresh may project reviewed extra columns out of a stable Bronze schema. Missing, ambiguous or changed original fields must still fail closed. Show the affected consumers. Reuse the same contract on preview, open, refresh, resume and engine restart. Project format 18 carries these settings, extended transformations and explicit reuse preferences. A saved file cannot grant source access.
+Ask where the import goes before replacing work. Keep text as the safe CSV default and persist only explicit parser and conversion choices. A folder refresh may project reviewed extra columns out of a stable input schema. Missing, ambiguous or changed original fields must still fail closed. Show the affected consumers. Reuse the same contract on preview, open, refresh, resume and engine restart. Project format 18 carries these settings, extended transformations and explicit reuse preferences. A saved file cannot grant source access.
 
 Keep optional Gold reuse bounded inside one worker. Only use it for eligible, reviewed readers of an unchanged saved definition. Discard it with the worker on replacement, cancellation or refresh. A rejected candidate cannot publish its results or replace the previous session. Preserve original query text, schema and lineage. Never serialize cached rows or allow cache access through arbitrary SQL.
 

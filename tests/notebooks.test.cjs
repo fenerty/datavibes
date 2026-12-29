@@ -183,7 +183,7 @@ test("Run all stops at an error, marks skipped results and reopens only the sour
   ];
   await page.click("#import");
   await dialog.locator('input[type=file]').setInputFiles(rides);
-  await command("Import to Bronze");
+  await command("Import tables");
   await dialog.waitFor({state:"hidden"});
   const name="What counts as a ride?";
   const note="Compare 13-mile rides. <img> is literal text.";

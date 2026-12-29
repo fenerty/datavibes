@@ -52,7 +52,7 @@ test("guided joins, late issues, filters, and recovery of an edited step", {time
   await rows.first().waitFor();
   await page.locator("#import").click();
   await page.locator("#content input[type=file]").setInputFiles(files);
-  await page.getByRole("button", {name:"Import to Bronze", exact:true}).click();
+  await page.getByRole("button", {name:"Import tables", exact:true}).click();
   await page.locator("#dialog").waitFor({state:"hidden"});
   await ready();
 

@@ -21,12 +21,16 @@ async function runner(t) {
   return async project=>{
     const session = await page.evaluateHandle(()=>new datavibes.Session());
     try {
-      const {catalog} = await session.evaluate((engine,spec)=>{
-        const file = new File(["id,price\n001,25\n002,40\n"],"orders.csv");
-        const sources = spec.sources.map(source=>({...source,file}));
-        return engine.start({...spec,sources},undefined,true);
+      const result = await session.evaluate((engine,spec)=>{
+        const sources = spec.sources.map(({parts,text="id,price\n001,25\n002,40\n",...source})=>{
+          const file = (data,i=0)=>new File([data],"orders"+i+"."+source.format);
+          return {...source,...(parts?{files:parts.map(file)}:{file:file(text)})};
+        });
+        return engine.start({...spec,sources},spec.expected,true,!!spec.reviewHeaders,!!spec.reviewAdditions)
+          .catch(error=>({error:error.message,mismatch:error.mismatch}));
       },{sources:[input],views:[],...project});
-      return {catalog,request:msg=>session.evaluate((engine,m)=>engine.request(m),msg)};
+      if (result.error) throw Object.assign(Error(result.error),{mismatch:result.mismatch});
+      return {...result,request:msg=>session.evaluate((engine,m)=>engine.request(m),msg)};
     } catch (error) {
       await session.evaluate(engine=>engine.close());
       throw error;
@@ -124,4 +128,88 @@ test("dependency errors identify the failing view and keep unsafe sources privat
     await assert.rejects(request({op:"dependencies",sql:"SELECT * FROM "+source}),
       error=>/catalog|session|python/i.test(error.message) && !error.message.includes("private"));
   assert.deepEqual((await request({op:"run",sql:"SELECT count(*) FROM silver.b"})).rows,[[2]]);
+});
+
+const registry=[...schemas,"returns"];
+const sales={...input,layer:"sales",csv:{types:[["price","integer"]]}};
+const returns={...input,layer:"returns",text:"reason,id\nlate,002\n"};
+const contracts=[
+  {...input,layer:"returns",columns:[["id","VARCHAR"],["reason","VARCHAR"]]},
+  {...input,layer:"sales",columns:[["id","VARCHAR"],["price","BIGINT"]]}
+];
+
+test("qualified reconnect follows the schema and name across CSV, Parquet, and reordered inputs",async t=>{
+  const start=await runner(t);
+  const views=[
+    {layer:"sales",name:"refunded",sql:'SELECT s.id, s.price FROM sales.orders s JOIN "returns".orders r USING (id)'},
+    {layer:"select",name:"orders",sql:"SELECT id, price FROM sales.refunded"}
+  ];
+  const project={schemas:registry,sources:[sales,returns],expected:contracts,views};
+  const {catalog,request}=await start(project);
+  assert.deepEqual(catalog.slice(0,2).map(t=>t.columns),[contracts[1].columns,contracts[0].columns]);
+  assert.deepEqual(catalog[2].depends.sort(),["returns.orders","sales.orders"]);
+  assert.deepEqual(catalog[3].lineage[1].inputs,[{table:"sales.refunded",column:"price"}]);
+  const sql='SELECT * FROM "select".orders';
+  assert.deepEqual((await request({op:"run",sql})).rows,[["002",40]]);
+  const {bytes}=await request({op:"export",sql});
+  const parquet={...contracts[1],format:"parquet"};
+  const again=await start({...project,sources:[{...parquet,text:bytes},returns],expected:[contracts[0],parquet]});
+  assert.deepEqual((await again.request({op:"run",sql})).rows,[["002",40]]);
+  const corrected={...sales,text:"price,receipt\n70,002\n",renames:[["id","receipt"]]};
+  const refresh=await start({...project,sources:[returns,corrected]});
+  assert.deepEqual((await refresh.request({op:"run",sql})).rows,[["002",70]]);
+  assert.deepEqual((await request({op:"run",sql})).rows,[["002",40]]);
+});
+
+test("collisions and header diagnostics never resolve a different table by short name",async t=>{
+  const start=await runner(t);
+  const project={schemas:registry,sources:[sales,returns],expected:contracts};
+  for (const layer of ["missing","python","session","main","null.layer",null])
+    await assert.rejects(start({schemas:registry,sources:[{...input,layer}]}),/schema/);
+  await assert.rejects(start({...project,sources:[sales,sales]}),/sales\.orders already exists/);
+  await assert.rejects(start({...project,views:[orders]}),/sales\.orders already exists/);
+  await assert.rejects(start({...project,expected:[contracts[0],contracts[0]]}),/returns\.orders.*duplicate/);
+  await assert.rejects(start({...project,sources:[sales]}),/returns\.orders.*missing input/);
+  await assert.rejects(start({...project,expected:[contracts[0],{...contracts[1],layer:undefined}]}),/sales\.orders.*extra input/);
+  const mismatch={...project,sources:[sales,{...returns,text:"id,memo\n002,PRIVATE_ROW\n"}]};
+  for (const reviewHeaders of [true,false]) await assert.rejects(start({...mismatch,reviewHeaders}),error=>{
+    assert.match(error.message,/returns\.orders.*missing reason/);
+    assert.doesNotMatch(error.message,/PRIVATE_ROW/);
+    assert.deepEqual(error.mismatch,reviewHeaders
+      ? {name:"orders",layer:"returns",columns:[["id","VARCHAR"],["memo","VARCHAR"]]} : undefined);
+    return true;
+  });
+});
+
+test("folder row reconciliation, additions and conflicts stay scoped to the qualified input",async t=>{
+  const start=await runner(t);
+  const left={...sales,recordKey:"id",parts:["id,price\n001,25\n002,40\n","id,price\n002,40\n"]};
+  const right={...returns,recordKey:null,parts:["reason,id,note\nlate,002,PRIVATE_ROW\n"]};
+  const project={schemas:registry,sources:[left,right],expected:contracts,reviewAdditions:true};
+  const {folderStats,request}=await start(project);
+  assert.deepEqual(folderStats,[
+    {name:"orders",layer:"sales",raw:3,kept:2},
+    {name:"orders",layer:"returns",raw:1,kept:1,additions:[["note","VARCHAR"]]}
+  ]);
+  const sql='SELECT * FROM "returns".orders';
+  assert.deepEqual((await request({op:"run",sql})).rows,[["002","late"]]);
+  const accepted={...right,ignoredColumns:folderStats[1].additions};
+  const refresh=await start({...project,sources:[accepted,left],reviewAdditions:false});
+  assert.deepEqual(refresh.folderStats[0],{name:"orders",layer:"returns",raw:1,kept:1});
+  const conflicting={...accepted,recordKey:"id",parts:[...right.parts,"reason,id\nwrong size,002\n"]};
+  await assert.rejects(start({...project,sources:[left,conflicting]}),/Conflicting records.*returns\.orders/);
+});
+
+test("an input in Gold remains a table and cannot replace a saved dashboard view",async t=>{
+  const start=await runner(t);
+  const {request,catalog}=await start({sources:[{...input,layer:"gold"},{...input,layer:"silver"}],
+    views:[{layer:"gold",name:"report",sql:"SELECT * FROM gold.orders"}]});
+  assert.deepEqual(catalog.map(t=>t.kind),["table","table","view"]);
+  const sql="SELECT * FROM gold.orders";
+  assert.deepEqual((await request({op:"run",sql})).rows,[["001","25"],["002","40"]]);
+  await request({op:"dashboard",sql:'SELECT count(*) FROM "gold"."report" AS g'});
+  // The dashboard request retries after clearing the cached report.
+  for (const op of ["dashboardDataset","dashboard"])
+    await assert.rejects(request({op,sql}),/saved Gold views/);
+  await assert.rejects(request({op:"reuse",key:"gold.orders",enabled:true}),/saved Gold view/);
 });

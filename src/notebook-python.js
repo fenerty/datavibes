@@ -57,7 +57,7 @@ export function notebookPython({runBatch,clear,stale,getBook,view,forgetTable}){
         finally{save.disabled=false;}
       });
       block.append(node("p","python.result · "+summary(table)),save,
-        note("Download the whole table. Save the workspace before importing the file as Bronze."));
+        note("Download the whole table. Save the workspace before importing the file as a table."));
     }
     return block;
   }

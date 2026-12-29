@@ -62,9 +62,12 @@ test("Borough trips keeps mapped defaults, private dataset SQL and a fixed compa
   assert.equal(JSON.parse(file).exportSettings,undefined);
   const planned=[];
   const {validateDashboard}=require("../src/job-runner.js");
-  await validateDashboard(design,[{name:"trips",layer:"gold",columns:[["pickup_date","DATE"],["borough","VARCHAR"],["trips","INTEGER"]]}],
+  // The workspace can have a file with the same qualified name as this dashboard's private dataset.
+  const fileTable={name:design.datasets[0].name,layer:"dataset",kind:"table",columns:[["id","VARCHAR"]]};
+  await validateDashboard(design,[fileTable,{name:"trips",layer:"gold",columns:[["pickup_date","DATE"],["borough","VARCHAR"],["trips","INTEGER"]]}],
     async msg=>msg.op==="dashboardDataset"?design.datasets[0]:planned.push(msg.sql));
   assert.equal(planned.length,6);
+  assert.ok(planned.some(sql=>sql.includes(design.datasets[0].sql)));
   assert.match(planned[3],/district.*IN .*Brooklyn.*Queens/);
   assert.match(planned[3],/observed_on.*BETWEEN/);
   assert.doesNotMatch(planned[4],/WHERE/);

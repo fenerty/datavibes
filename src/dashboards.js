@@ -1,3 +1,4 @@
+import {isGoldView} from "./dashboard-source.js";
 import { $, action, button, dismiss, field, grid, modal, node, select, textbox } from "./ui.js";
 import { dashboardSQL, optionsSQL } from "./dashboard-sql.js";
 import { editFilter, addWidget, createBoard, inspector, manageBoard } from "./dashboard-editor.js";
@@ -11,7 +12,7 @@ import {activeFilters,clonePage,matches,onPage,pageOf,remapControls} from "./das
 import {pageStrip} from "./dashboard-pages.js";
 import {qualityScope} from "./catalog-impact.js";
 import {renderExtra} from "./dashboard-extra.js";
-import {bindDatasets,bindings,datasetTables,inputsOf} from "./dashboard-data.js";
+import {bindDatasets,bindings,dashboardTables,datasetTables,inputsOf} from "./dashboard-data.js";
 import {activeChip,advancedPicker,applyBar,choiceText,scopeText} from "./dashboard-controls.js";
 import {contains,filterChanges,readChoice} from "./dashboard-choices.js";
 import {editDatasets,hasDatasetDraft} from "./dashboard-datasets.js";
@@ -46,7 +47,7 @@ export function dashboards(state,{table:catalogTable,install,runBatch,show:enter
     $("dashBody").hidden=false;
   }
   const board=()=>state.boards?.items[state.boards.active];
-  const catalog=()=>state.catalog.concat(datasetTables(board()));
+  const catalog=()=>dashboardTables(state.catalog,board());
   const table=key=>key.startsWith("dataset.")?datasetTables(board()).find(t=>keyOf(t)===key):catalogTable(key);
   const control=ref=>board().filters.find(f=>bindings(f).some(b=>matches(b,ref)));
   const defaults=current=>current?.filters.flatMap(f=>f.initial===undefined?[]:[{source:f.source,column:f.column,value:f.initial}]) || [];
@@ -171,7 +172,7 @@ export function dashboards(state,{table:catalogTable,install,runBatch,show:enter
     }else focusInspector();
   }
   function create(key) {
-    createBoard(state.catalog,key,names(),destination(),append);
+    createBoard(state.catalog.filter(isGoldView),key,names(),destination(),append);
   }
   async function open() {
     if (!board() && state.project.demo && state.tutorial?.every(v=>state.project.views.includes(v))) {
@@ -193,7 +194,7 @@ export function dashboards(state,{table:catalogTable,install,runBatch,show:enter
   }
   function manage() {
     const {items,active}=state.boards;
-    manageBoard(board(),state.catalog,names().filter((_,i)=>i!==active),()=>{
+    manageBoard(board(),state.catalog.filter(isGoldView),names().filter((_,i)=>i!==active),()=>{
       renderHeader();
       renderFilters();
       checkpoint("Updated "+board().name);
@@ -209,7 +210,7 @@ export function dashboards(state,{table:catalogTable,install,runBatch,show:enter
     },()=>openVersions("Dashboard",board()));
   }
   function empty() {
-    const gold=state.catalog.filter(t=>t.layer==="gold");
+    const gold=state.catalog.filter(isGoldView);
     const box=node("div",null,"dashEmpty");
     box.append(node("h2",gold.length?"Create a dashboard":"Start with a Gold table"),
       info(gold.length?"Choose a saved Gold table to build interactive charts, counters, and tables.":
