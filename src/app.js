@@ -35,7 +35,7 @@ import { dashboards } from "./dashboards.js";
 import { catalogMatches, catalogNavigation } from "./catalog-navigation.js";
 import { runProfile } from "./catalog-profile.js";
 import { relationIcon, renderCatalog } from "./catalog-ui.js";
-import { relationKind, schemaNames, schemaSQL } from "./schemas.js";
+import { relationKind, schemaNames, schemaSQL, sourceKey } from "./schemas.js";
 import { validateAnnotations, runQuality } from "./catalog-model.js";
 import { validateBoards } from "./dashboard-model.js";
 import { bindDatasets } from "./dashboard-data.js";
@@ -386,7 +386,7 @@ async function install(project,{
     // Validate every new standalone input before retiring the live session.
     // Folder snapshots are already read in full by the folder loader.
     if (fileRefresh || (imported && !folderPlan)) for (const source of project.sources) {
-      if (!state.project.sources.includes(source)) await candidate.request({op:"scan",key:"bronze."+source.name});
+      if (!state.project.sources.includes(source)) await candidate.request({op:"scan",key:sourceKey(source)});
     }
     const annotations=validateAnnotations(project.annotations,catalog);
     const quality=preview && (expected || folderPlan || fileRefresh) ?
@@ -394,8 +394,8 @@ async function install(project,{
     validateBoards(replace?workspace?.boards:state.boards,catalog);
     await bindDatasets(replace?workspace?.boards:state.boards,msg=>candidate.request(msg));
     if (workspace) restored=await resumeProject(workspace,project,catalog,candidate,preview);
-    const sources=project.sources.map(s=>({...s,columns:catalog.find(t=>t.layer==="bronze" && t.name===s.name).columns,
-      ...(s.pattern?{stats:folderStats.find(t=>t.name===s.name)}:{})}));
+    const sources=project.sources.map(s=>({...s,columns:catalog.find(t=>keyOf(t)===sourceKey(s)).columns,
+      ...(s.pattern?{stats:folderStats.find(t=>sourceKey(t)===sourceKey(s))}:{})}));
     if (folderPlan && (fingerprint!==folderPlan.approved || folderStats.some(s=>s.additions?.length))) {
       progress.remove();
       if (job!==candidate || !await reviewFolder({...project,sources},folderPlan,quality,catalog,replace?workspace?.boards:state.boards)) return;
@@ -495,7 +495,7 @@ async function install(project,{
   } else if (current()) {
     queryTable();
   } else {
-    openQuery({title:"New query",sql:"",note:"Import files to create Bronze tables, or write a SELECT query."});
+    openQuery({title:"New query",sql:"",note:"Import files to create tables, or write a SELECT query."});
   }
   if (recovery) saving.protect(recovery===true?null:recovery);
   saving.changed();
@@ -851,7 +851,7 @@ function showPanel(name,deferred=false,column,rule) {
       button("Create schema",createSchema),button("Import files",()=>form.importFiles()));
     return;
   }
-  const source = relationKind(t)==="table" && state.project.sources.find(s=>s.name===t.name);
+  const source = relationKind(t)==="table" && state.project.sources.find(s=>sourceKey(s)===keyOf(t));
   const view = selectedView();
   renderCatalog({
     state,inspect,t,source,view,panel,openQuery,...explorer.context(panel,column,rule),
@@ -989,7 +989,7 @@ function queryTable() {
   const t = current();
   if (!t) return;
   const source=relationKind(t)==="table";
-  openQuery({title:"Query "+keyOf(t),target:keyOf(t),sql:queryOf(t),layer:source?"silver":t.layer==="silver"?"gold":t.layer,
+  openQuery({title:"Query "+keyOf(t),target:keyOf(t),sql:queryOf(t),layer:source?(t.layer==="bronze"?"silver":t.layer):t.layer==="silver"?"gold":t.layer,
     note:t.columns.length>150?"Wide table · Showing the first ten columns. Select up to 150 columns.":
       source?"Original file · Review columns and check for repeats, or edit the SQL to create a view.":
       "Saved view · "+keyOf(t)},true);

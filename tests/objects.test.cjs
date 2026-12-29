@@ -96,7 +96,7 @@ test("first import keeps nested workspace folders and location without carrying 
   await dialog.locator('input[type="file"]').setInputFiles({
     name:"trips.csv",mimeType:"text/csv",buffer:Buffer.from("id,miles\n001,22\n")
   });
-  await command("Import to Bronze");
+  await command("Import tables");
   await page.locator("#next:enabled").waitFor();
   await browse();
   assert.equal(await page.locator('#folderTree [aria-current="location"]').getAttribute("title"),

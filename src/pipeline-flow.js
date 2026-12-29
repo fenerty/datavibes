@@ -1,4 +1,4 @@
-import {relationKind} from "./schemas.js";
+import {relationKind,sourceKey} from "./schemas.js";
 import {$,node,button} from "./ui.js";
 import {keyOf} from "./project.js";
 import {sourceInputs,describeStep} from "./pipeline-controls.js";
@@ -99,12 +99,12 @@ export function renderInputs(state,steps,index,preview,append) {
   heading.setAttribute("role","status");
   root.append(heading);
   if (all.length) {
-    const sources=new Map(state.project.sources.map(t=>[t.name,t]));
+    const sources=new Map(state.project.sources.map(t=>[sourceKey(t),t]));
     const list=node("div",null,"input-details");
     for (const t of all) {
       const tag=!selected.has(t)?"Unused":available?(
         ["left","inner"].includes(s.mode)?(t===s.first?"Left":"Right"):"Selected"):count(t.columns.length,"column");
-      const item=inputDetails(t,relationKind(t)==="table"?sources.get(t.name):null,tag);
+      const item=inputDetails(t,relationKind(t)==="table"?sources.get(keyOf(t)):null,tag);
       if (selected.has(t)) item.className="included";
       list.append(item);
     }

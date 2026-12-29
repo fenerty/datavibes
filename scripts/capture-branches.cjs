@@ -28,7 +28,7 @@ async function captureBranches({page,shot,open,firstOnly=false}) {
   await page.click("#newData");
   await dialog.locator("input[type=file]").setInputFiles(Object.entries(samples).map(([name,data])=>
     ({name,mimeType:"text/csv",buffer:Buffer.from(data)})));
-  await dialog.getByRole("button",{name:"Import to Bronze"}).click();
+  await dialog.getByRole("button",{name:"Import tables"}).click();
   await dialog.waitFor({state:"hidden"});
   await ready();
   await pick("Combine tables","left");

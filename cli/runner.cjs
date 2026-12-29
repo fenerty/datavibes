@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const {pathToFileURL} = require("node:url");
 const {chromium} = require("playwright");
+const {sourceKey} = require("../src/schemas.js");
 
 const runner = path.resolve(__dirname, "../dist/runner.html");
 // Distinguish rejected SQL from failures to launch or control the browser.
@@ -32,7 +33,7 @@ async function dispatch(session, message) {
     }
     const {sources, views, schemas, expected, checkViews} = message;
     const {files} = document.querySelector("input");
-    if (files.length !== sources.length) throw Error("Could not bind all Bronze inputs.");
+    if (files.length !== sources.length) throw Error("Could not bind all file inputs.");
     const inputs = sources.map((source,i) => ({...source, file:files[i]}));
     return await session.start({sources:inputs, views, schemas}, expected, checkViews);
   } catch (error) {
@@ -71,14 +72,14 @@ async function withSession({sources, views, schemas, expected, checkViews = true
         const match = /\binput_(\d+)\.csv\b/.exec(reply.error);
         const source = match && sources[Number(match[1])];
         if (source?.format === "csv" && /sniffing|dialect|CSV Error/i.test(reply.error))
-          throw Error("Cannot parse bronze." + source.name +
+          throw Error("Cannot parse " + sourceKey(source) +
             ". Check the CSV header, separators, quoting, column count, and consistent line endings.");
         throw Error(reply.error);
       }
       if (reply.bytes) reply.bytes = Buffer.from(reply.bytes);
       return reply;
     };
-    const inputs = sources.map(({name,format}) => ({name,format}));
+    const inputs = sources.map(({layer,name,format}) => ({layer,name,format}));
     const info = await request({op:"start", sources:inputs, views, schemas, expected, checkViews});
     return await use({...info, request});
   } finally {

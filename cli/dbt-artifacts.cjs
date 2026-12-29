@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const files = require("./files.cjs");
 const {relationKey, translate} = require("./dbt-sql.cjs");
+const {isRelationName, sourceKey} = require("../src/schemas.js");
 
 function object(data) {
   if (!data || typeof data !== "object" || Array.isArray(data)) throw Error("Expected a dbt JSON object.");
@@ -14,10 +15,9 @@ function read(dir, file, maxBytes) {
   catch { throw Error("Expected a valid JSON object in the dbt artifact or mapping file."); }
 }
 
-function mappedName(name, layer) {
-  if (typeof name !== "string" || !/^(bronze|silver|gold)\.[a-z_][a-z0-9_]{0,62}$/.test(name) ||
-      (name.startsWith("bronze.") !== (layer === "bronze")))
-    throw Error("Map inputs to bronze.name and models to silver.name or gold.name in the dbt mapping file.");
+function modelName(name) {
+  if (typeof name !== "string" || !/^(silver|gold)\.[a-z_][a-z0-9_]{0,62}$/.test(name))
+    throw Error("Map models to silver.name or gold.name in the dbt mapping file.");
   return name;
 }
 
@@ -27,13 +27,14 @@ function mappings(dir, file, project) {
   if (Object.keys(data).some(k=>!["sources","models","parquet"].includes(k)))
     throw Error("Supported dbt mappings are sources, models and parquet.");
   const {sources={}, models={}, parquet={}} = data;
-  const bronze = new Set(project.sources.map(s=>"bronze."+s.name));
+  const inputs = new Set(project.sources.map(sourceKey));
   for (const map of [sources,parquet]) {
     for (const name of Object.values(object(map))) {
-      if (!bronze.has(mappedName(name,"bronze"))) throw Error("Declare " + name + " in datavibes.json first.");
+      if (!isRelationName(name)) throw Error("Map each dbt input to a qualified file table.");
+      if (!inputs.has(name)) throw Error("Declare " + name + " in datavibes.json first.");
     }
   }
-  for (const name of Object.values(object(models))) mappedName(name,"model");
+  for (const name of Object.values(object(models))) modelName(name);
   return {sources,models,parquet};
 }
 
@@ -129,13 +130,13 @@ function artifacts({dir,file,target}, project, report) {
     const test = node.resource_type === "test";
     const alias = (node.alias || node.name).toLowerCase();
     const output = test ? "gold."+node.name.toLowerCase().slice(0,52)+"_exceptions" :
-      mappedName(Object.hasOwn(map.models,node.unique_id) ? map.models[node.unique_id] : "silver."+alias, "model");
+      modelName(Object.hasOwn(map.models,node.unique_id) ? map.models[node.unique_id] : "silver."+alias);
     const name = test ? node.name.slice(0,63) : output;
     const relations = new Map();
     for (const id of node.depends_on.nodes) {
       const source = id.startsWith("source.");
       if (source && (!Object.hasOwn(map.sources,id) || !Object.hasOwn(data.sources ?? {},id)))
-        throw Error("Map each dbt source used by " + node.name + " to a declared Bronze alias.");
+        throw Error("Map each dbt source used by " + node.name + " to a declared file table.");
       const ref = source ? data.sources[id] : data.nodes[id];
       if (ref?.unique_id !== id) throw Error("Missing dbt source metadata.");
       const key = relationKey(ref.relation_name);

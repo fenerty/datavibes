@@ -1,5 +1,6 @@
 import { $, button, dialogSignal, node, picker, problem } from "./ui.js";
 import { matchFiles } from "./folder-files.js";
+import { sourceKey } from "./schemas.js";
 
 // Get metadata only. No recursive traversal or writes. Only the matching
 // subset is read into memory later, after the rules have been checked.
@@ -99,7 +100,7 @@ export function matchSummary(files,rules) {
   const groups=matchFiles(files,rules);
   return groups.map((group,i)=>{
     const details=node("details",null,"projectReview");
-    const title="bronze."+rules[i].name+" · "+group.length+(group.length===1?" file":" files");
+    const title=sourceKey(rules[i])+" · "+group.length+(group.length===1?" file":" files");
     details.append(node("summary",title),node("pre",group.map(f=>f.name).join("\n"),"readout"));
     return details;
   });

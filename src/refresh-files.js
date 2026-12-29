@@ -3,6 +3,9 @@ import {Session} from "./engine.js";
 import {readWorkspace} from "./workspace.js";
 import {readRenames} from "./field-map.js";
 import {relation} from "./transforms.js";
+import {sourceKey} from "./schemas.js";
+
+const count=(n,label)=>n.toLocaleString()+" "+label+(n===1?"":"s");
 
 // Never apply a positional match, even for a single missing field. Only an
 // extra column of exactly the original type can supply a missing column.
@@ -20,7 +23,7 @@ function fieldMapping(section,source,columns) {
   const previous=new Map(source.renames);
   if (changed || extra.length!==missing.length) {
     const detail=changed?changed[0]+" expects "+changed[1]+", found "+found.get(changed[0]):
-      "Expected "+expected.size+" columns, found "+found.size;
+      "Expected "+count(expected.size,"column")+", found "+found.size;
     section.append(node("p",detail+". Go back and choose a file with matching columns and types.","loss"));
     return;
   }
@@ -45,7 +48,7 @@ function fieldMapping(section,source,columns) {
       return;
     }
   }
-  section.append(node("p","Choose a file field for each missing Bronze column. Saved SQL keeps its original names."));
+  section.append(node("p","Choose a file field for each missing column. Saved SQL keeps its original names."));
   const fields=[];
   for (const [key,type] of missing) {
     const choices=byType.get(type);
@@ -71,9 +74,11 @@ function fieldMapping(section,source,columns) {
 // selection only, even when another input needs a second round of review.
 export function reviewHeaders(source,columns) {
   const fields=node("div",null,"reconnectFields");
+  fields.setAttribute("role","group");
+  fields.setAttribute("aria-label",sourceKey(source));
   const read=fieldMapping(fields,source,columns);
   if (read) fields.append(node("p","Open again to apply these changes and check the project."));
-  return {fields,read,message:read?"Review the changed headers for bronze."+source.name+" and open again.":fields.textContent};
+  return {fields,read,message:read?"Review the changed headers for "+sourceKey(source)+" and open again.":fields.textContent};
 }
 
 export function refreshFiles(project,install,snapshot) {
@@ -81,10 +86,10 @@ export function refreshFiles(project,install,snapshot) {
   const review=node("div",null,"replacement-list");
   review.hidden=true;
   const pickers=[];
-  form.append(node("p","Choose replacements for one or more Bronze tables. Leave a file blank to keep its current rows."));
+  form.append(node("p","Choose replacements for one or more tables. Leave a file blank to keep its current rows."));
   for (const source of project.sources.filter(s=>!s.pattern)) {
     const input=picker("."+source.format);
-    const row=field("bronze."+source.name,input);
+    const row=field(sourceKey(source),input);
     row.prepend(node("small",source.file.name));
     form.append(row);
     pickers.push({source,input});
@@ -101,8 +106,8 @@ export function refreshFiles(project,install,snapshot) {
     const files=selected.map(({source,input})=>{
       const file=input.files[0];
       if (!file.size || !file.name.toLowerCase().endsWith("."+source.format))
-        throw Error("Choose a nonempty "+source.format.toUpperCase()+" for bronze."+source.name+".");
-      return {name:source.name,format:source.format,file,
+        throw Error("Choose a nonempty "+source.format.toUpperCase()+" for "+sourceKey(source)+".");
+      return {layer:source.layer,name:source.name,format:source.format,file,
         ...(source.csv?.delimiter?{csv:{delimiter:source.csv.delimiter}}:{})};
     });
     const session=new Session();
@@ -111,17 +116,18 @@ export function refreshFiles(project,install,snapshot) {
     form.inert=inspect.disabled=true;
     inspect.textContent="Checking files…";
     try {
-      const {catalog}=await session.start({sources:files,views:[]});
+      const {catalog}=await session.start({sources:files,schemas:project.schemas,views:[]});
       review.replaceChildren();
       updates=[];
       for (const [i,file] of files.entries()) {
         const {source}=selected[i];
-        const table=catalog.find(t=>t.name===file.name);
+        const table=catalog.find(t=>sourceKey(t)===sourceKey(file));
         const result=await session.request({op:"run",sql:"SELECT count(*) FROM "+relation(table)});
         const section=node("section");
-        section.append(node("h3","bronze."+source.name),
+        section.setAttribute("aria-label",sourceKey(source));
+        section.append(node("h3",sourceKey(source)),
           node("p",source.file.name+" → "+file.file.name),
-          node("strong",result.rows[0][0].toLocaleString()+" rows · "+table.columns.length+" columns"));
+          node("strong",count(result.rows[0][0],"row")+" · "+count(table.columns.length,"column")));
         updates.push({source,file,read:fieldMapping(section,source,table.columns)});
         review.append(section);
       }

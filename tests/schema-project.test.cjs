@@ -1,6 +1,6 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
-const {addSchema,schemaNames,relationKind,isRelationName}=require("../src/schemas.js");
+const {addSchema,schemaNames,relationKind,isRelationName,sourceKey,sourceLayer}=require("../src/schemas.js");
 const {parseRecipe,projectDocument,recipe,queryOf}=require("../src/project.js");
 const {planTasks,failedBaseline,planRepair}=require("../src/job-repair.js");
 
@@ -55,6 +55,60 @@ test("catalog names are bounded and reserved schemas cannot shadow local-only ob
   assert.equal(schemaNames({schemas}).length,64);
   assert.throws(()=>addSchema({schemas},"overflow"),/64/);
   assert.throws(()=>schemaNames({schemas:["sales"]}),/required/);
+});
+
+test("qualified files keep separate contracts, including implicit Bronze and folder inputs",()=>{
+  const schemas=[...schemaNames(empty),"sales","returns"];
+  const sources=[
+    {name:"orders",format:"csv",file:"PRIVATE_FILE"},
+    {layer:"sales",name:"orders",format:"csv",csv:{types:[["price","integer"]]},renames:[["id","code"]]},
+    {layer:"returns",name:"orders",format:"parquet",pattern:"returns-*.parquet",recordKey:"id",files:["PRIVATE_ROWS"]}
+  ];
+  const catalog=[
+    {layer:"returns",name:"orders",kind:"table",columns:[["id","INTEGER"]]},
+    {layer:"bronze",name:"orders",kind:"table",columns:[["id","VARCHAR"]]},
+    {layer:"sales",name:"orders",kind:"table",columns:[["id","VARCHAR"],["price","BIGINT"]]}
+  ];
+  const project={schemas,sources,views:[{layer:"sales",name:"total",sql:"SELECT sum(price) FROM sales.orders"}]};
+  assert.equal(sourceLayer(sources[0]),"bronze");
+  assert.deepEqual(sources.map(sourceKey),["bronze.orders","sales.orders","returns.orders"]);
+  for (const w of [null,{...workspace,selected:"returns.orders"}]) {
+    const {spec,json}=projectDocument(project,catalog,w);
+    assert.equal(spec.version,24);
+    assert.deepEqual(parseRecipe(json),spec);
+    assert.deepEqual(spec.schemas,schemas);
+    assert.deepEqual(spec.inputs.map(s=>s.layer),["bronze","sales","returns"]);
+    assert.deepEqual(spec.inputs.map(s=>s.columns),[catalog[1].columns,catalog[2].columns,catalog[0].columns]);
+    assert.equal(spec.inputs[2].recordKey,"id");
+    assert.deepEqual(spec.inputs[1].renames,sources[1].renames);
+    assert.doesNotMatch(json,/PRIVATE/);
+  }
+  const bronze={sources:[{...sources[0],layer:"bronze"}],views:[]};
+  const {spec:old}=projectDocument(bronze,catalog);
+  assert.equal(old.version,1);
+  assert.equal("layer" in old.inputs[0],false);
+  assert.equal(projectDocument({...bronze,schemas},catalog).spec.version,23);
+  assert.throws(()=>recipe(project,catalog.slice(1)),/returns\.orders/);
+});
+
+test("version 24 requires an explicit registry and at least one non-Bronze local input",()=>{
+  const input={layer:"gold",name:"orders",format:"csv",columns:[["id","VARCHAR"]]};
+  const {spec}=projectDocument({sources:[input],views:[]},[input]);
+  assert.equal(spec.version,24);
+  assert.deepEqual(spec.schemas,schemaNames(empty));
+  assert.deepEqual(read(spec),spec);
+  const bronze={...input,layer:"bronze"};
+  for (const changes of [
+    {schemas:undefined},{sample:true},{version:23},{inputs:[]},{inputs:[bronze]},
+    {sample:true,inputs:[{...input,name:"rides_a"}]},
+    {inputs:[input,input]},{views:[{layer:"gold",name:"orders",sql:"SELECT 1"}]},
+    ...[undefined,null,"","sales","system","Gold","bronze.other"].map(layer=>({inputs:[input,{...bronze,layer}]})),
+    {inputs:[{...input,schema:"gold"}]},{inputs:[{...input,kind:"table"}]}
+  ]) assert.throws(()=>read({...spec,...changes}));
+  const source="gold.orders";
+  const board={name:"Report",source,filters:[],widgets:[]};
+  const w={...workspace,selected:source,panel:"dashboard",boards:{active:0,items:[board]}};
+  assert.throws(()=>read({...spec,name:"Test",workspace:w}),/needs the saved view gold\.orders/);
 });
 
 test("a view in bronze remains a view for job repair and volatile reads cannot be reused",async()=>{

@@ -1,3 +1,4 @@
+import {sourceKey} from "./schemas.js";
 import {keyOf,maxProjectBytes} from "./project.js";
 import {dashboardInputs} from "./dashboard-data.js";
 
@@ -27,7 +28,7 @@ export function qualityTarget(task,annotations) {
 
 // Keep one task order and one dependency model for full and selective runs.
 function definitions(project,catalog) {
-  const sources=new Map(project.sources?.map(s=>["bronze."+s.name,s]));
+  const sources=new Map(project.sources?.map(s=>[sourceKey(s),s]));
   const views=new Map(project.views?.map(v=>[keyOf(v),v.sql]));
   const records=catalog.map(t=>{
     const key=keyOf(t), source=sources.get(key);
@@ -123,7 +124,7 @@ export function planRepair(baseline,tasks) {
     t.id!==baseline.tasks[i].id || !sameEdges(t.dependsOn,baseline.tasks[i].dependsOn)))
     return unavailable("The tasks or their dependencies have changed.");
   if (tasks.some((t,i)=>t.input!==baseline.tasks[i].input || t.input && t.signature!==baseline.tasks[i].signature))
-    return unavailable("The Bronze inputs or their schemas have changed.");
+    return unavailable("The inputs or their schemas have changed.");
   const rerun=[], reuse=[], affected=new Set();
   for (const [i,t] of tasks.entries()) {
     const variable=(t.kind==="check" || t.kind==="sql" && !t.input) && variableRead(t.signature);

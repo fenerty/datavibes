@@ -76,7 +76,7 @@ export function pipelineGraph(steps,index,others,catalog,pick,selectedInput){
   const operation={append:"Append rows",inner:"Inner join",left:"Left join"};
   const paired=source.leftKey2!==undefined;
   const complete=source.leftKey && source.rightKey && (!paired || (source.leftKey2 && source.rightKey2));
-  const root=add(single?"source":"sql",single?"Bronze":"Source",
+  const root=add(single?"source":"sql",single && inputs[0].key.startsWith("bronze.")?"Bronze":"Source",
     source.custom?"Custom SQL":single?inputs[0].key:operation[source.mode],
     joined?(!complete?"Choose keys":paired?"2 keys":"1 key"):single?"Source":source.custom && !source.observed?"Run to check":inputs.length+" inputs",roots,{index:0});
   if(single) visibleTables.set(inputs[0].key,root);

@@ -1,3 +1,6 @@
+const {schemaSQL}=require("../src/schemas.js");
+const {quote}=require("../src/transforms.js");
+
 // Intentionally small translation surface. Only a table factor introduced by
 // FROM or JOIN is eligible. DuckDB still parses and validates every query.
 function tokenize(sql) {
@@ -67,7 +70,7 @@ function translate(input, relations, parquet, used) {
     if (start.identifier.toLowerCase() === "read_parquet" && tokens[i+2]?.word === "(") {
       const path = tokens[i+3]?.literal;
       if (!path || tokens[i+4]?.word !== ")" || !Object.hasOwn(parquet,path))
-        throw Error("Map each literal read_parquet path to a Bronze table in the parquet object.");
+        throw Error("Map each literal read_parquet path to a declared file table in the parquet object.");
       target = parquet[path];
       used.add(path);
       end = i+4;
@@ -84,7 +87,12 @@ function translate(input, relations, parquet, used) {
           /^(?:join|inner|cross|full|left|right|outer|natural|anti|semi|on|using|where|group|having|qualify|window|order|limit|offset|union|except|intersect)$/i.test(next.word)))
         alias = ' AS "' + id.name.replaceAll('"','""') + '"';
     }
-    sql += input.slice(offset,start.start) + target + alias;
+    // Preserve previously imported SQL byte for byte on a repeat import.
+    // Custom schemas can be SQL keywords, so quote both identifiers.
+    const [layer,name]=target.split(".");
+    const schema=schemaSQL(layer);
+    const table=schema===layer ? target : schema+"."+quote(name);
+    sql += input.slice(offset,start.start) + table + alias;
     offset = tokens[end].end;
     depends.add(target);
     i = end;

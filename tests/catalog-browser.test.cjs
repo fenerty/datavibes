@@ -303,7 +303,7 @@ test("a late column stays visible in a bounded wide sample on a small screen",
   const csv=fields.join(",")+',last field\n'+fields.join(",")+',00077\n';
   await page.click("#import");
   await dialog.locator("input[type=file]").setInputFiles({name:"a".repeat(55)+".csv",mimeType:"text/csv",buffer:Buffer.from(csv)});
-  await command("Import to Bronze");
+  await command("Import tables");
   await page.locator("#next:visible:enabled").waitFor();
   await page.keyboard.press("Control+k");
   await dialog.getByRole("searchbox").fill("last field");

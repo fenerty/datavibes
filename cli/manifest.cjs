@@ -1,5 +1,5 @@
 const {validateName, recipe, parseRecipe, queryOf, keyOf, maxProjectBytes} = require("../src/project.js");
-const {isRelationName, schemaNames} = require("../src/schemas.js");
+const {isRelationName, schemaNames, sourceKey} = require("../src/schemas.js");
 const {projectName} = require("../src/workspace.js");
 const {readBoards, validateBoards} = require("../src/dashboard-model.js");
 const {validateDashboard, validateCheck} = require("../src/job-runner.js");
@@ -68,7 +68,15 @@ function source(dir) {
   catch (e) { throw Error("Cannot read datavibes.json. " + e.message); }
 }
 
-function read(dir, text = source(dir), {allowEmpty=false,generatedInputs=[]}={}) {
+// Native plans and assignment bundles still address files by bare alias.
+// Reject qualified declarations before deriving paths or exposing any files.
+function bareInput(name) {
+  if (isRelationName(name))
+    throw Error("Native jobs, Python and training exercises require bare Bronze input names, such as orders.");
+  validateName(name);
+}
+
+function read(dir, text = source(dir), {allowEmpty=false,generatedInputs=[],bareInputs=false}={}) {
   let doc;
   try { doc = JSON.parse(text); }
   catch (e) { throw Error("Cannot read datavibes.json. " + e.message); }
@@ -81,13 +89,17 @@ function read(dir, text = source(dir), {allowEmpty=false,generatedInputs=[]}={})
     if (seen.has(key)) throw Error("Duplicate name: " + key);
     seen.add(key);
   }
-  const sources = list(doc.inputs, 1024, "Bronze inputs", allowEmpty ? 0 : 1).map(item => {
+  const sources = list(doc.inputs, 1024, bareInputs?"Bronze inputs":"file inputs", allowEmpty ? 0 : 1).map(item => {
     shape(item, ["name","file"], "input");
-    validateName(item.name);
-    unique("bronze." + item.name);
+    const qualified=isRelationName(item.name);
+    if (bareInputs || !qualified) bareInput(item.name);
+    const [layer,name]=qualified?item.name.split("."):["bronze",item.name];
+    if (!schemas.includes(layer)) throw Error("Name each input schema.name using a declared schema.");
+    const identity=layer==="bronze"?{name}:{layer,name};
+    unique(sourceKey(identity));
     const format = typeof item.file === "string" && /\.(csv|parquet)$/i.exec(item.file)?.[1].toLowerCase();
     if (!format) throw Error("Map each input to a CSV or Parquet file.");
-    return {name:item.name, format, path:files.input(dir, item.file, Number.MAX_SAFE_INTEGER)};
+    return {...identity,format,path:files.input(dir, item.file, Number.MAX_SAFE_INTEGER)};
   });
   // Native steps may refresh an input or create one. Reserve the approved
   // outputs before accepting any views, even if the files don't exist yet.
@@ -175,4 +187,4 @@ async function validate(project, {catalog, request}) {
   return checks;
 }
 
-module.exports = {source, read, edit, writeAnnotations, serialize, validate};
+module.exports = {source, read, edit, writeAnnotations, serialize, validate, bareInput};

@@ -311,11 +311,11 @@
           <div class="split">
             <div>
               <h3>Start with one file</h3>
-              <p>Save your current work and start with the <a href="#build">cycling example</a>. Choose <strong>Import files → Choose CSV or Parquet files</strong> and select <code>rides-01.csv</code>. Check the three rides in <strong>Sample data</strong>. Name the Bronze table <code>rides</code> and choose <strong>Import to Bronze</strong>. This replaces the cycling demo.</p>
-              <p>Already have a folder of exports? Select <strong>Choose folder</strong> to create a new table directly. You can also <a href="#pipeline">combine two files without connecting a folder</a>.</p>
+              <p>Save your current work and start with the <a href="#build">cycling example</a>. Choose <strong>Import files → Choose CSV or Parquet files</strong> and select <code>rides-01.csv</code>. Check the three rides in <strong>Sample data</strong>. Leave <strong>Destination schema</strong> on <code>bronze</code>. Set <strong>Table name</strong> to <code>rides</code> and choose <strong>Import tables</strong>. This replaces the cycling demo.</p>
+              <p>Already have a folder of exports? Select <strong>Choose folder</strong> to choose a schema, table name and filename pattern for each new table. You can also <a href="#pipeline">combine two files without connecting a folder</a>.</p>
             </div>
             <figure>
-          <a href="images/import.png" target="_blank" rel="noopener"><img src="images/import.png" width="781" height="580" loading="lazy" alt="Import local files shows rides-01.csv mapped to bronze.rides and a preview of ride IDs 001, 002 and 003."></a>
+          <a href="images/import.png" target="_blank" rel="noopener"><img src="images/import.png" width="781" height="584" loading="lazy" alt="Import local files shows rides-01.csv mapped to bronze.rides and a preview of ride IDs 001, 002 and 003."></a>
           <figcaption>The CSV fields start as text, preserving the zeros in each ride ID.</figcaption>
         </figure>
           </div>
@@ -484,6 +484,19 @@
             <figcaption>The query sums miles. The notebook filters by distance. Under <strong>Dashboard datasets</strong>, <code>ride_miles</code> uses the value through <code>gold.weekly_miles.by_ride_id</code> even without a chart. Run history records table references. Unresolved SQL and native code need manual review.</figcaption>
           </figure>
           <p>Select <strong>Weekly totals / ride_miles</strong>, or choose <strong>1 dataset</strong> and press Enter, to inspect the applied SQL. In <strong>Dashboard dataset</strong>, choose <strong>Open copy in editor</strong> to experiment without changing the dashboard. Choose <strong>Back to Lineage</strong> to return to <code>dv_value</code>.</p>
+        </div>
+        <div class="step">
+          <h3>Use the same table name in two schemas</h3>
+          <p>Start in a fresh cycling example. Open <strong>Import files</strong> and choose the first two <a href="#ride-files">practice files</a> together. You can give both tables the name <code>rides</code>.</p>
+          <ol>
+            <li>For <code>rides-01.csv</code>, open <strong>Destination schema → + Create schema</strong>. Enter <code>january</code> and choose <strong>Create</strong>.</li>
+            <li>Repeat for <code>rides-02.csv</code> with <code>february</code>. Set both <strong>Table name</strong> fields to <code>rides</code>. Select each filename to check the ride IDs.</li>
+            <li>Choose <strong>Import tables</strong>. In Catalog, expand each schema. Try <code>SELECT * FROM february.rides</code> in the SQL editor. Expect rides 003, 004 and 005.</li>
+          </ol>
+          <figure>
+            <a href="images/schema-files.png" target="_blank" rel="noopener"><img src="images/schema-files.png" width="781" height="626" loading="lazy" alt="January and February each have a rides table. The second file is selected and shows rides 003 through 005."></a>
+            <figcaption>Save the project and keep both files. Reopen with version 24 support and match each month to its full table name. File rows stay outside the project.</figcaption>
+          </figure>
         </div>
         <div class="step">
           <h3>Give your views a schema</h3>
@@ -1106,10 +1119,10 @@ ORDER BY ride_id</code></pre>
           <ol>
             <li>Choose <strong>Workspace → Create → Folder</strong> and name it <strong>Field rides</strong>. Then choose <strong>New → Add data → Choose CSV or Parquet files</strong>. Select both files together.</li>
             <li>Select each filename to preview its rows. Scroll sideways for more columns. Open <strong>Schema</strong> to compare the column names and types. Both files have <code>ride_id</code>, <code>miles</code> and <code>route</code>.</li>
-            <li>Check <strong>Keep workspace folders</strong> and choose <strong>Import to Bronze</strong>. This replaces the demo with your two tables. <strong>Field rides</strong> stays selected in Workspace.</li>
+            <li>Check <strong>Keep workspace folders</strong> and choose <strong>Import tables</strong>. This replaces the demo with your two tables. <strong>Field rides</strong> stays selected in Workspace.</li>
           </ol>
           <figure>
-            <a href="images/pipeline-schema.png" target="_blank" rel="noopener"><img src="images/pipeline-schema.png" width="781" height="638" loading="lazy" alt="Two CSV files have separate Bronze table names. The schema for rides-02.csv shows three VARCHAR columns."></a>
+            <a href="images/pipeline-schema.png" target="_blank" rel="noopener"><img src="images/pipeline-schema.png" width="781" height="644" loading="lazy" alt="Two CSV files have separate Bronze table names. The schema for rides-02.csv shows three VARCHAR columns."></a>
             <figcaption>VARCHAR means text, so 003 keeps its zeros. Keeping folders carries over the folder names and hierarchy only. Save the entire example project first if you need its queries, notebooks or dashboards.</figcaption>
           </figure>
         </div>
@@ -1147,7 +1160,7 @@ ORDER BY ride_id</code></pre>
               <p>For <strong>File field for miles</strong>, choose <code>distance</code>. Confirm the units still match. If you’re unsure, close the dialog to keep your current data.</p>
             </div>
             <figure>
-              <a href="images/pipeline-mapping.png" target="_blank" rel="noopener"><img src="images/pipeline-mapping.png" width="581" height="406" loading="lazy" alt="Review file changes shows the updated three-row February file. The distance field supplies the saved miles column."></a>
+              <a href="images/pipeline-mapping.png" target="_blank" rel="noopener"><img src="images/pipeline-mapping.png" width="581" height="386" loading="lazy" alt="Review file changes shows the updated three-row February file. The distance field supplies the saved miles column."></a>
               <figcaption>The saved SQL still reads <code>miles</code>. The original file stays untouched.</figcaption>
             </figure>
           </div>

@@ -95,7 +95,7 @@ function bindings(doc, outputs, python) {
   const existing = new Set(), original = [];
   for (const item of inputs) {
     shape(item, ["name","file"]);
-    validateName(item.name);
+    manifest.bareInput(item.name);
     const key = "bronze."+item.name;
     if (existing.has(key)) throw Error("Duplicate Bronze input.");
     existing.add(key);
@@ -194,7 +194,7 @@ function prepareJob(directory) {
   const {initial,expected,complete} = bindings(doc,job.outputs,job.python);
   // Validate the ordinary manifest without depending on stale outputs.
   manifest.read(root, JSON.stringify({...doc,inputs:initial.inputs}),
-    {allowEmpty:job.python.length>0,generatedInputs:job.outputs.keys()});
+    {bareInputs:true,allowEmpty:job.python.length>0,generatedInputs:job.outputs.keys()});
   for (const {file} of job.python) pin(file);
   if (job.dbt) {
     for (const file of job.dbt.files) pin(file);

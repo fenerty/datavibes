@@ -107,7 +107,7 @@ test("resume unfinished Prepare and editor drafts with two months of replacement
   let page = await fresh(browser, unexpected);
   await hit(page, "#import");
   await page.locator('#dialog input[type="file"]').setInputFiles(january);
-  await command(page, "Import to Bronze");
+  await command(page, "Import tables");
   await ready(page);
   await field(page, "Combine tables").selectOption("append");
   await page.getByRole("checkbox", {name:"bronze.extra", exact:true}).check();

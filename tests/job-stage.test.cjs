@@ -108,6 +108,8 @@ test("native mappings distinguish generated inputs from same-named and Bronze vi
   write("orders.sql","SELECT * FROM bronze.copy");
   write("copy.sql","SELECT * FROM bronze.orders");
   assert.equal(prepare(job,project).python[0].table,"bronze.orders");
+  for (const name of ["bronze.orders","sales.orders"])
+    assert.throws(()=>prepare(job,{...project,inputs:[{name,file:"data/python/orders.parquet"}]}),/bare Bronze/);
   assert.throws(()=>prepare(job,{...project,views:[{name:"bronze.orders",file:"orders.sql"}]}),
     /Duplicate name: bronze.orders/);
   const python = [{...job.python[0],inputs:["bronze.copy"]}];

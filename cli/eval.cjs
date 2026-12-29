@@ -3,15 +3,16 @@ const path = require("node:path");
 const files = require("./files.cjs");
 const {readSuite} = require("../src/eval-spec.js");
 const {keyOf} = require("../src/project.js");
+const {sourceKey} = require("../src/schemas.js");
 const {qualitySQL} = require("../src/catalog-model.js");
 
 const defaultFile = "evals.json";
 
 function scaffold({dir,table,input}, {views,sources,boards}) {
-  const tables = [...sources.map(s=>"bronze." + s.name), ...views.map(keyOf)];
+  const tables = [...sources.map(sourceKey), ...views.map(keyOf)];
   const output = table ?? boards?.items[0]?.source ?? tables.at(-1);
   if (!tables.includes(output)) throw Error("Choose a --table from catalog.");
-  if (input && !sources.some(s=>"bronze." + s.name === input))
+  if (input && (!input.startsWith("bronze.") || !sources.some(s=>sourceKey(s) === input)))
     throw Error("Choose a Bronze table for --input.");
   const expect = [{unchanged:output}];
   const cases = [{name:"Replay the same files", change:"replay", expect}];

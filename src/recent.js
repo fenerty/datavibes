@@ -5,6 +5,7 @@ import { checkpoint } from "./checkpoint.js";
 import { reviewHeaders } from "./refresh-files.js";
 import { bindings, connectionSettings, inspectConnections, repairConnections } from "./connections.js";
 import { listRecent, loadRecent, saveRecent, forgetRecent } from "./recent-store.js";
+import { sourceKey } from "./schemas.js";
 
 function check(id,text,value) {
   const label=node("label",null,"recent-check");
@@ -43,7 +44,8 @@ export function recentWorkspaces(state,{objects,saving,form,snapshot,install}) {
       if (!links) return null;
       // Release handles when inputs are removed or replaced.
       const kept=bindings(state.project,links);
-      links=kept?{folder:kept.folder,files:links.files.filter(link=>kept.files.some(f=>f.name===link.name))}:null;
+      const keys=new Set(kept?.files.map(sourceKey));
+      links=kept?{folder:kept.folder,files:links.files.filter(link=>keys.has(sourceKey(link)))}:null;
       return links;
     }
     Object.assign(target,{meta,linked,restoreTabs,settings});
@@ -191,15 +193,15 @@ export function recentWorkspaces(state,{objects,saving,form,snapshot,install}) {
         const before=dialogSignal();
         const folder=directory?{name:directory.handle?.name || directory.name || "Local folder",handle:directory.handle}:null;
         const sources=spec.inputs.map(t=>{
-          if (sample) return sample.find(s=>s.name===t.name);
+          if (sample) return sample.find(s=>sourceKey(s)===sourceKey(t));
           if (t.pattern) return t;
           const item=inputs.find(r=>r.input===t);
           return {...t,file:item.file,renames:item.review?item.review.read():t.renames};
         });
         const links=record.connections?{
           folder:record.connections.folder?directory?.handle:null,
-          files:inputs.filter(r=>r.handle && record.connections.files.some(f=>f.name===r.input.name))
-            .map(r=>({name:r.input.name,file:r.file,handle:r.handle}))
+          files:inputs.filter(r=>r.handle && r.link)
+            .map(r=>({layer:r.input.layer,name:r.input.name,file:r.file,handle:r.handle}))
         }:null;
         const folderPlan=directory?{files:directory.files,approved:directory.approved,confirm:"Open workspace"}:null;
         try {
@@ -209,7 +211,7 @@ export function recentWorkspaces(state,{objects,saving,form,snapshot,install}) {
           if (!ok && !before.aborted) repair("Opening was cancelled. Your saved workspace is unchanged.");
         } catch (error) {
           if (before.aborted) return;
-          const item=inputs.find(r=>r.input.name===error.mismatch?.name);
+          const item=error.mismatch && inputs.find(r=>sourceKey(r.input)===sourceKey(error.mismatch));
           if (!item) return repair(error.message);
           const review=reviewHeaders(item.input,error.mismatch.columns);
           item.review=review.read?review:undefined;

@@ -51,7 +51,7 @@ test("CSV conversions protect text IDs, validate late rows and keep each file in
   await dialog.locator(".import-preview .warning").waitFor();
   assert.match(await dialog.innerText(),/Cannot convert 1 value in amount/);
   assert.doesNotMatch(await dialog.innerText(),/PRIVATE_BAD/);
-  assert.equal(await dialog.getByRole("button",{name:"Import to Bronze"}).isDisabled(),true);
+  assert.equal(await dialog.getByRole("button",{name:"Import tables"}).isDisabled(),true);
   assert.match(await page.locator("#results").innerText(),/91/);
   await combo("Read as").selectOption("");
   await cell.waitFor();
@@ -73,7 +73,7 @@ test("CSV conversions protect text IDs, validate late rows and keep each file in
   await cell.waitFor();
   assert.equal(await combo("Separator").inputValue(),"|");
   assert.equal(await cell.innerText(),"001");
-  await command("Import to Bronze");
+  await command("Import tables");
   await dialog.waitFor({state:"hidden"});
   const result=JSON.parse(await save());
   assert.equal(result.version,18);
@@ -100,7 +100,7 @@ test("a late CSV parse failure keeps the current views and rejects the entire im
   const valid="id,value\n001,42\n";
   await page.click("#import");
   await choose(file("old.csv",valid));
-  await command("Import to Bronze");
+  await command("Import tables");
   await page.click("#next:enabled");
   await page.getByLabel("Silver view name").fill("old_prepared");
   await page.click("#next:enabled");
@@ -117,7 +117,7 @@ test("a late CSV parse failure keeps the current views and rejects the entire im
     if (replace) await dialog.getByLabel("Start new workspace").check();
     await choose(replace?bad:[file("other.csv",valid),bad]);
     await dialog.locator(".import-preview tbody td").first().waitFor();
-    await command(replace?"Start new and import":"Import to Bronze");
+    await command(replace?"Start new and import":"Import tables");
     await page.waitForFunction(()=>!document.querySelector("#dialog").open || !document.querySelector("#error").hidden);
     assert.equal(await dialog.isVisible(),true);
     assert.match(await dialog.locator("#error").innerText(),/Could not read bronze\.broken/);
@@ -203,7 +203,7 @@ test("typed CSV refresh checks renamed dates, then starting a fresh folder keeps
   await combo("Column").selectOption("start");
   await combo("Read as").selectOption("ymd");
   await cell.waitFor();
-  await command("Import to Bronze");
+  await command("Import tables");
   await dialog.waitFor({state:"hidden"});
   const original=JSON.parse(await save()).inputs[0];
   async function update(date){

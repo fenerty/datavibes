@@ -67,7 +67,7 @@ test("one rides project from overlapping files through failed quality, repair, f
   await fresh();
   await click("import");
   await dialog().locator("input[type=file]").setInputFiles([january,february]);
-  await command("Import to Bronze");
+  await command("Import tables");
   const setting=name=>page.locator("#settings").getByLabel(name);
   const ready=()=>page.locator("#next:enabled").waitFor();
   await ready();
@@ -277,7 +277,7 @@ test("one rides project from overlapping files through failed quality, repair, f
   await click("project");
   await command("Connect folder");
   await command("Choose folder");
-  await dialog().getByLabel("Destination").selectOption("rides_02");
+  await dialog().getByRole("combobox",{name:"Destination",exact:true}).selectOption("rides_02");
   await dialog().getByLabel("Filename pattern").fill("rides-*.csv");
   await dialog().getByLabel("Match records by").selectOption("ride_id");
   await command("Review files");

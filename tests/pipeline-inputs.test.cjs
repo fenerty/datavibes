@@ -37,7 +37,7 @@ test("standalone CSV never skips the header or collapses a malformed table to on
       assert.match(await warning.innerText(),/CSV header/);
       assert.doesNotMatch(await warning.innerText(),/PRIVATE|strict_mode/);
     }
-    await command("Import to Bronze");
+    await command("Import tables");
     await dialog.locator("#error:visible").waitFor();
     assert.match(await dialog.innerText(),/CSV header/);
     await command("Cancel");
@@ -57,7 +57,7 @@ test("standalone CSV never skips the header or collapses a malformed table to on
       await cells.first().waitFor();
       assert.deepEqual(await cells.allTextContents(),values);
     }
-    await command("Import to Bronze");
+    await command("Import tables");
     await page.locator("#next:enabled").waitFor();
     assert.deepEqual(await page.locator("#results tbody td").allTextContents(),["001","first,\nsecond","#002",'a "quote"']);
   });
@@ -72,7 +72,7 @@ test("Prepare recognizes invisible keys and keeps the exact older Silver rule wh
     const setting=name=>page.locator("#settings").getByLabel(name);
     await page.click("#import");
     await choose(file);
-    await command("Import to Bronze");
+    await command("Import tables");
     await ready();
     await next();
     await setting("Check repeats").check();

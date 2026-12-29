@@ -49,7 +49,7 @@ async function open(t,files,{preview=false}={}) {
   await page.click("#newData");
   await dialog.locator('input[type="file"]').setInputFiles(files);
   if (preview) return {page,dialog,command};
-  await command("Import to Bronze");
+  await command("Import tables");
   await dialog.waitFor({state:"hidden"});
   await ready();
   return {page,dialog,command,ready,run,next,control:name=>page.locator("#settings").getByLabel(name)};

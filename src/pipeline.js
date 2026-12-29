@@ -11,7 +11,7 @@ const titles = ["Source","Prepare","Summarize"];
 const headings = ["Choose data","Prepare rows","Summarize data"];
 const actions = ["Prepare data","Save Silver & continue","Save Gold"];
 const explanations = [
-  "Choose a Bronze table or combine several. Expand an input to inspect its columns.",
+  "Choose a file table or combine several. Expand an input to inspect its columns.",
   "Keep the original rows or apply rules below. Save the result as a Silver view.",
   "Add calculations and group rows to create a Gold view."
 ];
@@ -148,7 +148,7 @@ export function pipeline(state,{execute,install,runBatch,dropResult,showSQL,ente
     for (const item of [...others,bundle()]) {
       const source=item.steps[0];
       if (!source) continue;
-      const additions=catalog.filter(t=>relationKind(t)==="table" && !source.tables.some(x=>x.name===t.name));
+      const additions=catalog.filter(t=>relationKind(t)==="table" && !source.tables.some(x=>keyOf(x)===keyOf(t)));
       source.tables=source.tables.concat(additions);
       source.right ??= source.tables.find(t=>t!==source.first);
     }

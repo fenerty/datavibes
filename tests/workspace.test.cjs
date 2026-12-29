@@ -95,7 +95,7 @@ test("one local project from Bronze to Gold, download, clear, and reopen", {time
   assert.deepEqual(await waitDone(),miles);
   await hit("#import");
   await page.locator("#content input[type=file]").setInputFiles(files);
-  await command("Import to Bronze");
+  await command("Import tables");
   assert.equal((await waitDone())[0][0],"001");
   await page.getByLabel("Combine tables").selectOption("append");
   await page.getByRole("checkbox",{name:"bronze.second"}).check();

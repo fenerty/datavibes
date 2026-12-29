@@ -2,19 +2,21 @@ import { $, button, dialogSignal, field, node, select } from "./ui.js";
 import { catalogImpact } from "./catalog-impact.js";
 import { inputOptions } from "./input-options.js";
 import { scanFiles } from "./folder-files.js";
+import { sourceKey } from "./schemas.js";
 
 export async function snapshotFolder(project,plan,signal) {
   const rules=project.sources.filter(s=>s.pattern);
   const scanned=await scanFiles(plan.files,rules,plan.previous,signal);
   const sources=project.sources.map(s=>{
     if (!s.pattern) return s;
-    const source=scanned.find(t=>t.name===s.name);
+    const source=scanned.find(t=>sourceKey(t)===sourceKey(s));
     return {...source,columns:s.columns,csv:s.csv,ignoredColumns:s.ignoredColumns};
   });
   return {...project,sources};
 }
 
 const number=n=>n.toLocaleString();
+const count=(n,label)=>number(n)+" "+label+(n===1?"":"s");
 function changes(source,old) {
   const files=source.manifest;
   const removed=old?.manifest?.filter(f=>!files.some(item=>item.name===f.name)) || [];
@@ -58,22 +60,24 @@ export function reviewFolder(project,{previous=[],confirm,editKeys},quality=[],c
   const keys=[],approvals=[];
   const tables=project.sources.filter(s=>s.pattern);
   const n=project.views.length;
-  view.append(node("p",project.folder.name+" · "+tables.length+" Bronze "+(tables.length===1?"table":"tables")+
-    (n?" · "+n+" saved "+(n===1?"view":"views")+" checked":"")));
+  view.append(node("p",project.folder.name+" · "+count(tables.length,"table")+
+    (n?" · "+count(n,"saved view")+" checked":"")));
   if (quality.length) {
     const failed=quality.filter(q=>!q.passed);
-    view.append(node("p",(quality.length-failed.length)+" of "+quality.length+" expectations passed.",
+    view.append(node("p",(quality.length-failed.length)+" of "+count(quality.length,"expectation")+" passed.",
       failed.length?"loss":""));
     for (const result of failed) {
       const target=result.table+(result.column?" · "+result.column:"");
       view.append(node("p",target+" · "+result.type.replaceAll("_"," ")+" · "+
-        (result.total?result.failed.toLocaleString()+" failed rows":"Empty table"),"loss"));
+        (result.total?count(result.failed,"failed row"):"Empty table"),"loss"));
     }
   }
   for (const source of tables) {
-    const old=previous.find(s=>s.name===source.name);
+    const target=sourceKey(source);
+    const old=previous.find(s=>sourceKey(s)===target);
     const section=node("section");
-    section.append(node("h3","bronze."+source.name),node("code",source.pattern));
+    section.setAttribute("aria-label",target);
+    section.append(node("h3",target),node("code",source.pattern));
     if (old?.file) section.append(node("p","Replaces the single file "+old.file.name+".","loss"));
     section.append(counts(source,old),changes(source,old));
     const additions=source.stats.additions;
@@ -81,16 +85,15 @@ export function reviewFolder(project,{previous=[],confirm,editKeys},quality=[],c
       section.append(node("p","Already excluded · "+source.ignoredColumns.map(([key])=>key).join(", ")));
     if(additions?.length){
       const {ignoredColumns}=inputOptions({...source,ignoredColumns:[...(source.ignoredColumns||[]),...additions]});
-      const impact=catalogImpact({catalog,annotations:project.annotations,boards},"bronze."+source.name);
+      const impact=catalogImpact({catalog,annotations:project.annotations,boards},target);
       const downstream=impact.downstream.map(t=>t.table);
       const dashboards=[...new Map(impact.charts.map(c=>[c.board,c.name])).values()];
       const refs=[...downstream,...dashboards];
-      const count=(n,label)=>n+" "+label+(n===1?"":"s");
       const review=node("div",null,"schemaImpact");
       const input=node("input");
       input.type="checkbox";
       const label=node("label",null,"check");
-      label.append(input,"Exclude "+(additions.length===1?"this field":"these fields")+" from bronze."+source.name);
+      label.append(input,"Exclude "+(additions.length===1?"this field":"these fields")+" from "+target);
       review.append(node("strong",count(additions.length,"new field")),
         node("p",additions.map(([key,type])=>key+" · "+type).join(", ")),
         node("p","Downstream · "+[count(downstream.length,"view"),count(impact.checks.length,"check"),
@@ -129,7 +132,7 @@ export function reviewFolder(project,{previous=[],confirm,editKeys},quality=[],c
         for(const {source,ignoredColumns} of approvals) source.ignoredColumns=ignoredColumns;
         return finish(true);
       }
-      editKeys(keys.map(({source,key})=>({name:source.name,recordKey:key.value||null,columns:source.columns,csv:source.csv})));
+      editKeys(keys.map(({source,key})=>({layer:source.layer,name:source.name,recordKey:key.value||null,columns:source.columns,csv:source.csv})));
       finish(false);
     },"accent");
     function update() {

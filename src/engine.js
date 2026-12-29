@@ -23,10 +23,10 @@ export class Session {
   start({sources,views,schemas}, expected, checkViews=false, reviewHeaders=false, reviewAdditions=false) {
     // A folder refresh grants the worker only the selected snapshots. Leave
     // handles, filename rules, and any other UI metadata in the main thread.
-    const inputs = sources.map(({name,format,columns,file,files,recordKey,renames,csv,ignoredColumns}) => ({
-      name,format,columns,renames,csv,ignoredColumns,...(files===undefined?{file}:{files,recordKey})
+    const inputs = sources.map(({layer,name,format,columns,file,files,recordKey,renames,csv,ignoredColumns}) => ({
+      layer,name,format,columns,renames,csv,ignoredColumns,...(files===undefined?{file}:{files,recordKey})
     }));
-    const contract = Array.isArray(expected) ? expected.map(({name,format,columns}) => ({name,format,columns})) : expected;
+    const contract = Array.isArray(expected) ? expected.map(({layer,name,format,columns}) => ({layer,name,format,columns})) : expected;
     return this.request({op:"start",sources:inputs,views,schemas,expected:contract,checkViews,reviewHeaders,reviewAdditions,
       core:binary("core"),json:binary("json"),parquet:binary("parquet")});
   }

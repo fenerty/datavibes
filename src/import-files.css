@@ -13,20 +13,24 @@
 .import-choose:focus-within {outline:2px solid var(--focus);outline-offset:1px}
 .import-choose input {position:absolute;inset:0;opacity:0;cursor:pointer}
 .import-files-list {max-height:min(170px,28vh);overflow:auto;border-bottom:1px solid var(--rule)}
-.import-files-head,.import-files-row {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;
+.import-files-head,.import-files-row {display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) minmax(0,1fr);gap:10px;padding-right:8px;
  align-items:center;border-top:1px solid var(--rule);font-size:13px}
 .import-files-head {margin-top:16px;padding:7px 0;background:var(--fog)}
 .import-files-head strong:first-child {padding-left:12px}
-.import-files-row {padding:4px 0}
+.import-files-row {padding:5px 8px 5px 0}
 .import-files-row button {text-align:left;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
  font-weight:500;border:0;background:none;margin-left:3px}
 .import-files-row button.invalidFile {color:var(--rust);text-decoration:underline dotted}
 .import-files-row button:hover {text-decoration:underline;color:var(--blue)}
 .import-files-row:has([aria-pressed=true]) {box-shadow:inset 3px 0 var(--action);background:var(--wash)}
 .import-files-row [aria-pressed=true] {font-weight:600;color:var(--blue)}
-.import-files-row label {display:flex;gap:4px;align-items:center;font-family:var(--mono);color:var(--quiet);padding-right:10px}
-.import-files-row label span {flex:none}
-#content .import-files-row input:not([type=checkbox]) {padding:4px 7px;font-size:13px;color:var(--ink)}
+#content .import-files-row :is(input,select) {min-width:0;width:100%;margin:0;padding:5px 7px;font:13px var(--mono);color:var(--ink)}
+#content .import-files-row .destinationSchema {font-family:var(--ui)}
+.newSchema:not([hidden]) {display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;padding:10px 0;border-bottom:1px solid var(--rule)}
+#content .newSchema strong {width:100%;font-size:13px;overflow-wrap:anywhere}
+#content .newSchema label {flex:1 1 160px;margin:0;min-width:0}
+#content .newSchema input {margin-bottom:0}
+#content .newSchema p {width:100%;margin:0}
 .import-files-row input[aria-invalid] {border-color:var(--rust)}
 .import-preview {font-size:13px;margin:12px 0}
 .import-tabs {display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--rule);margin-bottom:10px}
@@ -44,9 +48,11 @@
 .import-preview [role=status]:not(span) {overflow-wrap:anywhere;padding:12px 0;scroll-margin-bottom:56px}
 @media(max-width:650px) {
  #dialog:has(.local-import) #actions {bottom:-14px;padding-bottom:12px;margin-bottom:-12px}
- .import-files-row {grid-template-columns:1fr;gap:2px;padding-bottom:8px}
- .import-files-row label {padding-left:12px}
- .import-files-head strong:last-child {display:none}
+ .import-files-row,.import-files-head {grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px;padding:5px 8px 8px}
+ .import-files-row button,.import-files-head strong:first-child {grid-column:1/-1;padding-left:0;margin:0}
+ .import-files-head strong:first-child {display:none}
+ .import-files-head {font-size:12px}
+ .import-files-list {max-height:min(220px,34vh)}
  .import-tabs {flex-wrap:wrap;row-gap:0}
  .import-tabs span {order:-1;flex-basis:100%}
 }
@@ -67,6 +73,8 @@
 .schemaImpact code {white-space:normal;overflow-wrap:anywhere}
 .schemaImpact input[type=checkbox] {min-width:16px;flex-shrink:0}
 @media(max-width:480px){
+  #content .newSchema label {flex-basis:100%}
+  .newSchema {justify-content:flex-end}
   .csvSettings {grid-template-columns:1fr 1.2fr;gap:6px}
   #content .csvSettings .field:first-child {grid-column:1/-1}
   .import-tabs {gap:6px}

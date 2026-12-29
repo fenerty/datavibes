@@ -106,7 +106,7 @@ async function savedRoutePipeline(t) {
   await click(page, "#import");
   await command(page, "Choose folder");
   await command(page, "Choose folder");
-  await dialog.getByLabel("Bronze table").fill("rides");
+  await dialog.getByLabel("Table name").fill("rides");
   await dialog.getByLabel("Filename pattern").fill("rides-*.csv");
   await command(page, "Review files");
   await command(page, "Connect folder");

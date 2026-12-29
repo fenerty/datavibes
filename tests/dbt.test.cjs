@@ -59,6 +59,25 @@ test("translate exact table references without changing quoted text, nested comm
     assert.throws(()=>translate(query,refs,{},new Set()));
 });
 
+test("dbt input mappings distinguish equal short names and quote custom schemas",async t=>{
+  const {read,write,opts}=fixture(t);
+  const project=JSON.parse(read("datavibes.json"));
+  project.schemas=["bronze","silver","gold","select"];
+  project.inputs.push({name:"select.receipts",file:"current.csv"});
+  write("datavibes.json",project);
+  write("current.csv","code,amount\n123,42\n");
+  const map=JSON.parse(read("map.json"));
+  write("map.json",{...map,sources:{[src]:"silver.receipts"}});
+  await assert.rejects(importDbt(opts),/Declare silver\.receipts/);
+  write("map.json",{...map,sources:{[src]:"select.receipts"}});
+  const tasks=[];
+  await importDbt(opts,task=>tasks.push(task));
+  assert.deepEqual(tasks.find(t=>t.output==="silver.typed_sales").dependsOn,["select.receipts"]);
+  assert.match(read("dbt-import/silver.typed_sales.sql"),/FROM "select"\."receipts" AS "orders"/);
+  const {rows}=await run(["query",opts.dir,"--sql","SELECT amount FROM gold.daily"]);
+  assert.deepEqual(rows,[[42]]);
+});
+
 test("reject unmapped inputs, unsupported tests, mismatched artifacts and unsafe paths before publication",async t=>{
   const {file,write,opts,data,results} = fixture(t);
   await assert.rejects(importDbt({...opts,target:"../target"}),/relative/);

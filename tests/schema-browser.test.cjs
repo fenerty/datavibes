@@ -185,3 +185,63 @@ test("reopen a later input, then keep the old catalog and draft after a cycle or
   await page.click("#run");
   await page.locator("#results td").filter({hasText:"31"}).waitFor();
 });
+
+test("file aliases stay in their own schemas through inline creation, collision, reopen and selective refresh",
+  {timeout:90000},async t=>{
+  const {page,dialog,command,closed,save}=await setup(t);
+  const csv=value=>({name:"orders.csv",mimeType:"text/csv",buffer:Buffer.from("id,total\n001,"+value+"\n")});
+  await page.click("#import");
+  await dialog.locator('input[type=file]').setInputFiles([csv(65),csv(9)]);
+  const rows=dialog.locator(".import-files-row");
+  const destination=i=>rows.nth(i).getByRole("combobox");
+  const editor=dialog.getByLabel("Schema name");
+  const create=async(i,name)=>{
+    await destination(i).selectOption("");
+    await editor.fill(name);
+    await editor.press("Enter");
+  };
+  await destination(1).selectOption("");
+  await dialog.locator(".import-preview td").filter({hasText:/^9$/}).waitFor();
+  await rows.first().getByRole("button").click();
+  assert.match(await dialog.locator(".newSchema").innerText(),/orders\.csv \(2\)/);
+  await editor.press("Escape");
+  assert.ok(await editor.isHidden());
+  await create(0,"sales");
+  await create(1,"returns");
+  for(const i of [0,1])assert.equal(await rows.nth(i).getByRole("textbox").inputValue(),"orders");
+  await destination(1).selectOption("sales");
+  await rows.nth(1).getByRole("textbox").fill("orders");
+  await command("Import tables");
+  await dialog.locator("#error").filter({hasText:"sales.orders"}).waitFor();
+  await destination(1).selectOption("returns");
+  await command("Import tables");
+  await closed();
+  await page.locator("#next:enabled").waitFor();
+  const spec=await save();
+  assert.equal(spec.version,24);
+  assert.deepEqual(spec.inputs.map(t=>t.layer+"."+t.name),["sales.orders","returns.orders"]);
+  await page.click("#project");
+  await command("Open project");
+  await dialog.locator("input[type=file]").setInputFiles({name:"orders.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(spec))});
+  await command("Review project");
+  const connect=(layer,amount)=>dialog.locator(".mappingRow").filter({hasText:layer+".orders"}).locator("input[type=file]").setInputFiles(csv(amount));
+  await connect("returns",14);
+  await connect("sales",65);
+  await command("Open and run");
+  await closed();
+  await page.locator("#next:enabled").waitFor();
+  await page.getByRole("button",{name:"SQL editor",exact:true}).click();
+  const total=async expected=>{
+    await page.fill("#sql",'SELECT s.id, s.total::INT - r.total::INT AS net FROM sales.orders s JOIN "returns".orders r USING (id)');
+    await page.click("#run");
+    await page.locator("#results td").filter({hasText:new RegExp("^"+expected+"$")}).waitFor();
+    assert.deepEqual(await page.locator("#results tbody td").allTextContents(),["001",String(expected)]);
+  };
+  await total(51);
+  await page.click("#refresh");
+  await dialog.locator("label").filter({hasText:"returns.orders"}).locator("input[type=file]").setInputFiles(csv(5));
+  await command("Review files");
+  await command("Apply refresh");
+  await closed();
+  await total(60);
+});

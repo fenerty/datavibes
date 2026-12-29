@@ -120,7 +120,8 @@ test("only native handles and approved connection metadata are persisted and can
       const bad=[
         {folder:handle},{folder:blob},{fingerprint:"xyz"},{fingerprint:blob},
         {files:[entry,entry]},...[
-          {name:"events"},{name:"other"},{handle:folder},{handle:blob},{handle:imitation},{handle:{kind:"file"}},
+          {name:"events"},{name:"other"},{name:["orders"]},{layer:["bronze"]},{layer:"sales"},
+          {handle:folder},{handle:blob},{handle:imitation},{handle:{kind:"file"}},
           {size:-1},{size:blob},{lastModified:1.5},{lastModified:blob}
         ].map(patch=>({files:[{...entry,...patch}]}))
       ];
@@ -158,6 +159,37 @@ test("only native handles and approved connection metadata are persisted and can
       };
     }));
     assert.equal(count,0);
+  });
+
+test("a legacy file grant only binds bronze even when another schema uses the same name",
+  {timeout:60000},async t=>{
+    const tab=await setup(t),{page}=await tab();
+    const result=await page.evaluate(async payload=>{
+      const directory=await navigator.storage.getDirectory();
+      const link=async file=>({name:"orders",handle:await directory.getFileHandle(file,{create:true})});
+      const old=await link("old.csv"),sales={...await link("sales.csv"),layer:"sales"};
+      const spec=JSON.parse(payload.json);
+      spec.version=24;
+      spec.schemas=["bronze","silver","gold","sales"];
+      const [table]=spec.inputs;
+      spec.inputs=[{...table,layer:"sales"},{...table,layer:"bronze"}];
+      spec.workspace.selected="sales.orders";
+      const save=files=>recent.saveRecent(null,{...payload,json:JSON.stringify(spec),connections:{folder:null,files}});
+      const read=async files=>{
+        const meta=await save(files);
+        const stored=await recent.loadRecent(meta);
+        await recent.forgetRecent(meta);
+        return stored.connections.files.map(item=>[item.layer,item.handle.name]);
+      };
+      const both=await read([old,sales]);
+      const rejected=async files=>save(files).then(()=>false,e=>e.message.includes("settings"));
+      const duplicate=await rejected([old,{...old,layer:"bronze"}]);
+      spec.inputs.pop();
+      const stale=await rejected([old]);
+      return {both,duplicate,stale,one:await read([sales])};
+    },project("Duplicate aliases"));
+    assert.deepEqual(result,{both:[[undefined,"old.csv"],["sales","sales.csv"]],
+      duplicate:true,stale:true,one:[["sales","sales.csv"]]});
   });
 
 test("capacity, interrupted commits and blocked storage leave prior entries and startup preference intact",

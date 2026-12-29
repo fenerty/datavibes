@@ -12,7 +12,7 @@ const existing = dir=>fs.lstatSync(dir,{throwIfNoEntry:false});
 // Handouts carry public inputs and required outputs only. Never copy a
 // private schema registry into a starter or silently strip its namespaces.
 function exerciseProject(dir) {
-  const project = manifest.read(dir);
+  const project = manifest.read(dir,undefined,{bareInputs:true});
   if (project.schemas !== undefined)
     throw Error("Training exercises currently require a manifest without a schemas list.");
   return project;

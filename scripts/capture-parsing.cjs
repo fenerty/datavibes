@@ -19,7 +19,7 @@ async function captureParsing({page,shot,open}){
   await folderPicker(page,{"rides-01.csv":january});
   await page.click("#import");
   await dialog.locator('input[type="file"]').setInputFiles({name:"rides-01.csv",mimeType:"text/csv",buffer:Buffer.from(january)});
-  await dialog.getByLabel(/rides-01\.csv/).fill("rides");
+  await dialog.getByLabel(/rides-01\.csv →/).fill("rides");
   await command("CSV options");
   await dialog.getByLabel("Separator").selectOption(";");
   await first.waitFor();
@@ -34,12 +34,12 @@ async function captureParsing({page,shot,open}){
   assert.equal(await first.innerText(),"001");
   assert.match(await dialog.innerText(),/2026-01-24/);
   await shot("import-options");
-  await command("Import to Bronze");
+  await command("Import tables");
   await ready();
   await page.click("#project");
   await command("Connect folder");
   await command("Choose folder");
-  await dialog.getByLabel("Destination").selectOption("rides");
+  await dialog.getByRole("combobox",{name:"Destination",exact:true}).selectOption("rides");
   await dialog.getByLabel("Filename pattern").fill("rides-*.csv");
   assert.equal(await dialog.getByLabel("CSV separator").inputValue(),";");
   await command("Review files");

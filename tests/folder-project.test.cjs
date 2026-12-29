@@ -27,7 +27,7 @@ test("switch an existing table to a folder, reopen multiple rules once and prese
   const click=selector=>page.locator(selector).click();
   const dialog=page.locator("#dialog");
   const command=name=>dialog.getByRole("button",{name,exact:true}).click();
-  const field=name=>dialog.getByLabel(name);
+  const field=name=>name==="Destination"?dialog.getByRole("combobox",{name,exact:true}):dialog.getByLabel(name);
   const folder=page.locator("input[webkitdirectory]");
   async function ready() {
     await dialog.waitFor({state:"hidden"});
@@ -38,7 +38,7 @@ test("switch an existing table to a folder, reopen multiple rules once and prese
   await page.locator("#lesson").waitFor();
   await click("#import");
   await dialog.locator("input[type=file]").setInputFiles({name:"orders.csv",mimeType:"text/csv",buffer:Buffer.from(jan)});
-  await command("Import to Bronze");
+  await command("Import tables");
   await ready();
   const draft="SELECT id, amount FROM bronze.orders WHERE";
   await page.locator("#sql").fill(draft);
@@ -58,12 +58,24 @@ test("switch an existing table to a folder, reopen multiple rules once and prese
   await field("Filename pattern").first().fill("orders-*.csv");
   await command("Add table");
   assert.ok(await field("Destination").last().evaluate(e=>e===document.activeElement));
+  assert.equal(await dialog.locator(".matchList .warning").count(),0);
+  const schema=field("Destination schema").last();
+  const editor=field("Schema name");
+  await schema.selectOption("");
+  await editor.fill("removed");
+  await command("Remove");
+  assert.ok(await editor.isHidden());
+  await command("Add table");
+  await schema.selectOption("");
+  await editor.fill("unused");
   await field("Destination").last().selectOption("orders");
+  assert.ok(await editor.isHidden());
+  assert.ok(await schema.isDisabled());
   await field("Filename pattern").last().fill("stores-*.csv");
   await command("Review files");
   assert.match(await page.locator("#error").innerText(),/different name/);
   await field("Destination").last().selectOption("");
-  await field("Bronze table").last().fill("stores");
+  await field("Table name").last().fill("stores");
   await field("Filename pattern").last().fill("*.csv");
   assert.match(await dialog.innerText(),/matches both/);
   await field("Filename pattern").last().fill("stores-*.csv");

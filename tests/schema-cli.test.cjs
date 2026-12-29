@@ -42,6 +42,54 @@ test("manifest schemas are explicit, bounded and separate table identities by sc
   assert.equal(fs.existsSync(path.join(dir,"evals.json")),false);
 });
 
+test("file aliases resolve once and restricted contracts reject qualified names before staging",async t=>{
+  const {dir,manifest,write}=orders(t);
+  const parse=names=>read(dir,JSON.stringify({...manifest,views:[],
+    inputs:names.map(name=>({name,file:"orders.csv"}))}));
+  assert.throws(()=>parse(["orders","bronze.orders"]),/Duplicate name: bronze.orders/);
+  assert.throws(()=>parse(["sales.orders","sales.orders"]),/Duplicate name: sales.orders/);
+  assert.throws(()=>parse(["unknown.orders"]),/declared schema/);
+  for (const name of ["session.orders","python.result","sales.extra.orders","unsafe/name","sales.Orders"])
+    assert.throws(()=>parse([name]));
+  const inputs=[{name:"silver.orders",file:"orders.csv"}];
+  write("datavibes.json",JSON.stringify({...manifest,schemas:undefined,inputs,views:[],checks:[]}));
+  assert.deepEqual(read(dir).sources.map(s=>[s.layer,s.name]),[["silver","orders"]]);
+  assert.throws(()=>read(dir,undefined,{bareInputs:true}),/bare Bronze/);
+  await assert.rejects(run(["exercise",dir,"--init"]),/bare Bronze/);
+  for (const name of ["silver.orders","bronze.orders"])
+    await assert.rejects(run(["eval",dir,"--init","--input",name]),/Bronze table/);
+  assert.equal(fs.existsSync(path.join(dir,"evals.json")),false);
+});
+
+test("the CLI maps same-named files across schemas, runs SQL jobs and replays qualified checks",async t=>{
+  const {dir,manifest,write}=orders(t);
+  const schemas=[...manifest.schemas,"returns","select"];
+  const inputs=[{name:"sales.orders",file:"orders.csv"},{name:"returns.orders",file:"refunds.csv"},
+    {name:"select.orders",file:"codes.csv"},...manifest.inputs];
+  const views=[{name:"sales.net",file:"net.sql"}];
+  write("refunds.csv","id,reason\n002,late\n");
+  write("codes.csv","id\n001\n");
+  write("net.sql",'SELECT s.id, s.price FROM sales.orders s LEFT JOIN "returns".orders r USING (id) JOIN "select".orders c USING (id) WHERE r.id IS NULL');
+  write("check.sql","SELECT count(*) = 1 AND min(id) = '001' FROM sales.net");
+  write("datavibes.json",JSON.stringify({...manifest,schemas,inputs,views}));
+  const note=await run(["annotate",dir,"--table","returns.orders","--column","id","--file","id.json"]);
+  assert.equal(note.table,"returns.orders");
+  const validation=await run(["validate",dir,"--json"]);
+  assert.equal(validation.checks[0].passed,true);
+  assert.equal(validation.quality[0].passed,true);
+  const output=await run(["run",dir,"--out","net.datavibes.json","--json"]);
+  assert.equal(output.run.status,"succeeded",output.error);
+  const project=parseRecipe(fs.readFileSync(output.output,"utf8"));
+  assert.equal(project.version,24);
+  assert.deepEqual(project.inputs.map(s=>s.layer),["sales","returns","select","bronze"]);
+  assert.deepEqual(project.inputs.map(s=>s.columns.length),[2,2,1,2]);
+  const net=project.jobs.runs[0].tasks.find(t=>t.output==="sales.net");
+  assert.deepEqual(net.dependsOn.sort(),["returns.orders","sales.orders","select.orders"]);
+  await run(["eval",dir,"--init","--table","returns.orders"]);
+  const replay=await run(["eval",dir,"--json"]);
+  assert.equal(replay.ok,true,replay.error);
+});
+
 test("a CLI job binds forward references by qualified name and opens the author's last view",async t=>{
   const {dir,manifest,write} = orders(t);
   const views = [{name:"silver.orders",file:"summary.sql"},{name:"gold.orders",file:"sales.sql"}];

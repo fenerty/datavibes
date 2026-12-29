@@ -1,4 +1,4 @@
-import {schemaNames,schemaSQL} from "./schemas.js";
+import {schemaNames,schemaSQL,sourceKey,sourceLayer} from "./schemas.js";
 import {inputOptions} from "./input-options.js";
 import {advancedBoard,dashboardInputs} from "./dashboard-data.js";
 import {readJobs,extendedJobs} from "./job-model.js";
@@ -9,7 +9,7 @@ import { validatePattern } from "./folder-files.js";
 import { readAnnotations, validateAnnotations } from "./catalog-model.js";
 
 export const maxProjectBytes = 2_000_000;
-export const maxProjectVersion = 23;
+export const maxProjectVersion = 24;
 export const keyOf = t => t.layer + "." + t.name;
 export const quoted = name => '"' + name.replaceAll('"', '""') + '"';
 export const queryOf = t => "SELECT " + (t.columns.length > 150
@@ -59,15 +59,19 @@ function pipelineOptions({inputs,views},workspace){
 }
 
 export function recipe(project, catalog, workspace) {
+  const qualified=project.sources.some(s=>sourceLayer(s)!=="bronze");
+  const tables=new Map(catalog.filter(t=>t.kind!=="view").map(t=>[keyOf(t),t]));
   const inputs = project.sources.map(s=>{
     const {name,format,pattern,recordKey,renames}=s;
-    const columns=catalog.find(t => t.layer==="bronze" && t.name===name).columns;
-    return {name,format,columns,...(pattern?{pattern,recordKey}:{}),...(renames?{renames}:{}),
+    const table=tables.get(sourceKey(s));
+    if (!table) throw Error("Missing input table "+sourceKey(s)+".");
+    const {columns}=table;
+    return {...(qualified?{layer:sourceLayer(s)}:{}),name,format,columns,...(pattern?{pattern,recordKey}:{}),...(renames?{renames}:{}),
       ...inputOptions({...s,columns})};
   });
   const base={sample:!!project.demo, inputs,
     views:project.views.map(({layer,name,sql,reuse})=>({layer,name,sql,...(reuse?{reuse:true}:{})}))};
-  if (project.schemas!==undefined) base.schemas=[...schemaNames(project)];
+  if (qualified || project.schemas!==undefined) base.schemas=[...schemaNames(project)];
   const saved=workspace?readWorkspace(workspace):null;
   const annotations=validateAnnotations(project.annotations,catalog);
   if (annotations.length) base.annotations=annotations;
@@ -81,7 +85,7 @@ export function recipe(project, catalog, workspace) {
 function projectVersion(base,saved) {
   const {inputs,jobs,annotations=[]}=base;
   return Math.max(
-    base.schemas?23:0, extendedConditions(jobs)?22:0,
+    inputs.some(s=>sourceLayer(s)!=="bronze")?24:base.schemas?23:0, extendedConditions(jobs)?22:0,
     aggregateLists(saved)?21:0,
     pipelineOptions(base,saved)?18:0,
     extendedJobs(jobs)?17:hasPython(saved)?16:enhanced(saved)?15:0,
@@ -138,9 +142,9 @@ export function parseRecipe(text) {
   if (!Number.isInteger(data?.version) || data.version<1 || data.version>maxProjectVersion ||
       !Array.isArray(data.inputs) || !Array.isArray(data.views))
     throw Error("Choose a version 1 through "+maxProjectVersion+" datavibes project.");
-  if ((data.version===23)!==("schemas" in data))
-    throw Error("A schema registry requires a version 23 project.");
-  const registered=data.version===23;
+  const registered=data.version>=23, qualified=data.version>=24;
+  if (registered!==("schemas" in data))
+    throw Error("A schema registry is required for version 23 and later projects only.");
   const targets=registered?schemaNames(data):["silver","gold"];
   const w=data.workspace;
   if (data.version<22 && (data.version===21)!==aggregateLists(w))
@@ -170,32 +174,36 @@ export function parseRecipe(text) {
   }
   const inputs = data.inputs.map(input => {
     const {name,format,columns}=input || {};
-    if (input && ("layer" in Object(input) || "schema" in Object(input) || "kind" in Object(input)))
+    if (!input || typeof input!=="object" || "schema" in input || "kind" in input ||
+        (qualified ? !targets.includes(input.layer) : "layer" in input))
       throw Error("Invalid input specification.");
-    unique("bronze", name);
+    unique(sourceLayer(input),name);
     if (data.sample && (!["rides_a","rides_b"].includes(name) || format!=="csv"))
       throw Error("Unknown cycling example input.");
     if (!["csv","parquet"].includes(format) || !Array.isArray(columns) || !columns.length ||
         columns.length > 1024 || columns.some(c => !Array.isArray(c) || c.length !== 2 || c.some(s => typeof s !== "string")))
       throw Error("Invalid input specification.");
     const options=inputOptions(input);
+    const spec={...(qualified?{layer:input.layer}:{}),name,format,columns,...options};
     if ((data.sample || data.version<18) && (options.csv || options.ignoredColumns))
       throw Error("Reader settings require a version 18 project with local files.");
     if ("renames" in input) {
       if (data.version<12 || data.sample || "pattern" in input || "recordKey" in input)
         throw Error("Renamed fields require standalone inputs in a version 12 or later project.");
-      return {name,format,columns,...options,renames:readRenames(input.renames,columns)};
+      return {...spec,renames:readRenames(input.renames,columns)};
     }
     if ("pattern" in input || "recordKey" in input) {
       const {pattern,recordKey}=input;
       if (data.version<3 || data.sample) throw Error("Unexpected folder rule.");
       validatePattern(pattern,format);
       if (recordKey!==null && (typeof recordKey!=="string" || !recordKey.trim() || recordKey.includes("\0") ||
-          !columns.some(([key])=>key===recordKey))) throw Error("Invalid record ID for bronze."+name+".");
-      return {name,format,columns,pattern,recordKey,...options};
+          !columns.some(([key])=>key===recordKey))) throw Error("Invalid record ID for "+sourceKey(input)+".");
+      return {...spec,pattern,recordKey};
     }
-    return {name, format, columns,...options};
+    return spec;
   });
+  if (qualified && (data.sample || !inputs.some(s=>s.layer!=="bronze")))
+    throw Error("Version 24 requires a local input outside bronze.");
   const rules=inputs.filter(t=>t.pattern);
   if ((data.version===3 && !rules.length) || rules.length>32) throw Error("Expected 1 to 32 folder tables.");
   const views = data.views.map(view => {
@@ -254,9 +262,10 @@ export function parseRecipe(text) {
     throw Error("Version 5 requires a saved dashboard export. Older versions cannot include one.");
   if (workspace.selected ? !seen.has(workspace.selected) : seen.size>0 || !["editor","jobs","notebook","workspace"].includes(workspace.panel))
     throw Error("The selected table is missing from this project.");
+  const savedViews=new Set(views.map(keyOf));
   for (const board of workspace.boards?.items || []) {
     for (const source of dashboardInputs(board))
-      if (!seen.has(source)) throw Error("Dashboard “"+board.name+"” needs the saved view "+source+".");
+      if (!savedViews.has(source)) throw Error("Dashboard “"+board.name+"” needs the saved view "+source+".");
   }
   return {...base,name:projectName(data.name),workspace};
 }

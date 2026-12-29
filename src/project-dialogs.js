@@ -3,6 +3,7 @@ import { examples, maxProjectBytes, parseRecipe, projectDocument } from "./proje
 import { projectName, hasPython } from "./workspace.js";
 import { folderPicker, matchSummary } from "./folder-picker.js";
 import {refreshFiles,reviewHeaders} from "./refresh-files.js";
+import {sourceKey} from "./schemas.js";
 
 const note = text=>node("p",text);
 const count = (n,label,plural=label+"s")=>n+" "+(n===1?label:plural);
@@ -132,10 +133,10 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
       if (files) matches.append(...matchSummary(files,rules));
     }):null;
     if (!spec.sample && spec.inputs.length) {
-      mapping.append(node("h3","Reconnect Bronze tables"));
+      mapping.append(node("h3","Reconnect tables"));
       if (directory) {
         mapping.append(note("Choose one folder for these tables. Only matching files at the top level are read."),
-          ...rules.map(t=>node("div","bronze."+t.name+" · "+t.pattern+" · "+(t.recordKey?"ID "+t.recordKey:"All columns"),"savedRule")),
+          ...rules.map(t=>node("div",sourceKey(t)+" · "+t.pattern+" · "+(t.recordKey?"ID "+t.recordKey:"All columns"),"savedRule")),
           directory.root,matches);
       }
       if (spec.inputs.length>rules.length) mapping.append(
@@ -144,7 +145,7 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
         const input=picker("."+t.format);
         const status=node("small",count(t.columns.length,"column")+" expected");
         const row=node("div",null,"mappingRow");
-        const title="bronze."+t.name;
+        const title=sourceKey(t);
         const label=field(title+" · "+t.format.toUpperCase(),input);
         const schema=node("details",null,"projectReview");
         const mapped=new Map(t.renames);
@@ -195,14 +196,14 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
       const sample=spec.sample?examples().sources:[];
       if (directory && !await directory.rescan()) return;
       const selection=directory?.selection;
-      const sources=spec.sample?spec.inputs.map(t=>sample.find(s=>s.name===t.name)):spec.inputs.map(t=>{
+      const sources=spec.sample?spec.inputs.map(t=>sample.find(s=>sourceKey(s)===sourceKey(t))):spec.inputs.map(t=>{
         if (t.pattern) return t;
         const item=rows.find(row=>row.t===t);
         const {input}=item;
         const file=input.files[0];
         if (!file || !file.size || !file.name.toLowerCase().endsWith("."+t.format)) {
           markInput(item);
-          throw Error("Choose a "+t.format.toUpperCase()+" file for bronze."+t.name+".");
+          throw Error("Choose a "+t.format.toUpperCase()+" file for "+sourceKey(t)+".");
         }
         return {...t,file,renames:item.review?item.review.read():t.renames};
       });
@@ -212,7 +213,7 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
           {replace:true,expected:spec.inputs,reviewHeaders:true,workspace:spec.workspace,preview,folderPlan,
             recovery:resume.checked?recovery:null});
       } catch(e) {
-        const item=rows.find(({t})=>t.name===e.mismatch?.name);
+        const item=e.mismatch && rows.find(({t})=>sourceKey(t)===sourceKey(e.mismatch));
         if (item) {
           const review=reviewHeaders(item.t,e.mismatch.columns);
           item.review?.fields.remove();
@@ -228,7 +229,7 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
           markInput(item,review.fields.querySelector("select") || item.input);
           throw Error(review.read?review.message:e.message+" "+review.message);
         }
-        const match=rows.find(({t})=>e.message.startsWith("Input changed for bronze."+t.name+":"));
+        const match=rows.find(({t})=>e.message.startsWith("Input changed for "+sourceKey(t)+":"));
         if (match) markInput(match);
         else requestAnimationFrame(()=>$("error").scrollIntoView({block:"center"}));
         throw e;
