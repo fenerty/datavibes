@@ -212,11 +212,11 @@ test("invalid parameters and Stop cannot leave an eligible success or trigger mo
   assert.equal(tasks[0].attempts,1);
 });
 
-test("saved queries and SQL notebooks preview wide results without access to session views",{timeout:90000},async()=>{
+test("saved queries and SQL notebooks validate wide results without access to session views",{timeout:90000},async()=>{
   const {withSession}=require("../cli/runner.cjs");
   const project={sources:[],views:[]};
   await withSession(project,async({request,catalog})=>{
-    const previews=[];
+    const scans=[];
     async function run(sql){
       const items=[
         {type:"Query",id:randomUUID(),name:"Saved query",source:{original:sql}},
@@ -229,7 +229,7 @@ test("saved queries and SQL notebooks preview wide results without access to ses
       await executeWorkflow({workflow,project,catalog,items,report:t=>outcomes.push(t.status),
         async request(message){
           const reply=await request(message);
-          if(message.op==="run") previews.push([reply.columnCount,reply.fields.length,reply.rows[0].length]);
+          if(message.op==="run") scans.push(reply);
           return reply;
         }});
       return outcomes;
@@ -237,7 +237,7 @@ test("saved queries and SQL notebooks preview wide results without access to ses
 
     const wide="SELECT "+Array.from({length:1024},(_,i)=>i+" AS c"+i).join(",");
     assert.deepEqual(await run(wide),["succeeded","succeeded"]);
-    assert.deepEqual(previews,[[1024,150,150],[1024,150,150]]);
+    assert.deepEqual(scans,[{depends:[]},{depends:[]}]);
     assert.deepEqual(await run(wide+",1 AS extra"),["failed","failed"]);
     await assert.rejects(request({op:"run",sql:wide}),/150 columns/);
 
@@ -245,7 +245,7 @@ test("saved queries and SQL notebooks preview wide results without access to ses
     const sql="SELECT * FROM session.scratch";
     assert.equal((await request({op:"run",sql,interactive:true})).rows.length,1);
     assert.deepEqual(await run(sql),["failed","failed"]);
-    assert.equal(previews.length,2);
+    assert.equal(scans.length,2);
   });
 });
 

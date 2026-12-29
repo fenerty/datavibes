@@ -520,8 +520,8 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
 
   // A count alone can skip expressions such as casts. Consume every
   // value in a scalar aggregate without returning the rows to JS.
-  function scanValues(from) {
-    connection.query("SELECT bit_xor(hash(*COLUMNS(*)))" + from);
+  function scanValues(from, values, source) {
+    queryWithValues("SELECT bit_xor(hash(*COLUMNS(*)))" + from, values, source);
   }
 
   function scanViews(only) {
@@ -639,16 +639,14 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     }
   }
 
-  function run({sql:input, guided = false, status:filter, inspectChecks = false, parameters, interactive, workflow}, dashboard = false, cell, named, sample=false) {
+  function run({sql:input, guided = false, status:filter, inspectChecks = false, parameters, interactive}, dashboard = false, cell, named, sample=false) {
     const start = performance.now();
     if (filter !== undefined && (guided !== true || !statusNames.includes(filter)))
       throw Error("Choose a valid status for the guided preview.");
     if (guided && parameters?.length) throw Error("Use parameters in the SQL editor or a SQL cell.");
-    // A job can preview the same columns as its source without inheriting session views.
-    const widePreview=(interactive===true || workflow===true) && !guided && !dashboard;
-    const allowSession=widePreview && interactive===true && workflow!==true;
+    const widePreview=interactive===true && !guided && !dashboard;
     const limit=cell?.capture?maxColumns:guided===true || widePreview?catalogWidth:previewWidth;
-    const parsed = inspect(input,limit,parameters,allowSession,cell?.python);
+    const parsed = inspect(input,limit,parameters,widePreview,cell?.python);
     const {sql, depends, from, allColumns, values} = parsed;
     const prepared = named ? gold.named(named) : dashboard && gold.prepare(parsed);
     const source = prepared ? " FROM (\n" + prepared.sql + "\n)" : from;
@@ -762,7 +760,11 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
       } else if(status==="ready" && data.op==="goldPreview"){
         postMessage(goldPreview(data));
       } else if (status === "ready" && data.op === "run") {
-        postMessage(run(data));
+        if (data.workflow === true) {
+          const {from, values, source, depends} = inspect(data.sql, catalogWidth, data.parameters);
+          scanValues(from, values, source);
+          postMessage({depends});
+        } else postMessage(run(data));
       } else if (status === "ready" && (data.op==="notebook" || data.op==="validateNotebookTable")) {
         postMessage(notebook(data));
       } else if (status === "ready" && data.op === "statementAt") {
