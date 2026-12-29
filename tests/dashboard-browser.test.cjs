@@ -101,6 +101,20 @@ test("cycling dashboard filters, keyboard controls, editing and private project 
 
   const title = "Average miles by distance";
   await page.locator("#dashEdit").click();
+  const undo=board.locator("#dashUndo"),redo=board.locator("#dashRedo");
+  const width=inspector.getByLabel("Width");
+  assert.ok(await undo.isDisabled() && await redo.isDisabled());
+  await board.locator(".tileEdit").first().click();
+  const grip=board.locator(".dashCard.selected .dashResize");
+  await grip.hover();
+  const box=await grip.boundingBox();
+  const step=await board.locator("#dashGrid").evaluate(el=>el.clientWidth/6);
+  await page.mouse.down();
+  await page.mouse.move(box.x+box.width/2+step,box.y+box.height/2);
+  await page.mouse.up();
+  assert.equal(await width.inputValue(),"half");
+  await undo.click();
+  assert.equal(await width.inputValue(),"third");
   await board.getByRole("button", {name:/Add visualization$/}).click();
   await dialog.getByLabel("Dataset").selectOption("gold.ride_log");
   await dialog.getByLabel("Visualization").selectOption("bar");
@@ -114,6 +128,7 @@ test("cycling dashboard filters, keyboard controls, editing and private project 
   }
   await page.locator("#dashboard:not([aria-busy])").waitFor();
   await inspector.getByLabel("Widget title").fill(title);
+  assert.ok(await undo.isDisabled() && await redo.isDisabled());
   await page.locator("#dashEdit").click();
   const chart = board.getByRole("group", {name:title, exact:true});
   await chart.getByRole("button", {name:/Under 15 mi.*12/}).waitFor();
@@ -183,6 +198,28 @@ test("cycling dashboard filters, keyboard controls, editing and private project 
   await inspector.getByRole("button",{name:/Later/}).press("Enter");
   await counters(3,36,12);
   assert.equal(await board.locator(".tileEdit:focus").getAttribute("aria-label"),"Edit Total miles");
+  await inspector.getByLabel("Widget title").press("Control+z");
+  await counters(3,36,12);
+  await inspector.getByRole("button",{name:/Earlier/}).press("Control+z");
+  await counters(36,3,12);
+  assert.equal(await board.locator(".tileEdit:focus").getAttribute("aria-label"),"Edit Total miles");
+  await page.keyboard.press("Control+Shift+z");
+  await counters(3,36,12);
+  await width.selectOption("full");
+  await width.press("Control+z");
+  assert.equal(await width.inputValue(),"third");
+  await button(board,"Add page");
+  await board.getByLabel("Page name").press("Enter");
+  await board.getByRole("tab",{name:"Overview"}).click();
+  await button(board,"Edit Total miles");
+  await inspector.getByLabel("Move to page").selectOption("1");
+  await counters(36);
+  await page.keyboard.press("Control+z");
+  await counters(3,36,12);
+  assert.equal(await board.getByRole("tab",{selected:true}).innerText(),"Overview");
+  await page.locator("#dashEdit").click();
+  await page.locator("#dashEdit").click();
+  assert.ok(await undo.isDisabled() && await redo.isDisabled());
   await page.locator("#dashEdit").click();
   await button(board,"New dashboard");
   await dialog.getByLabel("Table or view").selectOption("gold.weekly_miles");

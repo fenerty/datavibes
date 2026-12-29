@@ -10,6 +10,8 @@ import { exportDashboard } from "./share-dialog.js";
 import { exportChangeNote, remapExport } from "./export-bindings.js";
 
 import {activeFilters,clonePage,matches,onPage,pageOf,remapControls} from "./dashboard-layout.js";
+import {layoutHistory} from "./dashboard-history.js";
+import {resizeGrip} from "./dashboard-resize.js";
 import {pageStrip} from "./dashboard-pages.js";
 import {qualityScope} from "./catalog-impact.js";
 import {renderExtra} from "./dashboard-extra.js";
@@ -37,6 +39,7 @@ function iconButton(name,fn,path,cls="") {
 export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBatch,openQuery,openQuality,stop,importFiles,saveProject,snapshot,changed,draftChanged,destination,checkpoint,beforeDelete,openVersions}) {
   const root=$("dashboard"),head=$("dashHead"),filters=$("dashFilters"),canvas=$("dashGrid");
   const status=$("dashStatus"),panel=$("dashInspector");
+  const history=layoutHistory();
   const plots=plotArea();
   const dataPane=node("div",null,"dvData");
   dataPane.dataset.tabDraft="";
@@ -82,11 +85,12 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
     const current=board();
     pageStrip(pages,current,editing,{
       select(page,rename) {
+        if (rename) clearHistory();
         if (current.pages) current.page=page;
         selected=onPage(current)[0] ?? -1;
         redraw(rename);
       },
-      redraw,changed,
+      redraw(){clearHistory();redraw();},changed,
       clone(){
         clonePage(current);
         selected=onPage(current)[0] ?? -1;
@@ -122,6 +126,7 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
   }
 
   function leave() {
+    history.clear();
     pending=undefined;
     closeData();
     generation++;
@@ -323,6 +328,7 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
       const deferred=!dataPane.hidden && !loaded;
       closeData();
       editing=!editing;
+      history.clear();
       if(!editing) checkpoint("Edited "+current.name);
       if(deferred) return refresh();
       renderHeader();
@@ -340,7 +346,8 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
       const filter=button("Add filter",()=>configureFilter(current),"dashAdd");
       add.disabled=current.widgets.length>=16;
       filter.disabled=current.filters.length>=4 || !current.widgets.some(w=>w.kind!=="text");
-      tools.append(add,filter);
+      add.id="dashAddWidget";
+      tools.append(historyButtons(),add,filter);
     } else if(!editing) {
       const share=button("Export HTML",()=>exportDashboard({
         board:current,results,values:selections(),table,queryBatch,stop,storeExport,saveProject,qualityIssues,openQuality
@@ -361,6 +368,7 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
     if(dataPane.hidden && hasDatasetDraft(current))
       head.append(node("small","Unapplied dataset draft · "+(editing?"Data":"Edit → Data")+" to resume in this tab","dvDraft"));
     root.classList.toggle("dashEditing",editing);
+    syncHistory();
   }
 
   function displayChoices(next,focus){
@@ -594,11 +602,14 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
       card.ondrop=e=>{
         if (dragged===undefined) return;
         e.preventDefault();
-        move(dragged,index);
+        layout({type:"move",index:dragged,to:index});
         dragged=undefined;
       };
+      card.append(resizeGrip(w,canvas,to=>layout({type:"width",index,to})));
       const edit=button("Edit",()=>selectTile(index),"tileEdit");
       edit.setAttribute("aria-label","Edit "+w.title);
+      const order=onPage(board());
+      edit.setAttribute("aria-description","Widget "+(order.indexOf(index)+1)+" of "+order.length);
       heading.insertBefore(edit,tool);
       card.onclick=e=>{
         if (!e.target.closest("button")) selectTile(index);
@@ -687,16 +698,57 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
     values=remapControls(current,widgets,values);
     current.widgets=widgets;
   }
-  function move(from,to) {
-    const {filters}=board();
-    const widgets=board().widgets.slice();
-    widgets.splice(to,0,...widgets.splice(from,1));
-    replaceWidgets(board(),widgets);
-    results.splice(filters.length+to,0,...results.splice(filters.length+from,1));
-    selected=to;
+  function historyButtons(local=false) {
+    const group=node("div",null,"layoutHistory"+(local?" layoutLocal":""));
+    for (const name of ["Undo","Redo"]) {
+      const redo=name==="Redo",command=name.toLowerCase();
+      const key=(redo?"Shift+":"")+"Z";
+      const control=iconButton(name+(local?" layout":""),()=>layout(command),"M8 4 3 9l5 5M3 9h9a5 5 0 0 1 5 5v2");
+      control.dataset.layout=command;
+      if (!local) control.id="dash"+name;
+      control.setAttribute("aria-keyshortcuts","Control+"+key+" Meta+"+key);
+      group.append(control);
+    }
+    return group;
+  }
+  function syncHistory() {
+    for (const b of root.querySelectorAll("[data-layout]")) {
+      const command=b.dataset.layout,label=history[command+"Label"];
+      b.disabled=!label;
+      b.title=(command==="undo"?"Undo":"Redo")+(label?" · "+label:"")+" (Ctrl/⌘+"+(command==="redo"?"Shift+":"")+"Z)";
+    }
+    const add=head.querySelector("#dashAddWidget");
+    if(add) add.disabled=board().widgets.length>=16;
+  }
+  function clearHistory(){
+    history.clear();
+    syncHistory();
+  }
+  root.addEventListener("keydown",e=>{
+    if (!editing || !dataPane.hidden || head.inert || e.defaultPrevented || e.isComposing ||
+        e.altKey || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase()!=="z" ||
+        e.target.isContentEditable || e.target.closest("input,textarea,#dashFilters,#dashPages") ||
+        $("dialog").open || !$("homePanel").hidden) return;
+    const command=e.shiftKey?"redo":"undo";
+    if (!history[command+"Label"]) return;
+    e.preventDefault();
+    layout(command);
+  });
+  function layout(action,widthField) {
+    const index=typeof action==="string"?history[action](board(),results):history.apply(board(),results,action);
+    if(index===undefined) return;
+    selected=index;
+    if (widthField) {
+      // Keep the native select and its focus through keyboard changes.
+      renderTiles();
+      changed();
+      syncHistory();
+      return;
+    }
     redraw();
-    card(to).querySelector(".tileEdit").focus({preventScroll:true});
-    card(to).scrollIntoView({block:"nearest"});
+    const target=card(index);
+    target.querySelector(".tileEdit").focus({preventScroll:true});
+    target.scrollIntoView({block:"nearest"});
   }
   function renderPanel() {
     panel.hidden=!editing;
@@ -704,14 +756,9 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
     const current=board();
     const {widgets}=current;
     inspector(current,selected,catalog(),{
-      card,
-      movePage(index,page) {
-        widgets[index].page=page;
-        current.page=page;
-        redraw();
-        focusInspector();
-      },
+      card,layout,
       update:setting=>{
+        clearHistory();
         if (setting==="title") {
           // Keep the heading, chart labels and accessible actions in
           // sync without rerunning queries or replacing the inspector.
@@ -722,10 +769,9 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
           return;
         }
         if (setting==="source" || setting==="kind") values=remapControls(current,widgets,values);
-        if (["limit","width","color"].includes(setting)) renderTiles();
+        if (["limit","color"].includes(setting)) renderTiles();
         else refresh({setting});
       },
-      move:target=>move(selected,target),
       remove:()=>{
         const impact=exportChangeNote(current,selected);
         modal("Remove visualization?",info(widgets[selected].title),...(impact?[info(impact)]:[]));
@@ -738,8 +784,11 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
       },
       inspect:()=>inspect(selected)
     });
+    panel.querySelector(".layoutActions")?.after(historyButtons(true));
+    syncHistory();
   }
   async function refresh({setting,filter,reveal,pageFocus,mark,reset,removed}={}) {
+    history.clear();
     const token=++generation;
     loaded=false;
     const current=board();

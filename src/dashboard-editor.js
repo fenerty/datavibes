@@ -249,7 +249,7 @@ export function editFilter(catalog,board,apply,current,suggestions=[]) {
 
 // Property changes update a valid design in one operation. Never retain
 // obsolete column references when switching kind or dataset.
-export function inspector(board,index,catalog,{card,update,move,movePage,remove,inspect}) {
+export function inspector(board,index,catalog,{card,update,layout,remove,inspect}) {
   const box=$("dashInspector"),item=board.widgets[index];
   const titleBar=node("div",null,"dashRow propertyTitle");
   const heading=node("h3","Visualization");
@@ -275,6 +275,7 @@ export function inspector(board,index,catalog,{card,update,move,movePage,remove,
     control.dataset.setting=key;
     control.onchange=()=>{
       if (control.value===item[key]) return;
+      if (key==="width") return layout({type:"width",index,to:control.value},control);
       const changes=apply?apply(control.value):{[key]:control.value};
       const loss=!["width","color","limit","sort"].includes(key) && exportChangeNote(board,index);
       const warning=note && key==="kind" && item.text?"Changing the type removes this note.":loss;
@@ -386,19 +387,26 @@ export function inspector(board,index,catalog,{card,update,move,movePage,remove,
     choose("Show up to ("+unit+")",limits.map(n=>[n,n]),item.limit,"limit",n=>({limit:Number(n)}));
   }
   choose("Width",[["third","One third"],["half","Half"],["full","Full"]],item.width,"width");
+  box.append(node("small","Cards stack when space is tight. Your width is saved for wider screens.","dashHint widthHint"));
   if (chart || scatter || item.kind==="counter") choose("Color",colors,item.color,"color");
   if (board.pages?.length>1) {
     const page=select(board.pages.map((name,i)=>[i,name]),pageOf(item));
     page.dataset.setting="page";
-    page.onchange=()=>movePage(index,Number(page.value));
+    page.onchange=()=>layout({type:"page",index,to:Number(page.value)});
     box.append(field("Move to page",page));
   }
   const buttons=node("div",null,"dashRow");
   const indices=onPage(board),i=indices.indexOf(index);
+  const move=to=>layout({type:"move",index,to});
   const before=button("← Earlier",()=>move(indices[i-1])),after=button("Later →",()=>move(indices[i+1]));
   before.disabled=i===0;
   after.disabled=i===indices.length-1;
   buttons.append(before,after);
+  const clone=button("Clone",()=>layout({type:"clone",index}));
+  clone.disabled=board.widgets.length>=16;
+  clone.title=clone.disabled?"Up to 16 visualizations per dashboard":"Copy this widget and its dashboard filters. Saved exports stay unchanged.";
+  buttons.classList.add("layoutActions");
+  buttons.append(clone);
   box.append(buttons);
   if (!note) box.append(button("Data & SQL",inspect));
   box.append(button("Remove visualization",remove,"remove"));
