@@ -50,14 +50,41 @@ test("the project page has working local assets, keyboard demo, and distribution
   const link = name=>page.getByRole("link",{name,exact:true}).evaluate(a=>a.href);
   assert.equal(await link("Launch datavibes"),root+"app/");
   assert.equal(await link("Guide"),root+"guide/");
-  assert.equal(await link("command line"),root+"guide/#cli");
+  assert.equal(await link("one HTML file"),root+"#offline");
+  assert.equal(await link("interactive HTML report"),root+"guide/#share");
   assert.equal(await link("View source on GitHub"),"https://github.com/fenerty/datavibes");
   assert.equal(await link("Download for offline use"),"https://github.com/fenerty/datavibes/releases/latest/download/datavibes.html");
+  assert.equal(await link("Release notes and checksum"),"https://github.com/fenerty/datavibes/releases/latest");
+
+  // Measure the published file independently of the builder, without loading it in the page.
+  const html = fs.readFileSync(path.join(pages,"app/index.html"),"utf8");
+  const bytes = Buffer.byteLength(html);
+  const engine = ["core","parquet","json"].reduce((n,id)=>
+    n + html.match(new RegExp('<script id="'+id+'"[^>]*>([^<]+)</script>'))[1].length,0);
+  const mb = n=>(n/1e6).toFixed(1)+" MB";
+  const percent = Math.round(100*engine/bytes);
+  const figure = page.locator(".size");
+  assert.equal(await figure.locator("strong").textContent(),mb(bytes));
+  assert.deepEqual(await figure.locator("dd").allTextContents(),[mb(engine),percent+"%",mb(bytes-engine),(100-percent)+"%"]);
+  const ratio = await figure.locator("rect").evaluate(bar=>bar.getBoundingClientRect().width/bar.ownerSVGElement.getBoundingClientRect().width);
+  assert.ok(Math.abs(100*ratio-percent)<0.1);
+  assert.doesNotMatch(await page.content(),/@@[A-Z_]+@@/);
+
+  const questions = page.locator("summary");
+  assert.equal(await questions.count(),3);
+  for (const question of await questions.all()) {
+    await question.press("Enter");
+    assert.ok(await question.evaluate(el=>el.parentElement.open));
+  }
+  assert.equal(await link("command line"),root+"guide/#cli");
+  assert.equal(await link("Privacy and limits"),"https://github.com/fenerty/datavibes/blob/main/SECURITY.md");
   for (const width of [320,390,768,921,1101,1440]) {
     await page.setViewportSize({width,height:850});
     await page.emulateMedia({colorScheme:width%2 ? "dark" : "light"});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"overflow at "+width);
   }
+  for (const question of await questions.all()) await question.press("Space");
+  assert.equal(await page.locator("details[open]").count(),0);
   const check = page.getByRole("checkbox");
   await check.focus();
   const value = ()=>page.locator(".summary").innerText();

@@ -102,6 +102,21 @@ function viewer({SANS,MARK}) {
   return Buffer.from(html).toString("base64");
 }
 
+function landingPage(html, assets) {
+  const total = Buffer.byteLength(html);
+  const engine = assets.ENGINE.length + assets.PARQUET.length + assets.JSON.length;
+  const mb = bytes => (bytes / 1e6).toFixed(1);
+  const share = Math.round(100 * engine / total);
+  const sizes = {
+    TOTAL_MB: mb(total), ENGINE_MB: mb(engine), APP_MB: mb(total - engine),
+    ENGINE_PERCENT: share, APP_PERCENT: 100 - share
+  };
+  return text("site/index.html").replace(/@@([A-Z_]+)@@/g, (_, key) => {
+    if (!Object.hasOwn(sizes, key)) throw Error("Unknown landing page token " + key);
+    return sizes[key];
+  });
+}
+
 async function build() {
   const engine = await runtime();
   const bindings = bundle(engine.bindings, "duckdb");
@@ -145,8 +160,9 @@ async function build() {
 
   // Stage only public, reviewed assets. Never ship the checkout or a local data folder.
   fs.copyFileSync(path.join(dist, "datavibes.html"), path.join(pages, "app/index.html"));
+  fs.writeFileSync(path.join(pages, "index.html"), landingPage(html, assets));
   for (const file of [
-    "site/index.html", "site/site.css", "assets/datavibes.svg",
+    "site/site.css", "assets/datavibes.svg",
     "assets/dm-sans-latin.woff2", "assets/dm-mono-latin.woff2"
   ]) fs.copyFileSync(path.join(root, file), path.join(pages, path.basename(file)));
   const captures = Object.values(require("./guide-images.cjs")).flat();
