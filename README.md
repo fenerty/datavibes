@@ -366,7 +366,7 @@ pnpm exec playwright install chromium
 pnpm test
 ```
 
-Alternatively, point the `DV_BROWSER` environment variable at a local Chrome or Edge executable. Rebuild before testing changes. See [the test procedure](CONTRIBUTING.md#verification) for public inputs and manual checks.
+Alternatively, point the `DV_BROWSER` environment variable at a local Chrome or Edge executable. Rebuild before testing changes. For a full run that also lists the slowest test files, use `pnpm test:timed`. See [the test procedure](CONTRIBUTING.md#verification) to reproduce a CI job, check public inputs or run manual checks.
 
 - [Command line](docs/CLI.md) includes examples, project layout, and an agent task.
 - [What a lab can teach](docs/PLATFORM.md) compares local exercises with Unity Catalog, Delta Lake, and Spark.
