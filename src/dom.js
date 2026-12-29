@@ -30,3 +30,16 @@ export function select(options,value) {
   if (value !== undefined) s.value = value;
   return s;
 }
+
+// Both SQL textareas use unwrapped lines. Measure in the actual font so
+// tabs and non-ASCII characters have the same width as in the editor.
+export function textPoint(input,at) {
+  const css=getComputedStyle(input),lines=input.value.slice(0,at).split("\n");
+  const line=node("span",lines.at(-1),"sql-measure");
+  Object.assign(line.style,{fontFamily:css.fontFamily,fontSize:css.fontSize,tabSize:css.tabSize});
+  input.after(line);
+  const left=parseFloat(css.paddingLeft)+line.offsetWidth;
+  line.remove();
+  const height=parseFloat(css.lineHeight);
+  return {left,top:parseFloat(css.paddingTop)+(lines.length-1)*height,height};
+}

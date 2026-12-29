@@ -908,6 +908,13 @@ ORDER BY ride_id;</code></pre>
             <figcaption>The editor fills in <code>"dv_value"</code> with double quotes. Keep the rest of the line, including <code>::INT</code> to display whole miles.</figcaption>
           </figure>
           <p>Choose <strong>Run</strong> again. You should see <strong>30, 25, 13, 10 and 13</strong> miles in ride order. Both 13-mile rides count because they have different ride IDs.</p>
+          <h3>Adjust the SQL text size</h3>
+          <p>Choose <strong>Shortcuts</strong> below the query. If you’re already typing SQL, press and release <strong>Escape</strong>, then press <strong>H</strong>. Close suggestions or Find first if either is open.</p>
+          <figure>
+            <a href="images/editor-shortcuts.png" target="_blank" rel="noopener"><img src="images/editor-shortcuts.png" width="581" height="701" loading="lazy" alt="SQL editor shortcuts with controls to decrease, increase or reset the font size and a list of keyboard commands."></a>
+            <figcaption>Try a size between 10 and 24 pixels. Choose <strong>Reset</strong> to return to 14 pixels. Your SQL and the five ride distances stay intact.</figcaption>
+          </figure>
+          <p>Press <strong>Escape</strong> to return to SQL. Hold <strong>Alt</strong> (Option on Mac) and press <strong>+</strong> or <strong>=</strong> to enlarge the text, <strong>−</strong> to shrink it or <strong>0</strong> to reset. The size applies to your SQL queries for this session.</p>
           <h3>Keep the last result in view</h3>
           <p>Click in the query and press <strong>Ctrl+Shift+F</strong> (⌘+Shift+F on Mac), or choose <strong>Format SQL</strong>. Highlight part of the query first to format just that selection. Formatting changes spacing and line breaks without running SQL. Undo once to restore the original.</p>
           <figure>
@@ -965,10 +972,12 @@ WHERE dv_status = 'accepted'
           </figure>
           <ol>
             <li>Choose <strong>Rerun and measure</strong>. Select a step to see its measured time and rows out. <strong>Estimated Cardinality</strong>, when available, is DuckDB’s prediction.</li>
-            <li>Close the plan and choose <strong>Open in editor</strong>. The statement opens in a new tab with <strong>Number</strong> selected and the value blank. Switch to <strong>Ride distances</strong> to see both statements and the earlier 91-mile result.</li>
+            <li>Close the plan and choose <strong>Open in editor</strong>. The statement opens in a new tab with <strong>Number</strong> selected and the value blank.</li>
+            <li>In the SQL editor, press <strong>Escape</strong>, then <strong>T</strong> to focus the active tab. Use <strong>←</strong> or <strong>→</strong> to move to <strong>Ride distances</strong>. Press <strong>Enter</strong> to open it. Both statements and the earlier 91-mile result are still there.</li>
             <li>Click inside <code>sum(dv_value)</code> to clear the selection. The button still says <strong>Run statement</strong> in this tab. Choose <strong>Run options → Run all statements</strong> to return to the default.</li>
             <li>Back in <strong>Query history</strong>, change <strong>All statuses</strong> to <strong>Failed</strong>. Select the first attempt to see the error about <code>distance</code>. You can reopen it to try the fix again.</li>
           </ol>
+          <p>When the tab strip is visible, <strong>Home</strong> and <strong>End</strong> move focus to its first and last tabs. Press <strong>Escape</strong> to return to the current SQL without switching.</p>
           <h3>Compare two results</h3>
           <p>Choose <strong>Open in editor</strong>. Replace the failed query in the new tab with both statements below.</p>
           <pre><code>SELECT weekday, dv_value::INT AS miles

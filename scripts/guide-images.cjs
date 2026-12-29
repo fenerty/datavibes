@@ -4,7 +4,7 @@ module.exports = {
   parsing: ["import-options","folder-fields"],
   pipeline: ["pipeline-schema","pipeline-source","pipeline-total","pipeline-mapping","pipeline-reconnect","pipeline-join","pipeline-grouped","pipeline-measures"],
   transfer: ["chart-copy","chart-widget"],
-  editor: ["editor-completion","editor-previous","editor-scope","editor-parameter","editor-find","editor-history","editor-plan","editor-results","editor-return","editor-chart"],
+  editor: ["editor-completion","editor-shortcuts","editor-previous","editor-scope","editor-parameter","editor-find","editor-history","editor-plan","editor-results","editor-return","editor-chart"],
   resume: ["remember-workspace","recent-workspaces"],
   objects: ["workspace-objects","workspace-search","query-saving","compare-query","version-history"],
   git: ["git-changes"],
