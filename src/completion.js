@@ -1,4 +1,4 @@
-import {node,insertText} from "./dom.js";
+import {node,insertText,textPoint} from "./dom.js";
 import {keyOf,quoted} from "./project.js";
 import {sqlRanges} from "./parameters.js";
 
@@ -188,18 +188,11 @@ export function suggestions(sql,caret,catalog,manual=true) {
   return {start,end,items:items.slice(0,40)};
 }
 
-// Both SQL textareas use unwrapped lines. Let the browser measure the current
-// line in the editor's own font so tabs and non-ASCII characters line up.
 function position(input,list) {
-  const rect=input.getBoundingClientRect(),css=getComputedStyle(input);
-  const lines=input.value.slice(0,input.selectionStart).split("\n");
-  const line=node("span",lines.at(-1),"sql-measure");
-  Object.assign(line.style,{fontFamily:css.fontFamily,fontSize:css.fontSize,tabSize:css.tabSize});
-  input.after(line);
-  const x=rect.left+parseFloat(css.paddingLeft)+line.offsetWidth-input.scrollLeft;
-  line.remove();
-  const height=parseFloat(css.lineHeight);
-  const y=rect.top+parseFloat(css.paddingTop)+(lines.length-1)*height-input.scrollTop;
+  const {left,top,height}=textPoint(input,input.selectionStart);
+  const rect=input.getBoundingClientRect();
+  const x=rect.left+left-input.scrollLeft;
+  const y=rect.top+top-input.scrollTop;
   // The root reserves a stable scrollbar gutter. In Chromium only the
   // body width reflects this space when the scrollbar itself is hidden.
   const {clientWidth}=document.body;

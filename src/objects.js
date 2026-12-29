@@ -636,7 +636,28 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     });
   }
   toggle.onclick=()=>{filesOpen=!filesOpen;updateTabs();};
-  function updateTabs() {
+  // Arrow keys preview the focus target only. Native activation still
+  // handles Enter and Space, and each close button remains tabbable.
+  tabs.onkeydown=e=>{
+    if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (e.key==="Escape" && panel==="editor") {
+      e.preventDefault();
+      $("sql").focus();
+      return;
+    }
+    if (!e.target.matches(".item-select")) return;
+    const titles=[...tabs.querySelectorAll(".item-select")],i=titles.indexOf(e.target);
+    const next={ArrowRight:(i+1)%titles.length,ArrowLeft:(i+titles.length-1)%titles.length,
+      Home:0,End:titles.length-1}[e.key];
+    if (!Number.isInteger(next)) return;
+    e.preventDefault();
+    titles[next].focus();
+  };
+  function focusTabs() {
+    if (tabs.hidden) updateTabs(true);
+    tabs.querySelector(".item-select[aria-pressed=true]")?.focus();
+  }
+  function updateTabs(showSingle=false) {
     const type={editor:"Query",notebook:"Notebook",dashboard:"Dashboard"}[panel];
     const active=type==="Query"?draft():type==="Notebook"?notebook.snapshot():
       type==="Dashboard"?dashboards()[state.boards?.active]:null;
@@ -645,7 +666,7 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     renderFiles(type,active);
     opened=opened.filter(tab=>tab.type!=="Dashboard" || dashboards().includes(tab.item));
     if (active && !opened.some(tab=>tab.item===active)) opened.push({type,item:active});
-    tabs.hidden=!active || (opened.length===1 && !folders.length && !inactive.length && !state.drafts.some(named));
+    tabs.hidden=!active || (!showSingle && opened.length===1 && !folders.length && !inactive.length && !state.drafts.some(named));
     if (tabs.hidden) return;
     if (type==="Dashboard") $("dashHead").before(tabs);
     else document.querySelector(".workspace > .bar").before(tabs);
@@ -654,7 +675,10 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     tabs.replaceChildren(...opened.map(tab=>{
       const {type,item}=tab;
       const pair=node("div",null,"open-item");
-      const b=button("",()=>{if (item!==active) open(type,item);},"item-select");
+      const b=button("",()=>{
+        if (item!==active) open(type,item);
+        else if (type==="Query") $("sql").focus();
+      },"item-select");
       const same=counts.get(label(item))>1;
       const caption=same?label(item)+" · "+(folder(parent(item))?.name || "Workspace"):label(item);
       b.title=same?type+" · "+path(parent(item))+" / "+label(item):label(item);
@@ -777,6 +801,6 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     const item=items.find(doc=>identity.id(doc)===target);
     if(item) open(type,item);
   }
-  return {openSource,snapshot,restore,show,search,sources,edit,dirty,renameBook,newBook,importBook,updateTabs,session,resume,destination,
+  return {openSource,snapshot,restore,show,search,sources,edit,dirty,renameBook,newBook,importBook,updateTabs,focusTabs,session,resume,destination,
     folderPath:()=>path(current),copyName,importObject,bookmarks,validateCurrent:()=>validateWorkspace(w=>w)};
 }

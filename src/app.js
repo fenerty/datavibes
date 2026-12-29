@@ -20,6 +20,7 @@ import { keyOf, examples, demoQueries, queryOf, recipe, maxProjectBytes, quoted,
 import {addChart,editorText} from "./chart-dashboard.js";
 import {resultPane} from "./result-pane.js";
 import {workspaceSearch} from "./workspace-search.js";
+import {editorShortcuts} from "./editor-shortcuts.js";
 import {gotoError} from "./editor-error.js";
 import {objectIdentity} from "./identity.js";
 import {versionHistory} from "./versions.js";
@@ -138,6 +139,7 @@ const builder = pipeline(state,{execute,install,runBatch,dropResult,showSQL,ente
   openProject:form.saveProject,showLineage:key=>{state.selected=key;drawCatalog();showPanel("lineage");},
   importFiles:form.importFiles,createDashboard:boards.create});
 const positions=new WeakMap();
+const editorKeys=editorShortcuts(editor,()=>objects.focusTabs());
 const objects=workspaceObjects(state,{boards,notebook,showPanel,selectDraft,changed:saving.changed,positions,rememberPosition,
   identity,versions:openVersions,checkpoint,beforeDelete:(type,item)=>versions.beforeDelete(type,item),historyOn:()=>versions.enabled,
   selectMatch(hit) {
@@ -168,7 +170,7 @@ function rememberPosition() {
     // highlight into executable selected SQL when the tab is restored.
     positions.set(draft,{selection:highlighted(draft)?[editor.selectionStart,editor.selectionStart,"none"]:
       [editor.selectionStart,editor.selectionEnd,editor.selectionDirection],
-      left:editor.scrollLeft,top:editor.scrollTop});
+      ...editorKeys.viewport()});
 }
 editor.addEventListener("blur",rememberPosition);
 const local=window.localJobs && localRun(window.localJobs,{install,
@@ -235,7 +237,7 @@ function busy(active, message) {
   $("content").inert=active;
   $("statementTabs").inert=$("results").inert=$("nameResult").disabled=active;
   $("queryParameters").inert=$("queryHistory").inert=$("insertParameter").disabled=$("formatSQL").disabled=active;
-  $("findSQL").disabled=active;
+  $("sqlHelp").disabled=$("findSQL").disabled=active;
   if (active) {dismissCompletion();finder.close();}
   $("openTabs").inert=$("objectBrowser").inert=active;
   $("fileTree").inert=$("toggleFiles").disabled=active;
@@ -917,8 +919,7 @@ function selectDraft(index,run=false) {
     const position=positions.get(draft);
     if (position) {
       editor.setSelectionRange(...position.selection);
-      editor.scrollLeft=position.left;
-      editor.scrollTop=position.top;
+      editorKeys.scroll(position);
     }
   }
 }
@@ -1072,7 +1073,14 @@ $("queryParameters").onkeydown=async e=>{
 };
 $("formatSQL").onclick=()=>formatInput(editor);
 editor.onkeydown = e => {
-  if (!job && !builder.active && finder.shortcut(e)) return;
+  if (!job && !builder.active) {
+    if (!e.defaultPrevented && !e.isComposing && e.key==="Escape" && !$("sqlFind").hidden) {
+      e.preventDefault();
+      finder.close();
+      return;
+    }
+    if (editorKeys.shortcut(e) || finder.shortcut(e)) return;
+  }
   if (!builder.active && formatShortcut(e)) {
     e.preventDefault();
     if (!job) formatInput(editor);

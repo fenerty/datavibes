@@ -6,6 +6,11 @@ async function captureEditor({page,open,shot}) {
   await page.setViewportSize({width:1360,height:630});
   await open();
   const sql=page.locator("#sql");
+  async function shortcut(key) {
+    await sql.focus();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press(key);
+  }
   const command=name=>page.locator("#dialog").getByRole("button",{name,exact:true}).click();
   const results=page.locator("#results tbody td");
   const tab=name=>page.locator("#openTabs").getByTitle(name,{exact:true}).click();
@@ -47,7 +52,34 @@ WHERE dv_status = 'accepted'
   await results.first().waitFor();
   assert.deepEqual(await results.allTextContents(),["Mon","30","Tue","25","Thu","13","Sat","10","Sun","13"]);
 
+  await page.setViewportSize({width:1360,height:881});
+  const size=()=>sql.evaluate(el=>parseFloat(getComputedStyle(el).fontSize));
+  const help=page.locator("#dialog");
+  const heading=help.getByRole("heading",{name:"SQL editor shortcuts",exact:true});
+  assert.equal(await size(),14);
+  await shortcut("h");
+  await heading.waitFor();
+  await shot("editor-shortcuts",help);
+  await command("Increase font size");
+  assert.ok(await size()>14);
+  await command("Decrease font size");
+  assert.equal(await size(),14);
+  await command("Increase font size");
+  await command("Reset font size");
+  assert.equal(await size(),14);
+  await page.keyboard.press("Escape");
   await page.setViewportSize({width:1360,height:850});
+  await sql.press("Alt+=");
+  assert.ok(await size()>14);
+  await sql.press("Alt+-");
+  assert.equal(await size(),14);
+  await sql.press("Alt+=");
+  await sql.press("Alt+0");
+  assert.equal(await size(),14);
+  assert.equal(await sql.inputValue(),rows);
+  assert.equal(await results.count(),10);
+  assert.ok(await page.locator("#previousRun").isHidden());
+
   await sql.press("Control+Shift+f");
   assert.notEqual(await sql.inputValue(),rows);
   await page.locator("#previousRun:visible").waitFor();
@@ -147,7 +179,22 @@ WHERE dv_status = 'accepted'
   assert.equal(await kind.inputValue(),"number");
   assert.equal(await value.inputValue(),"");
   assert.equal(await results.count(),0);
-  await tab("Ride distances");
+  // Moving focus through the tab strip leaves the current query open.
+  const focusedTab=()=>page.evaluate(()=>document.activeElement.title);
+  await shortcut("t");
+  const historyTab=await focusedTab();
+  await page.keyboard.press("Home");
+  assert.equal(await focusedTab(),"Did I ride 100 miles?");
+  await page.keyboard.press("End");
+  assert.equal(await focusedTab(),historyTab);
+  await page.keyboard.press("ArrowLeft");
+  assert.equal(await focusedTab(),"Ride distances");
+  assert.equal(await sql.inputValue(),sum);
+  await page.keyboard.press("Escape");
+  assert.ok(await sql.evaluate(el=>el===document.activeElement));
+  await shortcut("t");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Enter");
   assert.equal(await sql.inputValue(),both);
   assert.deepEqual(await results.allTextContents(),["91"]);
   await place("sum(dv_value)");

@@ -51,9 +51,9 @@
 #previousRun {font-weight:600;color:var(--ink);background:var(--wash);border-radius:4px;padding:3px 6px}
 #editor.previous :is(#download,#nameResult,#queryPlan,#resultLineage,.fullHint,#lesson),
 :is(#editor.previous,.nb-cell.stale) :is(.chartControls button,.chartNotice,.previewExport) {display:none}
-:is(#insertParameter,#formatSQL,#findSQL) {border:0;padding:0 3px;color:var(--blue);font-size:12px}
+:is(#insertParameter,#formatSQL,#findSQL,#sqlHelp) {border:0;padding:0 3px;color:var(--blue);font-size:12px}
 #shortcut {margin-left:auto}
-.building :is(#insertParameter,#formatSQL,#findSQL,#queryParameters) {display:none}
+.building :is(#insertParameter,#formatSQL,#findSQL,#sqlHelp,#queryParameters) {display:none}
 .parameter-bar {display:flex;flex-wrap:wrap;gap:9px 14px;max-height:min(27dvh,220px);overflow:auto;padding:3px 3px 10px;margin:0 -3px}
 .param-field {width:215px;max-width:100%}
 .param-field label {font-weight:600;display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;padding-bottom:2px;color:var(--ink)}
@@ -219,3 +219,30 @@
 #runChoices button[aria-pressed=true]::before {content:"✓"}
 #runChoices p {font-size:12px;line-height:17px;color:var(--quiet);margin:2px 9px 6px}
 #runChoices p:first-of-type {border-top:1px solid var(--rule);margin-top:5px;padding-top:8px}
+
+.workbench:not(.building) #editor .codebox :is(#sql,#lines,#paint) {
+  font-size:var(--sql-size,14px);line-height:var(--sql-line,21px)
+}
+.workbench:not(.building) #editor #lines {flex:none}
+/* Let the gutter follow the final line past a horizontal scrollbar. */
+.workbench:not(.building) #lines::after {content:"";display:block;height:24px}
+@container (max-width:640px) {
+  .workbench:not(.building) #completeHint {display:none}
+}
+@container (max-width:425px) {
+  #editor .hint {column-gap:5px}
+  .workbench:not(.building) #shortcut {display:none}
+}
+.sql-keys .font-controls {display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding-bottom:12px;border-bottom:1px solid var(--rule)}
+.font-controls strong {margin-right:auto;font-size:14px}
+.font-controls output {min-width:50px;text-align:center;font-size:14px;font-variant-numeric:tabular-nums}
+.font-controls button {min-width:32px;padding:4px 9px}
+.font-controls button[aria-disabled=true] {opacity:.55;cursor:default;background:var(--surface)}
+.sql-keys h3 {margin:14px 0 8px;font-size:14px}
+.sql-keys dl {margin:0;display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:center;font-size:13px}
+.sql-keys dd {margin:0;justify-self:end;padding:1px 6px;border:1px solid var(--rule);border-radius:4px;background:var(--fog);font-size:12px}
+@media (max-width:490px) {
+  .font-controls strong {width:100%;margin-bottom:3px}
+  .sql-keys dl {grid-template-columns:1fr minmax(100px,47%);gap:8px}
+  .sql-keys dd {text-align:right}
+}
