@@ -1,8 +1,7 @@
 const test = require("node:test");
+const {openHome,openCycling}=require("../scripts/capture-start.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const path = require("node:path");
-const {pathToFileURL} = require("node:url");
 const {testPage}=require("./helpers/browser.cjs");
 const {captureCatalog,openCatalogRelation}=require("../scripts/capture-catalog.cjs");
 
@@ -41,8 +40,7 @@ async function workspace(t) {
     assert.ok(await panel.locator(".catalogGrid").evaluateAll(grids=>grids.every(g=>g.scrollWidth<=g.clientWidth)),
       "catalog grid overflow at "+width);
   };
-  await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
-  await page.locator("#lesson").waitFor();
+  await openCycling(page);
   return {page,dialog,panel,unexpected,control,command,click,tab,field,checkRows,save,load,fits};
 }
 
@@ -123,8 +121,7 @@ test("catalog edits, quality checks, exception rows, and value lineage survive a
   assert.deepEqual(id.expectations,[{type:"unique"}]);
   assert.deepEqual(id.tags,["key"]);
   assert.doesNotMatch(JSON.stringify(project.annotations),/failed|passed|total|Discard me/);
-  await page.reload();
-  await page.locator("#lesson").waitFor();
+  await openHome(page);
   await load(project);
   await checkRows.getByText("Failed",{exact:true}).waitFor();
   await click("View failed rows");

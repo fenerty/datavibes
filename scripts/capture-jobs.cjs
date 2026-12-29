@@ -23,7 +23,7 @@ async function captureJobs({page,open,shot}) {
       env:{...process.env,DBT_SEND_ANONYMOUS_USAGE_STATS:"false"}});
     run("dbt","--target","target","--file","dbt.json");
     run("run");
-    await open();
+    await open("home");
     await page.click("#project");
     await command("Open project");
     await dialog.locator('input[accept=".json"]').setInputFiles(path.join(dir,"order-lab.datavibes.json"));

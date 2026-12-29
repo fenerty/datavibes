@@ -1,9 +1,8 @@
 const test=require("node:test");
+const {openCycling}=require("../scripts/capture-start.cjs");
 const assert=require("node:assert/strict");
 const {openCatalogRelation}=require("../scripts/capture-catalog.cjs");
-const path=require("node:path");
 const fs=require("node:fs");
-const {pathToFileURL}=require("node:url");
 const {testPage}=require("./helpers/browser.cjs");
 
 async function setup(t,viewport={width:1360,height:850}) {
@@ -13,8 +12,7 @@ async function setup(t,viewport={width:1360,height:850}) {
   page.setDefaultTimeout(18000);
   page.on("pageerror",e=>issues.push(e.message));
   page.on("request",r=>{if (/^https?:/.test(r.url())) issues.push(r.url());});
-  await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
-  await page.locator("#lesson").waitFor();
+  await openCycling(page);
   const dialog=page.locator("#dialog");
   const command=name=>dialog.getByRole("button",{name,exact:true}).click();
   const closed=()=>dialog.waitFor({state:"hidden"});

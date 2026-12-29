@@ -1,8 +1,7 @@
 const test=require("node:test");
+const {openHome,openCycling}=require("../scripts/capture-start.cjs");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
-const path=require("node:path");
-const {pathToFileURL}=require("node:url");
 const {launch}=require("../cli/runner.cjs");
 const {captureBranches,samples}=require("../scripts/capture-branches.cjs");
 
@@ -15,8 +14,7 @@ async function workspace(t){
   page.on("request",r=>{if(/^https?:/.test(r.url())) errors.push("Unexpected network request");});
   page.on("pageerror",e=>errors.push(e.message));
   const open=async()=>{
-    await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
-    await page.locator("#lesson").waitFor();
+    await openCycling(page);
   };
   const dialog=page.locator("#dialog");
   const button=(area,name)=>area.getByRole("button",{name,exact:true}).click();
@@ -116,8 +114,7 @@ test("branch a saved Silver, compare both inputs, reopen and safely update both 
   await page.click("#flowMap");
   await select("sales_by_store");
   const buffer=await save();
-  await page.reload();
-  await page.locator("#lesson").waitFor();
+  await openHome(page);
   await page.click("#project");
   await command("Open project");
   await dialog.locator("input[type=file]").setInputFiles({name:"sales.json",mimeType:"application/json",buffer});

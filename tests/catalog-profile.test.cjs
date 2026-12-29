@@ -1,3 +1,4 @@
+const {openCycling}=require("../scripts/capture-start.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const test = require("node:test");
@@ -64,8 +65,7 @@ test("profiles wait for Run, can be stopped and never put observed values in a s
   const unexpected = [];
   page.on("request",r=>{if (/^https?:/.test(r.url())) unexpected.push(r.url());});
   page.on("pageerror",e=>unexpected.push(e.message));
-  await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
-  await page.locator("#lesson").waitFor();
+  await openCycling(page);
   const marker = "<b>PRIVATE_VALUE</b>";
   const input = {name:"codes.csv",mimeType:"text/csv",buffer:Buffer.from("id,code\n1,"+marker+"\n2,"+marker+"\n3,\n")};
   const dialog = page.locator("#dialog");

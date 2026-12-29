@@ -1,4 +1,5 @@
 const test = require("node:test");
+const {startCycling}=require("../scripts/capture-start.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -33,7 +34,7 @@ test("linked snapshots keep active restrictions and only approved views, includi
   });
   await page.goto(url);
   await page.context().setOffline(true);
-  await page.locator("#lesson").waitFor();
+  await startCycling(page);
   await page.locator("#dashboards").click();
   await board.locator(".plotPoint").first().waitFor();
 

@@ -1,8 +1,7 @@
 const test=require("node:test");
+const {openHome,openCycling}=require("../scripts/capture-start.cjs");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
-const path=require("node:path");
-const {pathToFileURL}=require("node:url");
 const {testPage}=require("./helpers/browser.cjs");
 const {captureParsing,january,february}=require("../scripts/capture-parsing.cjs");
 const {folderPicker}=require("../scripts/capture-folder.cjs");
@@ -19,8 +18,7 @@ async function fixture(t){
   const button=name=>dialog.getByRole("button",{name,exact:true});
   const command=name=>button(name).click();
   const open=async()=>{
-    await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
-    await page.locator("#lesson").waitFor();
+    await openCycling(page);
   };
   const save=async()=>{
     await page.click("#saveProject:enabled");
@@ -158,8 +156,7 @@ test("new folder fields require scope review, keep saved columns and overlap sem
   assert.deepEqual(table.csv,{delimiter:";",types:[["ride_date","dmy"],["miles","integer"]]});
   assert.doesNotMatch(copy.toString(),/rides-0[12]\.csv|2026-01-24/);
   const counter=page.locator(".dashNumber").filter({hasText:/^91$/});
-  await page.reload();
-  await page.locator("#lesson").waitFor();
+  await openHome(page);
   await folderPicker(page,{"rides-01.csv":january,"rides-02.csv":february});
   await page.click("#project");
   await command("Open project");

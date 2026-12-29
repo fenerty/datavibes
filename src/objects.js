@@ -5,7 +5,9 @@ import { captureSession, readSession, applyPosition } from "./session-tabs.js";
 import { validateBoards } from "./dashboard-model.js";
 
 const kinds=["Folder","Query","Notebook","Dashboard"];
-const icon=type=>$(["workspaceNav","newQuery","notebook","dashboards"][kinds.indexOf(type)]).querySelector("svg").cloneNode(true);
+const icons={Folder:"workspaceNav",Query:"newQuery",Notebook:"notebook",Dashboard:"dashboards",
+  Pipeline:"pipeline",Job:"jobsNav","Add data":"import"};
+const icon=type=>$(icons[type]).querySelector("svg").cloneNode(true);
 const label=item=>item.title??item.name;
 const parent=item=>item.parent??item.folder??0;
 const dirty=item=>item.sql!==item.original || item.querySchema!==item.originalQuerySchema ||
@@ -21,10 +23,16 @@ const sort=(a,b)=>label(a).localeCompare(label(b),undefined,{numeric:true});
 // The workspace is an index over the real editor documents. Never synchronize
 // a second copy of the SQL or look up a document by its display name.
 export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,changed,positions,rememberPosition,closeQuery,
-  validateWorkspace,workingChart,selectMatch,identity,versions,beforeDelete,checkpoint,historyOn}) {
+  validateWorkspace,workingChart,selectMatch,identity,versions,beforeDelete,checkpoint,historyOn,
+  createJob,openJob,launchPipeline,importFiles,renderHome}) {
   const find=$("objectFind"), typeFilter=$("objectType"), tabs=$("openTabs");
   let current=0, folders=[], inactive=[], opened=[], expanded=new Set(), panel, deferredQuery;
   let favorites=new Set(),recent=[],savedLinks,scope="All";
+  // Home also reaches unfinished queries and project jobs. Keep these links
+  // session-only so they cannot displace saved documents in the project.
+  let homeRecent=[];
+  const jobStars=new Set();
+  const jobs=()=>window.localJobs?[]:state.project.jobs?.workflows || [];
   let filesOpen=false, fileFolders=new Set();
   const draft=()=>state.drafts[state.active];
   const books=()=>notebook.snapshot()?[notebook.snapshot(),...inactive]:[];
@@ -56,6 +64,8 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     if(!preserve){
       favorites=new Set();
       recent=[];
+      homeRecent=[];
+      jobStars.clear();
       savedLinks=links;
       filesOpen=false;
       fileFolders=new Set();
@@ -79,6 +89,7 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     const items=ids=>ids.map(id=>byId.get(id)).filter(Boolean);
     favorites=new Set(items(savedLinks.favorites));
     recent=items(savedLinks.recent);
+    homeRecent=recent.slice();
     savedLinks=undefined;
   }
   function bookmarks() {
@@ -88,34 +99,68 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     const ids=items=>[...items].filter(item=>live.has(item)).map(identity.id);
     if (favorites.size || recent.length) return {favorites:ids(favorites),recent:ids(recent)};
   }
-  function remember(item) {
-    if (recent[0]===item) return;
-    recent=[item,...recent.filter(other=>other!==item)].slice(0,20);
+  function remember(item,saved=true) {
+    if (homeRecent[0]!==item) homeRecent=[item,...homeRecent.filter(other=>other!==item)].slice(0,20);
+    if (saved && recent[0]!==item) recent=[item,...recent.filter(other=>other!==item)].slice(0,20);
   }
-  function star(item) {
-    const on=favorites.has(item);
+  function rememberJob(id) {
+    // Editing or renaming a job replaces the object. Its ID stays stable.
+    // On delete retire the old link even if that ID is used again later.
+    const live=new Set(jobs().map(j=>j.id));
+    for (const key of jobStars) if (!live.has(key)) jobStars.delete(key);
+    homeRecent=homeRecent.filter(key=>typeof key!=="string" || live.has(key));
+    if (live.has(id)) remember(id,false);
+  }
+  function star(item,home=false,job=false) {
+    const stars=job?jobStars:favorites,key=job?item.id:item;
+    const on=stars.has(key);
     const b=button(on?"★":"☆",()=>{
-      const at=[...$("objectRows").querySelectorAll(".object-star")].indexOf(b);
-      const first=!identity.key;
-      if (on) favorites.delete(item);
-      else {
-        favorites.add(item);
+      const host=home?$("homePanel"):$("objectRows");
+      const at=[...host.querySelectorAll(".object-star")].indexOf(b);
+      if (on) stars.delete(key);
+      else stars.add(key);
+      if (!job && !on) {
+        const first=!identity.key;
         try {identity.enable();validateWorkspace(w=>w);}
         catch (error) {
-          favorites.delete(item);
+          stars.delete(key);
           if (first) identity.reset();
           return problem(error);
         }
       }
-      changed(true);
-      renderRows();
-      const next=$("objectRows").querySelectorAll(".object-star");
-      (next[at] || next[at-1] || $("objectScope").querySelector("[aria-pressed=true]")).focus();
+      if (!job) changed(true);
+      if (home) renderHome();
+      else renderRows();
+      const next=host.querySelectorAll(".object-star");
+      const fallback=home?$("homeFavorites"):$("objectScope").querySelector("[aria-pressed=true]");
+      (next[at] || next[at-1] || fallback).focus();
     },"object-star");
     b.title=(on?"Remove from favorites":"Add to favorites")+" · "+label(item);
     b.setAttribute("aria-label",b.title);
     b.setAttribute("aria-pressed",String(on));
+    if (job) b.setAttribute("aria-description","Job favorites last for this session.");
     return b;
+  }
+  function homeItems(scope) {
+    resolveLinks();
+    const items=new Map();
+    for (const [type,docs] of Object.entries(documents()))
+      for (const item of docs) items.set(item,{type,item});
+    for (const item of jobs()) items.set(item.id,{type:"Job",item});
+    const keys=scope==="Favorites"?[...favorites,...jobStars]:[...new Set([...homeRecent,...recent,
+      ...state.drafts.filter(item=>!named(item) && dirty(item))])];
+    const rows=[];
+    for (const key of keys) {
+      if (!items.has(key)) continue;
+      const {type,item}=items.get(key);
+      const job=type==="Job",draft=type==="Query" && !named(item);
+      if (draft && !item.sql.trim() && !dirty(item)) continue;
+      rows.push({type,name:label(item),draft,edited:type==="Query" && dirty(item),
+        path:job?"Project":draft?opened.some(tab=>tab.item===item)?"Open tab":"Draft":path(parent(item)),
+        open:()=>open(type,item),star:draft?null:star(item,true,job)});
+      if (scope!=="Favorites" && rows.length===20) break;
+    }
+    return rows;
   }
   function session() {
     rememberPosition();
@@ -200,6 +245,7 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
   }
 
   function open(type,item) {
+    if (type==="Job") return openJob(item.id);
     if (type==="Folder") return browse(item.id);
     if (type==="Query") return selectDraft(state.drafts.indexOf(item));
     if (type==="Notebook") {
@@ -289,21 +335,23 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     });
   }
   function create(type) {
+    if (type==="Add data") return importFiles();
+    if (type==="Pipeline") return launchPipeline();
+    if (type==="Job") return createJob();
     if (type==="Notebook") return newBook();
     if (type==="Query") return createQuery();
     if (type==="Dashboard") {
-      if (!state.catalog.length) {
-        modal("Create dashboard",node("p","Import a file or save a view in the SQL editor to create your first dashboard."));
-        return;
-      }
+      if (!state.catalog.length) return showPanel("dashboard");
       return boards.create(state.selected);
     }
+    if (type!=="Folder") return;
     nameDialog("Folder",current,"","Create",name=>{
       if (folders.length>=maxFolders) throw Error("This workspace already has 100 folders.");
       let id=1;
       while (folder(id)) id++;
       folders.push({name,parent:current,id});
       dismiss();
+      if (panel!=="workspace" || !$("homePanel").hidden) showPanel("workspace");
       browse(id);
     });
   }
@@ -368,6 +416,7 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
       opened=opened.filter(tab=>tab.item!==item);
       favorites.delete(item);
       recent=recent.filter(other=>other!==item);
+      homeRecent=homeRecent.filter(other=>other!==item);
       if (type==="Folder") {
         if (current===item.id) current=item.parent;
         folders=folders.filter(f=>f!==item);
@@ -407,19 +456,20 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     const tabs=new Set(opened.map(tab=>tab.item));
     const drafts=opened.filter(({type,item})=>type==="Query" && !named(item) &&
       label(item).toLowerCase().includes(term));
-    return [...matches(term),...drafts].map(({type,item})=>{
+    const workflows=jobs().filter(j=>j.name.toLowerCase().includes(term)).sort(sort).map(item=>({type:"Job",item}));
+    return [...matches(term),...drafts,...workflows].map(({type,item})=>{
       const unsaved=type==="Query" && !named(item);
       const b=button(label(item),()=>{
         dismiss();
-        if (type==="Query" && panel==="editor" && item===draft() && !document.querySelector(".workbench.building"))
+        if (type==="Query" && panel==="editor" && item===draft() && $("homePanel").hidden && !document.querySelector(".workbench.building"))
           return $("sql").focus();
         if (type==="Folder") showPanel("workspace");
         open(type,item);
       });
-      b.append(node("small",unsaved?"Query · Open tab":type+" · "+path(parent(item))));
+      b.append(node("small",type==="Job"?"Job · Project":unsaved?"Query · Open tab":type+" · "+path(parent(item))));
       const exact=label(item).toLowerCase()===term;
       const rank=!term ? (tabs.has(item)?0:1) :
-        exact ? (!unsaved && parent(item)===current?0:1) : 3;
+        exact ? (!unsaved && type!=="Job" && parent(item)===current?0:1) : 3;
       return {rank,button:b};
     });
   }
@@ -431,7 +481,7 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
       compare:dirty(item),
       reveal(hit) {
         dismiss();
-        if (panel!=="editor" || draft()!==item || document.querySelector(".workbench.building")) open("Query",item);
+        if (!$("homePanel").hidden || panel!=="editor" || draft()!==item || document.querySelector(".workbench.building")) open("Query",item);
         if (dirty(item)) compare(hit);
         else selectMatch(hit);
       }
@@ -440,7 +490,7 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
       type:"Notebook",name:label(item),path:path(parent(item)),text:cell.source,cell:i+1,
       reveal(hit) {
         dismiss();
-        if (panel!=="notebook" || notebook.snapshot()!==item) open("Notebook",item);
+        if (!$("homePanel").hidden || panel!=="notebook" || notebook.snapshot()!==item) open("Notebook",item);
         notebook.reveal(cell,hit);
       }
     };
@@ -543,11 +593,16 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     }));
     renderRows();
   }
-  for (const type of kinds) {
+  for (const type of Object.keys(icons)) {
+    if (type==="Job" && window.localJobs) continue;
     const b=button(type,()=>create(type));
+    if (type==="Job" || type==="Pipeline") {
+      b.title="Create a "+type.toLowerCase()+" in this project";
+      b.setAttribute("aria-description",b.title);
+    }
     b.prepend(icon(type));
     $("objectKinds").append(b);
-    typeFilter.add(new Option(type,type));
+    if (kinds.includes(type)) typeFilter.add(new Option(type,type));
   }
   find.oninput=typeFilter.onchange=renderRows;
   $("versionHistory").onclick=()=>versions();
@@ -666,7 +721,7 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     const active=type==="Query"?draft():type==="Notebook"?notebook.snapshot():
       type==="Dashboard"?dashboards()[state.boards?.active]:null;
     resolveLinks();
-    if (active && (type!=="Query" || named(active))) remember(active);
+    if (active) remember(active,type!=="Query" || named(active));
     renderFiles(type,active);
     opened=opened.filter(tab=>tab.type!=="Dashboard" || dashboards().includes(tab.item));
     if (active && !opened.some(tab=>tab.item===active)) opened.push({type,item:active});
@@ -809,6 +864,6 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     const item=items.find(doc=>identity.id(doc)===target);
     if(item) open(type,item);
   }
-  return {openSource,snapshot,restore,show,search,sources,edit,dirty,renameBook,newBook,importBook,updateTabs,focusTabs,session,resume,destination,
+  return {openSource,snapshot,restore,show,search,sources,create,homeItems,rememberJob,edit,dirty,renameBook,newBook,importBook,updateTabs,focusTabs,session,resume,destination,
     folderPath:()=>path(current),copyName,importObject,bookmarks,validateCurrent:()=>validateWorkspace(w=>w)};
 }

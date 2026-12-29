@@ -1,4 +1,5 @@
 const test = require("node:test");
+const {openHome,openCycling}=require("../scripts/capture-start.cjs");
 const assert = require("node:assert/strict");
 const {openCatalogRelation}=require("../scripts/capture-catalog.cjs");
 const fs = require("node:fs");
@@ -15,7 +16,7 @@ const feb = {...jan, "rides-02.csv":csv(overlap, "003,222,PRIVATE_TRAIL", "004,1
 const mar = {...feb, "rides-03.csv":csv("005,147,PRIVATE_ROAD")};
 const apr = {...mar, "rides-04.csv":csv("006,72,PRIVATE_TRAIL", "007,19,PRIVATE_ROAD")};
 
-async function openWorkspace(browser, inputs, unexpected) {
+async function openWorkspace(browser, inputs, unexpected, visit) {
   const context = await browser.newContext({offline:true, serviceWorkers:"block", acceptDownloads:true});
   context.on("request", r => {
     if (r.url() !== url && !/^(blob:|edge:\/\/(downloads-hub|fileicon|resources)\/)/.test(r.url()))
@@ -41,8 +42,7 @@ async function openWorkspace(browser, inputs, unexpected) {
       };
     };
   }, inputs);
-  await page.goto(url);
-  await page.locator("#results td").first().waitFor();
+  await visit(page,url);
   return page;
 }
 
@@ -102,7 +102,7 @@ async function savedRoutePipeline(t) {
   });
   t.after(() => browser.close());
   const unexpected = [];
-  const page = await openWorkspace(browser, jan, unexpected);
+  const page = await openWorkspace(browser, jan, unexpected, openCycling);
   const dialog = page.locator("#dialog");
   await click(page, "#import");
   await command(page, "Choose folder");
@@ -205,7 +205,7 @@ test("a dashboard and saved HTML settings track grouped Gold totals across folde
 
   // Only the downloaded definition and newly chosen folder cross sessions.
   // A different total proves the restored dashboard is live.
-  const reopened = await openWorkspace(browser, mar, unexpected);
+  const reopened = await openWorkspace(browser, mar, unexpected, openHome);
   await click(reopened, "#project");
   await command(reopened, "Open project");
   await reopened.locator('#dialog input[type="file"]').setInputFiles({

@@ -4,6 +4,7 @@ const path = require("node:path");
 const {pathToFileURL} = require("node:url");
 const {chromium} = require("playwright");
 const groups = require("./guide-images.cjs");
+const {openCycling,openHome}=require("./capture-start.cjs");
 const dest = path.resolve(__dirname, "../site/guide/images");
 
 async function capture(browser, group) {
@@ -23,10 +24,12 @@ async function capture(browser, group) {
     if (req.url()!==url && !/^(blob:|edge:\/\/(downloads-hub|fileicon|resources)\/)/.test(req.url()))
       issues.push("Unexpected request during capture");
   });
-  async function open() {
-    if (page.url()===url) await page.reload();
-    else await page.goto(url);
-    await page.locator(group==="cycling"?"#viewChoice":"#lesson").waitFor();
+  async function open(entry) {
+    if (group==="cycling") {
+      await page.goto(url);
+      await page.locator("#viewChoice").waitFor();
+    } else if (group==="home" || entry==="home") await openHome(page,url);
+    else await openCycling(page,url);
   }
   const pending = new Set(groups[group]);
   const photos = [];

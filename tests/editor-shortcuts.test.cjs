@@ -1,7 +1,6 @@
 const test=require("node:test");
+const {openCycling}=require("../scripts/capture-start.cjs");
 const assert=require("node:assert/strict");
-const path=require("node:path");
-const {pathToFileURL}=require("node:url");
 const {testPage}=require("./helpers/browser.cjs");
 
 async function workspace(t) {
@@ -11,8 +10,7 @@ async function workspace(t) {
   page.setDefaultTimeout(15000);
   page.on("pageerror",e=>errors.push(e.message));
   page.on("request",r=>{if (/^https?:/.test(r.url())) errors.push("Unexpected network request");});
-  await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
-  await page.locator("#lesson").waitFor();
+  await openCycling(page);
   const editor=page.locator("#sql"),dialog=page.locator("#dialog");
   const key=k=>page.keyboard.press(k);
   const selection=()=>editor.evaluate(el=>[el===document.activeElement,el.selectionStart,el.selectionEnd,el.selectionDirection]);

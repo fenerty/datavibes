@@ -1,3 +1,4 @@
+import { homePage } from "./home.js";
 import { $, action, button, dialogSignal, dismiss, field, modal, node, problem, textbox } from "./ui.js";
 import { projectDocument, parseRecipe, examples } from "./project.js";
 import { projectName } from "./workspace.js";
@@ -17,11 +18,16 @@ function check(id,text,value) {
   return label;
 }
 
-export function recentWorkspaces(state,{objects,saving,form,snapshot,install}) {
+export function recentWorkspaces(state,{objects,saving,form,snapshot,install,query}) {
   let generation=0;
   const active=()=>saving.remembered;
   const currentEntry=meta=>active()?.meta.id===meta.id && active().meta.revision===meta.revision;
   const title=()=>state.project.name || (state.project.demo?"Cycling":state.project.sources[0]?.name || "Workspace");
+  const page=homePage({objects,form,settings,query,example:()=>{
+    if (!$("homeBack").hidden || active()) return form.loadExample();
+    install(examples(),{replace:true}).catch(problem);
+  }});
+
   function capture(name,links,restoreTabs) {
     const {json}=projectDocument({...state.project,name},state.catalog,snapshot());
     const session=JSON.stringify(restoreTabs?objects.session():{});
@@ -93,6 +99,7 @@ export function recentWorkspaces(state,{objects,saving,form,snapshot,install}) {
         track(meta,links,restoreTabs);
         dismiss();
         saving.changed();
+        if (page.visible()) await home();
       }).catch(error=>{if (!signal.aborted) name.select();throw error;});
     },"accent");
     name.select();
@@ -128,32 +135,27 @@ export function recentWorkspaces(state,{objects,saving,form,snapshot,install}) {
   }
 
   function switchTo(meta) {
-    if (currentEntry(meta)) {dismiss();return;}
+    if (currentEntry(meta)) return page.resume();
     modal("Open workspace?",...saving.pendingNotice(),node("h3",meta.name,"projectName"),
       node("p","This replaces the current session after validation. Save any changes you need first. File autosave and recovery stop for the current project."));
     action("Back",()=>home());
     action("Open workspace",()=>open(meta),"accent");
   }
 
-  async function home(entries,starting=false) {
-    const list=node("div","Loading…","recent-list");
-    const header=node("div",null,"recent-head");
-    header.append(button("Open project",form.openProject,"accent"),button("Import files",()=>form.importFiles()));
-    if (!starting) header.append(button(active()?"Workspace preferences":"Remember workspace",settings));
-    modal("Home",header,node("h3","Recent workspaces"),list);
-    const signal=dialogSignal();
-    if (starting) {
-      action("Cycling example",()=>install(examples(),{replace:true}));
-      action("New workspace",dismiss);
-    } else action("Back to workspace",dismiss);
+  async function home(entries,starting=page.visible() && $("homeBack").hidden && !active()) {
+    const request=++generation;
+    dismiss();
+    page.show(starting,!!active());
+    const list=$("recentList");
+    list.replaceChildren(node("p","Loading…"));
     try {
       if (!entries) {
         await active()?.flush();
         entries=await listRecent();
       }
-      if (signal.aborted) return;
+      if (request!==generation || !page.visible()) return;
       list.replaceChildren();
-      if (!entries.length) list.append(node("p","Once a workspace is open, choose Project → Remember workspace to return to it here."));
+      if (!entries.length) list.append(node("p","Choose Project → Remember workspace to keep a project here on this device."));
       for (const entry of entries) {
         const row=node("div",null,"recent-row");
         const here=currentEntry(entry);
@@ -167,9 +169,8 @@ export function recentWorkspaces(state,{objects,saving,form,snapshot,install}) {
         row.append(go,forgetButton);
         list.append(row);
       }
-      list.querySelector("button")?.focus();
     } catch (error) {
-      if (!signal.aborted) list.textContent=error.message;
+      if (request===generation && page.visible()) list.textContent=error.message;
     }
   }
 
@@ -234,15 +235,14 @@ export function recentWorkspaces(state,{objects,saving,form,snapshot,install}) {
     document.querySelector("main").inert=document.querySelector("header").inert=true;
     let entries;
     try {entries=await listRecent();}
-    catch {entries=[];}
+    catch {entries=null;}
     finally {document.querySelector("main").inert=document.querySelector("header").inert=false;}
     if (token!==generation) return;
-    const startup=entries.find(m=>m.startup);
-    if (startup) return open(startup,true);
-    if (entries.length) return home(entries,true);
-    return install(examples(),{replace:true});
+    const startup=entries?.find(m=>m.startup);
+    await home(entries,true);
+    if (startup && page.visible()) return open(startup,true);
   }
-  $("home").onclick=()=>home();
+  $("homeNav").onclick=$("home").onclick=()=>home();
   if ((window.localJobs || window.localNotebook)) {
     $("home").hidden=true;
     const logo=node("div",null,"brand vibeType");
@@ -256,5 +256,5 @@ export function recentWorkspaces(state,{objects,saving,form,snapshot,install}) {
           (event==="selectionchange" && document.activeElement?.matches("textarea")))) active().schedule();
     },true);
   }
-  return {home,settings,start,attach,cancel:()=>generation++};
+  return {home,settings,start,attach,visible:page.visible,leave:page.leave,render:page.render,cancel:()=>generation++};
 }

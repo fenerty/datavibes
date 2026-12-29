@@ -62,8 +62,12 @@
       <section id="build">
         <div class="step">
           <h2><span>01</span> Build a pipeline</h2>
-          <p class="lead">Open the workspace. On your first visit, the built-in cycling example uses invented ride logs so you can follow along without importing a file.</p>
-          <p>If you see <strong>Home</strong>, choose <strong>Cycling example</strong>. If a <a href="#resume">remembered workspace</a> opens, save any work you need before choosing <strong>Project → Load cycling example → Load example</strong>.</p>
+          <p class="lead">Open the workspace and choose <strong>Try Cycling</strong> under Examples. The two invented ride logs let you follow along without importing a file.</p>
+          <p>If a <a href="#resume">remembered workspace</a> opens automatically, save your work first. Choose <strong>Home → Try Cycling → Load example</strong> to replace the current session.</p>
+          <figure id="home-start">
+          <a href="images/home.png" target="_blank" rel="noopener"><img src="images/home.png" width="1360" height="850" alt="Home shows Open project, Import files, five creation shortcuts, Recents, Favorites, Recent workspaces and Try Cycling."></a>
+          <figcaption>For your own work, choose <strong>Open project</strong> for a saved file, <strong>Import files</strong> for data, or <strong>SQL query</strong> for a blank editor. Use <strong>New</strong> to create a folder, query, notebook, dashboard, job or pipeline from anywhere.</figcaption>
+          </figure>
           <h3>Compare the three totals</h3>
           <p>Read the results below the SQL editor. Adding every row gives 104 miles. Counting each distance once gives 78 because two different rides were both 13 miles. Counting each <strong>ride ID</strong> once gives 91. Choose <strong>Build this pipeline</strong> above the editor.</p>
           <figure>
@@ -955,12 +959,12 @@ WHERE dv_status = 'accepted'</code></pre>
           <div class="split">
             <div>
               <h3>Find it again in Home</h3>
-              <p>Close Compare. Select the datavibes logo at the top left or choose <strong>Project → Home</strong>. Look for <strong>Cycling review</strong> under <strong>Recent workspaces</strong>.</p>
+              <p>Close Compare. Select <strong>Home</strong> in the sidebar or click the datavibes logo. Look for <strong>Cycling review</strong> under <strong>Recent workspaces</strong>.</p>
               <p>Use <strong>Workspace preferences</strong> to change startup or tab settings. Return to the same address in the same browser profile to find your work.</p>
             </div>
             <figure>
-              <a href="images/recent-workspaces.png" target="_blank" rel="noopener"><img src="images/recent-workspaces.png" width="661" height="276" loading="lazy" alt="Home lists Cycling review with its saved time, Startup and Open labels, and a Forget button."></a>
-              <figcaption>Home lists up to 10 remembered workspaces. Choose a name to open it.</figcaption>
+              <a href="images/recent-workspaces.png" target="_blank" rel="noopener"><img src="images/recent-workspaces.png" width="1360" height="850" loading="lazy" alt="Home lists Cycling review with its saved time, Startup and Open labels, and a Forget button."></a>
+              <figcaption><strong>Recents</strong> and <strong>Favorites</strong> belong to this project. Star a saved item to find it in Favorites. Job stars and recent job links last for this session. <strong>Recent workspaces</strong> lists up to 10 remembered projects. To stay here, choose <strong>Back to workspace</strong> or press Escape.</figcaption>
             </figure>
           </div>
           <p>To remove the practice copy, choose <strong>Forget</strong> beside Cycling review and confirm <strong>Forget</strong>. Your open tab stays intact. Forget removes the browser copy and its links. Disk files, browser permissions and separate <a href="#protect">recovery copies</a> stay in place.</p>
@@ -1131,7 +1135,7 @@ ORDER BY ride_id</code></pre>
         </div>
         <div class="step" id="chart-to-dashboard">
           <h3>Copy a query chart to a dashboard</h3>
-          <p>Start in a fresh tab with the opening Cycling query, <strong>Did I ride 100 miles?</strong> Save it as <strong>Ride counting rules</strong>. Choose <strong>Run → Bar → Add to dashboard</strong>.</p>
+          <p>Choose <strong>Try Cycling</strong> on Home and start with the opening query, <strong>Did I ride 100 miles?</strong> Save it as <strong>Ride counting rules</strong>. Choose <strong>Run → Bar → Add to dashboard</strong>.</p>
           <p>Keep <strong>Create new dashboard</strong>. Name it <strong>Weekly review</strong>, set the widget title to <strong>Miles by counting rule</strong> and keep <strong>Sum</strong>. You can also choose an existing dashboard and page.</p>
           <figure>
             <a href="images/chart-copy.png" target="_blank" rel="noopener"><img src="images/chart-copy.png" width="1360" height="850" loading="lazy" alt="Add to dashboard shows Weekly review, the dataset name ride_counting_rules and the Sum aggregation."></a>

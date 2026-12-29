@@ -1,8 +1,7 @@
 const test=require("node:test");
+const {openCycling}=require("../scripts/capture-start.cjs");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
-const path=require("node:path");
-const {pathToFileURL}=require("node:url");
 const {chromium}=require("playwright");
 
 test("dashboard quality follows current Gold checks and stays out of the recipient's HTML",
@@ -32,8 +31,7 @@ test("dashboard quality follows current Gold checks and stays out of the recipie
     await dialog.getByLabel("Maximum").fill("20");
     await click("Add expectation");
   }
-  await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
-  await page.locator("#lesson").waitFor();
+  await openCycling(page);
   await dashboard();
   await addLimit("gold.weekly_miles","by_ride_id");
   await click("Run checks",catalog);

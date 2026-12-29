@@ -92,7 +92,7 @@ async function captureFolder({page,shot,open}) {
   const [download]=await Promise.all([page.waitForEvent("download"),command("Download project")]);
   const buffer=fs.readFileSync(await download.path());
 
-  await open();
+  await open("home");
   await folderPicker(page,spring);
   await page.click("#project");
   await command("Open project");

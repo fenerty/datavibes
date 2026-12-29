@@ -1,8 +1,7 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
-const path=require("node:path");
-const {pathToFileURL}=require("node:url");
+const {openHome}=require("../scripts/capture-start.cjs");
 const {launch}=require("../cli/runner.cjs");
 const {openNotebook}=require("../cli/notebook-window.cjs");
 
@@ -29,7 +28,7 @@ test("the standalone editor imports Python as source and stops a mixed Run all b
   const browser=await launch(true);
   t.after(()=>browser.close());
   const page=await browser.newPage({offline:true,serviceWorkers:"block"});
-  await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
+  await openHome(page);
   const {command,dialog,cell}=observe(t,page);
   await page.click("#newMenu:enabled");
   await page.click("#newNotebook");

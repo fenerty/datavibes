@@ -1,7 +1,7 @@
 const test=require("node:test");
+const {openHome,openCycling}=require("../scripts/capture-start.cjs");
 const assert=require("node:assert/strict");
 const fs=require("node:fs"),os=require("node:os"),path=require("node:path");
-const {pathToFileURL}=require("node:url");
 const {launch}=require("../cli/runner.cjs");
 const {run}=require("../cli/datavibes.cjs");
 
@@ -63,8 +63,7 @@ test("monthly line summaries keep distinct receipts, rejected rows and named mea
     const [file]=await Promise.all([page.waitForEvent("download"),command("Download project")]);
     return fs.readFileSync(await file.path());
   }
-  await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
-  await page.locator("#lesson").waitFor();
+  await openCycling(page);
   await page.click("#import");
   await dialog.locator("input[type=file]").setInputFiles(records);
   await command("Import tables");
@@ -137,8 +136,7 @@ test("monthly line summaries keep distinct receipts, rejected rows and named mea
   await page.locator("#finish").waitFor();
   const saved=await save();
   assert.equal(JSON.parse(saved).version,21);
-  await page.reload();
-  await page.locator("#lesson").waitFor();
+  await openHome(page);
   await page.click("#project");
   await command("Open project");
   await dialog.locator("input[type=file]").setInputFiles({name:"retail.json",mimeType:"application/json",buffer:saved});

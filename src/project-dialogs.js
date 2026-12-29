@@ -251,6 +251,11 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
     },"accent");
   }
 
+  function loadExample() {
+    modal("Replace this session?",...saving.pendingNotice(),note("This clears the current workspace, including folders, saved queries, notebooks, dashboards and drafts."));
+    action("Load example",()=>install(examples(),{replace:true}),"accent");
+  }
+
   function project() {
     modal("Project",node("h3",state.project.name || (state.project.demo?"Cycling example":"Local workspace"),"projectName"),
       note(saving.description()),...saving.pendingNotice());
@@ -262,10 +267,7 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
       button(state.project.folder?"Manage folder":"Connect folder",()=>folder()),
       ...(state.project.folder?[button("Refresh folder",()=>folder(true))]:[]),
       ...(!state.project.demo && state.project.sources.some(s=>!s.pattern)?[button("Refresh files",replaceFiles)]:[]),
-      button("Load cycling example",()=>{
-        modal("Replace this session?",...saving.pendingNotice(),note("This clears the current workspace, including folders, saved queries, notebooks, dashboards and drafts."));
-        action("Load example",()=>install(examples(),{replace:true}),"accent");
-      }),button("Clear workspace",()=>{
+      button("Load cycling example",loadExample),button("Clear workspace",()=>{
         modal("Clear workspace?",...saving.pendingNotice(),note((window.localJobs || window.localNotebook)?"Remove the current workspace and stop file autosave. Your saved files remain available.":"Remove the current workspace and all unsaved changes from this tab. Source files and project files stay on disk. Clear stops automatic saving. Forget remembered workspaces in Home and delete recovery copies separately."));
         action("Clear workspace",()=>{dismiss();reset();},"accent");
       }));
@@ -297,5 +299,5 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
       $("content").append(header,list);
     }
   }
-  return {saveProject,openProject,project,confirmOpen,replaceFiles};
+  return {saveProject,openProject,project,loadExample,confirmOpen,replaceFiles};
 }

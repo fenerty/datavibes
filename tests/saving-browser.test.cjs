@@ -1,4 +1,5 @@
 const test = require("node:test");
+const {startCycling}=require("../scripts/capture-start.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -53,7 +54,7 @@ async function session(t) {
     unexpected.push(route.request().url());
     return route.abort();
   });
-  return async({download=false}={})=>{
+  return async({download=false,home=false}={})=>{
     const page = await context.newPage();
     page.setDefaultTimeout(15000);
     page.on("pageerror",error=>unexpected.push(error.message));
@@ -63,7 +64,8 @@ async function session(t) {
     });
     await page.goto(url);
     await context.setOffline(true);
-    await page.locator("#results td").first().waitFor();
+    if (home) await page.locator("#homePanel").waitFor();
+    else await startCycling(page);
     return page;
   };
 }
@@ -163,7 +165,7 @@ test("Save returns to unapplied dataset and task edits without running them or w
   const buffer=fs.readFileSync(await file.path());
   savedForms(buffer.toString());
   assert.deepEqual(await page.evaluate(async()=>[disk.picks,localStorage.length,sessionStorage.length,(await indexedDB.databases()).length]),[0,0,0,0]);
-  const reopened=await fresh();
+  const reopened=await fresh({home:true});
   await reopened.click("#project");
   await command(reopened,"Open project");
   await reopened.locator("#dialog input[type=file]").setInputFiles({name:"weekly.json",mimeType:"application/json",buffer});
@@ -215,7 +217,7 @@ test("an abrupt close restores only the applied dataset and saved task from reco
   savedForms(await committedCopy(page,"Check totals"));
   await page.close({runBeforeUnload:false});
 
-  page=await fresh();
+  page=await fresh({home:true});
   await page.click("#reviewCopies");
   await command(page,"Review");
   await command(page,"Open without preview");
@@ -256,7 +258,7 @@ test("crash recovery before a first save restores an unfinished Silver step afte
   assert.equal(await page.evaluate(()=>disk.picks),0);
   await page.close({runBeforeUnload:false});
 
-  page = await fresh();
+  page = await fresh({home:true});
   assert.notEqual(await page.inputValue("#sql"),draft);
   await page.locator("#recoveryOffer").getByRole("button",{name:"Review copies"}).click();
   await command(page,"Review");
@@ -282,7 +284,7 @@ test("crash recovery before a first save restores an unfinished Silver step afte
   await page.getByText("No recovery copies in this browser.").waitFor();
   assert.deepEqual(await records(page),[]);
   await page.reload();
-  await page.locator("#results td").first().waitFor();
+  await page.locator("#homePanel").waitFor();
   assert.equal(await page.locator("#saveStatus, #recoveryOffer").filter({visible:true}).count(),0);
   assert.deepEqual(await records(page),[]);
 });
@@ -327,7 +329,7 @@ test("both saving destinations preserve notebook edits across an abrupt close wi
   }
   await page.close({runBeforeUnload:false});
 
-  page=await fresh();
+  page=await fresh({home:true});
   await page.locator("#recoveryOffer").getByRole("button",{name:"Review copies"}).click();
   await command(page,"Review");
   await page.locator("#dialog input[type=file]").setInputFiles(ledger("replacement.csv","PRIVATE_FEB"));
@@ -357,7 +359,7 @@ test("named edits survive in recovery even when a file write is denied", {timeou
   await page.keyboard.press("Escape");
   assert.equal(await page.evaluate(async()=>[...(await indexedDB.databases())].length),0);
   await page.reload();
-  await page.locator("#results td").first().waitFor();
+  await page.locator("#homePanel").waitFor();
   assert.equal(await page.locator("#examples option",{hasText:"Totals"}).count(),0);
 
   await page.click("#newMenu");
@@ -388,7 +390,7 @@ test("named edits survive in recovery even when a file write is denied", {timeou
   assert.equal(await page.evaluate(()=>disk.prompts),0);
   await page.close({runBeforeUnload:false});
 
-  page=await fresh();
+  page=await fresh({home:true});
   await page.click("#reviewCopies");
   await command(page,"Review");
   await command(page,"Open without preview");
@@ -502,10 +504,10 @@ test("a remembered workspace keeps its name and can be forgotten independently o
   assert.equal(project.name,"On this device");
   assert.ok(JSON.stringify(project).includes(draft));
   assert.equal(JSON.parse(await page.evaluate(()=>disk.text)).name,"Budget");
-  await command(page,"Forget On this device");
+  await page.locator("#recentList").getByRole("button",{name:"Forget On this device"}).click();
   await command(page,"Forget");
-  await page.locator(".recent-list p").waitFor();
-  await command(page,"Back to workspace");
+  await page.locator("#recentList").getByText(/Choose Project .* Remember workspace/).waitFor();
+  await page.locator("#homePanel").getByRole("button",{name:"Back to workspace"}).click();
   const next=draft+" id = '002'";
   await page.fill("#sql",next);
   await page.waitForFunction(text=>disk.text.includes(text),next);
@@ -542,7 +544,7 @@ test("recovery and local autosave preserve an organized workspace and both query
     });
   }
   await page.close({runBeforeUnload:false});
-  page=await fresh();
+  page=await fresh({home:true});
   await page.locator("#recoveryOffer").getByRole("button",{name:"Review copies"}).click();
   await command(page,"Review");
   await page.locator("#dialog input[type=file]").setInputFiles(ledger("replacement.csv","PRIVATE_FEB"));

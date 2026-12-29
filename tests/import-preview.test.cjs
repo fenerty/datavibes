@@ -1,8 +1,7 @@
 const test=require("node:test");
+const {openCycling}=require("../scripts/capture-start.cjs");
 const assert=require("node:assert/strict");
-const path=require("node:path");
 const fs=require("node:fs");
-const {pathToFileURL}=require("node:url");
 const {chromium}=require("playwright");
 
 async function workspace(t) {
@@ -14,7 +13,7 @@ async function workspace(t) {
   page.on("request",r=>{if (/^https?:/.test(r.url())) errors.push(r.url());});
   page.on("pageerror",e=>errors.push(e.message));
   page.on("console",m=>{if (m.type()==="error" || m.text().includes("PRIVATE_ROW")) errors.push(m.text());});
-  await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
+  await openCycling(page);
   await page.locator("#results td").first().waitFor();
   const dialog=page.locator("#dialog");
   const files=dialog.getByLabel("Choose CSV or Parquet files");

@@ -1,4 +1,5 @@
 const test = require("node:test");
+const {openCycling}=require("../scripts/capture-start.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -13,8 +14,7 @@ test("the downloadable cycling sample matches a full two-group export and works 
   const report = path.join(pages,"cycling.html");
   const page = await browser.newPage(options);
   await page.clock.setFixedTime(new Date("2026-03-31T15:00:00Z"));
-  await page.goto(pathToFileURL(path.join(pages,"app/index.html")).href);
-  await page.locator("#lesson").waitFor();
+  await openCycling(page,pathToFileURL(path.join(pages,"app/index.html")).href);
   await page.locator("#dashboards").click();
   await page.locator("#dashboard:not([aria-busy]) .plotPoint").first().waitFor();
   await page.locator("#dashExport").click();

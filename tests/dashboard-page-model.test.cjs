@@ -1,4 +1,5 @@
 const test = require("node:test");
+const {openHome}=require("../scripts/capture-start.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -128,7 +129,6 @@ test("CLI build opens the selected page offline and keeps widget identity across
   {timeout:120000},async t=>{
     const {run}=require("../cli/datavibes.cjs");
     const {chromium}=require("playwright");
-    const {pathToFileURL}=require("node:url");
     const root=fs.mkdtempSync(path.join(os.tmpdir(),"dv-cli-pages-"));
     t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
     const dir=path.join(root,"cycle");
@@ -167,8 +167,7 @@ test("CLI build opens the selected page offline and keeps widget identity across
       assert.equal(await tab(name).getAttribute("aria-selected"),"true");
       assert.deepEqual((await board.locator(".dashNumber").allTextContents()).map(Number),numbers);
     }
-    await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
-    await page.locator("#lesson").waitFor();
+    await openHome(page);
     await page.click("#project");
     await command("Open project");
     await dialog.locator('input[type="file"]').setInputFiles(built.output);

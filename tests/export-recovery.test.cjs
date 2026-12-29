@@ -1,8 +1,7 @@
 const test = require("node:test");
+const {openCycling}=require("../scripts/capture-start.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const path = require("node:path");
-const {pathToFileURL} = require("node:url");
 const {chromium} = require("playwright");
 const {groupPositions,sameScope} = require("../src/export-queries.js");
 
@@ -30,8 +29,7 @@ test("a missing linked group blocks publication until explicitly repaired, witho
     const [file]=await Promise.all([page.waitForEvent("download"),command(name)]);
     return fs.readFileSync(await file.path(),"utf8");
   };
-  await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
-  await page.locator("#lesson").waitFor();
+  await openCycling(page);
   await page.click("#dashboards");
   await page.locator(".plotPoint").first().waitFor();
   await page.keyboard.press("Control+s");

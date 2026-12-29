@@ -1,7 +1,7 @@
 const test=require("node:test");
+const {openCycling}=require("../scripts/capture-start.cjs");
 const assert=require("node:assert/strict");
-const fs=require("node:fs"),path=require("node:path");
-const {pathToFileURL}=require("node:url");
+const fs=require("node:fs");
 const {testPage}=require("./helpers/browser.cjs");
 const {openExample}=require("../scripts/dashboard-example.cjs");
 
@@ -11,8 +11,7 @@ async function openWorkspace(t){
   page.setDefaultTimeout(15000);
   page.on("pageerror",e=>errors.push(e.message));
   page.on("request",r=>{if(/^https?:/.test(r.url())) errors.push("External request");});
-  await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
-  await page.locator("#lesson").waitFor();
+  await openCycling(page);
   const dialog=page.locator("#dialog"),results=page.locator("#results");
   const command=name=>dialog.getByRole("button",{name,exact:true}).click();
   const add=()=>results.getByRole("button",{name:"Add to dashboard",exact:true}).click();

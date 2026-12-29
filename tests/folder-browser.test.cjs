@@ -1,4 +1,5 @@
 const test = require("node:test");
+const {openCycling}=require("../scripts/capture-start.cjs");
 const assert = require("node:assert/strict");
 const {openCatalogRelation}=require("../scripts/capture-catalog.cjs");
 const path = require("node:path");
@@ -72,7 +73,7 @@ test("refresh a folder through Gold without double counting or replacing a good 
     assert.deepEqual(await data(), [[total + ".000000", String(count), "0"]]);
   }
 
-  await page.goto(url);
+  await openCycling(page,url);
   await page.locator("#results td").first().waitFor();
   // Start with a single CSV, then reconnect that same Bronze table to a
   // folder while still on Source. Prepare must remain saveable after rebind.

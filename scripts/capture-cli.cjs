@@ -21,7 +21,7 @@ async function captureCli({page, shot, open}) {
   try {
     execFileSync(process.execPath, [cli, "init", dir, "--example", "rides"]);
     execFileSync(process.execPath, [cli, "build", dir]);
-    await open();
+    await open("home");
     await page.click("#project");
     await command("Open project");
     await dialog.locator('input[type="file"]').setInputFiles(path.join(dir, "ride-lab.datavibes.json"));

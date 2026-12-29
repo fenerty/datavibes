@@ -1,10 +1,10 @@
 const test = require("node:test");
+const {openHome}=require("../scripts/capture-start.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const {spawnSync} = require("node:child_process");
-const {pathToFileURL} = require("node:url");
 const {chromium} = require("playwright");
 const {run} = require("../cli/datavibes.cjs");
 const {parseRecipe} = require("../src/project.js");
@@ -121,8 +121,7 @@ test("a generated project reopens offline, edited Gold updates charts and surviv
     assert.equal(await page.locator(".dashNumber").first().textContent(),miles);
   };
   async function open(project) {
-    await page.goto(pathToFileURL(path.resolve(__dirname, "../dist/datavibes.html")).href);
-    await page.locator("#lesson").waitFor();
+    await openHome(page);
     await page.click("#project");
     await command("Open project");
     await dialog.locator("input").setInputFiles(project);

@@ -1,7 +1,7 @@
 const test=require("node:test");
+const {openCycling}=require("../scripts/capture-start.cjs");
 const assert=require("node:assert/strict");
-const fs=require("node:fs"),path=require("node:path");
-const {pathToFileURL}=require("node:url");
+const fs=require("node:fs");
 const {chromium}=require("playwright");
 const {readBoards,validateBoards,shareable}=require("../src/dashboard-model.js");
 const {widget,kindsFor}=require("../src/dashboard-presets.js");
@@ -49,8 +49,7 @@ test("chart editor keeps the shared scale, pair grain and literal text after sav
   page.on("pageerror",e=>errors.push(e.message));
   page.on("request",r=>{if (/^https?:/.test(r.url())) errors.push("External request");});
   page.setDefaultTimeout(12000);
-  await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
-  await page.locator("#lesson").waitFor();
+  await openCycling(page);
   const dialog=page.locator("#dialog"),board=page.locator("#dashboard"),inspector=page.locator("#dashInspector");
   const command=name=>dialog.getByRole("button",{name,exact:true}).click();
   const ready=()=>page.locator("#dashboard:not([aria-busy]) .dashCard").first().waitFor();

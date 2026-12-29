@@ -50,21 +50,24 @@ async function captureResume({page,shot,open}) {
   await command("Close");
 
   await page.click("#home");
-  await heading("Home");
-  await heading("Recent workspaces");
-  await dialog.getByText(name,{exact:true}).waitFor();
-  assert.equal(await dialog.locator(".startup-tag").innerText(),"Startup");
-  await shot("recent-workspaces",dialog);
-  await command("Forget "+name);
+  const home=page.locator("#homePanel"),recent=home.locator("#recentList");
+  await home.getByRole("heading",{name:"Home",exact:true}).waitFor();
+  await home.getByRole("heading",{name:"Recent workspaces",exact:true}).waitFor();
+  await recent.getByText(name,{exact:true}).waitFor();
+  assert.equal(await recent.locator(".startup-tag").innerText(),"Startup");
+  await shot("recent-workspaces");
+  await recent.getByRole("button",{name:"Forget "+name,exact:true}).click();
   await heading("Forget workspace?");
   await command("Forget");
-  await heading("Home");
-  await dialog.locator(".recent-list p").waitFor();
-  assert.equal(await dialog.locator(".recent-row").count(),0);
-  await command("Back to workspace");
+  await home.waitFor();
+  await recent.getByText(/Choose Project .* Remember workspace/).waitFor();
+  assert.equal(await recent.locator(".recent-row").count(),0);
+  await home.getByRole("button",{name:"Back to workspace",exact:true}).click();
   assert.equal(await editor.inputValue(),working);
-  await open();
+  await open("home");
+  await recent.getByText(/Choose Project .* Remember workspace/).waitFor();
   assert.equal(await page.locator("#openTabs").isVisible(),false);
+  assert.equal(await page.locator("#openTabs .item-select").count(),0);
 }
 
 module.exports={captureResume};

@@ -1,5 +1,6 @@
 // Explicit list of synthetic captures that may ship on Pages.
 module.exports = {
+  home: ["home"],
   branches: ["pipeline-pairs","pipeline-conditions","pipeline-dimensions","pipeline-branches","pipeline-compare","pipeline-path"],
   parsing: ["import-options","folder-fields"],
   pipeline: ["pipeline-schema","pipeline-source","pipeline-total","pipeline-mapping","pipeline-reconnect","pipeline-join","pipeline-grouped","pipeline-measures"],

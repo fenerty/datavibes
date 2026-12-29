@@ -1,7 +1,7 @@
 const test=require("node:test");
+const {openCycling}=require("../scripts/capture-start.cjs");
 const assert=require("node:assert/strict");
-const {pathToFileURL}=require("node:url");
-const fs=require("node:fs"),path=require("node:path");
+const fs=require("node:fs");
 const {launch}=require("../cli/runner.cjs");
 const {captureObjects}=require("../scripts/capture-objects.cjs");
 
@@ -15,8 +15,7 @@ test("Git review includes only selected saved sources and the next base follows 
   page.on("request",r=>{if(/^https?:/.test(r.url())) errors.push("Network");});
   const dialog=page.locator("#dialog"),cmd=name=>dialog.getByRole("button",{name,exact:true}).click();
   await captureObjects({page,history:false,shot:async()=>{},open:async()=>{
-    await page.goto(pathToFileURL(path.resolve("dist/datavibes.html")).href);
-    await page.locator("#lesson").waitFor();
+    await openCycling(page);
   }});
   await page.fill("#sql","SELECT 'PRIVATE DRAFT'");
   const download=async name=>{

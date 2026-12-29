@@ -34,7 +34,7 @@ async function captureProtection({page,shot,open}) {
   });
   for (let i=0;i<50 && await read()!==draft;i++) await page.waitForTimeout(100);
   assert.equal(await read(),draft);
-  await open();
+  await open("home");
   await page.click("#reviewCopies");
   await click("Review");
   await dialog.locator(".continueRecovery").waitFor();

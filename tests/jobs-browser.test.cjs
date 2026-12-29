@@ -1,9 +1,9 @@
+const {openHome}=require("../scripts/capture-start.cjs");
 const {test}=require("node:test");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const os=require("node:os");
 const path=require("node:path");
-const {pathToFileURL}=require("node:url");
 const {chromium}=require("playwright");
 const {run}=require("../cli/datavibes.cjs");
 const {parseRecipe}=require("../src/project.js");
@@ -22,8 +22,7 @@ test("Jobs reviews CLI history, reruns checks, links to current SQL and restores
   const errors=[];
   page.on("pageerror",e=>errors.push(e.message));
   page.on("request",req=>{ if (/^https?:/.test(req.url())) errors.push("Unexpected network request"); });
-  await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
-  await page.locator("#lesson").waitFor();
+  await openHome(page);
   const dialog=page.locator("#dialog");
   const command=name=>dialog.getByRole("button",{name,exact:true}).click();
   const open=async file=>{

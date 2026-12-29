@@ -1,7 +1,7 @@
 const test=require("node:test");
+const {openHome,openCycling}=require("../scripts/capture-start.cjs");
 const assert=require("node:assert/strict");
-const path=require("node:path"),fs=require("node:fs");
-const {pathToFileURL}=require("node:url");
+const fs=require("node:fs");
 const {testPage}=require("./helpers/browser.cjs");
 
 test("chain detail views, edit SQL, undo and reopen the second filter offline",{timeout:90000},async t=>{
@@ -9,8 +9,7 @@ test("chain detail views, edit SQL, undo and reopen the second filter offline",{
   page.setDefaultTimeout(12000);
   const errors=[];
   page.on("pageerror",e=>errors.push(e.message));
-  await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
-  await page.locator("#lesson").waitFor();
+  await openHome(page);
   const {captureDetail}=require("../scripts/capture-detail.cjs");
   await captureDetail({page,open:async()=>{},shot:async()=>{}});
   const sql=page.locator("#sql"),next=page.locator("#next"),dialog=page.locator("#dialog");
@@ -102,8 +101,7 @@ test("a saved source stays separate from file appends and saving returns to Outp
   page.setDefaultTimeout(14000);
   const errors=[];
   page.on("pageerror",e=>errors.push(e.message));
-  await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
-  await page.locator("#lesson").waitFor();
+  await openCycling(page);
   await openCatalogRelation(page,"bronze.rides_a");
   const click=name=>page.getByRole("button",{name,exact:true}).click();
   await click("Table actions");

@@ -27,7 +27,7 @@ async function captureReports({page,open,shot}) {
   const winter={...practiceFiles};
   delete winter["rides-03.csv"];
   async function load(buffer) {
-    await open();
+    await open("home");
     await folderPicker(page,winter);
     await page.click("#project");
     await command("Open project");

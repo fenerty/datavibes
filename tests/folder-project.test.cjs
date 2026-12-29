@@ -1,9 +1,9 @@
 const test=require("node:test");
+const {openHome,openCycling}=require("../scripts/capture-start.cjs");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const os=require("node:os");
 const path=require("node:path");
-const {pathToFileURL}=require("node:url");
 const {chromium}=require("playwright");
 
 test("switch an existing table to a folder, reopen multiple rules once and preserve edits",
@@ -34,8 +34,7 @@ test("switch an existing table to a folder, reopen multiple rules once and prese
     await page.locator("#project:enabled").waitFor();
     assert.deepEqual(await page.locator("#notice:visible,#error:visible").allTextContents(),[]);
   }
-  await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
-  await page.locator("#lesson").waitFor();
+  await openCycling(page);
   await click("#import");
   await dialog.locator("input[type=file]").setInputFiles({name:"orders.csv",mimeType:"text/csv",buffer:Buffer.from(jan)});
   await command("Import tables");
@@ -97,8 +96,7 @@ test("switch an existing table to a folder, reopen multiple rules once and prese
   assert.equal(JSON.parse(json).inputs[0].recordKey,"id");
 
   write("orders-02.csv","amount,id\n15,002\n20,003\n");
-  await page.reload();
-  await page.locator("#lesson").waitFor();
+  await openHome(page);
   await click("#project");
   await command("Open project");
   await dialog.locator("input").setInputFiles({name:"open.json",mimeType:"application/json",buffer:Buffer.from(json)});

@@ -1,8 +1,7 @@
 const test=require("node:test");
+const {openHome,openCycling}=require("../scripts/capture-start.cjs");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
-const path=require("node:path");
-const {pathToFileURL}=require("node:url");
 const {testPage}=require("./helpers/browser.cjs");
 
 async function workspace(t) {
@@ -12,8 +11,7 @@ async function workspace(t) {
   page.on("pageerror",e=>errors.push(e.message));
   page.on("request",r=>{if (/^https?:/.test(r.url())) errors.push("Unexpected network request");});
   t.after(()=>assert.deepEqual(errors,[]));
-  await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
-  await page.locator("#lesson").waitFor();
+  await openCycling(page);
   const dialog=page.locator("#dialog");
   const command=name=>dialog.getByRole("button",{name,exact:true}).click();
   const sql=page.locator('.nb-cell[data-type="sql"]');
@@ -159,8 +157,7 @@ test("Markdown retains source and inline charts retain only their settings", {ti
   const cells=JSON.parse(buffer).workspace.notebook.cells;
   assert.deepEqual(cells[0].viz,{kind:"Bar",field:"miles"});
   assert.equal(cells[1].source,source);
-  await page.reload();
-  await page.locator("#lesson").waitFor();
+  await openHome(page);
   await page.click("#project");
   await command("Open project");
   await dialog.locator("input").setInputFiles({name:"miles.json",mimeType:"application/json",buffer});
@@ -250,8 +247,7 @@ test("Run all stops at an error, marks skipped results and reopens only the sour
   assert.deepEqual(spec.workspace.notebook,{name,cells,active:2});
   assert.doesNotMatch(buffer.toString(),/Trail|Road/);
 
-  await page.reload();
-  await page.locator("#lesson").waitFor();
+  await openHome(page);
   // Observe the real worker. A blank result area alone cannot prove that no cells ran.
   await page.evaluate(()=>{
     const send=Worker.prototype.postMessage;

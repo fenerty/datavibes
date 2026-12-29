@@ -1,3 +1,4 @@
+const {openCycling}=require("../scripts/capture-start.cjs");
 // Optional offline check. Build first, then put the green taxi Parquet,
 // appliance CSV, and Jersey City CSV from docs/DATASETS.md in .work/examples
 // as taxi.parquet, energy.csv, and rides.csv. Run node tests/public-data.cjs.
@@ -54,7 +55,7 @@ async function main() {
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", error => errors.push(error.name));
-    await page.goto(pathToFileURL(app).href);
+    await openCycling(page,pathToFileURL(app).href);
     await page.locator("#connection.ready").waitFor();
     await page.locator("#import").click();
     await page.locator("dialog input[type=file]").first().setInputFiles(files);

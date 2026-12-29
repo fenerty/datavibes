@@ -20,7 +20,7 @@ async function captureEvals({page, shot, open}) {
     await run(["init",dir,"--example","high-street"]);
     const project = await run(["build",dir]);
     assert.equal(project.quality.filter(q=>q.passed).length,28);
-    await open();
+    await open("home");
     await page.click("#project");
     await command("Open project");
     await dialog.locator('input[type="file"]').setInputFiles(project.output);

@@ -117,7 +117,8 @@ function help() {
   action("Done",dismiss,"accent");
 }
 
-export function createJobs(state,{local,openSource,snapshot,identity,runBatch,run,load,openQuery,openQuality,choose,stop,taskInputs,install,changed,draftChanged}) {
+export function createJobs(state,{local,openSource,snapshot,identity,runBatch,run,load,openQuery,openQuality,choose,stop,taskInputs,install,changed,draftChanged,
+  showPanel,rememberJob,importFiles}) {
   const body=$("jobsBody");
   let selected,selectedTask,newest,filter="",result="",locked=false;
   let start,controls,list,details,graph=false;
@@ -127,16 +128,20 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
   const records=()=>local?.runs || state.project.jobs?.runs || [];
   const history=()=>records().filter(r=>local || (current()?r.workflowId===currentId:!flow.all().some(j=>j.id===r.workflowId)));
   const guard=fn=>async()=>{try{await fn();}catch(e){problem(e);}};
+  const visible=()=>!$("jobs").hidden && $("homePanel").hidden;
+  let sourceRequest=0;
   async function withSources(callback){
-    const origin=state.project,parent=start;
+    const origin=state.project,parent=start,request=++sourceRequest;
     const sources=await flow.sources();
-    if(!locked && origin===state.project && parent===start && !$("jobs").hidden && !$("dialog").open) callback(sources);
+    if(request===sourceRequest && !locked && !hasEdits() && origin===state.project &&
+       parent===start && visible() && !$("dialog").open) callback(sources);
   }
   function switchJob(id,edit=false,task){
     currentId=id;tasksMode=edit;activeTask=task;
     selected=selectedTask=newest=undefined;
     graph=false;matrix=!!current();filter=result="";
-    show(true);
+    if (!visible()) showPanel("jobs");
+    else show(true);
   }
   function saveJob(item,id){
     const all=flow.all();
@@ -144,6 +149,34 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
     switchJob(item.id,true,id);
   }
   function hasEdits(){return !!details?.querySelector(".wfDirty");}
+  // A task draft can outlive the visible Jobs panel. Navigation must not
+  // replace it or jump straight to executing the job.
+  function ready() {
+    if (locked || local) return false;
+    if (!hasEdits()) return true;
+    showPanel("jobs");
+    problem(Error("Save or cancel the current task edits before switching jobs."));
+    focusDraft();
+    return false;
+  }
+  function open(id) {
+    if (!ready() || !flow.all().some(j=>j.id===id)) return;
+    switchJob(id,true);
+    nav.querySelector("[aria-pressed=true]")?.focus();
+  }
+  const create=guard(()=>{
+    if (!ready()) return;
+    if (!visible()) showPanel("jobs");
+    if (flow.all().length>=12) throw Error("This project already has 12 jobs.");
+    return withSources(sources=>{
+      // Home and New are now hidden. Give the dialog a live return target.
+      $("createJob").focus({preventScroll:true});
+      if (sources.length) return newWorkflow(sources,saveJob);
+      modal("Create job",node("p","Choose a source for the first task. Import a file, save a SQL query or add SQL to a notebook in this project."));
+      action("SQL editor",()=>{dismiss();showPanel("editor");});
+      action("Import files",()=>{dismiss();importFiles();},"accent").focus();
+    });
+  });
   function openRun(id,index){
     if(hasEdits()) return;
     const record=records().find(r=>r.id===id);
@@ -403,8 +436,9 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
       empty.append(node("h3","No runs yet"),
         node("p",state.catalog.length?
           "Choose Run now to check this workspace, then inspect each task and its dependencies.":
-          "Import files to start a workspace or open the history of a local CLI project."),
+          "Create a job from a saved SQL query or notebook, or import files to check tables and views."),
         node("p","You can also review a datavibes.runs.json file from the local CLI.","jobHint"));
+      if (!state.catalog.length) empty.append(button("Import files",()=>importFiles(),"jobPrimary"));
       list.replaceChildren(empty);
       renderTasks();
       return;
@@ -481,22 +515,24 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
     open.id="openHistory";
     open.prepend(icon("M10 13V2m-4 4 4-4 4 4M3 12v5h14v-5"));
     const job=current();
+    if (!local) rememberJob(job?.id);
     start=button("Run now",guard(()=>locked?stop?.():local?local.review():job?runSaved():run()),"jobPrimary");
     start.id="runNow";
-    start.hidden=!local && !state.catalog.length;
+    start.hidden=!local && !job && !state.catalog.length;
     const name=local?.name || state.project.name || (state.project.demo?"Cycling example":"Local workspace");
     const title=row("jobLine jobTitle",node("h2","Jobs"),node("span",name));
     controls=local ? row("jobLine",local.open) : row("jobLine",button("Python and dbt",help,"jobLink"),open);
     if (local && state.catalog.length) controls.prepend(button("Check workspace",()=>run(),"jobLink"));
     nav=row("jobLine wfNav");
-    if(!local && state.catalog.length){
+    if(!local){
       const picker=select([["","Workspace validation"],...flow.all().map(j=>[j.id,j.name])],job?.id || "");
       picker.setAttribute("aria-label","Job");
       picker.onchange=()=>switchJob(picker.value);
-      const create=button("+ Create job",guard(()=>withSources(sources=>newWorkflow(sources,saveJob))));
-      create.disabled=flow.all().length>=12;
-      title.lastChild.replaceWith(picker);
-      controls.prepend(create);
+      const add=button("+ Create job",create);
+      add.id="createJob";
+      add.disabled=flow.all().length>=12;
+      if (state.catalog.length || flow.all().length) title.lastChild.replaceWith(picker);
+      controls.prepend(add);
     }
     if(job || local){
       for(const label of ["Runs","Tasks"]){
@@ -514,7 +550,7 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
     progress=node("span",null,"jobHint");
     const top=row("jobLine jobHead",title,controls,progress,start);
     const note=node("p",(state.catalog.length?"Run now scans your tables, tests the data and validates dashboards.":
-      "Import files to run checks in this workspace.")+" Use the local Jobs window for Python and dbt.","jobHint");
+      "Jobs use saved sources in this project.")+" Use the local Jobs window for Python and dbt.","jobHint");
     list=node("section",null,"jobList");
     details=node("section",null,"jobDetails");
     nav.hidden=!job && !local;
@@ -544,5 +580,5 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
     input?.focus();
     input?.scrollIntoView({block:"center"});
   }
-  return {show,busy,reset,hasEdits,focusDraft,resetEvidence:flow.reset,openRun,openWorkflow:(id,task)=>{if(!hasEdits()) switchJob(id,true,task);}};
+  return {show,busy,reset,hasEdits,focusDraft,create,open,resetEvidence:flow.reset,openRun,openWorkflow:(id,task)=>{if(!hasEdits()) switchJob(id,true,task);}};
 }

@@ -1,4 +1,5 @@
 const test=require("node:test");
+const {openHome,openCycling}=require("../scripts/capture-start.cjs");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
@@ -16,8 +17,7 @@ async function session(t) {
     return route.abort();
   });
   page.setDefaultTimeout(14000);
-  await page.goto(url);
-  await page.locator("#lesson").waitFor();
+  await openCycling(page,url);
   const editor=page.locator("#sql"),dialog=page.locator("#dialog");
   const cmd=name=>dialog.getByRole("button",{name,exact:true}).click();
   const type=name=>page.getByLabel("Type for "+name,{exact:true});
@@ -33,8 +33,7 @@ async function session(t) {
     return fs.readFileSync(await file.path());
   };
   const reopen=async buffer=>{
-    await page.reload();
-    await page.locator("#lesson").waitFor();
+    await openHome(page,url);
     await page.click("#project");
     await cmd("Open project");
     await dialog.locator('input[accept=".json"]').setInputFiles({name:"test.json",mimeType:"application/json",buffer});
