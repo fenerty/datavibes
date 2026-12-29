@@ -1,7 +1,7 @@
 import { runTrial } from "./eval-trial.js";
 import { createColumnTracer, sqlReferences } from "./column-lineage.js";
 import { prepareParameters } from "./parameters.js";
-import { engineError, locate, preflight } from "./interactive-sql.js";
+import { engineError, locate, preflight, statementAt } from "./interactive-sql.js";
 import { inputOptions } from "./input-options.js";
 import { readRenames } from "./field-map.js";
 import { dashboardGold } from "./dashboard-gold.js";
@@ -765,6 +765,8 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
         postMessage(run(data));
       } else if (status === "ready" && (data.op==="notebook" || data.op==="validateNotebookTable")) {
         postMessage(notebook(data));
+      } else if (status === "ready" && data.op === "statementAt") {
+        postMessage(statementAt(data.sql,tokenOffsets(data.sql),data.caret));
       } else if (status === "ready" && data.op === "statements") {
         postMessage(preflight(data.sql,tokenOffsets(data.sql),validate));
       } else if (status === "ready" && data.op === "impact") {

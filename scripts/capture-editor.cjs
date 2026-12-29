@@ -63,12 +63,28 @@ WHERE dv_status = 'accepted'
   await page.locator("#dialog").getByLabel("Name",{exact:true}).fill("Ride distances");
   await command("Save");
   const selectTotal=()=>sql.evaluate((el,i)=>{el.focus();el.setSelectionRange(i,el.value.length);},both.indexOf(sum));
-  await selectTotal();
-  const run=page.getByRole("button",{name:"Run selection",exact:true});
+  const place=word=>sql.evaluate((el,word)=>{
+    const at=el.value.indexOf(word);
+    if (at<0) throw Error("Expected "+word+" in the active query.");
+    el.focus();
+    el.setSelectionRange(at,at);
+  },word);
+  const options=page.getByRole("button",{name:"Run options",exact:true});
+  const label=()=>page.locator("#run").getAttribute("aria-label");
+  const metrics=page.locator("#metrics");
+  await place("sum(dv_value)");
+  await options.click();
+  const active=page.getByRole("button",{name:"Run active statement",exact:true});
+  await active.waitFor();
+  await shot("editor-scope");
+  await active.click();
+  assert.equal(await label(),"Run statement");
+  assert.equal(await results.count(),0);
   await advance(28);
-  await run.click();
+  await page.getByRole("button",{name:"Run statement",exact:true}).click();
   await results.first().waitFor();
   assert.deepEqual(await results.allTextContents(),["36"]);
+  assert.match(await metrics.innerText(),/^Statement 2 of 2/);
   await sql.focus();
   await shot("editor-parameter");
 
@@ -87,7 +103,7 @@ WHERE dv_status = 'accepted'
   assert.equal(await match.innerText(),"2 of 2");
   await tool("Find in selection");
   assert.equal(await match.innerText(),"1 of 1");
-  assert.equal(await page.locator("#run").getAttribute("aria-label"),"Run");
+  assert.equal(await label(),"Run statement");
   await tool("Toggle replace");
   await find.getByLabel("Replace with").fill("AS short_miles");
   await shot("editor-find");
@@ -105,9 +121,10 @@ WHERE dv_status = 'accepted'
   await value.fill("31");
   assert.equal(await results.count(),0);
   await advance(42);
-  await run.click();
+  await page.getByRole("button",{name:"Run selection",exact:true}).click();
   await results.first().waitFor();
   assert.deepEqual(await results.allTextContents(),["91"]);
+  assert.match(await metrics.innerText(),/^Selection/);
 
   await page.click("#historyNav");
   await page.setViewportSize({width:1360,height:680});
@@ -116,6 +133,7 @@ WHERE dv_status = 'accepted'
   assert.deepEqual(await history.locator(".query-state").allTextContents(),["Finished","Finished","Finished","Failed"]);
   await history.locator(".history-link").first().click();
   assert.equal(await detail.locator(".history-sql").textContent(),sum);
+  assert.ok(await detail.getByRole("button",{name:"Show all 2 runs",exact:true}).isVisible());
   await shot("editor-history");
   await detail.getByRole("button",{name:"Measure plan"}).click();
   await page.locator("#dialog").getByLabel("Value for max_miles").fill("15");
@@ -132,6 +150,12 @@ WHERE dv_status = 'accepted'
   await tab("Ride distances");
   assert.equal(await sql.inputValue(),both);
   assert.deepEqual(await results.allTextContents(),["91"]);
+  await place("sum(dv_value)");
+  await page.getByRole("button",{name:"Run statement",exact:true}).waitFor();
+  await options.click();
+  await page.getByRole("button",{name:"Run all statements",exact:true}).click();
+  assert.equal(await label(),"Run");
+  assert.deepEqual(await results.allTextContents(),["91"]);
   await page.click("#historyNav");
   await page.locator("#historyFilter").selectOption("Failed");
   await history.locator(".history-link").click();
@@ -140,6 +164,12 @@ WHERE dv_status = 'accepted'
   assert.equal(await sql.inputValue(),bad);
   await page.setViewportSize({width:1360,height:850});
   await sql.fill(rows+"\nSELECT count(*) AS rides FROM silver.rides WHERE dv_status = 'accepted';");
+  await place("count(*)");
+  await sql.press("Control+Shift+Enter");
+  await results.first().waitFor();
+  assert.deepEqual(await results.allTextContents(),["5"]);
+  assert.match(await metrics.innerText(),/^Statement 2 of 2/);
+  assert.equal(await label(),"Run");
   await page.click("#run");
   await page.getByRole("button",{name:"Result 1",exact:true}).click();
   await page.locator("#results th button").last().click();

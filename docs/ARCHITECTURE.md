@@ -76,6 +76,8 @@ Keep repository access outside the browser. Project saved queries, notebook cell
 
 ## SQL editing, parameters and history
 
+Keep the execution scope local to an open query. A deliberate selection wins, then the one-off current-statement shortcut or a per-document mode, then the default preflight of the full batch. Pipeline, notebook and CLI execution stay independent. Resolve the caret in the existing worker using DuckDB token offsets, converting between UTF-8 bytes and textarea offsets. Bind only the chosen SQL through the same read-only policy as a selection. Keep source offsets for diagnostics and record only that statement in history. Never promote a partial read to a saved full-query chart.
+
 Keep Find local to the visible SQL draft. Search literal source offsets in the LF-normalized textarea. An optional range freezes the original selection and tracks the size of replacements. Paint highlights on the syntax layer. Search navigation uses the same non-executable selection guard as error locations. Apply one or all matches as a single bounded editor operation through the usual input handler. Reject oversized changes before touching the document. Invalidate temporary search state on editing outside the control, running, switching documents or leaving SQL. Never search results, bindings or other queries through this control.
 
 Give a desktop SQL document more visible source lines by grouping short parameter names beside their values and tightening the space between actions. Keep input order, the resizable editor, line height, keyboard hints and result rows intact. Use the available width and height to fall back on smaller screens. Keep pipeline previews, notebook cells and plan dialogs independent of editor sizing.

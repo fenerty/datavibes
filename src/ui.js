@@ -193,7 +193,9 @@ export function disclosure(trigger,list) {
       list.classList.toggle("above",below<list.scrollHeight && above>below);
       list.style.maxHeight=Math.max(100,above,below)+"px";
     }
-    list.querySelector("button:enabled:not([hidden])")?.focus({preventScroll:true});
+    const preferred=list.querySelector("button[aria-pressed=true]:enabled:not([hidden])");
+    (preferred || list.querySelector("button:enabled:not([hidden])"))?.focus({preventScroll:true});
+    if (preferred) list.scrollIntoView({block:"nearest"});
   }
   trigger.onclick=()=>list.hidden?show():close();
   // Let a dialog return focus to its visible trigger, not a hidden menu item.
@@ -201,6 +203,7 @@ export function disclosure(trigger,list) {
   list.onclick=close;
   host.addEventListener("focusout",e=>{if (!host.contains(e.relatedTarget)) close();});
   host.onkeydown=e=>{
+    if (trigger.disabled || !trigger.getClientRects().length) return;
     if (e.key==="Escape" && !list.hidden) {
       e.preventDefault();
       close();

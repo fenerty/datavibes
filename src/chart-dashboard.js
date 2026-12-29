@@ -25,7 +25,7 @@ function unique(base,taken,join=" "){
 
 // Transfer a definition, never the grid or the preview chart's row order.
 export function addChart(state,{draft,result,kind,measure,current,runBatch,hasSessionViews,stop,destination,check,commit}){
-  if(result.batch || result.selection)
+  if(result.batch || result.selection || result.partial)
     return unavailable("Run one full saved query. Selected SQL and multi-statement results are temporary.");
   if(result.parameters?.length)
     return unavailable("Dashboard datasets cannot use query parameters. Save and run a Gold query without parameters.");

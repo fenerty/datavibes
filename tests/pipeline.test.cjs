@@ -143,6 +143,9 @@ test("editable steps keep user SQL, safe defaults, and saved definitions on narr
   await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
   await click("#buildExample");
   await ready();
+  assert.ok(await page.locator("#runOptions").isHidden());
+  await page.locator("#run").press("ArrowDown");
+  assert.ok(await page.locator("#runChoices").isHidden());
   // The preconfigured cycling example leaves room for SQL and results.
   assert.equal(await page.locator("#toggleSettings").getAttribute("aria-expanded"),"false");
   assert.ok(await page.locator("#settings").isHidden());

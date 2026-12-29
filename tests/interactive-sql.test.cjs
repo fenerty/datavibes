@@ -38,6 +38,21 @@ test("interactive reads preflight batches, point to visible text and keep sessio
     const result=await run(batch[i].sql,[{name,type:"number",value:String(i)}]);
     assert.equal(result.rows[0][1],i);
   }
+  const at=(sql,caret)=>send({op:"statementAt",sql,caret});
+  const middle=await at(input,input.indexOf("$;$")+2);
+  assert.equal(middle.sql,batch[1].sql);
+  assert.equal(middle.start,batch[1].start);
+  assert.deepEqual([middle.number,middle.count],[2,3]);
+  assert.equal((await at(input,input.length)).sql,batch[2].sql);
+  assert.equal((await at(input,input.indexOf("; /*"))).number,1);
+  assert.equal((await at(input,input.indexOf("/*"))).number,2);
+  assert.equal((await at("SELECT 1;;SELECT 2",9)).number,2);
+  assert.equal((await at("SELECT 1;".repeat(12),103)).number,12);
+  const lines="SELECT 1;  \nSELECT 2;";
+  for (const caret of [9,10,11]) assert.equal((await at(lines,caret)).number,1);
+  assert.equal((await at(lines,12)).number,2);
+  assert.match((await at(input,-1)).error,/cursor/);
+  assert.match((await at("-- no read ;",0)).error,/SELECT/);
   const failed=await run(batch[2].sql);
   assert.deepEqual(failed.location,{start:7,end:14,line:1});
   assert.match(failed.error,/LINE 1 .*missing/);

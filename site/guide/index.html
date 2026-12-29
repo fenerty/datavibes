@@ -925,16 +925,21 @@ WHERE dv_status = 'accepted'
   AND dv_value &lt; :max_miles;</code></pre>
           <ol>
             <li>Beside <strong>max_miles</strong>, change <strong>Text</strong> to <strong>Number</strong> and enter <strong>15</strong>. Choose <strong>Save query</strong>, name it <strong>Ride distances</strong> and choose <strong>Save</strong>.</li>
-            <li>Highlight the entire second statement, from <code>SELECT sum</code> through the final semicolon. Choose <strong>Run selection</strong>. The three short rides add up to <strong>36 miles</strong>.</li>
+            <li>Click inside <code>sum(dv_value)</code> in the second statement without selecting text. Open <strong>Run options</strong> using the arrow beside <strong>Run</strong>.</li>
           </ol>
           <figure>
-            <a href="images/editor-parameter.png" target="_blank" rel="noopener"><img src="images/editor-parameter.png" width="1360" height="850" loading="lazy" alt="Ride distances contains two SQL statements. Only the second is selected. With max_miles set to Number and 15, the result is 36 miles."></a>
-            <figcaption>Click a parameter name to focus its value. On a wide screen, short names sit beside the values to leave more room for SQL. Drag the editor’s lower edge to resize it. Ctrl+Enter or ⌘+Enter runs your selection. Clear the selection to run both statements in order.</figcaption>
+            <a href="images/editor-scope.png" target="_blank" rel="noopener"><img src="images/editor-scope.png" width="1360" height="850" loading="lazy" alt="The Run options menu beside the two Ride distances statements offers Run all statements and Run active statement."></a>
+            <figcaption>New queries start with Run all statements. Choosing a mode changes what the Run button does for this open query. It doesn’t start a run.</figcaption>
+          </figure>
+          <p>Choose <strong>Run active statement</strong>, then <strong>Run statement</strong>. Check for <strong>Statement 2 of 2</strong> above the result. The three short rides add up to <strong>36 miles</strong>.</p>
+          <figure>
+            <a href="images/editor-parameter.png" target="_blank" rel="noopener"><img src="images/editor-parameter.png" width="1360" height="850" loading="lazy" alt="Ride distances shows Run statement and a max_miles value of 15. Statement 2 of 2 returns 36 miles."></a>
+            <figcaption>Ctrl+Enter or ⌘+Enter follows the mode you chose. A selection you make takes priority in either mode. Drag the editor’s lower edge to make more room for SQL.</figcaption>
           </figure>
           <h3>Rename the total in just one statement</h3>
           <p>Both statements call their result <code>miles</code>. Try naming the total <code>short_miles</code> while keeping <code>miles</code> for each ride.</p>
           <ol>
-            <li>Highlight the whole second statement again. Choose <strong>Find</strong> beside <strong>Format SQL</strong> or press <strong>Ctrl+F</strong> (⌘+F on Mac) in the editor.</li>
+            <li>Highlight the second statement from <code>SELECT sum</code> through the final semicolon. Choose <strong>Find</strong> beside <strong>Format SQL</strong> or press <strong>Ctrl+F</strong> (⌘+F on Mac) in the editor.</li>
             <li>Enter <code>AS miles</code> in <strong>Find in query</strong>. There are two matches. Press <strong>Enter</strong> to move forward and <strong>Shift+Enter</strong> to go back. Choose <strong>Selection</strong> to limit the search to the text you highlighted before opening Find.</li>
             <li>Choose <strong>›</strong> to show <strong>Replace with</strong>. Enter <code>AS short_miles</code> and check for <strong>1 of 1</strong>.</li>
           </ol>
@@ -943,15 +948,15 @@ WHERE dv_status = 'accepted'
             <figcaption>Find treats punctuation literally. Use Aa to match case. Replace changes one match. Replace all changes every match in scope. An empty replacement deletes the matched text.</figcaption>
           </figure>
           <p>Choose <strong>Replace all</strong>. Check that the first statement still says <code>AS miles</code> and the second now says <code>AS short_miles</code>. The 36-mile total stays visible as <strong>Previous run</strong>. Press <strong>Escape</strong> to return to the editor, then <strong>Ctrl+Z</strong> (⌘+Z on Mac) once to undo the edit.</p>
-          <p>For a shortcut, <strong>Ctrl+H</strong> opens both fields. With the cursor in Find, <strong>Ctrl+F</strong> (⌘+F on Mac) opens browser search. A search highlight alone won’t turn <strong>Run</strong> into <strong>Run selection</strong>.</p>
-          <p>Highlight the second statement again and change <strong>15</strong> to <strong>31</strong>. The old result clears. Choose <strong>Run selection</strong>. All five rides now qualify, so you get <strong>91 miles</strong>.</p>
+          <p>For a shortcut, <strong>Ctrl+H</strong> opens both fields. With the cursor in Find, <strong>Ctrl+F</strong> (⌘+F on Mac) opens browser search. A search highlight alone leaves the button on <strong>Run statement</strong>.</p>
+          <p>Highlight the second statement again and change <strong>15</strong> to <strong>31</strong>. The old result clears. The button now says <strong>Run selection</strong> even though the query is in active statement mode. Choose it to see <strong>91 miles</strong>. All five rides qualify.</p>
         </div>
         <div class="step">
           <h3>Trace a run back to its SQL</h3>
           <p>Open <strong>Query history</strong> and select the latest statement. Check the source, duration and rows returned. Both totals show <strong>1</strong> row because each query returned one sum. The earlier ride list returned five rows. Choose <strong>Show all 2 runs</strong> to isolate identical SQL, even across a rename. The latest run is first. Remove <strong>Same SQL ×</strong> and select the latest statement again to continue. History keeps parameter types only.</p>
           <figure>
-            <a href="images/editor-history.png" target="_blank" rel="noopener"><img src="images/editor-history.png" width="1360" height="680" loading="lazy" alt="Query history shows one failed statement, a five-row ride list and two one-row totals. Query details shows the selected SQL and the max_miles parameter type."></a>
-            <figcaption>History keeps the SQL you ran. Opening a selection brings back just that statement, even when the saved query contains both.</figcaption>
+            <a href="images/editor-history.png" target="_blank" rel="noopener"><img src="images/editor-history.png" width="1360" height="680" loading="lazy" alt="Query history shows one failed statement, a five-row ride list and two one-row totals labeled Statement 2 of 2 and Selection."></a>
+            <figcaption>Statement 2 of 2 came from the cursor position. Selection came from the text you highlighted. Opening either run brings back just the total query.</figcaption>
           </figure>
           <p>Choose <strong>Measure plan</strong> and enter <strong>15</strong>. Review the statement before running it again. You can also start from <strong>Query plan</strong> beside a result, where the app reuses that result’s parameter values.</p>
           <figure>
@@ -961,15 +966,17 @@ WHERE dv_status = 'accepted'
           <ol>
             <li>Choose <strong>Rerun and measure</strong>. Select a step to see its measured time and rows out. <strong>Estimated Cardinality</strong>, when available, is DuckDB’s prediction.</li>
             <li>Close the plan and choose <strong>Open in editor</strong>. The statement opens in a new tab with <strong>Number</strong> selected and the value blank. Switch to <strong>Ride distances</strong> to see both statements and the earlier 91-mile result.</li>
+            <li>Click inside <code>sum(dv_value)</code> to clear the selection. The button still says <strong>Run statement</strong> in this tab. Choose <strong>Run options → Run all statements</strong> to return to the default.</li>
             <li>Back in <strong>Query history</strong>, change <strong>All statuses</strong> to <strong>Failed</strong>. Select the first attempt to see the error about <code>distance</code>. You can reopen it to try the fix again.</li>
           </ol>
           <h3>Compare two results</h3>
-          <p>Choose <strong>Open in editor</strong>. Replace the failed query in the new tab with both statements below. Clear any selection and choose <strong>Run</strong>.</p>
+          <p>Choose <strong>Open in editor</strong>. Replace the failed query in the new tab with both statements below.</p>
           <pre><code>SELECT weekday, dv_value::INT AS miles
 FROM silver.rides
 WHERE dv_status = 'accepted'
 ORDER BY ride_id;
 SELECT count(*) AS rides FROM silver.rides WHERE dv_status = 'accepted';</code></pre>
+          <p>Click inside <code>count(*)</code> and press <strong>Ctrl+Shift+Enter</strong> (⌘+Shift+Enter on Mac) to run just that statement once. Check for <strong>5</strong> rides. This shortcut also works on a selection and leaves your mode unchanged. Choose <strong>Run</strong> to run both statements in order.</p>
           <p>Open <strong>Result 1</strong> and select the miles header to sort. Choose <strong>Filter</strong>, set <strong>miles ≥ 20</strong> and select <strong>Apply</strong>. Click 25 and press <strong>Shift+↓</strong> to include 30. On touch, tap 25, <strong>Extend selection</strong>, then 30. Check the sum of 55 and average of 27.5. Nulls and other skipped cells don’t count toward the average.</p>
           <h3>Switch queries without losing your place</h3>
           <p>Switch to the <strong>Ride distances</strong> tab to check the weekly total of 91. Return to the tab you just left. <strong>Result 1</strong> still shows the two longer rides in ascending order. Their 55 miles plus the 36 miles from shorter rides account for the full week.</p>
