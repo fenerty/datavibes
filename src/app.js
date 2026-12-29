@@ -23,7 +23,7 @@ import {workspaceSearch} from "./workspace-search.js";
 import {gotoError} from "./editor-error.js";
 import {objectIdentity} from "./identity.js";
 import {versionHistory} from "./versions.js";
-import {field,textbox} from "./ui.js";
+import {field,textbox,disclosure} from "./ui.js";
 import { $, button, node, grid, paint, measures, chart, modal, action, dismiss, download, clearDownloads, problem, dialogSignal } from "./ui.js";
 import { snapshotFolder, reviewFolder } from "./folder-review.js";
 import { dialogs } from "./dialogs.js";
@@ -65,6 +65,9 @@ const openVersions=(type,item)=>versions.open(type,item).catch(problem);
 const form = dialogs(state,{install,reset,snapshot,organizer:()=>objects.snapshot(),saving,home:()=>recent.home(),remember:()=>recent.settings(),otherPipelines:()=>builder.list(),reopen:i=>builder.reopen(i),removePath:i=>builder.removePath(i),checkpoint,openVersions});
 let engine, job, result, panel = "editor";
 let recentResults=queryPreviews(),output,controls;
+const singleStatement=new WeakSet();
+let retryCaret;
+const runScope=data=>data.scope?data.scope+" · ":data.selection?"Selection · ":"";
 function rememberView() {
   if (!output || !controls?.read || $("editor").hidden) return;
   const item=output.items[output.index];
@@ -90,7 +93,7 @@ function restoreOutput(entry) {
   else if (entry.items.length) {
     const {data,sql,status,view}=entry.items[0];
     showResult(data,sql,status,view);
-    if (data.selection) $("metrics").prepend("Selection · ");
+    $("metrics").prepend(runScope(data));
   }
   if (entry.failure) problem(entry.failure);
 }
@@ -146,6 +149,7 @@ const objects=workspaceObjects(state,{boards,notebook,showPanel,selectDraft,chan
   workingChart:item=>!previous() && editorText(item.sql)===result?.sql?result.workingChart:undefined,
   validateWorkspace:transform=>projectDocument(state.project,state.catalog,identity.stamp(transform(snapshot()))),
   closeQuery(item){
+    singleStatement.delete(item);
     recentResults.forget(item);
     inputs.forget(item);
     if (item===state.drafts[state.active]) dropResult();
@@ -242,7 +246,8 @@ function busy(active, message) {
   $("resultLineage").disabled = active;
   $("connection").textContent = message || "DuckDB-Wasm · In browser";
   $("connection").classList.toggle("ready",!active && !!engine && !engine.closed);
-  $("run").textContent = active?"Stop":selectedSQL()?"Run selection":"Run";
+  $("runOptions").disabled=active;
+  $("run").textContent = active?"Stop":runLabel();
   $("run").setAttribute("aria-label",$("run").textContent);
   $("run").classList.toggle("stop",active);
   $("run").disabled = active && panel !== "editor";
@@ -289,7 +294,7 @@ function renderResult(asChart=false,resume) {
   $("chart").setAttribute("aria-pressed",String(asChart));
   $("chart").textContent = asChart?"Table":"Chart";
   const pipeline=builder.active,shown=result;
-  const owner=pipeline || result.selection || result.batch?null:state.drafts[state.active];
+  const owner=pipeline || result.selection || result.partial || result.batch?null:state.drafts[state.active];
   controls=pipeline?null:{};
   $("results").replaceChildren(pipeline && asChart?chart(result):resultPane(result,owner,saving.changed,{
     controls,resume,previous,fullExport:!pipeline,pipeline,statuses:result.stats?.statuses,
@@ -531,9 +536,10 @@ function locateFailure(error,offset){
   if(gotoError(editor,error,offset))
     diagnostic={draft:state.drafts[state.active],start:editor.selectionStart,end:editor.selectionEnd};
 }
-async function execute(op="run",sql=editor.value,status,{parameters,record,selection=false,sampleColumn}={}) {
+async function execute(op="run",sql=editor.value,status,{parameters,record,selection=false,sampleColumn,caret}={}) {
   if (job) return;
   const guided = op==="run" && builder.active;
+  let origin=selection?editor.selectionStart:0,scope,partial,invalidInput;
   if (guided) builder.invalidate();
   let active;
   try { active = !engine || engine.closed ? new Session() : engine; }
@@ -552,7 +558,23 @@ async function execute(op="run",sql=editor.value,status,{parameters,record,selec
     if (guided && await refreshCounts(builder.summary,active)) builder.refreshSummary();
     if (job!==active) return;
     const interactive=!builder.active && op!=="sample";
-    if (interactive && op==="run" && record && sql.includes(";")) {
+    if (interactive && op==="run" && caret!==undefined) {
+      // Ask the engine for one source span before looking at parameters.
+      // Incomplete controls in other statements must not block this read.
+      const current=await active.request({op:"statementAt",sql,caret});
+      if (job!==active) return;
+      partial=current.count>1;
+      if (partial) {
+        sql=current.sql;
+        origin=current.start;
+      }
+      scope="Statement "+current.number+" of "+current.count;
+      parameters=inputs.bind(sql,input=>{
+        invalidInput=input;
+        retryCaret=caret;
+      });
+      record=historyPanel.start(sql,state.drafts[state.active].title,parameters,false,scope);
+    } else if (interactive && op==="run" && record && sql.includes(";")) {
       const batch=await active.request({op:"statements",sql});
       if (batch.statements.length>1) {
         return await runStatements(batch.statements,active,parameters,selection);
@@ -569,7 +591,7 @@ async function execute(op="run",sql=editor.value,status,{parameters,record,selec
       if ($("planGuide").open) profiler.render(data);
     } else if (op==="export") {
       download(data.bytes,"result.parquet");
-      $("metrics").textContent = (result.selection?"Selection · ":"")+(result.more?"First 200 rows · ":"")+"Full Parquet download requested";
+      $("metrics").textContent = runScope(result)+(result.more?"First 200 rows · ":"")+"Full Parquet download requested";
     } else if (op==="sample") {
       const sample=grid(data.fields,data.rows,data.types);
       $("sample").replaceChildren(sample);
@@ -584,8 +606,8 @@ async function execute(op="run",sql=editor.value,status,{parameters,record,selec
       }
     } else {
       dropResult();
-      showResult({...data,parameters,selection},sql,status);
-      if (selection) $("metrics").prepend("Selection · ");
+      showResult({...data,parameters,selection,scope,partial},sql,status);
+      $("metrics").prepend(runScope(result));
       if (record && state.drafts[state.active].folder===undefined)
         $("context").textContent=selection?"Showing results for the selected SQL.":"";
     }
@@ -602,14 +624,18 @@ async function execute(op="run",sql=editor.value,status,{parameters,record,selec
         $("context").textContent="Edit the query or open Query history to review earlier runs.";
       if (!keepPreview("Previous run · Run failed")) dropResult("The query did not complete.");
       if (record) {
-        locateFailure(error,selection?editor.selectionStart:0);
+        locateFailure(error,origin);
         rememberFailure(error);
       }
     }
     if (op==="sample") $("sample").replaceChildren();
     problem(error);
   } finally {
-    if (job===active) {job = null;busy(false,active.closed?"Stopped · Run to reconnect":undefined);}
+    if (job===active) {
+      job = null;
+      busy(false,active.closed?"Stopped · Run to reconnect":undefined);
+      invalidInput?.focus();
+    }
   }
 }
 
@@ -721,6 +747,7 @@ function choose(key,column) {
   explorer.start(key,column===undefined && isTab?panel:"columns",column);
 }
 function showPanel(name,deferred=false,column,rule) {
+  retryCaret=undefined;
   if (job) return;
   const t = current();
   if (!["editor","dashboard","jobs","notebook","workspace","history"].includes(name) && !t) return form.importFiles();
@@ -962,6 +989,7 @@ function reset(restart=true) {
 
 $("sql").oninput = event => {
   diagnostic=null;
+  retryCaret=undefined;
   if (builder.active) return builder.edit();
   paint();
   const draft = state.drafts[state.active];
@@ -985,20 +1013,41 @@ function selectedSQL() {
   const sql=editor.value.slice(editor.selectionStart,editor.selectionEnd);
   return sql.trim()?sql:"";
 }
+function runLabel() {
+  if (builder.active) return "Run";
+  const single=singleStatement.has(state.drafts[state.active]);
+  $("allStatements").setAttribute("aria-pressed",String(!single));
+  $("currentStatement").setAttribute("aria-pressed",String(single));
+  return selectedSQL()?"Run selection":single || retryCaret!==undefined?"Run statement":"Run";
+}
+disclosure($("runOptions"),$("runChoices"));
+for (const id of ["allStatements","currentStatement"]) $(id).onclick=()=>{
+  if (job || builder.active) return;
+  const draft=state.drafts[state.active];
+  retryCaret=undefined;
+  if (id==="currentStatement") singleStatement.add(draft);
+  else singleStatement.delete(draft);
+  editor.focus({preventScroll:true});
+  updateRunLabel();
+};
 function updateRunLabel() {
   if (job || builder.active) return;
-  const text=selectedSQL()?"Run selection":"Run";
+  const text=runLabel();
   if ($("run").textContent!==text) $("run").textContent=text;
   $("run").setAttribute("aria-label",text);
 }
-function runEditor() {
+function runEditor(once=false) {
   if (builder.active) return execute();
+  const pending=retryCaret;
+  retryCaret=undefined;
   const selection=selectedSQL();
   const sql=selection || editor.value;
   if (!sql.trim()) {
     editor.focus();
     return problem(Error("Enter a SQL query to run."));
   }
+  if (!selection && (once || pending!==undefined || singleStatement.has(state.drafts[state.active])))
+    return execute("run",sql,undefined,{caret:pending??editor.selectionStart});
   let parameters;
   try {parameters=inputs.bind(sql);}
   catch (error) {
@@ -1008,13 +1057,15 @@ function runEditor() {
   const record=historyPanel.start(sql,state.drafts[state.active].title,parameters,!!selection);
   return execute("run",sql,undefined,{parameters,record,selection:!!selection});
 }
+// Keep a one-off scope while correcting a parameter, until returning to SQL.
+editor.addEventListener("focus",()=>{retryCaret=undefined;});
 for (const event of ["select","selectionchange","keyup","pointerup","focus"])
   editor.addEventListener(event,updateRunLabel);
 $("insertParameter").onclick=()=>inputs.insert(editor);
 $("queryParameters").onkeydown=async e=>{
   if (!e.isComposing && e.key==="Enter" && e.target.matches("input") && !job) {
     e.preventDefault();
-    await runEditor();
+    await runEditor((e.ctrlKey || e.metaKey) && e.shiftKey);
     if (e.target.isConnected && document.activeElement===document.body && !document.querySelector("dialog[open]"))
       e.target.focus({preventScroll:true});
   }
@@ -1029,7 +1080,7 @@ editor.onkeydown = e => {
   }
   if ((e.ctrlKey || e.metaKey) && e.key==="Enter") {
     e.preventDefault();
-    if (!job && !$("run").disabled) runEditor();
+    if (!job && !$("run").disabled) runEditor(e.shiftKey);
   }
 };
 $("run").onclick = () => job?job.close():runEditor();
@@ -1068,7 +1119,7 @@ $("details").onclick = () => modal("Query details",
     (result.status?" · Filtered to "+result.status:"")+
     (result.allColumns?" · "+result.fields.length+" of "+result.allColumns.length+" columns":"")),
   node("h3","Direct inputs"),node("p",result.depends.join(", ") || "No catalog tables"),
-  node("h3",result.status?"Base query before the preview filter":result.selection?"Executed selection":"Executed SQL"),node("pre",result.sql,"readout"),
+  node("h3",result.status?"Base query before the preview filter":result.scope || (result.selection?"Executed selection":"Executed SQL")),node("pre",result.sql,"readout"),
   node("p",previous()?"These rows belong to a previous run. Run the current SQL to export.":"Parquet export reruns the full query with all columns and their original data types."));
 $("newQuery").onclick = () => openQuery({title:"New query "+(state.drafts.length+1),sql:"",target:state.selected});
 $("reset").onclick = () => {
@@ -1162,6 +1213,7 @@ window.addEventListener("pageshow",event=>{if (event.persisted) {
 if (/Mac|iPhone|iPad/.test(navigator.platform)) {
   $("searchAll").querySelector("kbd").textContent = "⌘ K";
   $("shortcut").textContent = "⌘ + Enter to run";
+  $("statementHint").textContent="⌘ + Shift + Enter runs the current statement once.";
 }
 reset();
 if (local) showPanel("jobs");

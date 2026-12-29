@@ -17,7 +17,7 @@ async function openWorkspace(t){
   const dialog=page.locator("#dialog"),results=page.locator("#results");
   const command=name=>dialog.getByRole("button",{name,exact:true}).click();
   const add=()=>results.getByRole("button",{name:"Add to dashboard",exact:true}).click();
-  async function chart(name,sql){
+  async function chart(name,sql,once=false){
     await page.click("#newMenu");
     await page.click("#newQuery");
     await page.fill("#sql",sql);
@@ -25,7 +25,8 @@ async function openWorkspace(t){
     await page.click("#saveQuery");
     await dialog.getByLabel("Name",{exact:true}).fill(name);
     await command("Save");
-    await page.click("#run");
+    if (once) await page.locator("#sql").press("Control+Shift+Enter");
+    else await page.click("#run");
     await results.locator("tbody td").first().waitFor();
     await results.getByRole("button",{name:"Bar",exact:true}).click();
   }
@@ -40,6 +41,20 @@ async function openWorkspace(t){
   }
   return {page,dialog,chart,command,add,download,save};
 }
+
+test("one-off execution can copy a full Gold read but cannot promote part of a script",async t=>{
+  const {page,dialog,chart,add,command}=await openWorkspace(t);
+  const sql="SELECT 'total' AS point, all_rows AS miles FROM gold.weekly_miles "+
+    "UNION ALL SELECT 'by id', by_ride_id FROM gold.weekly_miles";
+  await chart("Entire",sql,true);
+  assert.match(await page.innerText("#metrics"),/Statement 1 of 1/);
+  await add();
+  await dialog.getByLabel("Dashboard name").waitFor();
+  await command("Cancel");
+  await chart("Partial",sql+";\n"+sql,true);
+  await add();
+  assert.match(await dialog.innerText(),/multi-statement results are temporary/);
+});
 
 test("a saved Gold chart groups the full query and stays independent of dashboard edits",{timeout:90000},async t=>{
   const {page,dialog,chart,command,add,download,save}=await openWorkspace(t);

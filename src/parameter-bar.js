@@ -99,7 +99,7 @@ export function parameterBar(root,changed) {
     }
   }
 
-  function bind(sql) {
+  function bind(sql,onInvalid=input=>input.focus()) {
     const names=markerNames(sql);
     if (!names.length) return;
     if (names.length>limit || !names.every(name=>fields.has(name)))
@@ -110,7 +110,7 @@ export function parameterBar(root,changed) {
       try {validateValue(type,value);}
       catch (error) {
         input.setAttribute("aria-invalid","true");
-        input.focus();
+        onInvalid(input);
         throw Error(":"+name+" · "+error.message);
       }
       return {name,type,value};

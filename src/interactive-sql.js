@@ -48,30 +48,49 @@ export function engineError(error,source,query) {
   return locate(clean,detail,source,encode.encode(query.slice(0,start)).length);
 }
 
-// Split only on DuckDB tokens, never semicolons inside comments or literals.
-// Validate every read before the caller may execute the first. Binding and
-// runtime failures remain local to the statement actually being executed.
-export function preflight(input,offsets,validate) {
-  const bytes=encode.encode(input);
-  const statements=[];
-  let begin=0, content=false;
-  function finish(last) {
-    if (!content) return;
-    if (statements.length===10) throw Error("Run up to 10 SQL statements at a time.");
-    const raw=decode.decode(bytes.subarray(begin,last));
-    const sql=raw.trim();
-    const start=decode.decode(bytes.subarray(0,begin)).length+raw.indexOf(sql);
-    statements.push({sql,start,end:start+sql.length});
+// DuckDB token offsets are bytes and skip comments. Inspect only real
+// terminators. Decode at most ten slices for a batch or two for the caret.
+function boundaries(input,offsets) {
+  const bytes=encode.encode(input),spans=[];
+  let begin=0,content=false;
+  for (const at of offsets) {
+    if (bytes[at]!==59) {content=true;continue;}
+    if (content) spans.push([begin,at+1]);
+    begin=at+1;
     content=false;
   }
-  for (const at of offsets) {
-    if (bytes[at]===59) {
-      finish(at+1);
-      begin=at+1;
-    } else content=true;
+  if (content) spans.push([begin,bytes.length]);
+  if (!spans.length) throw Error("Enter a SELECT or WITH query.");
+  function read([first,last]) {
+    const raw=decode.decode(bytes.subarray(first,last));
+    const sql=raw.trim();
+    const start=decode.decode(bytes.subarray(0,first)).length+raw.indexOf(sql);
+    return {sql,start,end:start+sql.length};
   }
-  finish(bytes.length);
-  if (!statements.length) throw Error("Enter a SELECT or WITH query.");
+  return {spans,read};
+}
+
+export function statementAt(input,offsets,caret) {
+  if (!Number.isInteger(caret) || caret<0 || caret>input.length)
+    throw Error("Place the cursor in a SQL statement.");
+  const {spans,read}=boundaries(input,offsets);
+  const at=encode.encode(input.slice(0,caret)).length;
+  // End on a terminated line belongs to that line. Home on the next
+  // line belongs to the following read, as does the next inline token.
+  const found=spans.findIndex(([,end])=>at<end);
+  let index=found<0?spans.length-1:found;
+  if (found>0 && /^[ \t]*(?:\r?\n|$)/.test(input.slice(caret))) {
+    const previous=spans[found-1];
+    if (at===previous[1] || /^[ \t]*$/.test(input.slice(read(previous).end,caret))) index--;
+  }
+  return {...read(spans[index]),number:index+1,count:spans.length};
+}
+
+// Validate every read before the caller may execute the first.
+export function preflight(input,offsets,validate) {
+  const {spans,read}=boundaries(input,offsets);
+  if (spans.length>10) throw Error("Run up to 10 SQL statements at a time.");
+  const statements=spans.map(read);
   if (statements.length===1) statements[0]={sql:input,start:0,end:input.length};
   for (const [index,item] of statements.entries()) {
     item.names=markerNames(item.sql);

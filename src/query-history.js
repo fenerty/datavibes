@@ -28,7 +28,7 @@ export function queryHistory({open,profile,editor}) {
     detail.replaceChildren();
     $("historyCount").textContent="";
   }
-  function start(sql,source,parameters,selection=false) {
+  function start(sql,source,parameters,selection=false,scope) {
     const time=Date.now(),clock=performance.now();
     const types=parameters?.map(({name,type})=>({name,type}));
     return (data,error)=>{
@@ -38,7 +38,7 @@ export function queryHistory({open,profile,editor}) {
       const message=types?.length && status==="Failed" ?
         "Open the statement in the editor and re-enter the parameters to inspect the error. Error details may contain values." :
         error?.message.slice(0,2000);
-      entries.unshift({sql,source,time,ms,types,selection,status,rows:data?.rows.length,more:data?.more,error:message});
+      entries.unshift({sql,source,time,ms,types,selection,scope,status,rows:data?.rows.length,more:data?.more,error:message});
       if (entries.length>limit) entries.pop();
       if (statement!==undefined && !entries.some(e=>e.sql===statement)) clearFilters();
     };
@@ -119,7 +119,7 @@ export function queryHistory({open,profile,editor}) {
     detail.hidden=false;
     detail.replaceChildren(head,info);
     if (entry.error) detail.append(node("pre",entry.error,"history-error"));
-    detail.append(node("h4",entry.selection?"Selected SQL":"SQL text"),node("pre",entry.sql,"history-sql"),actions);
+    detail.append(node("h4",entry.scope || (entry.selection?"Selected SQL":"SQL text")),node("pre",entry.sql,"history-sql"),actions);
     if (entry.status==="Finished") detail.append(node("p","Measure plan reruns this query on the current data with a 201-row limit. Estimates and measured rows appear separately."));
     detail.scrollTop=0;
     exit.focus({preventScroll:true});
@@ -157,7 +157,7 @@ export function queryHistory({open,profile,editor}) {
       const row=body.insertRow(),sql=row.insertCell();
       const link=button(entry.sql,()=>inspect(entry,link),"history-link");
       link.setAttribute("aria-controls","historyDetail");
-      sql.append(link,node("small",entry.source+(entry.selection?" · Selection":"")));
+      sql.append(link,node("small",entry.source+(entry.scope?" · "+entry.scope:entry.selection?" · Selection":"")));
       const status=node("span",entry.status,"query-state");
       status.dataset.status=entry.status;
       row.insertCell().append(status);
