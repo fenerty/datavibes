@@ -302,7 +302,8 @@ function busy(active, message) {
   editor.readOnly = active;
   $("queryPlan").disabled = active;
   $("resultLineage").disabled = active;
-  $("connection").textContent = message || "DuckDB-Wasm · In browser";
+  $("connection").textContent = message || "DuckDB-Wasm";
+  if (!message) $("connection").append(node("span"," · In browser"));
   $("connection").classList.toggle("ready",!active && !!engine && !engine.closed);
   querySchema.disabled=$("runOptions").disabled=active;
   $("run").textContent = active?"Stop":runLabel();

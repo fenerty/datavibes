@@ -216,6 +216,12 @@
 .runGroup {display:inline-flex;position:relative;flex:none}
 .workbench:not(.building) #editor .compute {column-gap:8px}
 .workbench:not(.building) .compute #connection {font-size:12px}
+@media(max-width:1480px) {
+  .workbench:not(.building) .compute #connection span {display:none}
+  .workbench:not(.building) #editor .compute {column-gap:6px}
+  .workbench:not(.building) #editor .compute :is(#saveView,#details,#queryPlan) {padding-inline:6px}
+  .workbench:not(.building) #editor #saveView {font-size:13px}
+}
 .building .runGroup :is(#runOptions,#runChoices),#run.stop ~ :is(#runOptions,#runChoices) {display:none}
 .workbench:not(.building) #run:not(.stop) {min-width:67px;border-radius:5px 0 0 5px}
 .runGroup #runOptions {display:inline-flex;align-items:center;gap:4px;white-space:nowrap;font-size:12px;width:auto;padding-inline:8px;background:var(--action);color:var(--on-action);
