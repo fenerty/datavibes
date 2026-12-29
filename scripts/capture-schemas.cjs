@@ -1,3 +1,5 @@
+const {openCatalogRelation}=require("./capture-catalog.cjs");
+
 async function captureSchemas({page,shot,open}) {
   await open();
   const dialog=page.locator("#dialog");
@@ -15,13 +17,12 @@ async function captureSchemas({page,shot,open}) {
   await shot("schema-save");
   await command("Save view");
   await dialog.waitFor({state:"hidden"});
-  await page.locator('[data-schema="training"]').getByRole("button",{name:"valid_rides",exact:true}).click();
+  await openCatalogRelation(page,"training.valid_rides");
   await page.getByRole("button",{name:"Edit definition",exact:true}).waitFor();
   await shot("schema-view");
 
   // Add the upstream view last. The existing view can read it immediately.
   const edit=()=>page.getByRole("button",{name:"Edit definition",exact:true}).click();
-  const view=(schema,name)=>page.locator('[data-schema="'+schema+'"]').getByRole("button",{name,exact:true});
   const accepted="SELECT * FROM silver.rides\nWHERE dv_status = 'accepted'";
   await page.click("#newMenu");
   await page.click("#newQuery");
@@ -31,14 +32,14 @@ async function captureSchemas({page,shot,open}) {
   await dialog.getByLabel("View name").fill("accepted");
   await command("Save view");
   await dialog.waitFor({state:"hidden"});
-  await view("training","valid_rides").click();
+  await openCatalogRelation(page,"training.valid_rides");
   await edit();
   await page.fill("#sql","SELECT ride_id, weekday, dv_value AS miles\nFROM gold.accepted");
   await page.click("#saveView");
   await command("Replace view");
   await dialog.waitFor({state:"hidden"});
   await page.locator("#results tbody tr").nth(4).waitFor();
-  await view("gold","accepted").click();
+  await openCatalogRelation(page,"gold.accepted");
   await edit();
   await page.fill("#sql",accepted+" AND dv_value > 0");
   await page.click("#saveView");
@@ -67,6 +68,6 @@ async function captureSchemas({page,shot,open}) {
   await command("Import tables");
   await dialog.waitFor({state:"hidden"});
   await page.locator("#next:enabled").waitFor();
-  for(const month of months)await page.locator('[data-schema="'+month+'"]').getByText("rides",{exact:true}).first().waitFor({state:"attached"});
+  for(const month of months)await page.locator('[data-relation="'+month+'.rides"] .relationName').waitFor({state:"attached"});
 }
 module.exports={captureSchemas};

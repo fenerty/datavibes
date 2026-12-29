@@ -1,5 +1,6 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
+const {openCatalogRelation}=require("../scripts/capture-catalog.cjs");
 const fs=require("node:fs");
 const path=require("node:path");
 const {pathToFileURL}=require("node:url");
@@ -464,7 +465,7 @@ test("Catalog and New dashboard use the current workspace folder and allow a one
   await create("Folder","Cycling");
   await create("Folder","Reports");
   await create("Query","Miles");
-  await page.locator("#tree").getByText("ride_log",{exact:true}).click();
+  await openCatalogRelation(page,"gold.ride_log");
   await page.locator("#inspect").getByRole("button",{name:"Create dashboard"}).click();
   const destination=dialog.getByLabel("Destination");
   const selected=()=>destination.locator("option:checked").textContent();

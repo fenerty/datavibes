@@ -1,5 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const {openCatalogRelation}=require("../scripts/capture-catalog.cjs");
 const fs = require("node:fs");
 const path = require("node:path");
 const {pathToFileURL} = require("node:url");
@@ -250,7 +251,7 @@ test("opt-in Gold reuse stays consistent across Pipeline, Catalog and Dashboard 
   }
   async function sample(total) {
     await click(page, '[data-panel="columns"]');
-    await click(page, "#tree .gold button");
+    await openCatalogRelation(page,"gold.route_totals");
     await click(page, "#catalogTab-sample");
     await page.locator("#sample").getByText("Reused in memory · gold.route_totals").waitFor();
     await routes("#sample", total);
@@ -315,7 +316,7 @@ test("opt-in Gold reuse stays consistent across Pipeline, Catalog and Dashboard 
   // An edit from Catalog uses the same named preference but replaces the
   // worker. Reverting the SQL there must never serve the cached maximum.
   await click(page, '[data-panel="editor"]');
-  await page.locator("#tree").getByRole("button", {name:"route_totals", exact:true}).click();
+  await openCatalogRelation(page,"gold.route_totals");
   await page.locator("#inspect").getByRole("button", {name:"Edit definition"}).click();
   await page.fill("#sql", sql);
   await click(page, "#saveView");

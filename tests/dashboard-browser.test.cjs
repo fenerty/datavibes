@@ -1,5 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const {openCatalogRelation}=require("../scripts/capture-catalog.cjs");
 const fs = require("node:fs");
 const path = require("node:path");
 const {pathToFileURL} = require("node:url");
@@ -222,7 +223,7 @@ test("saving upstream Silver SQL rebuilds dashboard Gold and preserves the edita
   assert.deepEqual(await days.allTextContents(), ["All", "1 Mon", "2 Tue", "4 Thu", "6 Sat", "7 Sun"]);
 
   await page.locator('[data-panel="columns"]').click();
-  await button(page.locator("#tree .silver"), "rides");
+  await openCatalogRelation(page,"silver.rides");
   await button(page.locator("#inspect"), "Edit definition");
   const silver = await editor.inputValue();
   await editor.fill(`SELECT * FROM (\n${silver}\n) AS rides WHERE dv_value < 15`);

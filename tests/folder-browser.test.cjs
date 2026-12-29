@@ -1,5 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const {openCatalogRelation}=require("../scripts/capture-catalog.cjs");
 const path = require("node:path");
 const {pathToFileURL} = require("node:url");
 const {chromium} = require("playwright");
@@ -174,7 +175,7 @@ test("refresh a folder through Gold without double counting or replacing a good 
   // One unexpected repeated value is deliberately held for inspection.
   // The refresh review can be cancelled without changing the last run.
   await click('[data-panel="columns"]');
-  await click("#tree .bronze button");
+  await openCatalogRelation(page,"bronze.rides");
   await click("#catalogTab-quality");
   await page.locator("#inspect").getByText("Add expectation",{exact:true}).click();
   await dialog.getByLabel("Column",{exact:true}).selectOption("miles");

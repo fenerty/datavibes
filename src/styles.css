@@ -842,6 +842,43 @@ button.dashQuality:hover {text-decoration:underline}
  .shareChoice input[type=checkbox] {margin-inline:0}
 }
 
+/* Keep the active query in place while looking up names. */
+#sidebar .search:has(#catalogKind:not([hidden])) {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;margin-bottom:10px}
+#catalogKind {font-size:13px;min-width:0;padding:4px;color:var(--ink);max-width:90px}
+#browserStatus {font-size:12px;overflow-wrap:anywhere;color:var(--quiet);grid-column:1/-1}
+#tree .qualityPassed {margin-left:6px;color:var(--teal)}
+#tree.inlineCatalog {max-height:calc(100dvh - 285px);min-height:175px;overflow:auto;scroll-padding:4px}
+#tree .relationRow {position:relative;display:flex;align-items:center}
+#tree .relationRow:is(:hover,:focus-within) {background:var(--wash)}
+#tree.inlineCatalog .relationName {padding-left:65px;min-width:0}
+#tree.inlineCatalog .relationName svg {left:43px}
+#tree.inlineCatalog .relationName:has(.qualityWarning,.qualityPassed) {padding-right:25px}
+#tree.inlineCatalog .relationName :is(.qualityWarning,.qualityPassed) {position:absolute;top:9px;right:5px;line-height:16px}
+#tree .relationName[aria-expanded]::before {content:"";position:absolute;top:13px;left:26px;width:5px;height:5px;border:solid var(--quiet);border-width:0 1.5px 1.5px 0;transform:rotate(-45deg)}
+#tree .relationName[aria-expanded=true]::before {transform:rotate(45deg)}
+#tree .treeActions {display:flex;align-items:center;flex:none}
+#tree .treeTool {display:grid;place-items:center;min-height:30px;width:26px;padding:0;color:var(--quiet)}
+#tree .treeTool:hover,#tree .treeTool:focus-visible {color:var(--blue);background:var(--surface)}
+#tree .treeTool svg {position:static;stroke-linecap:round}
+#tree .fieldName {padding:5px 2px 5px 65px;min-width:0}
+#tree .fieldName small {font:11px/16px var(--ui)}
+#tree .columnRow::before {content:"";position:absolute;inset:0 auto 0 50px;border-left:1px solid var(--rule)}
+#tree .fieldMatch .fieldName {color:var(--blue);font-weight:600}
+#tree.inlineCatalog button:focus-visible {outline:2px solid var(--focus);outline-offset:-2px}
+@media(hover:hover) and (pointer:fine) and (min-width:801px) {
+ #tree.inlineCatalog .relationRow :is(.fieldName,.relationName,small) {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+ #tree .relationRow:not(:hover,:focus-within) .treeActions {position:absolute;right:0;opacity:0;pointer-events:none}
+}
+@media(max-width:800px) {
+ #tree.inlineCatalog {max-height:45dvh}
+ #tree .treeTool {width:34px;min-height:38px}
+ #tree.inlineCatalog .relationName {padding-left:50px}
+ #tree.inlineCatalog .relationName svg {left:29px}
+ #tree .relationName[aria-expanded]::before {left:15px}
+ #tree .columnRow::before {left:36px}
+ #tree .fieldName {padding-left:50px}
+}
+
 @@CATALOG@@
 #tree .qualityWarning {margin-left:7px;display:inline-grid;place-items:center;background:var(--rust);
   color:var(--surface);font-size:12px;font-weight:700;width:16px;height:16px;border-radius:50%}

@@ -1,5 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const {openCatalogRelation}=require("../scripts/capture-catalog.cjs");
 const fs = require("node:fs");
 const path = require("node:path");
 const {pathToFileURL} = require("node:url");
@@ -119,7 +120,7 @@ test("one local project from Bronze to Gold, download, clear, and reopen", {time
   assert.ok((await page.locator("#inspect").innerText()).includes("bronze.second"));
   await hit("#catalogTab-sample");
   await page.locator("#sample tbody td").first().waitFor();
-  await page.locator("#tree button").getByText("spending").click();
+  await openCatalogRelation(page,"gold.spending");
   await hit("#queryTable");
   assert.deepEqual(await result(),expected);
   const bytes = await download(()=>hit("#download"));
@@ -140,7 +141,7 @@ test("one local project from Bronze to Gold, download, clear, and reopen", {time
   await project("Clear workspace");
   await command("Clear workspace");
   assert.equal(await page.locator("#sql").inputValue(),"");
-  assert.equal(await page.locator("#tree button").count(),0);
+  assert.equal(await page.locator("#tree [data-relation]").count(),0);
   assert.doesNotMatch(await page.locator("body").innerText(),/transactions|Market|Cafe|spending/);
   await open(json);
   await page.setViewportSize({width:320,height:650});

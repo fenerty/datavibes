@@ -34,8 +34,9 @@ import { hasDatasetDraft } from "./dashboard-datasets.js";
 import { dashboards } from "./dashboards.js";
 import { catalogMatches, catalogNavigation } from "./catalog-navigation.js";
 import { runProfile } from "./catalog-profile.js";
-import { relationIcon, renderCatalog } from "./catalog-ui.js";
-import { relationKind, schemaNames, schemaSQL, sourceKey } from "./schemas.js";
+import {schemaBrowser} from "./schema-browser.js";
+import { renderCatalog } from "./catalog-ui.js";
+import { relationKind, schemaSQL, sourceKey } from "./schemas.js";
 import { validateAnnotations, runQuality } from "./catalog-model.js";
 import { validateBoards } from "./dashboard-model.js";
 import { bindDatasets } from "./dashboard-data.js";
@@ -251,7 +252,7 @@ function busy(active, message) {
     $("notice").hidden = true;
     $("notice").textContent = "";
   }
-  $("content").inert=active;
+  $("tree").inert=$("catalogKind").disabled=$("content").inert=active;
   $("statementTabs").inert=$("results").inert=$("nameResult").disabled=active;
   $("queryParameters").inert=$("queryHistory").inert=$("insertParameter").disabled=$("formatSQL").disabled=active;
   $("sqlHelp").disabled=$("findSQL").disabled=active;
@@ -450,7 +451,7 @@ async function install(project,{
       state.drafts = [];
       state.active = 0;
       clearDownloads();
-      $("find").value = "";
+      $("catalogKind").value=$("find").value = "";
     }
     if (!replace) notebook.invalidate();
     state.quality = quality;
@@ -462,7 +463,7 @@ async function install(project,{
     state.version = version;
     state.selected = focus || (catalog.length?keyOf(catalog.at(-1)):"");
     if (definition) definition.original=selectedView().sql;
-    $("find").value = "";
+    $("catalogKind").value=$("find").value = "";
     successful = true;
   } finally {
     progress?.remove();
@@ -724,49 +725,16 @@ function createSchema() {
     state.project.schemas=next.schemas;
     dismiss();
     $("browse").setAttribute("aria-expanded","true");
-    $("find").value="";
+    $("catalogKind").value=$("find").value="";
     drawCatalog(schema);
     saving.changed(true);
     $("tree").querySelector('[data-schema="'+schema+'"] summary').focus();
   });
 }
 
+const renderTree=schemaBrowser(state,editor,choose,()=>!job && !builder.active && panel==="editor");
 function drawCatalog(expand) {
-  const find = $("find").value.trim().toLowerCase();
-  const entries = catalogMatches(state,find);
-  const tree = $("tree");
-  tree.replaceChildren();
-  $("count").textContent=entries.length;
-  $("count").title=entries.length+(entries.length===1?" object":" objects");
-  for (const layer of schemaNames(state.project)) {
-    const matches = entries.filter(({t})=>t.layer===layer);
-    if (find && !matches.length && !layer.includes(find)) continue;
-    const group = node("details");
-    group.dataset.schema=layer;
-    if (["bronze","silver","gold"].includes(layer)) group.className=layer;
-    const heading = node("summary",layer);
-    heading.append(node("span",matches.length));
-    group.open=!!matches.length || !!find || expand===layer;
-    group.append(heading);
-    if (!matches.length) group.append(node("p","No tables or views","layerHint"));
-    for (const {t:item,column,hint} of matches) {
-      const b = button(item.name,()=>choose(keyOf(item),column));
-      b.prepend(relationIcon(item));
-      b.title=(relationKind(item)==="table"?"Table":"View")+" · "+keyOf(item);
-      if (hint) b.append(node("small",hint));
-      const failures=state.quality.filter(q=>q.table===keyOf(item) && !q.passed);
-      if (failures.length) {
-        const mark=node("span","!","qualityWarning");
-        mark.setAttribute("aria-hidden","true");
-        b.title+=" · "+failures.length+" failed expectation"+(failures.length===1?"":"s")+" · See Quality";
-        b.append(mark);
-      }
-      if (state.selected===keyOf(item)) b.setAttribute("aria-current","true");
-      group.append(b);
-    }
-    tree.append(group);
-  }
-  if (!tree.childElementCount) tree.append(node("p","No matches","catalogHint"));
+  renderTree(panel==="editor",expand);
   $("refresh").hidden=!!state.project.demo || !state.project.sources.length;
   $("refresh").setAttribute("aria-label",$("refresh").title=state.project.folder?"Refresh folder":"Refresh files");
   saving.sessionLabel();
@@ -805,7 +773,9 @@ function showPanel(name,deferred=false,column,rule) {
   }
   if (name==="notebook" && !notebook.snapshot()) return objects.newBook();
   $("catalogReturn")?.remove();
+  const wasEditor=panel==="editor";
   panel = name;
+  if(wasEditor!==(panel==="editor"))renderTree(panel==="editor");
   objects.show(name);
   $("notebookPanel").hidden=name!=="notebook";
   document.querySelector(".workspace > .bar").hidden=name==="notebook";
@@ -1020,7 +990,7 @@ function reset(restart=true) {
   versions.reset();
   identity.reset();
   Object.assign(state,{project:blank(),quality:[],lastFullSQL:null,qualityRun:null,catalog:[],selected:"",version:"",drafts:[],active:0,tutorial:null});
-  $("find").value = "";
+  $("catalogKind").value=$("find").value = "";
   showSQL(null,"");
   $("notice").textContent = $("details").textContent = "";
   $("notice").hidden = true;
@@ -1206,7 +1176,7 @@ $("copy").onclick = async () => {
   catch { editor.select(); $("copy").textContent = "Use Ctrl/Cmd + C"; }
   setTimeout(()=>$("copy").textContent = "Copy SQL",1600);
 };
-$("find").oninput = drawCatalog;
+$("find").oninput = $("catalogKind").onchange = ()=>drawCatalog();
 $("createSchema").onclick = createSchema;
 $("browse").onclick = () => $("browse").setAttribute("aria-expanded",String($("browse").getAttribute("aria-expanded")!=="true"));
 $("layerBadge").onclick = () => showPanel("lineage");
@@ -1221,7 +1191,7 @@ $("searchAll").onclick = () => {
     const results=objects.search(find);
     for (const {t,column,hint} of catalogMatches(state,find)) {
       const key=keyOf(t);
-      const b = button(key,()=>{dismiss();$("find").value="";explorer.start(key,"columns",column);});
+      const b = button(key,()=>{dismiss();$("catalogKind").value=$("find").value="";explorer.start(key,"columns",column);});
       b.append(node("small",hint || t.columns.slice(0,5).map(c=>c[0]).join(", ")));
       const field=column?.toLowerCase();
       const exact=field && (find===field || find===key+"."+field);
