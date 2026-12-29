@@ -759,7 +759,8 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
       throw Error("Choose at least one catalog table or saved view for this dataset.");
   }
 
-  function run({sql:input, guided = false, status:filter, inspectChecks = false, parameters, interactive,querySchema}, dashboard = false, cell, named, sample=false) {
+  function run({sql:input, guided = false, status:filter, inspectChecks = false, parameters, interactive, querySchema,
+    rowLimit=previewSize}, dashboard = false, cell, named, sample=false) {
     const start = performance.now();
     if (filter !== undefined && (guided !== true || !statusNames.includes(filter)))
       throw Error("Choose a valid status for the guided preview.");
@@ -788,17 +789,22 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
       query="SELECT "+aliases.slice(0,previewWidth).map(alias=>"left("+alias+"::VARCHAR, 100001)").join(",")+
         source+" AS dv_input("+aliases.join(",")+")";
     }
-    const result = queryWithValues(query + " LIMIT " + (sample?5:previewSize + 1), values, parsed.source);
+    // Larger editor limits share the original 200 x 150 displayed-cell budget.
+    // Look ahead once at the effective limit, without counting the full result.
+    const size = Math.min(rowLimit, Math.floor(previewSize * previewWidth / fields.length));
+    const result = queryWithValues(query + " LIMIT " + (sample?5:size + 1), values, parsed.source);
     const vectors = fields.map((_, i) => result.getChildAt(i));
     let length = 0;
-    const rows = Array.from({length:Math.min(previewSize, result.numRows)}, (_, row) =>
+    const rows = Array.from({length:Math.min(size, result.numRows)}, (_, row) =>
       vectors.map((vector, i) => {
         const text = vector.get(row);
         if (text !== null && (text.length > 100000 || (length += text.length) > 2000000))
-          throw Error("This preview is too large. Select fewer or shorter values.");
+          throw Error(widePreview && size>50 && text.length<=100000
+            ? "This preview is too large. Choose a smaller preview limit or select fewer columns."
+            : "This preview is too large. Select fewer or shorter values.");
         return display(text, types[i]);
       }));
-    const reply = {fields, types, rows, more:result.numRows > previewSize,
+    const reply = {fields, types, rows, more:result.numRows > size,
       ms:Math.round(performance.now() - start), depends};
     if (widePreview && allColumns.length>previewWidth) reply.columnCount=allColumns.length;
     if (preview) Object.assign(reply, {canonicalSql:sql, allColumns, stats:preview.stats});
@@ -864,6 +870,9 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
 
   self.onmessage = async ({data}) => {
     try {
+      if (data.rowLimit !== undefined && (data.op !== "run" || data.interactive !== true ||
+          data.guided || data.workflow || ![50, previewSize, 1000].includes(data.rowLimit)))
+        throw Error("Choose a preview limit of 50, 200 or 1,000 rows in the SQL editor.");
       // Give other workloads the worker's full memory budget.
       if (!["dashboard","dashboardDataset","goldPreview","reuse","dependencies","qualify"].includes(data.op))
         gold.clear(data.op==="run" && !data.interactive ? reusable : null);

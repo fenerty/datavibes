@@ -1,8 +1,8 @@
 const test=require("node:test");
-const {openCycling}=require("../scripts/capture-start.cjs");
+const {openCycling,openHome}=require("../scripts/capture-start.cjs");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
-const {chromium}=require("playwright");
+const {testPage}=require("./helpers/browser.cjs");
 const {compareValues,delimited}=require("../src/result-values.js");
 const {objectIdentity}=require("../src/identity.js");
 const {projectDocument,parseRecipe}=require("../src/project.js");
@@ -33,9 +33,7 @@ test("numeric preview sorting and spreadsheet safety preserve the displayed digi
 });
 
 test("editor preserves earlier results after a failed statement, reuses a view and exports scoped preview", {timeout:90000},async t=>{
-  const browser=await chromium.launch({chromiumSandbox:true,headless:true,executablePath:process.env.DV_BROWSER||undefined});
-  t.after(()=>browser.close());
-  const page=await browser.newPage({offline:true,serviceWorkers:"block"});
+  const page=await testPage(t);
   page.setDefaultTimeout(12000);
   const errors=[];
   page.on("pageerror",e=>errors.push(e.message));
@@ -81,20 +79,31 @@ test("editor preserves earlier results after a failed statement, reuses a view a
 });
 
 test("typed preview conditions, scoped exports and selection summaries in the editor and notebook",{timeout:60000},async t=>{
-  const browser=await chromium.launch({chromiumSandbox:true,headless:true,executablePath:process.env.DV_BROWSER||undefined});
-  t.after(()=>browser.close());
-  const page=await browser.newPage({offline:true,serviceWorkers:"block"});
+  const page=await testPage(t);
   const errors=[];
   page.on("pageerror",error=>errors.push(error.message));
   page.setDefaultTimeout(9000);
-  await openCycling(page);
+  await openHome(page);
+  await page.click("#homeQuery");
   await page.evaluate(()=>Object.defineProperty(navigator,"clipboard",{value:{writeText:async text=>{window.copied=text;}}}));
   const sql=`SELECT i AS ride, CASE i WHEN 2 THEN NULL WHEN 1 THEN 2 WHEN 3 THEN 4 ELSE 10 END AS miles,
-    CASE WHEN i IN (1,2,3) THEN NULL ELSE 'NULL' END AS note FROM range(1,202) t(i) ORDER BY ride`;
+    CASE WHEN i IN (1,2,3) THEN NULL ELSE 'NULL' END AS note FROM range(1,251) t(i) ORDER BY ride`;
   await page.fill("#sql",sql);
   await page.click("#run");
   const pane=page.locator("#results .previewPane"),tools=pane.locator(".previewTools");
-  await pane.getByText(/200 \/ 200 rows/).waitFor();
+  const limit=async n=>{
+    await page.click("#runOptions");
+    const limits=page.locator("#previewLimits");
+    if (n===50) {
+      await limits.getByRole("button",{name:"200",exact:true}).press("ArrowLeft");
+      await page.keyboard.press("Enter");
+    } else await limits.getByRole("button",{name:String(n),exact:true}).click();
+    assert.equal(await page.innerText("#limitLabel"),"Limit "+n);
+    assert.equal(await page.inputValue("#sql"),sql);
+  };
+  await pane.getByText("More rows available").waitFor();
+  await limit(50);
+  assert.equal(await pane.locator("tbody tr").count(),200);
   const filter=async (scope,column,operator,value)=>{
     await scope.getByRole("button",{name:/^Filter/}).click();
     await scope.getByLabel("Condition column").selectOption({label:column});
@@ -118,8 +127,8 @@ test("typed preview conditions, scoped exports and selection summaries in the ed
   await tools.getByText("Copy selection").click();
   await stats.getByText("Selection copied").waitFor();
   assert.equal(await page.evaluate(()=>window.copied),"2\r\nNULL\r\n4");
-  assert.match(await tools.innerText(),/3 \/ 200 rows/);
-  const [file]=await Promise.all([page.waitForEvent("download"),tools.getByRole("button",{name:"CSV",exact:true}).click()]);
+  assert.match(await tools.innerText(),/3 matches in first 200 rows/);
+  const [file]=await Promise.all([page.waitForEvent("download"),tools.getByRole("button",{name:"CSV · 3 rows",exact:true}).click()]);
   assert.equal(fs.readFileSync(await file.path(),"utf8"),"ride,miles,note\r\n1,2,NULL\r\n2,NULL,NULL\r\n3,4,NULL");
   await pane.getByText("Clear filters").click();
   await filter(pane,"miles","≥","10");
@@ -131,11 +140,21 @@ test("typed preview conditions, scoped exports and selection summaries in the ed
   await pane.getByLabel("Condition operator").selectOption("Is null");
   await pane.getByRole("button",{name:"Apply",exact:true}).click();
   assert.match(await pane.innerText(),/No matching/);
+  assert.ok(await tools.getByRole("button",{name:"CSV · 0 rows"}).isDisabled());
+  assert.ok(await page.locator("#download").isEnabled());
   await pane.getByText("Clear filters").click();
   await filter(pane,"miles","Is null");
   await tools.getByText("Bar",{exact:true}).click();
   assert.match(await pane.innerText(),/No numeric values/);
-  assert.equal(await page.inputValue("#sql"),sql);
+  await tools.getByText("Table",{exact:true}).click();
+  await page.click("#run");
+  await page.locator("#metrics",{hasText:"First 50 rows"}).waitFor();
+  assert.equal(await pane.locator("tbody tr").count(),50);
+  await limit(1000);
+  await page.click("#run");
+  await page.locator("#metrics",{hasText:"250 rows"}).waitFor();
+  assert.equal(await pane.locator("tbody tr").count(),250);
+  assert.doesNotMatch(await tools.innerText(),/More rows/);
   await page.click("#newMenu");
   await page.click("#newNotebook");
   const cell=page.locator(".nb-cell").first();

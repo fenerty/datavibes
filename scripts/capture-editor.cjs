@@ -296,6 +296,18 @@ ORDER BY ride_id`;
   await choice("Remove chart").click();
   assert.equal(await choice("Table").getAttribute("aria-pressed"),"true");
   assert.equal(await choice("Line").getAttribute("aria-description"),null);
+
+  await open("home");
+  await page.click("#homeQuery");
+  await sql.fill("SELECT i AS order_id, i % 10 AS store\nFROM range(250) t(i) ORDER BY i");
+  await options.click();
+  await page.locator('#previewLimits button[value="50"]').click();
+  await page.click("#run");
+  await metrics.getByText(/First 50 rows/).waitFor();
+  await pane.getByLabel("Filter column").selectOption({label:"store"});
+  await pane.getByLabel("Search preview").fill("7");
+  assert.deepEqual(await pane.locator("tbody td:first-child").allTextContents(),["7","17","27","37","47"]);
+  await shot("editor-limit");
 }
 
 module.exports={captureEditor};

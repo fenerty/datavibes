@@ -9,7 +9,7 @@ module.exports = {
   transfer: ["chart-copy","chart-widget"],
   browser: ["sql-browser"],
   scope: ["query-schema","schema-history"],
-  editor: ["editor-completion","editor-shortcuts","editor-previous","editor-scope","editor-parameter","editor-find","editor-history","editor-plan","editor-results","editor-return","editor-chart"],
+  editor: ["editor-completion","editor-shortcuts","editor-previous","editor-scope","editor-parameter","editor-find","editor-history","editor-plan","editor-results","editor-limit","editor-return","editor-chart"],
   resume: ["remember-workspace","recent-workspaces"],
   objects: ["workspace-objects","workspace-search","query-saving","compare-query","version-history"],
   git: ["git-changes"],
