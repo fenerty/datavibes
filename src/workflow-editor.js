@@ -267,6 +267,8 @@ export function reviewWorkflow(job,sources,plan,start,edit){
   review.append(node("h3",job.name),hint(plan?
     plan.rerun.length+" to rerun · "+plan.reuse.length+" to reuse. Enter the original values. Files will be verified again.":
     "Review the saved sources. Draft queries stay out. Parameter values are used only for this run."));
+  if(job.tasks.some(t=>t.kind==="query" || t.kind==="notebook"))
+    review.append(hint("Queries and SQL cells check all returned rows and columns. SQL limits still apply. Results stay out of run history."));
   for(const t of job.tasks){
     const source=match(sources,t);
     const text=(plan?(plan.reuse.includes(t.id)?"Reuse · ":"Rerun · "):"")+t.name+" · "+kinds[t.kind]+" · "+t.revision.slice(0,8);

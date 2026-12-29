@@ -653,6 +653,7 @@ WHERE dv_status = 'accepted' GROUP BY weekday</code></pre>
             <a href="images/jobs-design.png" target="_blank" rel="noopener"><img src="images/jobs-design.png" width="1440" height="990" loading="lazy" alt="The task graph branches after Filter distance. Its inspector shows saved SQL, dependencies, retry policy and delay."></a>
             <figcaption>Select a task to inspect its revision. After changing the saved SQL, review and accept the new revision in Tasks before running again. The job checks each source independently. The arrows show execution order. Use the arrow keys to move between tasks and Enter to inspect one.</figcaption>
           </figure>
+          <p>Jobs check every row and column returned by a saved query or SQL cell. Your own <code>LIMIT</code> still applies. A later row can fail even when the editor preview looks right. Run history keeps the outcome without the result rows.</p>
           <p>Choose <strong>Run now</strong>, enter <code>5</code> and select <strong>Run job</strong>. Repeat with <code>10</code>, <code>15</code>, <code>20</code> and finally <code>ten</code>. Under <strong>Runs → Matrix</strong>, select the failed cell in the last column.</p>
           <figure>
             <a href="images/jobs-matrix.png" target="_blank" rel="noopener"><img src="images/jobs-matrix.png" width="1440" height="990" loading="lazy" alt="Five job runs with the last Filter distance task selected. Daily totals skipped while Inspect weekly view succeeded."></a>
