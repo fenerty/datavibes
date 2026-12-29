@@ -101,7 +101,8 @@ export async function workflowSources({project,catalog,items}){
     const {id:target,name,folder,source}=item;
     if(item.type==="Query" && source.original.trim()){
       const parameters=inputs([source.original],source.originalParameters);
-      add("query",target,name,source,{sql:source.original,parameters},parameters,folder);
+      // An absent schema is omitted by JSON.stringify, keeping existing pins valid.
+      add("query",target,name,source,{sql:source.original,parameters,querySchema:source.originalQuerySchema},parameters,folder);
     }else if(item.type==="Notebook" && source.cells.every(c=>c.type==="sql" || c.type==="text")){
       const cells=source.cells.filter(c=>c.type==="sql" && c.source.trim()).map(c=>c.source);
       if(!cells.length) continue;

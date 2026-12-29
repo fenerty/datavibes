@@ -84,6 +84,12 @@ Keep repository access outside the browser. Project saved queries, notebook cell
 
 The SQL editor browses the active project's validated catalog. Expand columns on demand. Search and object-type filters are local navigation state, as are open branches. Opening the full Catalog is an explicit action. Inserting a quoted identifier uses the active editor's selection, length limit and ordinary undo and input handling. It never runs a statement, changes the query target or invalidates a previous preview on its own. Copy requires an explicit gesture. Do not include sample values in the browser or persist its state.
 
+## Query schema
+
+An optional `querySchema` belongs to one editor draft. Its saved baseline is `originalQuerySchema`. Absence keeps the original qualified-only lookup. Version 25 validates both names against the project registry, independently of any input's file schema. Earlier projects retain their original meaning. Mark results as previous on changes. Keep source text, query history, profiling and pinned task revisions tied to the schema used for that execution.
+
+Pass the schema explicitly to the worker. Resolve bare relations against known objects in that schema only, with ordinary CTE shadowing. Keep qualified references unchanged. Use validated parsed references and preserve parameters. Do not change a connection's search path. Freeze qualified SQL for reusable views and chart copies, and reject ambiguous or unsupported references without retrying under another schema. Project metadata, previews and history never grant access to additional data.
+
 ## SQL editing, parameters and history
 
 Keep SQL shortcuts on the focused editor and document navigation on the open-item buttons. A short Escape sequence expires on focus loss, editing, another key or a pointer press. Escape consumed by a suggestion or Find closes only that control. Help uses the existing dialog. Font size is a session preference shared by the SQL input, syntax layer and gutter. Keep their geometry and scroll offsets aligned. Never persist the preference, intercept browser tab switching or apply editor zoom to notebooks and pipeline steps.

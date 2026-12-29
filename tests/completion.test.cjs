@@ -89,3 +89,12 @@ test("CTEs and derived tables expose their projected names and keep inner source
   assert.deepEqual(insertions(complete('SELECT p.',
     ' FROM (SELECT id, \'FROM gold.totals\' AS label FROM silver.rides) p')),['"id"','"label"']);
 });
+
+test("field completion follows the query schema, explicit qualifiers and local CTE names",()=>{
+  const other={...totals,name:"rides"};
+  const fields=(sql,scope)=>suggestions(sql,sql.indexOf(" FROM"),[rides,other],true,scope)
+    .items.filter(i=>i.kind==="field").map(i=>i.label);
+  assert.deepEqual(fields("SELECT r. FROM rides AS r","gold"),["id","amount"]);
+  assert.deepEqual(fields("SELECT r. FROM silver.rides AS r","gold"),rides.columns.map(([name])=>name));
+  assert.deepEqual(fields("WITH rides AS (SELECT 1 AS n) SELECT r. FROM rides r","gold"),["n"]);
+});

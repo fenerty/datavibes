@@ -90,7 +90,7 @@ export function catalogNavigation({state,drawCatalog,showPanel,openQuery,boards,
       // Opening a saved source always makes a new draft. Even an equal
       // query in another tab can have its own input types and values.
       openQuery(draft,run,!check);
-      if (state.drafts[state.active]?.sql===draft.sql) {
+      if (state.drafts[state.active]?.sql===draft.sql && state.drafts[state.active].querySchema===draft.querySchema) {
         const back=returnFrom($("context"),from);
         if (run) back.focus();
       }

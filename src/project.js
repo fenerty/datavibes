@@ -9,7 +9,7 @@ import { validatePattern } from "./folder-files.js";
 import { readAnnotations, validateAnnotations } from "./catalog-model.js";
 
 export const maxProjectBytes = 2_000_000;
-export const maxProjectVersion = 24;
+export const maxProjectVersion = 25;
 export const keyOf = t => t.layer + "." + t.name;
 export const quoted = name => '"' + name.replaceAll('"', '""') + '"';
 export const queryOf = t => "SELECT " + (t.columns.length > 150
@@ -30,6 +30,8 @@ export function validateName(name) {
   if (typeof name !== "string" || !alias.test(name))
     throw Error("Choose a name starting with a lowercase letter or underscore. Use up to 63 lowercase letters, numbers, and underscores.");
 }
+
+const scopedQueries=w=>w?.drafts.some(d=>d.querySchema!==undefined || d.originalQuerySchema!==undefined);
 
 function dashboardVersion(boards) {
   if (!boards) return 0;
@@ -59,7 +61,8 @@ function pipelineOptions({inputs,views},workspace){
 }
 
 export function recipe(project, catalog, workspace) {
-  const qualified=project.sources.some(s=>sourceLayer(s)!=="bronze");
+  const saved=workspace?readWorkspace(workspace):null;
+  const qualified=scopedQueries(saved) || project.sources.some(s=>sourceLayer(s)!=="bronze");
   const tables=new Map(catalog.filter(t=>t.kind!=="view").map(t=>[keyOf(t),t]));
   const inputs = project.sources.map(s=>{
     const {name,format,pattern,recordKey,renames}=s;
@@ -72,7 +75,6 @@ export function recipe(project, catalog, workspace) {
   const base={sample:!!project.demo, inputs,
     views:project.views.map(({layer,name,sql,reuse})=>({layer,name,sql,...(reuse?{reuse:true}:{})}))};
   if (qualified || project.schemas!==undefined) base.schemas=[...schemaNames(project)];
-  const saved=workspace?readWorkspace(workspace):null;
   const annotations=validateAnnotations(project.annotations,catalog);
   if (annotations.length) base.annotations=annotations;
   if (saved && (project.jobs || saved.panel==="jobs"))
@@ -85,6 +87,7 @@ export function recipe(project, catalog, workspace) {
 function projectVersion(base,saved) {
   const {inputs,jobs,annotations=[]}=base;
   return Math.max(
+    scopedQueries(saved)?25:0,
     inputs.some(s=>sourceLayer(s)!=="bronze")?24:base.schemas?23:0, extendedConditions(jobs)?22:0,
     aggregateLists(saved)?21:0,
     pipelineOptions(base,saved)?18:0,
@@ -145,6 +148,8 @@ export function parseRecipe(text) {
   const registered=data.version>=23, qualified=data.version>=24;
   if (registered!==("schemas" in data))
     throw Error("A schema registry is required for version 23 and later projects only.");
+  if (data.version===25 && !data.workspace)
+    throw Error("Version 25 requires a workspace with a query schema.");
   const targets=registered?schemaNames(data):["silver","gold"];
   const w=data.workspace;
   if (data.version<22 && (data.version===21)!==aggregateLists(w))
@@ -178,7 +183,7 @@ export function parseRecipe(text) {
         (qualified ? !targets.includes(input.layer) : "layer" in input))
       throw Error("Invalid input specification.");
     unique(sourceLayer(input),name);
-    if (data.sample && (!["rides_a","rides_b"].includes(name) || format!=="csv"))
+    if (data.sample && (sourceLayer(input)!=="bronze" || !["rides_a","rides_b"].includes(name) || format!=="csv"))
       throw Error("Unknown cycling example input.");
     if (!["csv","parquet"].includes(format) || !Array.isArray(columns) || !columns.length ||
         columns.length > 1024 || columns.some(c => !Array.isArray(c) || c.length !== 2 || c.some(s => typeof s !== "string")))
@@ -202,7 +207,7 @@ export function parseRecipe(text) {
     }
     return spec;
   });
-  if (qualified && (data.sample || !inputs.some(s=>s.layer!=="bronze")))
+  if (data.version===24 && (data.sample || !inputs.some(s=>s.layer!=="bronze")))
     throw Error("Version 24 requires a local input outside bronze.");
   const rules=inputs.filter(t=>t.pattern);
   if ((data.version===3 && !rules.length) || rules.length>32) throw Error("Expected 1 to 32 folder tables.");
@@ -242,6 +247,10 @@ export function parseRecipe(text) {
   if (data.version===14 && !("workspace" in data) && !hasJobs) return base;
   if (data.version===1 || (data.version===3 && !("workspace" in data))) return base;
   const workspace=readWorkspace(data.workspace);
+  if ((data.version===25)!==scopedQueries(workspace))
+    throw Error("Query schemas require a version 25 workspace.");
+  if (workspace.drafts.some(d=>[d.querySchema,d.originalQuerySchema].some(s=>s!==undefined && !targets.includes(s))))
+    throw Error("A query refers to an unknown query schema.");
   if (workspace.drafts.some(d=>d.layer!==undefined && !targets.includes(d.layer)))
     throw Error("A query refers to an unknown destination schema.");
   if (data.version<19 && (data.version===18)!==pipelineOptions(base,workspace)) throw Error("Advanced reader and pipeline settings require project version 18.");

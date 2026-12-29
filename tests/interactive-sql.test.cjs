@@ -71,6 +71,17 @@ test("interactive reads preflight batches, point to visible text and keep sessio
   const binder=await run(sql,[{name:"amount",type:"number",value:"11.25"}]);
   assert.equal(binder.location.line,2);
   assert.equal(sql.slice(binder.location.start,binder.location.end),"missing");
+  const scoped="SELECT '🚲', :amount FROM miles a JOIN miles b ON a.miles=b.miles\nWHERE :amount > missing";
+  const named={querySchema:"gold",parameters:[{name:"amount",type:"number",value:"11.25"}]};
+  const problem=await send({op:"run",sql:scoped,interactive:true,...named});
+  assert.equal(problem.location.line,2);
+  assert.equal(scoped.slice(problem.location.start,problem.location.end),"missing");
+  const script="SELECT :amount FROM miles; SELECT miles FROM miles;";
+  const steps=await send({op:"statements",sql:script,querySchema:"gold"});
+  for (const {sql,start,end} of steps.statements) assert.equal(script.slice(start,end),sql);
+  const second=await send({op:"statementAt",sql:script,querySchema:"gold",caret:script.length});
+  assert.equal(second.sql,"SELECT miles FROM miles;");
+  assert.equal((await send({op:"statements",sql:script,querySchema:"silver"})).error.includes("silver.miles"),true);
   const wide="SELECT "+Array.from({length:151},(_,i)=>i+" AS c"+i).join(",");
   const preview=await run(wide);
   assert.equal(preview.columnCount,151);

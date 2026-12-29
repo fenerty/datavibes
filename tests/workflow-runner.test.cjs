@@ -352,6 +352,24 @@ test("the real offline worker handles saved batches, notebook reads and monthly 
     assert.deepEqual(run.byKind("dashboard").reads,["gold.daily"]);
     assert.deepEqual(run.byKind("check").reads,["gold.daily"]);
     assert.equal(data.calls.some(msg=>msg.sql?.includes("Draft only")),false);
+    const source=data.items[0].source;
+    source.original="SELECT :month FROM rides; SELECT :limit FROM gold.daily";
+    source.originalQuerySchema="bronze";
+    source.querySchema="silver";
+    query.revision=(await workflowSources(data)).find(s=>s.kind==="query").revision;
+    const scoped=await data.run();
+    assert.equal(scoped.ok,true,JSON.stringify(scoped.row.tasks));
+    assert.deepEqual(scoped.byKind("query").reads,["bronze.rides","gold.daily"]);
+    assert.deepEqual(data.calls.filter(m=>m.querySchema).map(m=>[m.op,m.querySchema]),
+      [["statements","bronze"],["run","bronze"],["run","bronze"]]);
+    assert.equal(data.calls.find(m=>m.op==="statements").interactive,false);
+    source.originalQuerySchema=source.querySchema;
+    await assert.rejects(data.run(),/changed source/);
+    assert.deepEqual(data.calls,[]);
+    query.revision=(await workflowSources(data)).find(s=>s.kind==="query").revision;
+    const missing=await data.run();
+    assert.equal(missing.byKind("query").status,"failed");
+    assert.deepEqual(missing.byKind("query").reads,[]);
     data.items[0].source.original="SELECT 22 FROM gold.daily; CREATE TABLE bad AS SELECT 1";
     data.parameters=data.parameters.slice(0,1);
     query.revision=(await workflowSources(data)).find(s=>s.kind==="query").revision;

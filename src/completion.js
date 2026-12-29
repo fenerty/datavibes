@@ -101,7 +101,7 @@ function projection(tokens,refs) {
   return columns.slice(0,1024);
 }
 
-function sources(tokens,catalog,caret) {
+function sources(tokens,catalog,caret,querySchema) {
   const tables=new Map(catalog.map(t=>[keyOf(t),t]));
   let active;
   function inspect(body,inherited,depth,atCaret) {
@@ -138,7 +138,7 @@ function sources(tokens,catalog,caret) {
       if (is(body[i+1],".") && identifier(body[i+2])) {
         table=tables.get(lower(src.name+"."+body[i+2].name));
         i+=2;
-      } else if (!src.body) table=ctes.get(lower(src.name));
+      } else if (!src.body) table=ctes.get(lower(src.name)) ?? (querySchema && tables.get(querySchema+"."+lower(src.name)));
       if (is(body[i+1],"as")) i++;
       const next=body[i+1];
       const alias=identifier(next) && (next.quoted || !clauses.has(lower(next.name))) ? next.name : undefined;
@@ -152,7 +152,7 @@ function sources(tokens,catalog,caret) {
   return active;
 }
 
-export function suggestions(sql,caret,catalog,manual=true) {
+export function suggestions(sql,caret,catalog,manual=true,querySchema) {
   const ctx=context(sql,caret);
   if (!ctx) return null;
   const {tokens,start,end,qualifier,tables,qualify,prefix}=ctx;
@@ -160,7 +160,7 @@ export function suggestions(sql,caret,catalog,manual=true) {
   const items=[];
   const matches=label=>lower(label).startsWith(prefix);
   const add=(kind,label,info,insert)=>items.push({kind,label,info,insert});
-  const {refs,ctes}=sources(tokens,catalog,caret);
+  const {refs,ctes}=sources(tokens,catalog,caret,querySchema);
   const targets=qualifier?refs.filter(r=>lower(r.alias)===qualifier):refs;
   if (!tables) {
     // A qualified reference hidden by a derived table cannot see all fields
@@ -213,7 +213,7 @@ function position(input,list) {
 }
 
 let nextId=0;
-export function attachCompletion(input,getCatalog) {
+export function attachCompletion(input,getCatalog,getQuerySchema=()=>undefined) {
   const id="sql-complete-"+(++nextId);
   let list,menu,index,events;
   input.setAttribute("aria-autocomplete","list");
@@ -249,7 +249,7 @@ export function attachCompletion(input,getCatalog) {
     dismiss();
     if (input.readOnly || input.disabled || input.selectionStart!==input.selectionEnd ||
         document.activeElement!==input || input.closest('.nb-cell:not([data-type="sql"])')) return;
-    const result=suggestions(input.value,input.selectionStart,getCatalog(),manual);
+    const result=suggestions(input.value,input.selectionStart,getCatalog(),manual,getQuerySchema());
     if (!result?.items.length) return;
     menu=result;
     list=node("div",null,"sql-complete");

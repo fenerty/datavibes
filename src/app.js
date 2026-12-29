@@ -36,7 +36,7 @@ import { catalogMatches, catalogNavigation } from "./catalog-navigation.js";
 import { runProfile } from "./catalog-profile.js";
 import {schemaBrowser} from "./schema-browser.js";
 import { renderCatalog } from "./catalog-ui.js";
-import { relationKind, schemaSQL, sourceKey } from "./schemas.js";
+import { relationKind, schemaNames, schemaSQL, sourceKey } from "./schemas.js";
 import { validateAnnotations, runQuality } from "./catalog-model.js";
 import { validateBoards } from "./dashboard-model.js";
 import { bindDatasets } from "./dashboard-data.js";
@@ -82,12 +82,45 @@ function pendingEditors(){
 const saving=createSaving(state,snapshot,(spec,meta)=>form.confirmOpen(spec,meta),pendingEditors);
 const checkpoint=label=>versions.checkpoint(label);
 const openVersions=(type,item)=>versions.open(type,item).catch(problem);
-const form = dialogs(state,{install,reset,snapshot,organizer:()=>objects.snapshot(),saving,home:()=>recent.home(),remember:()=>recent.settings(),otherPipelines:()=>builder.list(),reopen:i=>builder.reopen(i),removePath:i=>builder.removePath(i),checkpoint,openVersions});
+const form = dialogs(state,{install,reset,runBatch,snapshot,organizer:()=>objects.snapshot(),saving,home:()=>recent.home(),remember:()=>recent.settings(),otherPipelines:()=>builder.list(),reopen:i=>builder.reopen(i),removePath:i=>builder.removePath(i),checkpoint,openVersions});
 let engine, job, result, panel = "editor";
 let recentResults=queryPreviews(),output,controls;
 const singleStatement=new WeakSet();
 let retryCaret;
-const runScope=data=>data.scope?data.scope+" · ":data.selection?"Selection · ":"";
+// The chosen catalog object and the query's lookup schema are independent.
+// Only editor runs inherit a draft scope. Exports and plans replay their own.
+const querySchema=$("querySchema");
+const activeSchema=()=>state.drafts[state.active]?.querySchema;
+function renderScope(){
+  const names=schemaNames(state.project);
+  querySchema.replaceChildren(new Option("Qualified only",""),...names.map(name=>new Option(name,name)));
+  querySchema.value=activeSchema() || "";
+  describeScope();
+}
+function describeScope(){
+  const schema=activeSchema();
+  querySchema.title=schema?"Look up short table names in "+schema+". Qualified names keep their schema.":
+    "Use schema.table or select a schema for short table names.";
+  $("copy").title=schema?"Copy authored SQL. Short names use "+schema+".":"Copy SQL";
+}
+querySchema.onchange=()=>{
+  const draft=state.drafts[state.active];
+  if(!draft || job || builder.active || panel!=="editor")return renderScope();
+  const next=querySchema.value || undefined;
+  if(next===draft.querySchema)return;
+  if(next)draft.querySchema=next;else delete draft.querySchema;
+  describeScope();
+  dismissCompletion();
+  retryCaret=undefined;
+  $("notice").hidden=true;
+  $("context").textContent=next?"Short table names use "+next+". Qualified names keep their schema.":
+    "Use schema.table for catalog objects.";
+  if(!keepPreview("Previous run · Schema changed"))dropResult();
+  objects.edit();
+  saving.changed(true);
+};
+
+const runScope=data=>(data.querySchema?data.querySchema+" · ":"")+(data.scope?data.scope+" · ":data.selection?"Selection · ":"");
 function rememberView() {
   if (!output || !controls?.read || $("editor").hidden) return;
   const item=output.items[output.index];
@@ -124,7 +157,7 @@ function rememberFailure(error) {
   output.failure=error.message;
 }
 const sessionTables=()=>engine && !engine.closed?engine.views || []:[];
-const dismissCompletion=attachCompletion(editor,()=>state.catalog.concat(sessionTables()));
+const dismissCompletion=attachCompletion(editor,()=>state.catalog.concat(sessionTables()),()=>builder.active?undefined:activeSchema());
 const finder=sqlFind(editor,({start,end})=>{
   editor.setSelectionRange(start,end);
   diagnostic={draft:state.drafts[state.active],start,end};
@@ -139,9 +172,9 @@ const inputs=parameterBar($("queryParameters"),(key,edit)=>{
 });
 const historyPanel=queryHistory({
   open:entry=>openQuery({title:"History "+(state.drafts.length+1)+" · "+entry.source.slice(0,150),sql:entry.sql,parameters:entry.types,
-    originalParameters:entry.types},false,true),
+    originalParameters:entry.types,querySchema:entry.querySchema},false,true),
   editor:()=>showPanel("editor"),
-  profile:(sql,parameters)=>{profiler.open();execute("profile",sql,undefined,{parameters});}
+  profile:(sql,parameters,querySchema)=>{profiler.open();execute("profile",sql,undefined,{parameters,querySchema});}
 });
 const notebook=createNotebook({runBatch,stop:()=>job?.close(),saveView:form.saveView,historyPanel,getCatalog:()=>state.catalog.concat(sessionTables()),
   validateChanges:notebook=>projectDocument(state.project,state.catalog,{...snapshot(),notebook}),
@@ -167,7 +200,7 @@ const objects=workspaceObjects(state,{boards,notebook,showPanel,selectDraft,chan
       diagnostic={draft:state.drafts[state.active],start:hit.start,end:hit.end};
     updateRunLabel();
   },
-  workingChart:item=>!previous() && editorText(item.sql)===result?.sql?result.workingChart:undefined,
+  workingChart:item=>!previous() && item.querySchema===result?.querySchema && editorText(item.sql)===result?.sql?result.workingChart:undefined,
   validateWorkspace:transform=>projectDocument(state.project,state.catalog,identity.stamp(transform(snapshot()))),
   closeQuery(item){
     singleStatement.delete(item);
@@ -266,7 +299,7 @@ function busy(active, message) {
   $("resultLineage").disabled = active;
   $("connection").textContent = message || "DuckDB-Wasm · In browser";
   $("connection").classList.toggle("ready",!active && !!engine && !engine.closed);
-  $("runOptions").disabled=active;
+  querySchema.disabled=$("runOptions").disabled=active;
   $("run").textContent = active?"Stop":runLabel();
   $("run").setAttribute("aria-label",$("run").textContent);
   $("run").classList.toggle("stop",active);
@@ -462,7 +495,11 @@ async function install(project,{
     state.catalog = catalog;
     state.version = version;
     state.selected = focus || (catalog.length?keyOf(catalog.at(-1)):"");
-    if (definition) definition.original=selectedView().sql;
+    if (definition) {
+      definition.sql=definition.original=selectedView().sql;
+      delete definition.querySchema;
+      delete definition.originalQuerySchema;
+    }
     $("catalogKind").value=$("find").value = "";
     successful = true;
   } finally {
@@ -557,7 +594,7 @@ function locateFailure(error,offset){
   if(gotoError(editor,error,offset))
     diagnostic={draft:state.drafts[state.active],start:editor.selectionStart,end:editor.selectionEnd};
 }
-async function execute(op="run",sql=editor.value,status,{parameters,record,selection=false,sampleColumn,caret}={}) {
+async function execute(op="run",sql=editor.value,status,{parameters,record,selection=false,sampleColumn,caret,querySchema:replaySchema}={}) {
   if (job) return;
   const guided = op==="run" && builder.active;
   let origin=selection?editor.selectionStart:0,scope,partial,invalidInput;
@@ -579,10 +616,11 @@ async function execute(op="run",sql=editor.value,status,{parameters,record,selec
     if (guided && await refreshCounts(builder.summary,active)) builder.refreshSummary();
     if (job!==active) return;
     const interactive=!builder.active && op!=="sample";
+    const querySchema=interactive && op==="run"?activeSchema():replaySchema;
     if (interactive && op==="run" && caret!==undefined) {
       // Ask the engine for one source span before looking at parameters.
       // Incomplete controls in other statements must not block this read.
-      const current=await active.request({op:"statementAt",sql,caret});
+      const current=await active.request({op:"statementAt",sql,caret,querySchema});
       if (job!==active) return;
       partial=current.count>1;
       if (partial) {
@@ -594,17 +632,17 @@ async function execute(op="run",sql=editor.value,status,{parameters,record,selec
         invalidInput=input;
         retryCaret=caret;
       });
-      record=historyPanel.start(sql,state.drafts[state.active].title,parameters,false,scope);
+      record=historyPanel.start(sql,state.drafts[state.active].title,parameters,false,scope,querySchema);
     } else if (interactive && op==="run" && record && sql.includes(";")) {
-      const batch=await active.request({op:"statements",sql});
+      const batch=await active.request({op:"statements",sql,querySchema,interactive:true});
       if (batch.statements.length>1) {
-        return await runStatements(batch.statements,active,parameters,selection);
+        return await runStatements(batch.statements,active,parameters,selection,querySchema);
       }
     }
     const reuseKey=guided?builder.reuseKey:op==="sample" && current()?.columns.length<=32 &&
       selectedView()?.reuse && state.selected;
     const data = await engine.request(reuseKey?{op:"goldPreview",key:reuseKey,sample:op==="sample"}:
-      {op:op==="sample"?"run":op,sql,guided,status,parameters,interactive,inspectChecks:builder.inspectChecks});
+      {op:op==="sample"?"run":op,sql,guided,status,parameters,interactive,querySchema,inspectChecks:builder.inspectChecks});
     if (guided && job===active) data.join=await builder.measure(active);
     if (job!==active) return;
     record?.(data);
@@ -627,7 +665,7 @@ async function execute(op="run",sql=editor.value,status,{parameters,record,selec
       }
     } else {
       dropResult();
-      showResult({...data,parameters,selection,scope,partial},sql,status);
+      showResult({...data,parameters,selection,scope,partial,querySchema},sql,status);
       $("metrics").prepend(runScope(result));
       if (record && state.drafts[state.active].folder===undefined)
         $("context").textContent=selection?"Showing results for the selected SQL.":"";
@@ -660,18 +698,18 @@ async function execute(op="run",sql=editor.value,status,{parameters,record,selec
   }
 }
 
-async function runStatements(statements,active,bindings,selection) {
+async function runStatements(statements,active,bindings,selection,querySchema) {
   const origin=selection?editor.selectionStart:0;
   const results=[];
   const title=state.drafts[state.active].title;
   for (const {sql,start,names} of statements) {
     const parameters=names.length?bindings?.filter(p=>names.includes(p.name)):undefined;
-    const finish=historyPanel.start(sql,title,parameters,selection);
+    const finish=historyPanel.start(sql,title,parameters,selection,undefined,querySchema);
     try {
-      const data=await active.request({op:"run",sql,parameters,interactive:true});
+      const data=await active.request({op:"run",sql,parameters,interactive:true,querySchema});
       if (job!==active) return;
       finish(data);
-      results.push({data:{...data,parameters,selection,batch:true},sql});
+      results.push({data:{...data,parameters,selection,batch:true,querySchema},sql});
     } catch(error) {
       if (job!==active) return;
       finish(null,error);
@@ -735,6 +773,7 @@ function createSchema() {
 const renderTree=schemaBrowser(state,editor,choose,()=>!job && !builder.active && panel==="editor");
 function drawCatalog(expand) {
   renderTree(panel==="editor",expand);
+  renderScope();
   $("refresh").hidden=!!state.project.demo || !state.project.sources.length;
   $("refresh").setAttribute("aria-label",$("refresh").title=state.project.folder?"Refresh folder":"Refresh files");
   saving.sessionLabel();
@@ -937,11 +976,12 @@ function selectDraft(index,run=false) {
     if (position) {
       editor.setSelectionRange(...position.selection);
       editorKeys.scroll(position);
-    }
+    } else editor.setSelectionRange(0,0);
   }
 }
 function openQuery(draft,run=false,fresh=false) {
-  const existing = state.drafts.findIndex(d=>d.folder===undefined && d.original===draft.sql && d.sql===draft.sql && d.title===draft.title);
+  const existing = state.drafts.findIndex(d=>d.folder===undefined && d.original===draft.sql && d.sql===draft.sql && d.title===draft.title &&
+    d.querySchema===draft.querySchema && d.originalQuerySchema===draft.querySchema);
   if (existing>=0 && draft.sql && !fresh) return selectDraft(existing,run);
   if (state.drafts.length>=maxDrafts) {
     // A catalog change may already have committed. Show it even when there
@@ -951,7 +991,7 @@ function openQuery(draft,run=false,fresh=false) {
     showPanel("editor");
     return problem(Error("Query limit reached. Delete a saved query in Workspace before opening a new one."));
   }
-  state.drafts.push({...draft,original:draft.sql});
+  state.drafts.push({...draft,original:draft.sql,originalQuerySchema:draft.querySchema});
   saving.changed(true);
   selectDraft(state.drafts.length-1,run);
 }
@@ -1073,7 +1113,7 @@ function runEditor(once=false) {
     if (!keepPreview("Previous run · Check parameters")) dropResult("Check the parameter values and run again.");
     return problem(error);
   }
-  const record=historyPanel.start(sql,state.drafts[state.active].title,parameters,!!selection);
+  const record=historyPanel.start(sql,state.drafts[state.active].title,parameters,!!selection,undefined,activeSchema());
   return execute("run",sql,undefined,{parameters,record,selection:!!selection});
 }
 // Keep a one-off scope while correcting a parameter, until returning to SQL.
@@ -1110,7 +1150,7 @@ editor.onkeydown = e => {
   }
 };
 $("run").onclick = () => job?job.close():runEditor();
-$("queryPlan").onclick = () => !previous() && historyPanel.measure(result.sql,{parameters:result.parameters});
+$("queryPlan").onclick = () => !previous() && historyPanel.measure(result.sql,{parameters:result.parameters,querySchema:result.querySchema});
 function closePlan() {
   if (job && !job.closed) job.close();
   $("planGuide").close();
@@ -1118,7 +1158,7 @@ function closePlan() {
 }
 $("closePlan").onclick = closePlan;
 $("planGuide").oncancel = e=>{e.preventDefault();closePlan();};
-$("download").onclick = () => !previous() && execute("export",result.sql,undefined,{parameters:result.parameters});
+$("download").onclick = () => !previous() && execute("export",result.sql,undefined,{parameters:result.parameters,querySchema:result.querySchema});
 $("chart").onclick = () => renderResult($("chart").getAttribute("aria-pressed")!=="true");
 $("nameResult").onclick=()=>{
   if (!result || job || previous()) return;
@@ -1131,7 +1171,7 @@ $("nameResult").onclick=()=>{
   action("Cancel",dismiss);
   action("Create view",async()=>{
     await runBatch(async(_,closed,worker)=>{
-      const {view}=await worker.request({op:"sessionView",name:name.value.trim(),sql});
+      const {view}=await worker.request({op:"sessionView",name:name.value.trim(),sql,querySchema:result.querySchema});
       if (closed()) return;
       (worker.views??=[]).push(view);
       dismiss();
@@ -1142,6 +1182,7 @@ $("nameResult").onclick=()=>{
 };
 $("details").onclick = () => modal("Query details",
   node("p","DuckDB "+state.version+" · "+result.ms+" ms · "+(result.more?"First 200 rows":result.rows.length+(result.rows.length===1?" row shown":" rows shown"))+
+    (result.querySchema?" · Schema "+result.querySchema:"")+
     (result.status?" · Filtered to "+result.status:"")+
     (result.allColumns?" · "+result.fields.length+" of "+result.allColumns.length+" columns":"")),
   node("h3","Direct inputs"),node("p",result.depends.join(", ") || "No catalog tables"),
@@ -1155,12 +1196,14 @@ $("reset").onclick = () => {
     dropResult();
     draft.sql = draft.original;
     draft.parameters=draft.originalParameters;
+    draft.querySchema=draft.originalQuerySchema;
+    describeScope();
     saving.changed(true);
     const t=table(draft.target);
-    selectDraft(state.active,draft.folder===undefined && !!t && draft.sql===queryOf(t));
+    selectDraft(state.active,draft.folder===undefined && !draft.querySchema && !!t && draft.sql===queryOf(t));
   }
   if (!objects.dirty(draft)) return restore();
-  modal("Reset query?",node("p",(draft.original?"Restore the original SQL and parameter types?":"Clear this draft?")+
+  modal("Reset query?",node("p",(draft.original?"Restore the original SQL, schema and parameter types?":"Clear this draft?")+
     " Your edits will be discarded. This cannot be undone."));
   const cancel=action("Cancel",dismiss);
   action("Reset query",()=>{dismiss();restore();},"remove");
@@ -1169,7 +1212,7 @@ $("reset").onclick = () => {
 $("examples").onchange = () => {
   const i = Number($("examples").value);
   const draft = state.drafts[i];
-  selectDraft(i,draft.folder===undefined && state.project.demo && demoQueries.some(q=>q.sql===draft.sql));
+  selectDraft(i,draft.folder===undefined && !draft.querySchema && state.project.demo && demoQueries.some(q=>q.sql===draft.sql));
 };
 $("copy").onclick = async () => {
   try { await navigator.clipboard.writeText(editor.value); $("copy").textContent = "Copied"; }
@@ -1217,7 +1260,7 @@ $("queryStatus").onclick = () => ($("saveStatus").hidden?$("saveProject"):$("sav
 $("saveProject").onclick = () => {try {form.saveProject();} catch(e) {problem(e);}};
 $("newData").onclick = $("import").onclick = () => form.importFiles();
 $("refresh").onclick = () => state.project.folder?form.folder(true):form.replaceFiles();
-$("saveView").onclick = () => form.saveView();
+$("saveView").onclick = () => form.saveView().catch(problem);
 $("trace").onclick = () => openQuery(demoQueries[1],true);
 for (const event of ["dragover","drop"]) window.addEventListener(event,e=>{
   e.preventDefault();

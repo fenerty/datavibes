@@ -123,6 +123,10 @@ export function readDraft(value) {
   readViz(d,draft);
   readParameters(d,draft);
   readParameters(d,draft,"originalParameters");
+  for (const key of ["querySchema","originalQuerySchema"]) if (d[key]!==undefined) {
+    requireValue(isSchemaName(d[key]));
+    draft[key]=d[key];
+  }
   // Unlike a notebook, a query at the root needs an explicit folder marker.
   if (d.folder!==undefined) {
     draft.title=objectName(d.title);

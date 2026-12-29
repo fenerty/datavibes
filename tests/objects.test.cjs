@@ -261,6 +261,54 @@ test("organize, duplicate and restore independent queries without losing unfinis
   assert.deepEqual(await page.locator("#results tbody td:last-child").allTextContents(),["104","91","78"]);
 });
 
+test("a schema-only edit can be saved, compared, duplicated and discarded independently",
+  {timeout:90000},async t=>{
+  const {page,sql,dialog,command,action,nameObject,open,create,save,reopen}=await fresh(t);
+  const scope=page.getByRole("combobox",{name:"Query schema",exact:true});
+  const apply=page.locator("#saveQuery");
+  // The generated Cycling preview would otherwise run on Open and run.
+  await scope.selectOption("gold");
+  const scoped=await save();
+  await reopen(scoped);
+  assert.equal(await scope.inputValue(),"gold");
+  const saved=JSON.parse(scoped);
+  saved.workspace.drafts[saved.workspace.active].originalQuerySchema="gold";
+  await reopen(Buffer.from(JSON.stringify(saved)));
+  assert.equal(await scope.inputValue(),"gold");
+  await create("Query","Week");
+  await sql.fill("SELECT * FROM rides");
+  await scope.selectOption("silver");
+  await apply.click();
+  assert.ok(await apply.isDisabled());
+  await scope.selectOption("gold");
+  assert.ok(await apply.isEnabled());
+  await page.click("#compareQuery");
+  assert.deepEqual(await dialog.locator(".sql-compare p").allTextContents(),["Query schema · silver","Query schema · gold"]);
+  await command("Restore saved SQL");
+  assert.equal(await scope.inputValue(),"silver");
+  assert.ok(await apply.isDisabled());
+  await scope.selectOption("bronze");
+  await action("Week","Duplicate");
+  await nameObject("Copy","Duplicate");
+  assert.equal(await scope.inputValue(),"bronze");
+  assert.ok(await apply.isDisabled());
+  const buffer=await save();
+  const draft=(payload,title)=>JSON.parse(payload).workspace.drafts.find(d=>d.title===title);
+  assert.equal(draft(buffer,"Week").originalQuerySchema,"silver");
+  assert.equal(draft(buffer,"Week").querySchema,"bronze");
+  assert.equal(draft(buffer,"Copy").originalQuerySchema,"bronze");
+  await reopen(buffer);
+  await open("Week");
+  assert.equal(await scope.inputValue(),"bronze");
+  await apply.click();
+  assert.equal(draft(await save(),"Week").originalQuerySchema,"bronze");
+  await scope.selectOption("");
+  await apply.click();
+  const reset=draft(await save(),"Week");
+  assert.equal(reset.originalQuerySchema,undefined);
+  assert.equal(reset.querySchema,undefined);
+});
+
 test("a saved query retains its chart behind Table through reopen and independent duplication",
   {timeout:90000},async t=>{
   const {page,sql,tab,create,action,nameObject,save,reopen}=await fresh(t);

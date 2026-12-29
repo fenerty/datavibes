@@ -11,7 +11,8 @@ export function impactSources(workspace,identity,jobs) {
   for(const {type,id:target,name,folder,source} of items){
     const title=folder?folder+" / "+name:name;
     if(type==="Query" && source.original.trim())
-      documents.push({kind:"query",target,title,sql:source.original,parameters:source.originalParameters});
+      documents.push({kind:"query",target,title,sql:source.original,parameters:source.originalParameters,
+        querySchema:source.originalQuerySchema});
     if(type==="Dashboard") for(const dataset of source.datasets ?? []){
       documents.push({kind:"dataset",target,title:title+" / "+dataset.name,sql:dataset.sql,depends:dataset.depends});
     }
@@ -68,7 +69,7 @@ export async function workspaceUses({workspace,identity,project,catalog,trace,ta
   const targets=new Map();
   for(let i=0;i<documents.length;i+=24){
     const batch=documents.slice(i,i+24);
-    const {sources}=await request({op:"impact",items:batch.map(d=>d.sql)});
+    const {sources}=await request({op:"impact",items:batch.map(({sql,querySchema})=>querySchema?{sql,querySchema}:sql)});
     batch.forEach((doc,index)=>{
       const {matches,incomplete}=sources[index];
       // If the worker cannot resolve a dataset, its declared inputs can

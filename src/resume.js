@@ -139,7 +139,10 @@ export async function resumeProject(workspace,project,catalog,session,preview) {
   } else if (workspace.panel==="editor" && workspace.drafts[workspace.active].folder===undefined) {
     const draft=workspace.drafts[workspace.active];
     const table=catalog.find(t=>keyOf(t)===draft.target);
-    if ((table && draft.sql===queryOf(table)) || (tutorial && demoQueries.some(d=>d.sql===draft.sql)))
+    // Generated previews always use qualified names. A schema choice marks
+    // this as an editor document even if its text matches the starter SQL.
+    if (!draft.querySchema && !draft.originalQuerySchema &&
+        ((table && draft.sql===queryOf(table)) || (tutorial && demoQueries.some(d=>d.sql===draft.sql))))
       sql=draft.sql;
   }
   restored.status=inspectChecks?workspace.status??undefined:undefined;

@@ -6,8 +6,9 @@ import {objectName,readNotebook,readDraft} from "./workspace.js";
 // settings, runtime values and session permissions out of every version.
 export function sourceFor(type,item) {
   if(type==="Query"){
-    const {title,original,originalParameters,viz}=readDraft({...item,folder:0});
+    const {title,original,originalParameters,originalQuerySchema,viz}=readDraft({...item,folder:0});
     return {title,original,sql:original,...(originalParameters?{originalParameters,parameters:originalParameters}:{}),
+      ...(originalQuerySchema?{originalQuerySchema,querySchema:originalQuerySchema}:{}),
       ...(viz && item.sql===original?{viz}:{})};
   }
   if(type==="Notebook"){
@@ -84,7 +85,8 @@ export function describeSource(item) {
   const chart=o=>o.viz?"\n"+o.viz.kind+" chart · "+o.viz.field+(o.viz.table?" · Table selected":""):"";
   const contents=type==="Notebook"?s.cells.map((c,i)=>"Cell "+(i+1)+" · "+c.type.toUpperCase()+"\n"+c.source+chart(c)).join("\n\n"):
     type==="Query"?s.original+chart(s):JSON.stringify(s,null,2);
-  return [title,...parameters,"",contents].join("\n");
+  const scope=type==="Query" && s.originalQuerySchema?["Query schema · "+s.originalQuerySchema]:[];
+  return [title,...scope,...parameters,"",contents].join("\n");
 }
 
 // Bound the work on very long notes. Only compare the changed middle.

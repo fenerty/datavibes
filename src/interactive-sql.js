@@ -14,18 +14,44 @@ function originalOffset(offset, ranges, right) {
   return offset+delta;
 }
 
+// DuckDB locates tables in the UTF-8 SQL with prepared parameters. Insert
+// only a validated schema prefix at a real token in the original text.
+// Keep marker names, quoting, comments and the optional terminator intact.
+export function qualifyTables({input,sql,ranges}, offsets, references, schema) {
+  const prefix='"'+schema+'".', starts=new Set(offsets);
+  const bytes=encode.encode(sql), insertions=[];
+  const unsupported=()=>Error("Use an explicit schema and table name for this reference.");
+  let text="",previous=0,byte=0,prepared=0,position=0;
+  for (const [at,name] of [...references].sort(([a],[b])=>a-b)) {
+    if (!Number.isInteger(at) || at<position || at>=bytes.length) throw unsupported();
+    prepared+=decode.decode(bytes.subarray(position,at)).length;
+    position=at;
+    const start=originalOffset(prepared,ranges,false);
+    const token=input[start]==='"'?'"'+name+'"':name;
+    const before=input.slice(previous,start);
+    byte+=encode.encode(before).length;
+    if (!starts.has(byte) || input.slice(start,start+token.length).toLowerCase()!==token) throw unsupported();
+    text+=before;
+    insertions.push({start,end:start,from:text.length,to:text.length+prefix.length});
+    text+=prefix;
+    previous=start;
+  }
+  return {text:text+input.slice(previous),insertions};
+}
+
 function location(text,start,end) {
   return {start,end,line:text.slice(0,start).split(/\r\n?|\n/).length};
 }
 
-export function locate(error,detail,{sql,ranges,input},prefix=0) {
+export function locate(error,detail,{sql,ranges,input,insertions=[]},prefix=0) {
   const span=/^\[(\d+),(\d+)\]$/.exec(detail.location);
   const offset=Number(span?.[1] ?? detail.position)-prefix;
   const end=offset+Number(span?.[2] ?? 1);
   const bytes=encode.encode(sql);
   if (Number.isSafeInteger(offset) && offset>=0 && end<=bytes.length) {
     const utf16=i=>decode.decode(bytes.subarray(0,i)).length;
-    error.location=location(input,originalOffset(utf16(offset),ranges,false),originalOffset(utf16(end),ranges,true));
+    const original=(at,right)=>originalOffset(originalOffset(utf16(at),ranges,right),insertions,right);
+    error.location=location(input,original(offset,false),original(end,true));
   }
   return error;
 }

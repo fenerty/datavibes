@@ -35,13 +35,15 @@ export function showImpact(context,{trace,counts,areas,entry,table,column}){
     if(doc.task) return inspectTask(doc);
     modal(names[doc.kind],node("h3",doc.title,"impactSource"),
       hint(doc.kind==="query"?"Saved SQL only. Working edits stay in the original tab.":"Current source. Opening a copy leaves the original unchanged."),
+      ...(doc.querySchema?[hint("Query schema · "+doc.querySchema)]:[]),
       node("pre",doc.sql,"readout"));
     action("Close",dismiss);
     action("Open copy in editor",()=>{
       const markers=new Set(markerNames(doc.sql));
       const parameters=doc.parameters?.filter(p=>markers.has(p.name));
       dismiss();
-      inspectQuery({title:doc.title.slice(-160),sql:doc.sql,...(parameters?.length?{parameters,originalParameters:parameters}:{})},false);
+      inspectQuery({title:doc.title.slice(-160),sql:doc.sql,querySchema:doc.querySchema,originalQuerySchema:doc.querySchema,
+        ...(parameters?.length?{parameters,originalParameters:parameters}:{})},false);
     },"accent");
   }
 

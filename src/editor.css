@@ -118,6 +118,7 @@
 .history-link {border:0;color:var(--blue);font:13px/21px var(--mono);padding:0;background:none;text-align:left}
 .history-link:hover {text-decoration:underline;background:none}
 #historyList small {font-size:12px;color:var(--quiet)}
+#historyList .historySchema {white-space:normal;overflow-wrap:anywhere;color:var(--ink)}
 .query-state {color:var(--teal);font-weight:550}
 .query-state::before {display:inline-block;content:"";width:7px;height:7px;border-radius:50%;margin-right:6px;background:currentColor}
 .query-state[data-status=Failed] {color:var(--rust)}
@@ -204,6 +205,14 @@
   #sqlFindStatus {flex:1;min-width:44px}
 }
 
+#metrics,#dialog p {min-width:0;overflow-wrap:anywhere}
+.queryScope {display:flex;align-items:center;gap:6px;font:13px var(--ui);color:var(--quiet)}
+#querySchema {max-width:clamp(138px,15vw,210px);height:32px;color:var(--ink);padding:4px 7px;font-size:13px}
+.building .queryScope {display:none}
+@media(max-width:480px){
+  .queryScope {gap:4px;font-size:12px}
+  #querySchema {max-width:128px;padding-inline:4px;font-size:12px}
+}
 .runGroup {display:inline-flex;position:relative;flex:none}
 .building .runGroup :is(#runOptions,#runChoices),#run.stop ~ :is(#runOptions,#runChoices) {display:none}
 .workbench:not(.building) #run:not(.stop) {min-width:67px;border-radius:5px 0 0 5px}

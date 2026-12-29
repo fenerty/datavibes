@@ -9,7 +9,13 @@ const kinds=["Folder","Query","Notebook","Dashboard"];
 const icon=type=>$(["workspaceNav","newQuery","notebook","dashboards"][kinds.indexOf(type)]).querySelector("svg").cloneNode(true);
 const label=item=>item.title??item.name;
 const parent=item=>item.parent??item.folder??0;
-const dirty=item=>item.sql!==item.original || JSON.stringify(item.parameters)!==JSON.stringify(item.originalParameters);
+const dirty=item=>item.sql!==item.original || item.querySchema!==item.originalQuerySchema ||
+  JSON.stringify(item.parameters)!==JSON.stringify(item.originalParameters);
+function saveBaseline(item) {
+  item.original=item.sql;
+  item.originalParameters=item.parameters;
+  item.originalQuerySchema=item.querySchema;
+}
 const named=item=>item.folder!==undefined;
 const sort=(a,b)=>label(a).localeCompare(label(b),undefined,{numeric:true});
 
@@ -165,8 +171,7 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     if (type==="Query") {
       if (state.drafts.length>=maxDrafts) throw Error("This workspace has reached its query limit.");
       item.title=name;
-      item.original=item.sql;
-      item.originalParameters=item.parameters;
+      saveBaseline(item);
     } else item.name=name;
     const organizer={current,folders,notebooks:inactive};
     const next={organizer};
@@ -267,8 +272,7 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
         // Promote the draft in place. Only Duplicate should retain another copy.
         source.title=title;
         source.folder=id;
-        source.original=source.sql;
-        source.originalParameters=source.parameters;
+        saveBaseline(source);
         for (const key of ["note","target","layer","name"]) delete source[key];
         dismiss();
         show("editor");
@@ -277,9 +281,9 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
       }
       if (state.drafts.length>=maxDrafts) throw Error("This workspace has reached its query limit.");
       const sql=source?.sql || "";
-      const copy={folder:id,title,sql,original:sql};
-      if (source?.viz && source.sql===source.original) copy.viz={...source.viz};
-      if (source?.parameters) copy.originalParameters=copy.parameters=source.parameters;
+      const copy={folder:id,title,sql,parameters:source?.parameters,querySchema:source?.querySchema};
+      saveBaseline(copy);
+      if (source?.viz && source.sql===source.original && source.querySchema===source.originalQuerySchema) copy.viz={...source.viz};
       state.drafts.push(copy);
       dismiss();
       open("Query",copy);
@@ -425,11 +429,11 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
   function* sources() {
     for (const item of state.drafts.filter(named)) yield {
       type:"Query",name:label(item),path:path(parent(item)),text:item.original,
-      compare:item.original!==item.sql,
+      compare:dirty(item),
       reveal(hit) {
         dismiss();
         if (panel!=="editor" || draft()!==item || document.querySelector(".workbench.building")) open("Query",item);
-        if (item.original!==item.sql) compare(hit);
+        if (dirty(item)) compare(hit);
         else selectMatch(hit);
       }
     };
@@ -725,8 +729,7 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
   $("saveQuery").onclick=()=>{
     const item=draft();
     if (!named(item)) return createQuery(item);
-    item.original=item.sql;
-    item.originalParameters=item.parameters;
+    saveBaseline(item);
     const chart=workingChart(item);
     if(chart) item.viz=chart;
     edit();
@@ -759,6 +762,10 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
         if (end) pre.append("\n"+lines.slice(last).join("\n"));
       }
       side.append(node("h3",heading),pre);
+      if (item.originalQuerySchema || item.querySchema) {
+        const schema=lines===saved?item.originalQuerySchema:item.querySchema;
+        side.append(node("p","Query schema · "+(schema || "Qualified only")));
+      }
       const definitions=lines===saved?item.originalParameters:item.parameters;
       if (definitions) side.append(node("p",definitions.map(p=>p.name+" · "+p.type).join(", ")));
       box.append(side);
@@ -774,6 +781,7 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
       closeQuery(item);
       item.sql=item.original;
       item.parameters=item.originalParameters;
+      item.querySchema=item.originalQuerySchema;
       dismiss();
       selectDraft(state.active);
       changed(true);

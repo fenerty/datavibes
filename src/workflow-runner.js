@@ -79,9 +79,10 @@ async function waitForRetry(delay,stopped){
 // definition, then use only the normal restricted SQL worker operations.
 async function execute(source,catalog,request,values){
   const {kind,target,definition}=source;
-  const run=sql=>request({op:"run",sql,workflow:true,parameters:markerNames(sql).map(name=>values.get(name))});
+  const scope=kind==="query" && definition.originalQuerySchema?{querySchema:definition.originalQuerySchema}:{};
+  const run=sql=>request({op:"run",sql,workflow:true,...scope,parameters:markerNames(sql).map(name=>values.get(name))});
   if(kind==="query"){
-    const {statements}=await request({op:"statements",sql:definition.original});
+    const {statements}=await request({op:"statements",sql:definition.original,interactive:false,...scope});
     for(const [i,statement] of statements.entries()){
       try {await run(statement.sql);}
       catch {return "Statement "+(i+1)+" failed. Review the saved query and job parameters.";}

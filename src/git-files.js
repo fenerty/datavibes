@@ -63,7 +63,7 @@ export function gitFiles(items){
     if(type==="Query"){
       const root="datavibes/queries/"+id;
       add(root+".sql",code(doc.original));
-      add(root+".json",json({...meta,viz:doc.viz}));
+      add(root+".json",json({...meta,querySchema:doc.originalQuerySchema,viz:doc.viz}));
     }else if(type==="Notebook"){
       if(cellIds!==undefined && (!Array.isArray(cellIds) || cellIds.length!==doc.cells.length))
         throw Error("Check the notebook cell IDs.");
