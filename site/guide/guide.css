@@ -66,7 +66,7 @@ body:has(#cli:target) a[href="#cli"],body:has(#catalog:target) a[href="#catalog"
 body:has(#training:target) a[href="#training"],body:has(#jobs:target) a[href="#jobs"],
 body:has(#notebook:target) a[href="#notebook"],body:has(#objects:target) a[href="#objects"],
 body:has(#resume:target) a[href="#resume"],body:has(#editor:target) a[href="#editor"],
-body:has(#pipeline:target) a[href="#pipeline"],
+body:has(#pipeline:target) a[href="#pipeline"],body:has(#nyc-taxi:target) a[href="#nyc-taxi"],
 body:has(#share:target) a[href="#share"],body:has(#refresh:target) a[href="#refresh"] {
   background:var(--fog); color:var(--action)
 }
@@ -174,6 +174,7 @@ footer span {margin-right:auto}
   #cli pre,#training .step[id] pre {padding:10px}
   .samples a {display:none}
   .samples::after {content:"Download the files from datavibes.apf.fyi/guide/#refresh"; display:block; margin-top:6px}
+  #nyc-taxi .samples::after {content:"Get the two NYC Open Data links at datavibes.apf.fyi/guide/#nyc-taxi"}
   #pipeline .samples::after {content:"Download the files from datavibes.apf.fyi/guide/#pipeline"}
   figcaption {font-size:10pt}
 }

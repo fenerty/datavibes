@@ -503,7 +503,10 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
       filters.append(strip);
     }
     const sources=new Set(current.widgets.map(w=>w.source));
-    const {issues,summary}=qualityIssues(onPage(current).map(i=>current.widgets[i]));
+    const visible=onPage(current).filter(i=>current.widgets[i].kind!=="text");
+    if (values.length && visible.length && !visible.some(i=>usedFilters(i).length))
+      filters.prepend(node("small","Active filters do not apply to this page.","dashScopeNote"));
+    const {issues,summary}=qualityIssues(visible.map(i=>current.widgets[i]));
     for (const {table,target,label,failed} of issues) {
       const text=(sources.size>1 || !sources.has(table)?table+" · ":"")+label+" · View quality";
       const review=button(text,()=>openQuality(table,target.column,target.type),"dashQuality");

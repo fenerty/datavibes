@@ -4,6 +4,7 @@ import { projectName, hasPython } from "./workspace.js";
 import { folderPicker, matchSummary } from "./folder-picker.js";
 import {refreshFiles,reviewHeaders} from "./refresh-files.js";
 import {sourceKey} from "./schemas.js";
+import {taxiProject} from "./taxi-example.js";
 
 const note = text=>node("p",text);
 const count = (n,label,plural=label+"s")=>n+" "+(n===1?label:plural);
@@ -123,7 +124,19 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
     name.select();
   }
 
-  function confirmOpen(spec,recovery=null) {
+  function openTaxi() {
+    // Only this built-in example supplies a link. Projects cannot specify one.
+    const intro=node("div",null,"taxiStart");
+    const guide=node("a","Get the two CSVs in the online guide ↗");
+    guide.href="https://datavibes.apf.fyi/guide/#nyc-taxi";
+    guide.target="_blank";
+    guide.rel="noopener noreferrer";
+    intro.append(note("Trace extra pickups in a January 2025 taxi join using a dashboard and SQL notebook."),
+      node("strong","Opening replaces this session. Save your work first."),guide,
+      node("small","Opens a new tab with links to NYC Open Data. Already have the extracts? Choose them below to work offline."));
+    confirmOpen(parseRecipe(JSON.stringify(taxiProject())),null,intro);
+  }
+  function confirmOpen(spec,recovery=null,intro=null) {
     const rows=[];
     const mapping=node("div",null,"inputMapping");
     const rules=spec.inputs.filter(t=>t.pattern);
@@ -133,20 +146,20 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
       if (files) matches.append(...matchSummary(files,rules));
     }):null;
     if (!spec.sample && spec.inputs.length) {
-      mapping.append(node("h3","Reconnect tables"));
+      mapping.append(node("h3",intro?"Connect local files":"Reconnect tables"));
       if (directory) {
         mapping.append(note("Choose one folder for these tables. Only matching files at the top level are read."),
           ...rules.map(t=>node("div",sourceKey(t)+" · "+t.pattern+" · "+(t.recordKey?"ID "+t.recordKey:"All columns"),"savedRule")),
           directory.root,matches);
       }
-      if (spec.inputs.length>rules.length) mapping.append(
+      if (!intro && spec.inputs.length>rules.length) mapping.append(
         note("Choose a file for each table. Column order can change. If a header changed, match it when opening. Check files with identical columns carefully."));
       for (const t of spec.inputs.filter(t=>!t.pattern)) {
         const input=picker("."+t.format);
         const status=node("small",count(t.columns.length,"column")+" expected");
         const row=node("div",null,"mappingRow");
         const title=sourceKey(t);
-        const label=field(title+" · "+t.format.toUpperCase(),input);
+        const label=field(title+" · "+(intro?t.name+".csv":t.format.toUpperCase()),input);
         const schema=node("details",null,"projectReview");
         const mapped=new Map(t.renames);
         schema.append(node("summary","Expected columns"),node("pre",t.columns.map(([key,type])=>
@@ -168,9 +181,12 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
       }
     }
     const label=spec.name || "Saved definitions";
-    modal("Review project",...saving.pendingNotice(),node("h3",label,"projectName"),inventory(spec),mapping,
+    const details=intro?[intro,mapping,inventory(spec)]:[
+      node("h3",label,"projectName"),inventory(spec),mapping,
       note(spec.sample?"Uses the built-in cycling files. Opening replaces this session.":
-        "Opening replaces this session after the inputs and views pass validation."),
+        "Opening replaces this session after the inputs and views pass validation.")
+    ];
+    modal(intro?label:"Review project",...saving.pendingNotice(),...details,
       note("Review the SQL first. Saved views and generated previews can run on open. Select Run yourself for unfinished drafts."),
       review(JSON.stringify(spec,null,2)));
     const resume=node("input");
@@ -299,5 +315,5 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
       $("content").append(header,list);
     }
   }
-  return {saveProject,openProject,project,loadExample,confirmOpen,replaceFiles};
+  return {saveProject,openProject,openTaxi,project,loadExample,confirmOpen,replaceFiles};
 }

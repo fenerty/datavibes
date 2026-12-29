@@ -32,6 +32,31 @@ The starter combines two overlapping synthetic ride exports in a single CSV. Sil
 
 See the [illustrated walkthrough](https://datavibes.apf.fyi/guide/#cli). SQL views can be edited directly. The CLI does not try to infer visual pipeline controls from SQL.
 
+## NYC after dark
+
+Why did 48,288 taxi trips turn into 48,319 rows after a join? Start with a new directory.
+
+```sh
+node cli/datavibes.cjs init .work/nyc --example nyc-taxi
+```
+
+The starter writes definitions only. Follow the [NYC taxi guide](https://datavibes.apf.fyi/guide/#nyc-taxi) to download both exercise files from NYC Open Data. The monthly TLC Parquet file and the separate taxi zone lookup CSV have different contents.
+
+The CLI maps the guide's `raw`, `curated` and `reports` schemas to `bronze`, `silver` and `gold`, respectively. Save the January 2025 trip extract as `.work/nyc/data/trips.csv` for `bronze.trips` and the zone projection as `.work/nyc/data/zones.csv` for `bronze.zones`.
+
+```sh
+node cli/datavibes.cjs query .work/nyc --sql "SELECT * FROM gold.join_audit" --json
+node cli/datavibes.cjs lineage .work/nyc --table gold.hourly --column borough --json
+node cli/datavibes.cjs eval .work/nyc --json
+node cli/datavibes.cjs run .work/nyc --json
+```
+
+Each trip row counts, including coincident trips without a unique ID. The lookup keeps distinct labels and checks that each location ID has one label. A left join preserves unmapped pickups. Each `gold.hourly` row represents an observed combination of pickup borough, local date and hour. Sum `trips` to count rides.
+
+Open `.work/nyc/nyc.datavibes.json` and reconnect the two CSVs to explore **Pickup patterns** and **Join audit**. The CLI run includes SQL checks and run history. For the guided notebook, start **NYC after dark** from Home.
+
+If the reference check fails, inspect the projections and publication dates. A revised extract can pass the join checks while returning different totals. The [three variations](EVALS.md#nyc-taxi-joins) stay skipped until the baseline passes.
+
 ## Give your coding agent a task
 
 > Read docs/CLI.md. Use the datavibes CLI to create a new local project with synthetic orders and returns. Which categories have the most returned revenue? Preserve text IDs. Quarantine conflicting order IDs and explain how you handle unmatched returns. Make sure multiple returns cannot multiply order totals. Write Silver and Gold SQL, a dashboard with a filter, and Boolean reconciliation checks. Document the grain of each table, tag the money fields, test key uniqueness, and trace net sales back to Bronze. Validate, build, then give me the project path, Bronze file mappings, findings, and any assumptions. Keep all data and outputs in the project directory.
@@ -45,6 +70,7 @@ Use `node cli/datavibes.cjs COMMAND DIRECTORY` or `pnpm dv COMMAND DIRECTORY`. F
 | Command | Behavior |
 | --- | --- |
 | `init DIR` | Create a new directory with an empty manifest, data and SQL directories, and ignore rules. Add `--example rides` or `--example high-street` for a working example. |
+| `init DIR --example nyc-taxi` | Create the [NYC after dark](#nyc-after-dark) investigation. Supply the two public CSV extracts separately. |
 | `exercise DIR --example NAME` | Create a private instructor project. Choose `high-street` for a financial close, `parcel-run` for a dispatch snapshot, or `daylight` for meter coverage. See [the three rubrics](TRAINING.md#choose-a-skill). |
 | `exercise DIR --init` | Add a draft brief and rubric to a solved project. Optionally choose one saved view with `--table gold.summary`. |
 | `pack DIR --out PATH` | Verify the instructor project on every dataset and create a fresh learner folder. Review it before sharing. |

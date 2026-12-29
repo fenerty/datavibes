@@ -18,6 +18,8 @@ The browser workspace and offline download run entirely from a single document. 
 
 The [landing page](https://datavibes.apf.fyi/) and [web app](https://datavibes.apf.fyi/app/) use GitHub Pages. GitHub [logs visitor IP addresses](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages#data-collection). Following an external link or downloading a release makes an ordinary request to that host. The app itself needs only the initial document. Refreshing it can load a newer version and discard unsaved work.
 
+**NYC after dark** opens a local file review. The optional link to the online guide opens GitHub Pages in a separate tab. Each source link there requests a fixed CSV projection from NYC Open Data. Both sites can see ordinary connection information. No workspace contents are sent, and the app never fetches taxi data on open or refresh. Downloaded files stay on your device until you remove them.
+
 The web app and its guide have a dedicated origin separate from the portfolio. Any code served at that origin can access its browser storage and potentially reuse granted file access. Only remember work on a device, browser profile and site you trust. The former portfolio address, the [local launcher](docs/WORKSPACE-LAUNCHER.md) and the web app have separate storage. Browser copies do not transfer on redirect. Use a downloaded project to switch addresses.
 
 For a fixed version, download `datavibes.html` from a [tagged release](https://github.com/fenerty/datavibes/releases), compare its SHA-256 digest with the release checksum, and open the file directly while disconnected. The checksum checks file integrity. It cannot protect against a compromised publisher.

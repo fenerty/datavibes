@@ -141,7 +141,7 @@ test("the project page has working local assets, keyboard demo, and distribution
   assert.equal(await link("landing page sample"),root+"#cycling");
   assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"),"https://datavibes.apf.fyi/guide/");
   const chapters = await page.locator(".chapters section").evaluateAll(sections=>sections.map(s=>s.id));
-  assert.deepEqual(chapters,["build","explore","share","refresh","cli","catalog","evals","training","jobs","notebook","objects","resume","editor","pipeline"]);
+  assert.deepEqual(chapters,["build","explore","share","refresh","cli","catalog","evals","training","jobs","notebook","objects","resume","editor","pipeline","nyc-taxi"]);
   for (const [i,chapter] of chapters.entries()) {
     const nav = page.locator("nav a").nth(i);
     const number = String(i+1).padStart(2,"0");
@@ -152,6 +152,14 @@ test("the project page has working local assets, keyboard demo, and distribution
     assert.equal(await page.locator("#"+chapter+" h2").textContent(),await nav.textContent());
   }
   assert.equal(await link("Open workspace"),root+"app/");
+  const sources=await page.locator("#nyc-taxi .samples a").evaluateAll(links=>links.map(a=>{
+    const url=new URL(a.href);
+    return [url.origin,url.pathname,url.searchParams.get("$limit"),url.searchParams.get("$select").split(",").length];
+  }));
+  assert.deepEqual(sources,[
+    ["https://data.cityofnewyork.us","/resource/nkud-f3se.csv","50000",8],
+    ["https://data.cityofnewyork.us","/resource/8meu-9t5y.csv","1000",3]
+  ]);
   const shots=await page.locator("figure img").evaluateAll(async elements=>Promise.all(elements.map(async image=>{
     image.loading="eager";
     await image.decode();

@@ -66,6 +66,32 @@ test("start with a project, choose an output, and never overwrite a suite or acc
   assert.equal(read("evals.json"),text);
 });
 
+test("NYC taxi starter writes editable Home definitions and three variations without source rows",async t=>{
+  const {dir,file,write,read}=fixture(t);
+  const {taxiProject}=require("../src/taxi-example.js");
+  const lab=taxiProject(true);
+  const created=await run(["init",dir,"--example","nyc-taxi"]);
+  assert.equal(created.evals,file("evals.json"));
+  assert.deepEqual(fs.readdirSync(file("data")),[]);
+  assert.deepEqual(JSON.parse(read("datavibes.json")).inputs,[
+    {name:"trips",file:"data/trips.csv"},{name:"zones",file:"data/zones.csv"}
+  ]);
+  await assert.rejects(run(["validate",dir]),/trips\.csv/);
+  // Headers alone let the real manifest reader check the CLI mapping without
+  // downloading data or launching a second copy of the SQL worker in CI.
+  for (const input of lab.inputs) write("data/"+input.name+".csv",input.columns.map(([name])=>name).join(",")+"\n");
+  const project=require("../cli/manifest.cjs").read(dir);
+  const trim=({sql,...item})=>({...item,sql:sql.trimEnd()});
+  assert.deepEqual(project.views.map(trim),lab.views.map(trim));
+  assert.deepEqual(project.checks.map(trim),lab.jobs.checks.map(trim));
+  assert.deepEqual(project.annotations,lab.annotations);
+  assert.deepEqual(project.boards,lab.workspace.boards);
+  const {cases}=await run(["eval",dir,"--list"]);
+  assert.deepEqual(cases.map(c=>[c.input,c.change,c.checks]),[
+    ["bronze.zones","duplicate",2],["bronze.zones","reverse",2],["bronze.trips","duplicate",2]
+  ]);
+});
+
 test("High Street passes, then catches equal-priced purchases lost by a DISTINCT sum", {timeout:180000},async t=>{
   const {dir,write,read}=fixture(t);
   await run(["init",dir,"--example","high-street"]);
