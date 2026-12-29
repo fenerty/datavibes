@@ -44,7 +44,7 @@ Let an author trace the likely effects of a field change, review actual job runs
 
 ## Notebooks
 
-Create a named notebook from New or Workspace. Return to the active one via Notebook. A person can write a question in a text cell, compare several SQL approaches and inspect the results directly below each query. Keep the compact catalog and familiar shortcuts in reach. Give a failed cell focus, mark any skipped results stale and make it easy to fix and rerun. Saving the entire workspace keeps the working notes and unfinished SQL. A separate Save as view action adds a definition to Silver or Gold.
+Create a named notebook from New or Workspace. Return to the active one via Notebook. A person can write a question in a text cell, compare several SQL approaches and inspect the results directly below each query. Keep the compact catalog and familiar shortcuts in reach. Give a failed cell focus, mark any skipped results stale and make it easy to fix and rerun. Saving a workspace keeps notes and unfinished editor SQL. Name pending dataset and task editors even on other tabs. Let people resume them before closing. Keep unapplied forms out of every saved copy. A separate Save as view action adds a definition to Silver or Gold.
 
 Run All Above excludes the current cell. Run All Below includes it. Let a person try selected SQL or the current line without advancing, changing the cell’s saved chart or executing any other code. Identify partial results and reserve Run from here for a failed whole cell.
 

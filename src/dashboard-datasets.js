@@ -7,7 +7,7 @@ import {keyOf,queryOf} from "./project.js";
 // in this tab across trips to the canvas, never in a saved project.
 const drafts=new WeakMap();
 export const hasDatasetDraft=board=>drafts.has(board);
-export function editDatasets(container,board,catalog,{runBatch,stop,apply,preferred}){
+export function editDatasets(container,board,catalog,{runBatch,stop,apply,preferred,draftChanged}){
   const tables=catalog.filter(t=>t.layer==="gold");
   const items=board.datasets || [];
   const nav=node("nav"),body=node("div",null,"dvQuery");
@@ -22,9 +22,15 @@ export function editDatasets(container,board,catalog,{runBatch,stop,apply,prefer
   const existing=d=>({item:d,name:d.name,sql:d.sql,key:d.depends[0]});
   const first=items.find(d=>datasetKey(d)===preferred) || items[0];
   let current=drafts.get(board) || (first?existing(first):blank());
+  function keepDraft(keep){
+    const before=drafts.has(board);
+    if(keep) drafts.set(board,current);
+    else drafts.delete(board);
+    if(before!==keep) draftChanged();
+  }
   function choose(next){
     if(current.item===next.item) return;
-    const change=()=>{drafts.delete(board);current=next;render();};
+    const change=()=>{keepDraft(false);current=next;render();};
     if(!drafts.has(board)) return change();
     modal("Discard dataset edits?",node("p","The draft for "+current.name+" has not been applied."));
     action("Keep editing",dismiss);
@@ -59,9 +65,9 @@ export function editDatasets(container,board,catalog,{runBatch,stop,apply,prefer
       checked=undefined;
       save.disabled=true;
       current.name=name.value;current.sql=sql.value;
-      drafts.set(board,current);
+      keepDraft(true);
       preview.replaceChildren();
-      status.textContent="Draft in this tab · Run to preview before applying";
+      status.textContent="Only in this tab · Run preview to check your edits";
       status.classList.remove("warning");
     }
     function error(e){
@@ -95,11 +101,11 @@ export function editDatasets(container,board,catalog,{runBatch,stop,apply,prefer
         const item=result.datasets.find(d=>d.name===name.value.trim());
         if(old && old.sql===item.sql && JSON.stringify(old.columns)===JSON.stringify(item.columns) &&
             JSON.stringify(old.depends)===JSON.stringify(item.depends)){
-          drafts.delete(board);
+          keepDraft(false);
           status.textContent+=" · No changes";
         }else{
-          drafts.set(board,current);
-          status.textContent+=" · Draft only";
+          keepDraft(true);
+          status.textContent+=" · Only in this tab until you "+(old?"apply changes":"create the dataset");
           checked=result.datasets;
           save.disabled=false;
         }
@@ -115,7 +121,7 @@ export function editDatasets(container,board,catalog,{runBatch,stop,apply,prefer
     const save=button(old?"Apply changes":"Create dataset",()=>{
       if(!checked) return;
       const commit=reset=>{
-        try{apply(checked,reset);drafts.delete(board);}
+        try{apply(checked,reset);keepDraft(false);}
         catch(e){error(e);}
       };
       if(old && board.exportSettings?.widgets.some(({index})=>board.widgets[index].source===datasetKey(old))){
@@ -143,7 +149,7 @@ export function editDatasets(container,board,catalog,{runBatch,stop,apply,prefer
     }
     const reset=button("Discard edits",()=>{
       if(controls.dataset.running) return;
-      drafts.delete(board);current=old?existing(old):blank();render();
+      keepDraft(false);current=old?existing(old):blank();render();
     },"linkAction");
     controls.append(run,halt,save,reset);
     if(old){
@@ -153,7 +159,7 @@ export function editDatasets(container,board,catalog,{runBatch,stop,apply,prefer
         if(controls.dataset.running) return;
         modal("Delete "+old.name+"?",node("p","This removes the dataset from this dashboard. Gold views are unchanged."));
         action("Cancel",dismiss);
-        action("Delete dataset",()=>{apply(items.filter(d=>d!==old),false);drafts.delete(board);dismiss();},"remove");
+        action("Delete dataset",()=>{apply(items.filter(d=>d!==old),false);keepDraft(false);dismiss();},"remove");
       },"linkAction");
       remove.disabled=used;
       if(used) remove.title="Move or remove connected visualizations and filters first.";

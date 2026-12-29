@@ -275,6 +275,8 @@ header button.theme-toggle svg {
 #inspect h3 {margin:18px 0 10px}
 #dialog {max-height:90dvh;overflow-y:auto;width:min(580px,94vw);padding:20px 24px}
 #dialog .bar {padding:0;margin-bottom:14px}
+#dialog > .bar {flex-wrap:nowrap}
+#dialog > .bar > #title {min-width:0}
 #title {font-size:18px;overflow-wrap:anywhere}
 #close {font-size:20px;border:none;padding:3px 9px}
 #content p {font-size:14px;line-height:1.5}

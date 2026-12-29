@@ -30,6 +30,7 @@ import { snapshotFolder, reviewFolder } from "./folder-review.js";
 import { dialogs } from "./dialogs.js";
 import { pipeline } from "./pipeline.js";
 import { refreshCounts, resumeProject } from "./resume.js";
+import { hasDatasetDraft } from "./dashboard-datasets.js";
 import { dashboards } from "./dashboards.js";
 import { catalogMatches, catalogNavigation } from "./catalog-navigation.js";
 import { runProfile } from "./catalog-profile.js";
@@ -60,7 +61,23 @@ const profiler = createQueryPlan();
 const table = key => state.catalog.find(t=>keyOf(t)===key);
 const current = () => table(state.selected);
 const selectedView = () => state.project.views.find(t=>keyOf(t)===state.selected);
-const saving=createSaving(state,snapshot,(spec,meta)=>form.confirmOpen(spec,meta));
+// Only labels and navigation actions cross the boundary to the save UI.
+function pendingEditors(){
+  const pending=[];
+  if (jobs.hasEdits()) pending.push({label:"Return to task",open(){
+    if (!boards.canLeaveFilters()) return;
+    showPanel("jobs");
+    jobs.focusDraft();
+  }});
+  for (const board of state.boards?.items || []) {
+    if (hasDatasetDraft(board)) pending.push({
+      label:"Return to dataset · "+board.name,open:()=>boards.openDraft(board)
+    });
+  }
+  return pending;
+}
+
+const saving=createSaving(state,snapshot,(spec,meta)=>form.confirmOpen(spec,meta),pendingEditors);
 const checkpoint=label=>versions.checkpoint(label);
 const openVersions=(type,item)=>versions.open(type,item).catch(problem);
 const form = dialogs(state,{install,reset,snapshot,organizer:()=>objects.snapshot(),saving,home:()=>recent.home(),remember:()=>recent.settings(),otherPipelines:()=>builder.list(),reopen:i=>builder.reopen(i),removePath:i=>builder.removePath(i),checkpoint,openVersions});
@@ -129,7 +146,7 @@ const notebook=createNotebook({runBatch,stop:()=>job?.close(),saveView:form.save
   importBook:doc=>objects.importBook(doc),checkpoint,
   rename:(book,name)=>objects.renameBook(book,name),changed:saving.changed});
 const openQuality=(key,column,rule)=>explorer.start(key,"quality",column,rule);
-const boards=dashboards(state,{table,install,runBatch,updateTabs:()=>objects.updateTabs(),queryBatch,openQuery,openQuality,show:()=>showPanel("dashboard"),changed:saving.changed,
+const boards=dashboards(state,{table,install,runBatch,updateTabs:()=>objects.updateTabs(),queryBatch,openQuery,openQuality,show:deferred=>showPanel("dashboard",deferred),changed:saving.changed,draftChanged:saving.draftChanged,
   checkpoint,beforeDelete:(type,item)=>versions.beforeDelete(type,item),openVersions,
   destination:()=>objects.destination(),stop:()=>job?.close(),startPipeline:()=>$("pipeline").click(),saveProject:form.saveProject,snapshot});
 const explorer=catalogNavigation({state,snapshot,identity,runBatch,
@@ -187,7 +204,7 @@ async function taskInputs(sql,target) {
   if (target) checkEdges(state.catalog,target,depends);
   return depends;
 }
-const jobs=createJobs(state,{local,openSource:objects.openSource,snapshot,identity,runBatch,run:attempts.perform,taskInputs,install,changed:saving.changed,
+const jobs=createJobs(state,{local,openSource:objects.openSource,snapshot,identity,runBatch,run:attempts.perform,taskInputs,install,changed:saving.changed,draftChanged:saving.draftChanged,
   stop(){attempts.stop();job?.close();},choose,openQuery,
   openQuality,
   load:()=>openHistory(state,()=>{jobs.show();saving.changed();})});

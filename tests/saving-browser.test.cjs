@@ -1,5 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
 const path = require("node:path");
 const {setTimeout:wait} = require("node:timers/promises");
 const {chromium} = require("playwright");
@@ -52,11 +53,14 @@ async function session(t) {
     unexpected.push(route.request().url());
     return route.abort();
   });
-  return async()=>{
+  return async({download=false}={})=>{
     const page = await context.newPage();
     page.setDefaultTimeout(15000);
     page.on("pageerror",error=>unexpected.push(error.message));
-    page.on("download",()=>unexpected.push("download"));
+    page.on("download",()=>{
+      if (!download) unexpected.push("download");
+      download=false;
+    });
     await page.goto(url);
     await context.setOffline(true);
     await page.locator("#results td").first().waitFor();
@@ -83,6 +87,143 @@ async function records(page) {
   const {origins} = await page.context().storageState({indexedDB:true});
   return origins.flatMap(o=>o.indexedDB.flatMap(db=>db.stores.flatMap(s=>s.records.map(r=>r.value))));
 }
+
+const applied="SELECT * FROM gold.weekly_miles";
+const pendingSql=applied+" -- PRIVATE_DATASET";
+const returnDataset="Return to dataset · Cycling overview";
+
+async function pendingForms(page) {
+  const dialog=page.locator("#dialog"),board=page.locator("#dashboard");
+  const click=name=>board.getByRole("button",{name,exact:true}).click();
+  const sql=board.getByLabel("Dataset SQL");
+  await page.click("#dashboards");
+  await click("Edit");
+  await click("Data");
+  await sql.fill(applied);
+  await click("Run preview");
+  await click("Create dataset");
+  await click("Data");
+  assert.ok(await page.locator("#saveStatus").isHidden());
+  await sql.fill(pendingSql);
+  await page.click("#jobsNav");
+  await page.getByRole("button",{name:"+ Create job",exact:true}).click();
+  await dialog.getByLabel("Job name").fill("Weekly checks");
+  await dialog.getByLabel("Type",{exact:true}).selectOption("sql");
+  await dialog.getByLabel("Source",{exact:true}).selectOption({label:"gold.weekly_miles"});
+  await dialog.getByLabel("Task name").fill("Check totals");
+  await command(page,"Create job");
+  await page.locator("#jobs").getByLabel("Task name").fill("PRIVATE_TASK");
+  await page.click("#workspaceNav");
+  await page.locator('#saveStatus[aria-label*="Only in this tab"]').waitFor();
+}
+
+function savedForms(json) {
+  assert.doesNotMatch(json,/PRIVATE_DATASET|PRIVATE_TASK/);
+  const {workspace,jobs}=JSON.parse(json);
+  assert.equal(workspace.boards.items[0].datasets[0].sql,applied);
+  assert.equal(jobs.workflows[0].tasks[0].name,"Check totals");
+  assert.deepEqual(jobs.runs,[]);
+}
+
+async function notice(page) {
+  const section=page.locator("#dialog .pendingEdits");
+  await section.getByText("Only in this tab",{exact:true}).waitFor();
+  for(const name of [returnDataset,"Return to task"])
+    assert.ok(await section.getByRole("button",{name,exact:true}).isVisible());
+}
+
+test("Save returns to unapplied dataset and task edits without running them or writing them to a copy",
+  {timeout:90000},async t=>{
+  const fresh=await session(t);
+  const page=await fresh({download:true});
+  await pendingForms(page);
+  const board=page.locator("#dashboard"),dialog=page.locator("#dialog");
+  const sql=board.getByLabel("Dataset SQL"),form=page.locator("#jobs .wfForm");
+  await page.evaluate(()=>{
+    const send=Worker.prototype.postMessage;
+    window.queries=[];
+    Worker.prototype.postMessage=function(message,...args){
+      if(["run","scan","dashboard","dashboardDataset"].includes(message.op)) window.queries.push(message.op);
+      return send.call(this,message,...args);
+    };
+  });
+  await page.click("#saveStatus");
+  await notice(page);
+  await command(page,returnDataset);
+  await sql.and(page.locator(":focus")).waitFor();
+  assert.equal(await sql.inputValue(),pendingSql);
+  await settings(page);
+  await notice(page);
+  await command(page,"Return to task");
+  await form.getByLabel("Task name").and(page.locator(":focus")).waitFor();
+  assert.equal(await form.getByLabel("Task name").inputValue(),"PRIVATE_TASK");
+  assert.deepEqual(await page.evaluate(()=>window.queries),[]);
+  await page.click("#saveProject");
+  const [file]=await Promise.all([page.waitForEvent("download"),command(page,"Download project")]);
+  const buffer=fs.readFileSync(await file.path());
+  savedForms(buffer.toString());
+  assert.deepEqual(await page.evaluate(async()=>[disk.picks,localStorage.length,sessionStorage.length,(await indexedDB.databases()).length]),[0,0,0,0]);
+  const reopened=await fresh();
+  await reopened.click("#project");
+  await command(reopened,"Open project");
+  await reopened.locator("#dialog input[type=file]").setInputFiles({name:"weekly.json",mimeType:"application/json",buffer});
+  await command(reopened,"Review project");
+  await command(reopened,"Open without preview");
+  await reopened.click("#saveProject");
+  savedForms(await reopened.locator(".projectReview pre").textContent());
+  await reopened.close();
+
+  await page.click("#project");
+  await command(page,"Remember workspace");
+  await notice(page);
+  await command(page,"Remember");
+  await dialog.waitFor({state:"hidden"});
+  const stored=await records(page);
+  savedForms(stored.find(entry=>entry.json).json);
+  assert.doesNotMatch(JSON.stringify(stored),/PRIVATE_DATASET|PRIVATE_TASK/);
+  await form.getByRole("button",{name:"Cancel",exact:true}).click();
+  await page.click("#saveProject");
+  assert.ok(await dialog.getByRole("button",{name:"Return to task"}).isHidden());
+  await command(page,returnDataset);
+  assert.equal(await sql.inputValue(),pendingSql);
+  await board.getByRole("button",{name:"Discard edits"}).click();
+  assert.equal(await sql.inputValue(),applied);
+  await page.locator('#saveStatus[aria-label*="Only in this tab"]').waitFor({state:"hidden"});
+  const revised=applied+" LIMIT 1";
+  await sql.fill(revised);
+  await board.getByRole("button",{name:"Run preview"}).click();
+  await board.getByRole("button",{name:"Apply changes"}).click();
+  await page.locator('#saveStatus[aria-label*="Only in this tab"]').waitFor({state:"hidden"});
+  await page.click("#saveProject");
+  assert.ok(await dialog.locator(".pendingEdits").isHidden());
+  assert.ok((await dialog.locator(".projectReview pre").textContent()).includes(revised));
+});
+
+test("an abrupt close restores only the applied dataset and saved task from recovery",
+  {timeout:90000},async t=>{
+  const fresh=await session(t);
+  let page=await fresh();
+  await pendingForms(page);
+  await settings(page);
+  await notice(page);
+  await command(page,"Turn on recovery");
+  await command(page,"Choose new file");
+  for(const kind of ["file","browser"]) await page.locator("."+kind+"State",{hasText:"Saved"}).waitFor();
+  await notice(page);
+  await command(page,"Done");
+  savedForms(await page.evaluate(()=>disk.text));
+  savedForms(await committedCopy(page,"Check totals"));
+  await page.close({runBeforeUnload:false});
+
+  page=await fresh();
+  await page.click("#reviewCopies");
+  await command(page,"Review");
+  await command(page,"Open without preview");
+  await page.click("#saveProject");
+  savedForms(await page.locator(".projectReview pre").textContent());
+  assert.ok(await page.locator("#dialog .pendingEdits").isHidden());
+  assert.ok(await page.locator("#saveStatus").isHidden());
+});
 
 // Observe a committed write while still editing, before any pagehide handler.
 async function committedCopy(page,draft) {

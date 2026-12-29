@@ -224,7 +224,8 @@ export function taskDesign(host,job,sources,active,{pick,dirty,save,openSource,g
   const remove=task && job.tasks.length>1?()=>confirmDelete("task",task.name+" will be removed. Delete or disconnect dependent tasks first.",
     ()=>save({...job,tasks:job.tasks.filter(t=>t!==task)},job.tasks.find(t=>t!==task).id)):null;
   const form=taskForm({job,task,sources,save,openSource,remove,cancel:()=>pick(job.tasks[0].id)});
-  const note=hint("Save or cancel these changes before switching tasks or running the job.");
+  form.dataset.tabDraft="";
+  const note=hint("Only in this tab. Save the task to include these changes in your project, or cancel to discard them.");
   note.setAttribute("role","status");
   form.addEventListener("input",()=>{
     form.classList.add("wfDirty");

@@ -17,6 +17,11 @@ async function captureDatasets({page,open,shot}){
   await board.locator(".dvResult table").waitFor();
   assert.match(await board.locator(".dvStatus").innerText(),/21 rows/);
   await shot("report-dataset");
+  await page.click("#saveProject");
+  await dialog.locator(".pendingEdits").waitFor();
+  await shot("pending-edits",dialog);
+  await dialog.getByRole("button",{name:/Return to dataset/}).click();
+  assert.ok(await board.getByRole("button",{name:"Create dataset",exact:true}).isEnabled());
   await click(board,"Create dataset");
   await ready();
   const add=async(title,source,measure,group)=>{
