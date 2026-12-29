@@ -86,7 +86,7 @@
           <a href="images/gold.png" target="_blank" rel="noopener"><img src="images/gold.png" width="1360" height="850" loading="lazy" alt="Summarize results and confirmation that gold.summary is saved in this tab."></a>
           <figcaption>The Gold summary has one row. Look for 91 miles, five valid numbers, and zero invalid numbers.</figcaption>
         </figure>
-          <aside><strong>Save before closing.</strong> By default, views live in the current tab. <a href="#protect">Turn on recovery</a> before experimenting or use <a href="#share">Save → Entire workspace</a> to keep a file.</aside>
+          <aside><strong>Save before closing.</strong> By default, views live in the current tab. <a href="#protect">Turn on recovery</a> before experimenting or use <a href="#share">Save → Workspace and SQL drafts</a> to keep a file.</aside>
         </div>
       </section>
 
@@ -159,7 +159,7 @@
         <div class="step">
           <h3>Check next month’s numbers</h3>
           <p>Try <strong>Export HTML</strong> before refreshing. Only Overview starts selected. Choose the distance chart as the interactive filter and include <strong>Under 15 mi</strong>. Review both views, save the settings and download the HTML as in <a href="#share">chapter 3</a>.</p>
-          <p>Save the entire workspace. Reopen your saved project, reconnect the same folder and add <a href="#ride-files">rides-03.csv</a>. Choose <strong>Refresh → Apply refresh</strong>. Two repeated entries are excluded.</p>
+          <p>Save the workspace. Reopen your saved project, reconnect the same folder and add <a href="#ride-files">rides-03.csv</a>. Choose <strong>Refresh → Apply refresh</strong>. Two repeated entries are excluded.</p>
           <p>Inspect <strong>Rides</strong> again. Look for <strong>7 rows before dashboard filters</strong>. When you refresh files or a folder successfully, or save a change to a view, the next dashboard query rebuilds the table automatically. The project saves the SQL and leaves the rows out.</p>
           <figure>
             <a href="images/report-refresh.png" target="_blank" rel="noopener"><img src="images/report-refresh.png" width="1360" height="920" loading="lazy" alt="The refreshed Overview shows seven rides, 122 miles, and distance bars of 75 and 47 miles."></a>
@@ -193,7 +193,7 @@
             <a href="images/report-fields.png" target="_blank" rel="noopener"><img src="images/report-fields.png" width="1360" height="960" loading="lazy" alt="Date range mapping with Selected trips, Rainfall total and Trips by borough checked. All trips is unchecked."></a>
             <figcaption>Mapping sends the same selection to both datasets. Each counts its own rows, even if one has a missing day.</figcaption>
           </figure>
-          <p>Choose <strong>Brooklyn</strong> and <strong>Queens</strong> in the first control. Set the dates to <strong>March 2–4, 2026</strong> in the second. In each dialog, check <strong>Save as default in this project</strong> before <strong>Apply</strong>. Choose <strong>Done</strong> and save the entire workspace.</p>
+          <p>Choose <strong>Brooklyn</strong> and <strong>Queens</strong> in the first control. Set the dates to <strong>March 2–4, 2026</strong> in the second. In each dialog, check <strong>Save as default in this project</strong> before <strong>Apply</strong>. Choose <strong>Done</strong> and save the workspace.</p>
           <figure>
             <a href="images/report-mapped.png" target="_blank" rel="noopener"><img src="images/report-mapped.png" width="1360" height="960" loading="lazy" alt="Selected trips at 726, summed rainfall at 44 mm and a fixed All trips counter at 3,737."></a>
             <figcaption>Brooklyn has 507 trips and Queens has 219. Rainfall adds six borough-day readings. Select an applied filter to see its scope. Use × by Borough to include Manhattan while keeping the dates. Selected trips should rise to 1,401. Choose Reset to defaults for the original selection.</figcaption>
@@ -245,14 +245,23 @@
         <div class="step split">
           <div>
             <h3>Save the private project</h3>
-            <p>Choose <strong>Save</strong> in the workspace header. Select <strong>Entire workspace</strong>, check the saved export count, and choose <strong>Download project</strong>.</p>
+            <p>Choose <strong>Save</strong> in the workspace header. Select <strong>Workspace and SQL drafts</strong>, check the saved export count, and choose <strong>Download project</strong>.</p>
             <p>Keep the <code>.datavibes.json</code> file and your original inputs. The project remembers your <a href="#objects">workspace folders and saved queries</a>, notebooks, pipeline, dashboards and export choices. Names, filters and edits can reveal private information.</p>
             <p>After a refresh, <strong>Export HTML</strong> opens a fresh review. Recheck fixed filters such as a particular month. Download a new copy for your recipient.</p>
           </div>
           <figure>
-          <a href="images/project.png" target="_blank" rel="noopener"><img src="images/project.png" width="601" height="614" loading="lazy" alt="Save project dialog showing Entire workspace and one saved export."></a>
+          <a href="images/project.png" target="_blank" rel="noopener"><img src="images/project.png" width="601" height="614" loading="lazy" alt="Save project dialog showing Workspace and SQL drafts and one saved export."></a>
           <figcaption>Your count will include any dashboards you added. A previously shared HTML file stays a snapshot.</figcaption>
         </figure>
+        </div>
+        <div class="step">
+          <h3>Check for edits that stay in this tab</h3>
+          <p>In the <a href="#dashboard-data">Borough trips example</a>, pause after <strong>Run preview</strong> and choose <strong>Save</strong> before creating the dataset. <strong>Only in this tab</strong> lists pending edits, including drafts on other dashboards. Choose <strong>Return to dataset</strong> and then <strong>Create dataset</strong>. When changing an existing dataset, choose <strong>Apply changes</strong>.</p>
+          <figure>
+            <a href="images/pending-edits.png" target="_blank" rel="noopener"><img src="images/pending-edits.png" width="601" height="674" loading="lazy" alt="Save project lists an unapplied dataset and offers Return to dataset for Borough trips."></a>
+            <figcaption>SQL editor drafts travel with the workspace. A dataset preview stays in this tab until you apply it.</figcaption>
+          </figure>
+          <p>For an unfinished job task, choose <strong>Return to task</strong> and then <strong>Save task</strong> or <strong>Add task</strong>. Download again or wait for the next save. File autosave, recovery and remembered workspaces all use the same applied definitions.</p>
         </div>
         <div class="step">
           <h3>Try the full report offline</h3>
@@ -342,7 +351,7 @@
         <div class="step split">
           <div>
             <h3>Come back next month</h3>
-            <p>Save the entire workspace as <strong>Monthly rides</strong>. Choose <strong>Open project</strong> from <strong>Home</strong> or the <strong>Project</strong> menu. Select the saved file, choose <strong>Review project</strong>, and reconnect the folder once for its tables.</p>
+            <p>Save the workspace as <strong>Monthly rides</strong>. Choose <strong>Open project</strong> from <strong>Home</strong> or the <strong>Project</strong> menu. Select the saved file, choose <strong>Review project</strong>, and reconnect the folder once for its tables.</p>
             <p>Check the matched files and review the SQL. For your own trusted project, choose <strong>Open and run</strong>. Check the counts in <strong>Review folder changes</strong>, then choose <strong>Open project</strong> to return to <strong>Miles by route</strong>.</p>
             <p>Keep source files separate from your exports. To reuse a folder across visits in a supported browser, <a href="#connections">link your inputs</a>.</p>
           </div>
@@ -389,7 +398,7 @@
             <a href="images/cli-edit.png" target="_blank" rel="noopener"><img src="images/cli-edit.png" width="1360" height="850" loading="lazy" alt="Edited Gold query with the new distance rule and three short rides returned in the results grid."></a>
             <figcaption>Run previews your edit. The dashboard still uses the saved definition until you replace it.</figcaption>
           </figure>
-          <p>Choose <strong>Save as view → Replace view</strong>. The definition tab now matches the saved view. Choosing <strong>Edit definition</strong> again reuses that tab. Return to <strong>Dashboards</strong>. The three rides now total 36 miles before you apply any filters. Use <strong>Save → Entire workspace</strong> to keep a new copy.</p>
+          <p>Choose <strong>Save as view → Replace view</strong>. The definition tab now matches the saved view. Choosing <strong>Edit definition</strong> again reuses that tab. Return to <strong>Dashboards</strong>. The three rides now total 36 miles before you apply any filters. Use <strong>Save → Workspace and SQL drafts</strong> to keep a new copy.</p>
           <aside><strong>Rebuild from the terminal.</strong> A browser download leaves the project directory untouched. Make the same edit in <code>gold/ride_log.sql</code>. Update <code>checks/weekly.sql</code> and the check’s name in <code>datavibes.json</code> to reflect three rides and 36 miles. Run the build again with <code>--out short-rides.datavibes.json</code> to keep both versions.</aside>
         </div>
       </section>
@@ -662,6 +671,7 @@ WHERE dv_status = 'accepted' GROUP BY weekday</code></pre>
             <a href="images/jobs-design.png" target="_blank" rel="noopener"><img src="images/jobs-design.png" width="1440" height="990" loading="lazy" alt="The task graph branches after Filter distance. Its inspector shows saved SQL, dependencies, retry policy and delay."></a>
             <figcaption>Select a task to inspect its revision. After changing the saved SQL, review and accept the new revision in Tasks before running again. The job checks each source independently. The arrows show execution order. Use the arrow keys to move between tasks and Enter to inspect one.</figcaption>
           </figure>
+          <p>If you change a task, choose <strong>Save task</strong>. A <a href="#share">project save</a> can take you back to unfinished task edits, which stay in this tab until you save the task.</p>
           <p>With <strong>Run if</strong>, a task whose dependencies are all excluded stays excluded, even with <strong>All done</strong>. If it also depends on a successful task, both count toward <strong>All succeeded</strong>. These rules apply to older jobs too. <strong>Stop run</strong> cancels the job.</p>
           <p>Jobs check every row and column returned by a saved query or SQL cell. Your own <code>LIMIT</code> still applies. A later row can fail even when the editor preview looks right. Run history keeps the outcome without the result rows.</p>
           <p>Choose <strong>Run now</strong>, enter <code>5</code> and select <strong>Run job</strong>. Repeat with <code>10</code>, <code>15</code>, <code>20</code> and finally <code>ten</code>. Under <strong>Runs → Matrix</strong>, select the failed cell in the last column.</p>
@@ -767,7 +777,7 @@ ORDER BY ride_id</code></pre>
             <figcaption>Charts use the preview rows. For a larger dataset, group or aggregate in SQL before plotting. Only whole-cell runs save chart settings.</figcaption>
           </figure>
           <p>To move one notebook, use <strong>⋯ → Export notebook</strong> beside the name. Review SQL, Python and notes for private values first. In the same menu, <strong>Import notebook</strong> adds a new copy from an <code>.ipynb</code> file with SQL, Python and Markdown. Results, chart settings and parameter definitions stay out of this exchange. Nothing runs on import.</p>
-          <aside><strong>Keep your work.</strong> Choose <strong>Save → Entire workspace → Download project</strong> to retain charts and parameter definitions. A project can hold up to 12 notebooks. Reopen from <strong>Project</strong> and find your notebook by name in <a href="#objects">Workspace</a>. Results stay out of the file and cells wait for you to run them.</aside>
+          <aside><strong>Keep your work.</strong> Choose <strong>Save → Workspace and SQL drafts → Download project</strong> to retain charts and parameter definitions. A project can hold up to 12 notebooks. Reopen from <strong>Project</strong> and find your notebook by name in <a href="#objects">Workspace</a>. Results stay out of the file and cells wait for you to run them.</aside>
           <h3 id="native-python">Use your own Python with SQL</h3>
           <p>In a regular browser you can write and save Python. To run it, use a trusted checkout of datavibes with the app built, Node and a supported browser installed. Launch the local window from the checkout, replacing the path with the full path to your Python executable.</p>
           <pre><code>node cli/datavibes.cjs notebook --trust --python "PATH_TO_PYTHON"</code></pre>
@@ -786,7 +796,7 @@ print(f'{len(sql_rows)} rides · {total} miles')</code></pre>
             <figcaption>Python keeps variables between runs. The last SQL cell reads the table published by the previous Python cell.</figcaption>
           </figure>
           <p>Use <strong>Python · Ready</strong> to clear outputs, change the default language or restart. Restarting, stopping, switching notebooks or refreshing data clears the session. Use <strong>Run for Python</strong> again when inputs change. A normal SQL run leaves the previous Python variables alone. Accepting a new input clears the previous published table.</p>
-          <p>To keep the whole published table, choose <strong>Python · Ready → Download Parquet</strong>. Save your entire workspace before importing the file as Bronze. Importing your first file replaces the Cycling example.</p>
+          <p>To keep the whole published table, choose <strong>Python · Ready → Download Parquet</strong>. Save your workspace before importing the file as Bronze. Importing your first file replaces the Cycling example.</p>
         </div>
       </section>
       <section id="objects">
@@ -833,7 +843,7 @@ WHERE dv_status = 'accepted'</code></pre>
             <figcaption>Compare uses the last saved text of this query. The Weekly miles query, dashboard and Silver view are unchanged.</figcaption>
           </figure>
           <p>Choose <strong>Restore saved SQL</strong> and run again to get 91. This replaces the working text and clears its Undo history. Leave <strong>Short rides</strong> open for <a href="#resume">chapter 12</a>. To keep the shorter distance rule instead, close Compare and choose <strong>Save query</strong>. In Workspace, use <strong>⋯ → Move</strong> to file the copy under <strong>Monthly reviews</strong>.</p>
-          <aside><strong>Keep both versions.</strong> Choose <strong>This tab only → Entire workspace → Download project</strong> to include the saved SQL and working edits. Check Downloads before closing. <strong>Download requested</strong> cannot confirm that the browser wrote the file. If you see <strong>Download again</strong>, make another copy. Version history keeps saved definitions separately.</aside>
+          <aside><strong>Keep both versions.</strong> Choose <strong>This tab only → Workspace and SQL drafts → Download project</strong> to include the saved SQL and working edits. Check Downloads before closing. <strong>Download requested</strong> cannot confirm that the browser wrote the file. If you see <strong>Download again</strong>, make another copy. Version history keeps saved definitions separately.</aside>
           <p>For automatic updates, open <strong>Save → Autosave and recovery</strong>. Wait for <strong>File saved</strong> or <strong>Recovery saved</strong> before closing. <strong>Browser saved</strong> refers to a remembered workspace. If a destination says <strong>paused</strong>, select the status to see why. Another destination can still be up to date.</p>
         </div>
         <div class="step">
@@ -1012,7 +1022,7 @@ SELECT count(*) AS rides FROM silver.rides WHERE dv_status = 'accepted';</code><
           <p><strong>Copy selection</strong> copies the rectangle. <strong>CSV</strong> downloads the filtered preview. <strong>Parquet</strong> reruns the full statement, including all five rides. Select a condition to edit it or × to remove it. Add another to require both. Use <strong>Is null</strong> for missing values and <strong>=</strong> for exact text like <code>NULL</code>. Try the same filters in a <a href="#notebook">notebook</a> result.</p>
           <aside><strong>How long do previews last?</strong> Up to three inactive query tabs share a limit of 60,000 cells and 2 million characters in memory. The oldest preview goes first. Closing a tab clears its preview. Refreshing data, replacing the engine or opening another workspace clears them all. Choose <strong>Run</strong> to get fresh results.</aside>
           <p>To reuse a parameter-free read over saved tables, choose <strong>Session view</strong> and name it. Query <code>session.my_result</code> until you stop or replace the engine.</p>
-          <aside><strong>Keep the query for next week.</strong> <a href="#share">Save the entire workspace</a> to keep the SQL and parameter types. Enter fresh values when you return. History keeps up to 100 runs in this session, including <a href="#notebook">notebook</a> SQL cells. <strong>Clear history</strong> removes the list and leaves your saved work intact.</aside>
+          <aside><strong>Keep the query for next week.</strong> <a href="#share">Save the workspace</a> to keep the SQL and parameter types. Enter fresh values when you return. History keeps up to 100 runs in this session, including <a href="#notebook">notebook</a> SQL cells. <strong>Clear history</strong> removes the list and leaves your saved work intact.</aside>
         </div>
         <div class="step">
           <h3>Keep a chart with a saved query</h3>
@@ -1031,7 +1041,7 @@ ORDER BY ride_id</code></pre>
             <figcaption>Bar and Line use up to 200 preview rows. Charts for selected SQL and multi-statement results last only in this session. A saved single query can keep its chart settings in the project.</figcaption>
           </figure>
           <ol start="3">
-            <li>Switch to <strong>Table</strong>. Saturday’s ride was 10 miles, bringing the total to 78. Choose <strong>Save → Entire workspace → Download project</strong>.</li>
+            <li>Switch to <strong>Table</strong>. Saturday’s ride was 10 miles, bringing the total to 78. Choose <strong>Save → Workspace and SQL drafts → Download project</strong>.</li>
             <li>In a fresh tab, choose <strong>Project → Open project</strong>. Select the file, then <strong>Review project → Open without preview</strong>. Run <strong>Weekly progress</strong> again.</li>
           </ol>
           <figure>
@@ -1166,7 +1176,7 @@ ORDER BY ride_id</code></pre>
             <figcaption>Each Silver row represents one sale after grouping the refunds. That makes $18 divided by two sales a $9 average. With several rows per order, an average of line amounts answers a different question.</figcaption>
           </figure>
           <p>Both invalid counts should be zero. Missing or unreadable numbers are excluded from the calculation and included in that measure’s invalid count. Choose <strong>Save Gold</strong>.</p>
-          <p><a href="#share">Save the entire workspace</a> to keep the join settings and both views for your next refresh.</p>
+          <p><a href="#share">Save the workspace</a> to keep the join settings and both views for your next refresh.</p>
         </div>
         <div class="step" id="pipeline-branches">
           <h3>Build two reports from one Silver view</h3>
@@ -1212,7 +1222,7 @@ ORDER BY ride_id</code></pre>
             <figcaption>The refund file has four rows. The join returns six sales lines, including two with no matching refund.</figcaption>
           </figure>
           <p>Try changing the shared filter. Select <strong>sales_lines</strong>, raise the minimum cost to <code>10</code> and run. Choose <strong>Update silver.sales_lines → Update view</strong> to apply it to both reports. Select <strong>lines_by_store</strong>. East now has two lines and West still has one. To keep the original reports intact, save under a new name instead.</p>
-          <p>Choose <strong>SQL</strong> to edit a step directly. Handwritten SQL pauses the visual controls. Run to verify its actual inputs. Only confirmed links appear for custom queries. <strong>Use controls</strong> keeps the edited SQL as a draft in SQL editor. Save the entire workspace when you finish.</p>
+          <p>Choose <strong>SQL</strong> to edit a step directly. Handwritten SQL pauses the visual controls. Run to verify its actual inputs. Only confirmed links appear for custom queries. <strong>Use controls</strong> keeps the edited SQL as a draft in SQL editor. Save the workspace when you finish.</p>
           <h3>Find a previous path</h3>
           <p>Open <strong>Project → Other pipelines</strong>. Choose a path to continue editing it. Each entry includes the first table and the step where you left off.</p>
           <p>If you need to clear an unused path, choose <strong>Remove path</strong> and select it by name. The active path stays open. You can keep up to 100 other paths. For this exercise, choose <strong>Cancel</strong> to keep both reports editable.</p>

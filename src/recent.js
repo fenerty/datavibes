@@ -69,8 +69,8 @@ export function recentWorkspaces(state,{objects,saving,form,snapshot,install}) {
     const connections=connectionSettings(state.project,current?.linked());
     options.append(tabs,startup);
     if (!state.project.demo && state.project.sources.length) options.append(connections.box);
-    modal(current?"Workspace preferences":"Remember workspace",field("Workspace name",name),options,
-      node("p","Keep a continuously updated copy in this browser, including SQL, notes and edits. Anyone using this profile or pages on this origin can access it. No source rows or results are copied."),
+    modal(current?"Workspace preferences":"Remember workspace",...saving.pendingNotice(),field("Workspace name",name),options,
+      node("p","Keep a continuously updated copy in this browser, including SQL drafts, notes and applied changes. Anyone using this profile or pages on this origin can access it. No source rows or results are copied."),
       node("p","Use Save for a portable backup. File autosave stays separate. Home lets you forget a workspace."));
     const signal=dialogSignal();
     if (current?.status.error) problem(Error(current.status.error+" Download your edits before opening a newer copy from Home."));
@@ -127,7 +127,7 @@ export function recentWorkspaces(state,{objects,saving,form,snapshot,install}) {
 
   function switchTo(meta) {
     if (currentEntry(meta)) {dismiss();return;}
-    modal("Open workspace?",node("h3",meta.name,"projectName"),
+    modal("Open workspace?",...saving.pendingNotice(),node("h3",meta.name,"projectName"),
       node("p","This replaces the current session after validation. Save any changes you need first. File autosave and recovery stop for the current project."));
     action("Back",()=>home());
     action("Open workspace",()=>open(meta),"accent");

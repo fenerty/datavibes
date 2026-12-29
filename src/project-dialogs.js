@@ -36,7 +36,7 @@ function inventory(spec) {
   if (spec.jobs) info.append(note("Review job history and SQL checks before sharing. Checks run only when you choose Run now in Jobs."));
   if (spec.annotations) info.append(note("Descriptions, tags, and expectations are plain text. Review them before sharing."));
   if (hasPython(w)) info.append(note("Notebook Python is saved as plain text. Review it before sharing. Variables, results and approval stay out of the project."));
-  if (w?.organizer) info.append(note("Folder names, saved queries and unfinished edits are plain text. Opening the project never runs saved queries or notebook cells."));
+  if (w?.organizer) info.append(note("Folder names, saved queries and SQL drafts are plain text. Opening the project never runs saved queries or notebook cells."));
   else if (w?.notebook) info.append(note("Notebook SQL and notes are plain text. Opening the project never runs its cells."));
   if (w) {
     const step=w.pipeline?.steps[w.pipeline.index];
@@ -69,12 +69,12 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
     const opener=document.activeElement;
     const name=textbox(state.project.name || (state.project.demo?"Cycling":"Workspace"));
     name.maxLength=80;
-    const kind=select([["workspace","Entire workspace"],["recipe",state.project.annotations?.length?"Views, schemas, and catalog annotations":"Saved views and schemas only"]]);
+    const kind=select([["workspace","Workspace and SQL drafts"],["recipe",state.project.annotations?.length?"Views, schemas, and catalog annotations":"Saved views and schemas only"]]);
     const content=node("div");
     const settings=button("Autosave and recovery",()=> {
       try { saving.settings(projectName(name.value)); } catch (e) { problem(e); }
     },"savingLink");
-    modal("Save project",field("Project name",name),field("Include",kind),content,settings);
+    modal("Save project",...saving.pendingNotice(),field("Project name",name),field("Include",kind),content,settings);
     function build() {
       return projectDocument({...state.project,name:projectName(name.value)},state.catalog,
         kind.value==="workspace"?snapshot():null);
@@ -105,7 +105,7 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
             "Includes filename patterns and matching rules. Reconnect the folder once on open. Any separate files still need individual selection.":spec.inputs.length?
             "Keep your files separately. Reconnect them or choose new exports next time.":"You can reopen this project without source files."),
           note(spec.workspace?
-            "This plain-text file includes pipelines, dashboard layouts, original and edited SQL, and drafts. Names, filters, and edits may reveal private information. Source files, results, and temporary selections are excluded.":
+            "This plain-text file includes pipelines, dashboard layouts, saved tasks and SQL editor drafts. Names, filters, and edits may reveal private information. Source files, results, and temporary selections are excluded.":
             "Includes table names, column types, and view SQL in plain text. Excludes workspace folders, saved queries, notebooks, dashboards, controls, drafts, source files, and results."),
           review(json));
         $("error").hidden=true;
@@ -166,7 +166,7 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
       }
     }
     const label=spec.name || "Saved definitions";
-    modal("Review project",node("h3",label,"projectName"),inventory(spec),mapping,
+    modal("Review project",...saving.pendingNotice(),node("h3",label,"projectName"),inventory(spec),mapping,
       note(spec.sample?"Uses the built-in cycling files. Opening replaces this session.":
         "Opening replaces this session after the inputs and views pass validation."),
       note("Review the SQL first. Saved views and generated previews can run on open. Select Run yourself for unfinished drafts."),
@@ -251,7 +251,7 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
 
   function project() {
     modal("Project",node("h3",state.project.name || (state.project.demo?"Cycling example":"Local workspace"),"projectName"),
-      note(saving.description()));
+      note(saving.description()),...saving.pendingNotice());
     const menu=node("div",null,"menu");
     if (!(window.localJobs || window.localNotebook)) menu.append(button("Home",home),button(saving.remembered?"Workspace preferences":"Remember workspace",remember));
     menu.append(button("Save project",saveProject),button("Open project",openProject),
@@ -261,10 +261,10 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
       ...(state.project.folder?[button("Refresh folder",()=>folder(true))]:[]),
       ...(!state.project.demo && state.project.sources.some(s=>!s.pattern)?[button("Refresh files",replaceFiles)]:[]),
       button("Load cycling example",()=>{
-        modal("Replace this session?",note("This clears the current workspace, including folders, saved queries, notebooks, dashboards and drafts."));
+        modal("Replace this session?",...saving.pendingNotice(),note("This clears the current workspace, including folders, saved queries, notebooks, dashboards and drafts."));
         action("Load example",()=>install(examples(),{replace:true}),"accent");
       }),button("Clear workspace",()=>{
-        modal("Clear workspace?",note((window.localJobs || window.localNotebook)?"Remove the current workspace and stop file autosave. Your saved files remain available.":"Remove the current workspace and all unsaved changes from this tab. Source files and project files stay on disk. Clear stops automatic saving. Forget remembered workspaces in Home and delete recovery copies separately."));
+        modal("Clear workspace?",...saving.pendingNotice(),note((window.localJobs || window.localNotebook)?"Remove the current workspace and stop file autosave. Your saved files remain available.":"Remove the current workspace and all unsaved changes from this tab. Source files and project files stay on disk. Clear stops automatic saving. Forget remembered workspaces in Home and delete recovery copies separately."));
         action("Clear workspace",()=>{dismiss();reset();},"accent");
       }));
     $("content").append(menu);

@@ -32,11 +32,12 @@ function iconButton(name,fn,path,cls="") {
   return b;
 }
 
-export function dashboards(state,{table:catalogTable,install,runBatch,show:enter,updateTabs,queryBatch,openQuery,openQuality,stop,startPipeline,saveProject,snapshot,changed,destination,checkpoint,beforeDelete,openVersions}) {
+export function dashboards(state,{table:catalogTable,install,runBatch,show:enter,updateTabs,queryBatch,openQuery,openQuality,stop,startPipeline,saveProject,snapshot,changed,draftChanged,destination,checkpoint,beforeDelete,openVersions}) {
   const root=$("dashboard"),head=$("dashHead"),filters=$("dashFilters"),canvas=$("dashGrid");
   const status=$("dashStatus"),panel=$("dashInspector");
   const plots=plotArea();
   const dataPane=node("div",null,"dvData");
+  dataPane.dataset.tabDraft="";
   dataPane.hidden=true;
   root.append(dataPane);
   function closeData(){
@@ -126,6 +127,7 @@ export function dashboards(state,{table:catalogTable,install,runBatch,show:enter
     dragged=undefined;
     canvas.style.minHeight="";
     results=[];
+    loaded=false;
     editing=false;
     root.hidden=true;
     head.inert=$("dashBody").inert=false;
@@ -199,7 +201,8 @@ export function dashboards(state,{table:catalogTable,install,runBatch,show:enter
     },async()=>{
       if (!await beforeDelete("Dashboard",board())) return;
       dismiss();
-      items.splice(active,1);
+      const [removed]=items.splice(active,1);
+      if(hasDatasetDraft(removed)) draftChanged();
       if (items.length) return choose(Math.min(active,items.length-1));
       restore();
       show();
@@ -236,6 +239,60 @@ export function dashboards(state,{table:catalogTable,install,runBatch,show:enter
     } else delete current.exportSettings;
     renderHeader();
   }
+  function canLeaveFilters(){
+    if(!pending) return true;
+    modal("Pending dashboard filters",info("Apply or cancel the filter changes on "+board().name+" before switching editors."));
+    action("Return to filters",()=>{dismiss();filters.querySelector(".dvApply button")?.focus();},"accent");
+    return false;
+  }
+
+  function openDraft(target){
+    const active=state.boards?.items.indexOf(target) ?? -1;
+    if(active<0 || !hasDatasetDraft(target) || !canLeaveFilters()) return;
+    // Keep a preview and its Apply action when returning to the same form.
+    // A hidden or different board has no fresh canvas. Defer its queries
+    // until the user chooses Canvas, Done or applies a dataset.
+    if(target!==board() || root.hidden || (dataPane.hidden && !loaded)){
+      leave();
+      if(target!==board()){
+        state.boards.active=active;
+        values=defaults(target);
+        selected=0;
+      }
+      editing=true;
+      enter(true);
+      status.hidden=true;
+    }else if(!editing){
+      editing=true;
+      redraw();
+    }
+    openData();
+    dataPane.querySelector("textarea")?.focus();
+  }
+
+  function openData(){
+    const current=board();
+    if(!dataPane.hidden) return;
+    dataPane.hidden=false;
+    $("dashBody").hidden=true;
+    renderHeader();
+    editDatasets(dataPane,current,state.catalog,{runBatch,stop,draftChanged,preferred:current.widgets[selected]?.source,apply(datasets,resetExport){
+      const next={...current,datasets};
+      if(resetExport) delete next.exportSettings;
+      if(!datasets.length) delete next.datasets;
+      validateBoards({active:0,items:[next]},state.catalog);
+      const workspace=snapshot(),items=state.boards.items.map(b=>b===current?next:b);
+      const {jobs}=state.project;
+      const candidate=recipe({...state.project,jobs:jobs && {...jobs,runs:[]}},state.catalog,
+        {...workspace,boards:{...state.boards,items}});
+      if(new Blob([JSON.stringify(candidate,null,2)]).size>maxProjectBytes)
+        throw Error("The project would exceed 2 MB. Shorten the dataset SQL or other drafts.");
+      if(resetExport) delete current.exportSettings;
+      if(datasets.length) current.datasets=datasets;else delete current.datasets;
+      closeData();changed(true);refresh();
+    }});
+  }
+
   function renderHeader() {
     updateTabs();
     const current=board();
@@ -247,38 +304,22 @@ export function dashboards(state,{table:catalogTable,install,runBatch,show:enter
     const mode=node("div",null,"dvMode");
     const canvasTab=button("Canvas",()=>{
       if(dataPane.hidden) return;
-      closeData();renderHeader();
+      closeData();
+      if(!loaded) return refresh();
+      renderHeader();
       head.querySelector(".dvMode button").focus();
     });
-    const dataTab=button("Data",()=>{
-      if(!dataPane.hidden) return;
-      dataPane.hidden=false;
-      $("dashBody").hidden=true;
-      renderHeader();
-      editDatasets(dataPane,current,state.catalog,{runBatch,stop,preferred:current.widgets[selected]?.source,apply(datasets,resetExport){
-        const next={...current,datasets};
-        if(resetExport) delete next.exportSettings;
-        if(!datasets.length) delete next.datasets;
-        validateBoards({active:0,items:[next]},state.catalog);
-        const workspace=snapshot(),items=state.boards.items.map(b=>b===current?next:b);
-        const {jobs}=state.project;
-        const candidate=recipe({...state.project,jobs:jobs && {...jobs,runs:[]}},state.catalog,
-          {...workspace,boards:{...state.boards,items}});
-        if(new Blob([JSON.stringify(candidate,null,2)]).size>maxProjectBytes)
-          throw Error("The project would exceed 2 MB. Shorten the dataset SQL or other drafts.");
-        if(resetExport) delete current.exportSettings;
-        if(datasets.length) current.datasets=datasets;else delete current.datasets;
-        closeData();changed();refresh();
-      }});
-    });
+    const dataTab=button("Data",openData);
     canvasTab.setAttribute("aria-pressed",String(dataPane.hidden));
     dataTab.setAttribute("aria-pressed",String(!dataPane.hidden));
     mode.append(canvasTab,dataTab);
     const tools=node("div",null,"dashRow dashTools");
     const toggle=button(editing?"Done":"Edit",()=>{
+      const deferred=!dataPane.hidden && !loaded;
       closeData();
       editing=!editing;
       if(!editing) checkpoint("Edited "+current.name);
+      if(deferred) return refresh();
       renderHeader();
       redraw();
       $("dashEdit").focus({preventScroll:true});
@@ -796,5 +837,5 @@ export function dashboards(state,{table:catalogTable,install,runBatch,show:enter
     }
     return refresh();
   }
-  return {open,create,restore,show,leave,card,reveal,receiveChart};
+  return {open,openDraft,canLeaveFilters,create,restore,show,leave,card,reveal,receiveChart};
 }

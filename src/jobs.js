@@ -116,7 +116,7 @@ function help() {
   action("Done",dismiss,"accent");
 }
 
-export function createJobs(state,{local,openSource,snapshot,identity,runBatch,run,load,openQuery,openQuality,choose,stop,taskInputs,install,changed}) {
+export function createJobs(state,{local,openSource,snapshot,identity,runBatch,run,load,openQuery,openQuality,choose,stop,taskInputs,install,changed,draftChanged}) {
   const body=$("jobsBody");
   let selected,selectedTask,newest,filter="",result="",locked=false;
   let start,controls,list,details,graph=false;
@@ -173,6 +173,7 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
     filter=result="";
     body.replaceChildren();
     start=controls=list=details=null;
+    draftChanged();
   }
 
   function busy(active) {
@@ -463,7 +464,8 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
   }
 
   function show(replaceTask=false) {
-    if(!replaceTask && hasEdits()) return;
+    const discarding=hasEdits();
+    if(!replaceTask && discarding) return;
     const focused=document.activeElement?.id;
     const latest=history()[0]?.id;
     const justRan=!!newest && latest!==newest && history()[0]?.trigger==="Workspace";
@@ -515,6 +517,7 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
     details=node("section",null,"jobDetails");
     nav.hidden=!job && !local;
     body.replaceChildren(top,nav,...(job?[]:[local?.note || note]),list,details);
+    if(discarding) draftChanged();
     list.hidden=!!(job || local) && tasksMode;
     if(local && tasksMode) local.design(details);
     else if(job && tasksMode){
@@ -522,6 +525,7 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
       flow.sources().then(sources=>{
         if(here===details) taskDesign(here,job,sources,activeTask,{
           dirty(){
+            draftChanged();
             start.disabled=true;
             title.querySelector("select").disabled=true;
             for(const el of body.querySelectorAll(".jobHead button:not(#runNow), .wfNav button")) el.disabled=true;
@@ -533,5 +537,10 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
     if (focused===start.id || focused===open.id) $(focused).focus({preventScroll:true});
     else if (justRan) list.querySelector("[aria-current]")?.focus({preventScroll:true});
   }
-  return {show,busy,reset,resetEvidence:flow.reset,openRun,openWorkflow:(id,task)=>{if(!hasEdits()) switchJob(id,true,task);}};
+  function focusDraft(){
+    const input=details?.querySelector(".wfDirty input");
+    input?.focus();
+    input?.scrollIntoView({block:"center"});
+  }
+  return {show,busy,reset,hasEdits,focusDraft,resetEvidence:flow.reset,openRun,openWorkflow:(id,task)=>{if(!hasEdits()) switchJob(id,true,task);}};
 }

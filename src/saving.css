@@ -3,6 +3,11 @@
 #saveStatus:hover {background:var(--wash)}
 #saveStatus::before {content:"";width:8px;height:8px;background:var(--teal);border-radius:50%}
 #saveStatus.saveError::before {background:currentColor;border-radius:1px;transform:rotate(45deg)}
+#saveStatus.hasDrafts:not(.saveError)::before {content:"!";background:var(--bronze);color:var(--surface);width:15px;height:15px;text-align:center;font:700 12px/15px var(--ui)}
+#content .pendingEdits {padding:10px 12px;border:1px solid var(--rule);border-left:3px solid var(--bronze);background:var(--fog);border-radius:5px;margin-bottom:12px}
+#content .pendingEdits p {margin:4px 0 6px}
+#content .pendingEdits button {display:block;text-align:left;white-space:normal;overflow-wrap:anywhere;max-width:100%;min-height:28px;padding:4px 0;border:0;color:var(--blue);background:none}
+#content .pendingEdits button:hover {text-decoration:underline}
 .saveError,.removeCopy {color:var(--rust)}
 #recoveryOffer {display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:6px 10px 6px 14px;
   margin-bottom:8px;border:1px solid color-mix(in srgb,var(--blue) 26%,var(--surface));border-radius:6px;

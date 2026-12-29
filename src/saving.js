@@ -11,13 +11,30 @@ const label = "Autosave and recovery";
 const issue = target=>target?.status.error || (target?.status.invalid ?
   "Check the current settings and the 2 MB project limit. Saving resumes after a valid edit." : "");
 
-export function createSaving(state,snapshot,review) {
+export function createSaving(state,snapshot,review,pendingEditors) {
   let disk,local,details,remembered,requested,edited=false;
   const lastDownload=()=>requested?"Workspace download requested at "+time(requested)+". Check Downloads. Later edits need a new copy.":"";
   let generation=0;
   const name = ()=>state.project.name || (state.project.demo?"Cycling":state.project.sources[0]?.name || "Workspace");
   const capture = (title=name())=>projectDocument({...state.project,name:title},state.catalog,snapshot()).json;
   const active = ()=>!!(disk || local || remembered);
+
+  let pendingCount=0;
+  function pendingNotice(){
+    const edits=pendingEditors();
+    if (!edits.length) return [];
+    const section=node("section",null,"pendingEdits");
+    section.append(node("strong","Only in this tab"),
+      node("p","Downloads, autosave and browser copies exclude these edits. Return to each editor and save or apply your changes before closing."));
+    for (const {label,open} of edits) {
+      section.append(button(label,()=>{dismiss();open();}));
+    }
+    return [section];
+  }
+
+  function draftChanged(){
+    if (pendingCount!==pendingEditors().length) update();
+  }
 
   function description() {
     if (!active() && (window.localJobs || window.localNotebook)) return "Save edits to a file before closing this temporary window.";
@@ -38,12 +55,16 @@ export function createSaving(state,snapshot,review) {
     const error=issue(local) || issue(disk) || issue(remembered);
     const busy=[disk,local,remembered].some(t=>t?.status.busy || t?.status.queued);
     const status=$("saveStatus");
-    status.hidden=!active();
-    const text=error?"Save paused":busy?"Saving…":disk?"Autosave on":local?"Recovery on":"Remembered";
+    pendingCount=pendingEditors().length;
+    status.hidden=!active() && !pendingCount;
+    const text=error?"Save paused":pendingCount?"Review edits":busy?"Saving…":disk?"Autosave on":local?"Recovery on":"Remembered";
     status.firstElementChild.textContent=text;
     status.classList.toggle("saveError",!!error);
-    status.setAttribute("aria-label",(remembered && !disk && !local?"Workspace preferences":label)+" · "+text);
-    status.title=error || description();
+    status.classList.toggle("hasDrafts",!!pendingCount);
+    const actionLabel=pendingCount && !active()?"Save project":remembered && !disk && !local?"Workspace preferences":label;
+    const warning=pendingCount?"Only in this tab · "+pendingCount+(pendingCount===1?" unsaved draft":" unsaved drafts"):"";
+    status.setAttribute("aria-label",actionLabel+" · "+(warning || text)+(warning && error?" · Save paused":""));
+    status.title=warning?warning+". "+(error || "Review edits excluded from your project."):(error || description());
     const footer=$("localStatus");
     const lines=[],destinations=[];
     for (const [target,title] of [[disk,"File"],[local,"Recovery"],[remembered,"Workspace"]]) {
@@ -60,8 +81,8 @@ export function createSaving(state,snapshot,review) {
     const manual=requested?(edited?"Download again":"Download requested"):"This tab only";
     query.lastElementChild.replaceChildren(...(destinations.length?destinations:[manual]));
     query.title=active()?status.getAttribute("aria-label")+". "+lines.join(" · "):
-      "Save project · "+(lastDownload() || "Download the entire workspace to keep these edits after closing.");
-    const message=lines.join(" · ") || "Local session · Save your work before closing";
+      "Save project · "+(lastDownload() || "Download the workspace to keep SQL editor drafts after closing.");
+    const message=[warning,...lines].filter(Boolean).join(" · ") || "Local session · Save your work before closing";
     if (footer.textContent!==message) footer.textContent=message;
     sessionLabel();
     footer.classList.toggle("saveError",!!error);
@@ -73,6 +94,7 @@ export function createSaving(state,snapshot,review) {
       edited=true;
       update();
     }
+    if (pendingCount) draftChanged();
     remembered?.schedule(editing===true);
     disk?.schedule(editing===true);
     local?.schedule(editing===true);
@@ -130,7 +152,7 @@ export function createSaving(state,snapshot,review) {
       if (!target || signal.aborted) return;
       if (!target.existing) return activateFile(target,title);
       modal("Replace project file?",node("h3",target.name,"projectName"),
-        node("p","This replaces the selected project with the entire current workspace, including saved queries, drafts and notebooks. It will keep updating as you work."));
+        ...pendingNotice(),node("p","This replaces the selected project with your workspace, including SQL drafts, notebooks and applied changes. It will keep updating as you work."));
       action("Cancel",()=>settings(title));
       action("Replace and autosave",()=>activateFile(target,title),"accent");
     } catch (e) {
@@ -214,10 +236,10 @@ export function createSaving(state,snapshot,review) {
         button("Workspace preferences",()=>remembered.settings())
       ]);
     const privacy=((window.localJobs || window.localNotebook)?"File autosave stores":remembered?"These options store":"Both options store")+
-      " the entire workspace in plain text, including folder names, saved queries, drafts, notebooks and filters. Results stay out. Reconnect source files when reopening."+
+      " folder names, SQL drafts, notebooks, filters and applied changes in plain text. Results stay out. Reconnect source files when reopening."+
       ((window.localJobs || window.localNotebook)?"":" Other pages on this site can access browser copies.");
     details.append(node("p",privacy,"savingPrivacy"));
-    modal(label,details);
+    modal(label,...pendingNotice(),details);
     renderStatus();
     action("Done",dismiss,"accent");
   }
@@ -287,21 +309,21 @@ export function createSaving(state,snapshot,review) {
     } catch { /* Unavailable storage is only relevant when recovery is requested. */ }
   }
 
-  $("saveStatus").onclick=()=>remembered && !disk && !local?remembered.settings():settings();
+  $("saveStatus").onclick=()=>!active()?$("saveProject").click():remembered && !disk && !local?remembered.settings():settings();
   $("reviewCopies").onclick=copies;
   $("dismissOffer").onclick=()=>{ $("recoveryOffer").hidden=true; };
   // The full project model owns persisted state, not individual form fields.
   // Keep temporary edits inside dialogs out of the checkpoint stream.
   for (const event of ["input","change","click","drop","toggle","keydown"]) {
     document.addEventListener(event,e=>{
-      if ((!active() && !requested) || e.target.closest?.("dialog")) return;
+      if ((!active() && !requested) || e.target.closest?.("dialog,[data-tab-draft]")) return;
       if (event==="keydown" && !["Enter"," "].includes(e.key)) return;
       changed(event==="input" && e.target.matches("textarea,#notebookName"));
     },true);
   }
   $("dialog").addEventListener("close",changed);
   document.addEventListener("visibilitychange",()=>{if (document.hidden) flush();});
-  return {sessionLabel,changed,disconnect,settings,copies,description,discover,protect,importNotice,
+  return {sessionLabel,pendingNotice,draftChanged,changed,disconnect,settings,copies,description,discover,protect,importNotice,
     downloadRequested(){requested=Date.now();edited=false;update();},
     get lastDownload(){return lastDownload();},
     get remembered(){return remembered;},
