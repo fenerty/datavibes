@@ -1,9 +1,9 @@
+import {isRelationName} from "./schemas.js";
 import {readWorkflows} from "./workflow-model.js";
 // Shared, declarative records. History never supplies commands or SQL.
 const maxRuns=25, maxTasks=200, maxDependencies=32;
 export const maxHistoryBytes=500000;
 const size=value=>new TextEncoder().encode(JSON.stringify(value)).length;
-const tableKey=/^(?:bronze|silver|gold)\.[a-z_][a-z0-9_]{0,62}$/;
 const taskKinds=["sql","dbt","python","nativeTest","query","notebook","check","test","dashboard","quality"];
 
 function requireValue(value) {
@@ -22,7 +22,7 @@ function count(value) {
   return value;
 }
 function table(key) {
-  requireValue(typeof key==="string" && tableKey.test(key));
+  requireValue(isRelationName(key));
   return key;
 }
 function identifier(value){

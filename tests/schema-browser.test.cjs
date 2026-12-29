@@ -1,0 +1,143 @@
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const path=require("node:path");
+const fs=require("node:fs");
+const {pathToFileURL}=require("node:url");
+const {launch}=require("../cli/runner.cjs");
+
+async function setup(t,viewport={width:1360,height:850}) {
+  const browser=await launch(),issues=[];
+  t.after(async()=>{await browser.close();assert.deepEqual(issues,[]);});
+  const page=await browser.newPage({offline:true,serviceWorkers:"block",viewport});
+  page.setDefaultTimeout(18000);
+  page.on("pageerror",e=>issues.push(e.message));
+  page.on("request",r=>{if (/^https?:/.test(r.url())) issues.push(r.url());});
+  await page.goto(pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href);
+  await page.locator("#lesson").waitFor();
+  const dialog=page.locator("#dialog");
+  const command=name=>dialog.getByRole("button",{name,exact:true}).click();
+  const closed=()=>dialog.waitFor({state:"hidden"});
+  async function save(){
+    await page.click("#saveProject");
+    const [file]=await Promise.all([page.waitForEvent("download"),command("Download project")]);
+    await closed();
+    return JSON.parse(fs.readFileSync(await file.path(),"utf8"));
+  }
+  async function open(spec){
+    await page.click("#project");
+    await command("Open project");
+    await dialog.locator('input[type=file]').setInputFiles({
+      name:"sales.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(spec))});
+    await command("Review project");
+    await command("Open and run");
+    await closed();
+  }
+  return {page,dialog,command,open,save,closed};
+}
+
+test("create schemas without retiring output, save a named view and reopen its definition",
+  {timeout:90000},async t=>{
+  const {page,dialog,command,open,save,closed}=await setup(t);
+  const name=dialog.getByLabel("Schema name"),schema=dialog.getByRole("combobox",{name:"Schema",exact:true});
+  const input=dialog.getByLabel("View name");
+  const sql=await page.inputValue("#sql");
+  await page.fill("#find","missing_field");
+  assert.equal(await page.locator("#tree").innerText(),"No matches");
+  await page.locator("#createSchema").press("Enter");
+  await name.fill("session");
+  await command("Create");
+  assert.match(await dialog.getByRole("alert").innerText(),/reserved/i);
+  assert.equal(await name.inputValue(),"session");
+  await name.fill("GOLD");
+  await name.press("Enter");
+  assert.match(await dialog.getByRole("alert").innerText(),/already exists/);
+  await name.fill(" Select ");
+  await name.press("Enter");
+  await closed();
+  assert.equal(await page.inputValue("#find"),"");
+  await page.locator('[data-schema="select"] summary:focus').waitFor();
+  assert.ok(await page.locator('[data-schema="select"] .layerHint').isVisible());
+  assert.equal(await page.inputValue("#sql"),sql);
+  assert.deepEqual(await page.locator("#results tbody td:last-child").allTextContents(),["104","91","78"]);
+
+  await page.fill("#sql","SELECT 77 AS amount");
+  await page.click("#saveView");
+  await schema.selectOption("bronze");
+  await input.fill("rides_a");
+  assert.ok(await dialog.getByRole("button",{name:"Save view",exact:true}).isDisabled());
+  assert.match(await dialog.innerText(),/table named bronze\.rides_a/);
+  await schema.selectOption("select");
+  await input.fill("order");
+  await command("Save view");
+  await closed();
+  await page.locator("#results td").filter({hasText:"77"}).waitFor();
+  assert.match(await page.inputValue("#sql"),/"select"\."order"/);
+  const tree=page.locator('[data-schema="select"]');
+  await tree.getByRole("button",{name:"order",exact:true}).click();
+  await page.getByRole("button",{name:"Edit definition",exact:true}).click();
+  await page.fill("#sql","SELECT 88 AS amount");
+  await page.click("#saveView");
+  assert.equal(await schema.inputValue(),"select");
+  assert.equal(await input.inputValue(),"order");
+  await command("Replace view");
+  await closed();
+  await page.locator("#results td").filter({hasText:"88"}).waitFor();
+  const project=await save();
+  assert.equal(project.version,23);
+  assert.equal(project.views.find(v=>v.layer==="select").sql,"SELECT 88 AS amount");
+  await open(project);
+  assert.equal(await tree.locator("button").getAttribute("title"),"View · select.order");
+});
+
+test("an empty schema fits a narrow Catalog and survives a project round trip",async t=>{
+  const {page,dialog,command,open,save,closed}=await setup(t,{width:320,height:760});
+  await page.click("#project");
+  await command("Clear workspace");
+  await command("Clear workspace");
+  await page.click('[data-panel="columns"]');
+  await page.locator("#inspect").getByRole("button",{name:"Create schema"}).click();
+  const name="s".repeat(63);
+  await dialog.getByLabel("Schema name").fill(name);
+  await command("Create");
+  await closed();
+  const heading=page.locator("#tree summary").filter({hasText:name});
+  await heading.waitFor();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const project=await save();
+  assert.deepEqual(project.schemas,["bronze","silver","gold",name]);
+  await open(project);
+  if (await heading.isHidden()) await page.click("#browse");
+  await heading.waitFor();
+  assert.equal(await page.locator("#tree button").count(),0);
+});
+
+test("a view in the input schema keeps its type and survives a rejected replacement",
+  {timeout:90000},async t=>{
+  const {page,dialog,command,open,save,closed}=await setup(t);
+  const result=page.locator("#results td");
+  assert.ok((await save()).version<23);
+  await page.fill("#sql","SELECT 12 AS units");
+  await page.click("#saveView");
+  await dialog.getByLabel("Schema").selectOption("bronze");
+  await dialog.getByLabel("View name").fill("rides");
+  assert.match(await dialog.innerText(),/version 23/);
+  await command("Save view");
+  await closed();
+  await result.filter({hasText:"12"}).waitFor();
+  const project=await save();
+  assert.equal(project.version,23);
+  await open(project);
+  await page.locator('[data-schema="bronze"]').getByRole("button",{name:"rides",exact:true}).click();
+  assert.equal(await page.locator("#layerBadge").innerText(),"View");
+  await page.getByRole("button",{name:"Edit definition"}).click();
+  const invalid="SELECT units FROM bronze.missing";
+  await page.fill("#sql",invalid);
+  await page.click("#saveView");
+  await command("Replace view");
+  await dialog.getByRole("alert").waitFor();
+  await command("Cancel");
+  assert.equal(await page.inputValue("#sql"),invalid);
+  const saved=await save();
+  assert.equal(saved.views.find(v=>v.layer==="bronze").sql,"SELECT 12 AS units");
+  assert.equal(saved.inputs.length,2);
+});

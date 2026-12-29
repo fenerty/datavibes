@@ -1,7 +1,8 @@
+import {isRelationName} from "./schemas.js";
 import {markerNames,validName} from "./parameters.js";
 
 const id=value=>typeof value==="string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value);
-const table=value=>typeof value==="string" && /^(?:bronze|silver|gold)\.[a-z_][a-z0-9_]{0,62}$/.test(value);
+const table=isRelationName;
 const text=value=>typeof value==="string" && value.trim() && value.length<=80 && !/[\x00-\x1f\x7f-\x9f]/.test(value);
 const normalized=value=>value.trim().normalize("NFC").toLowerCase();
 const key=({layer,name})=>layer+"."+name;

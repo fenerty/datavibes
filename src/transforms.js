@@ -1,3 +1,4 @@
+import {isSchemaName} from "./schemas.js";
 // These helpers only generate editable SQL. The worker checks the SQL and
 // resolves the catalog again when the user runs it or saves a view.
 export const quote = name => '"' + name.replaceAll('"', '""') + '"';
@@ -10,7 +11,8 @@ const reserved = new Set([...markers, "dv_key", "dv_record", "dv_variants", "dv_
 export const blankPattern = legacy => legacy ? "[[:space:]]*" : "[[:space:]\\p{Z}\\x{FEFF}]*";
 
 export function schema(table) {
-  if (!["bronze", "silver", "gold"].includes(table?.layer) ||
+  const typed=table?.kind==="table" || table?.kind==="view";
+  if (!(typed?isSchemaName(table.layer):["bronze","silver","gold"].includes(table?.layer)) ||
       typeof table.name !== "string" || !/^[a-z_][a-z0-9_]{0,62}$/.test(table.name))
     throw Error("Choose a table from the catalog.");
   return columnMap(table.columns);

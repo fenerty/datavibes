@@ -1,3 +1,4 @@
+import {isRelationName} from "./schemas.js";
 // Shared by the CLI reader and the worker. An evaluation is data. No field
 // of the suite can supply a statement, SQL fragment, or executable hook.
 function object(value, keys, label) {
@@ -12,7 +13,7 @@ function text(value, label, limit = 16000) {
 }
 
 function table(name) {
-  if (typeof name !== "string" || !/^(bronze|silver|gold)\.[a-z_][a-z0-9_]{0,62}$/.test(name))
+  if (!isRelationName(name))
     throw Error("Use a qualified table name such as gold.receipts.");
 }
 

@@ -79,6 +79,7 @@ export function folderDialog(state,{install,snapshot,saving,organizer},refresh,k
   const base=replace?{sources:[],views:[],demo:false}:state.project;
   const existing=base.sources.filter(s=>s.pattern);
   const singles=base.sources.filter(s=>!s.pattern);
+  const views=base.views.filter(v=>v.layer==="bronze");
   const rows=[],rules=node("div"),matches=node("div",null,"matchList");
   const add=button("Add table",()=>{
     const box=addRule({name:"",pattern:"",recordKey:null});
@@ -90,7 +91,7 @@ export function folderDialog(state,{install,snapshot,saving,organizer},refresh,k
   const picker=folderPicker(selected=>{
     files=selected;
     submit.disabled=!files;
-    if (files && !rows.length) addRule(defaultRule(files,new Set(singles.map(s=>s.name))));
+    if (files && !rows.length) addRule(defaultRule(files,new Set([...singles,...views].map(s=>s.name))));
     update();
   });
   function addRule(rule,fixed=false) {
@@ -131,6 +132,8 @@ export function folderDialog(state,{install,snapshot,saving,organizer},refresh,k
       const next=rows.map(row=>row.read());
       // Check every destination before folding replacements into the catalog.
       matchFiles(files,next);
+      for (const rule of next) if (views.some(v=>v.name===rule.name))
+        throw Error("A view named bronze."+rule.name+" already exists.");
       const sources=base.sources.map(s=>next.find(r=>r.name===s.name) || s);
       const added=next.filter(r=>!base.sources.some(s=>s.name===r.name));
       sources.push(...added);

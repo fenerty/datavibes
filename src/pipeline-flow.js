@@ -1,3 +1,4 @@
+import {relationKind} from "./schemas.js";
 import {$,node,button} from "./ui.js";
 import {keyOf} from "./project.js";
 import {sourceInputs,describeStep} from "./pipeline-controls.js";
@@ -103,7 +104,7 @@ export function renderInputs(state,steps,index,preview,append) {
     for (const t of all) {
       const tag=!selected.has(t)?"Unused":available?(
         ["left","inner"].includes(s.mode)?(t===s.first?"Left":"Right"):"Selected"):count(t.columns.length,"column");
-      const item=inputDetails(t,t.layer==="bronze"?sources.get(t.name):null,tag);
+      const item=inputDetails(t,relationKind(t)==="table"?sources.get(t.name):null,tag);
       if (selected.has(t)) item.className="included";
       list.append(item);
     }

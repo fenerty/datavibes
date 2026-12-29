@@ -9,6 +9,15 @@ const json = value => JSON.stringify(value,null,2) + "\n";
 const inputFile = ({name,format},folder="data")=>files.parts(folder + "/" + name + "." + format).join("/");
 const existing = dir=>fs.lstatSync(dir,{throwIfNoEntry:false});
 
+// Handouts carry public inputs and required outputs only. Never copy a
+// private schema registry into a starter or silently strip its namespaces.
+function exerciseProject(dir) {
+  const project = manifest.read(dir);
+  if (project.schemas !== undefined)
+    throw Error("Training exercises currently require a manifest without a schemas list.");
+  return project;
+}
+
 function newDirectory(dir) {
   if (existing(dir)) throw Error("Choose a new directory. Existing work will not be replaced.");
   fs.mkdirSync(path.dirname(dir),{recursive:true});
@@ -27,7 +36,7 @@ function exercise({dir,example,table}) {
     newDirectory(dir);
     examples[example](dir);
   } else {
-    const project = manifest.read(dir);
+    const project = exerciseProject(dir);
     const names = project.views.map(keyOf);
     let selected = table ? [table] : names.filter(n=>n.startsWith("gold."));
     if (!selected.length) selected = names.slice(-1);
@@ -58,7 +67,7 @@ function shape(value,keys,label) {
 // Only the instructor's manifest supplies data, reference queries and points.
 // Each hidden round binds all aliases, including any unchanged lookup tables.
 function readExercise(dir) {
-  const project = manifest.read(dir);
+  const project = exerciseProject(dir);
   let spec;
   try { spec = JSON.parse(files.text(dir,"exercise.json",256000)); }
   catch { throw Error("Read exercise.json from a trusted instructor directory. Check its path and JSON."); }

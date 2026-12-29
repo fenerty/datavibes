@@ -1,3 +1,4 @@
+import {relationKind} from "./schemas.js";
 import {checkJoin} from "./pipeline-flow.js";
 import { keyOf, queryOf, examples, demoQueries } from "./project.js";
 import { sourceStep, prepareStep, summaryStep, generate } from "./pipeline-controls.js";
@@ -25,7 +26,7 @@ function applyEdit(step,raw,index) {
 
 export async function rebind(saved,project,catalog,session,demo) {
   const [input,clean,aggregate]=saved.steps;
-  const tables=catalog.filter(t=>t.layer==="bronze");
+  const tables=catalog.filter(t=>relationKind(t)==="table");
   function bronze(key) {
     const t=tables.find(t=>keyOf(t)===key);
     check(t);

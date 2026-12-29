@@ -357,7 +357,7 @@ test("replacing a view from a notebook invalidates the SQL editor preview and it
   await sql.first().locator(".nb-more:focus").waitFor();
 
   await cellAction(sql.first(),"Save as view");
-  await dialog.getByLabel("Layer").selectOption("gold");
+  await dialog.getByLabel("Schema").selectOption("gold");
   await dialog.getByLabel("View name").fill("weekly_miles");
   await command("Replace view");
   await dialog.waitFor({state:"hidden"});

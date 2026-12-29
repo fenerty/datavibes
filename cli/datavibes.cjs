@@ -7,6 +7,7 @@ const manifest = require("./manifest.cjs");
 const evaluation = require("./eval.cjs");
 const {withSession} = require("./runner.cjs");
 const {keyOf} = require("../src/project.js");
+const {schemaNames} = require("../src/schemas.js");
 const {relation} = require("../src/transforms.js");
 const {runQuality, qualitySQL} = require("../src/catalog-model.js");
 const {catalogImpact} = require("../src/catalog-impact.js");
@@ -123,7 +124,7 @@ async function run(args) {
   if (command === "grade") return require("./grade.cjs").grade(opts);
   const original = manifest.source(dir);
   const project = manifest.read(dir, original);
-  const {sources, views, boards, annotations} = project;
+  const {sources, views, boards, annotations, schemas} = project;
   const checkViews = ["build","validate","export","eval"].includes(command);
   if (command === "eval" && opts.init) return evaluation.scaffold(opts,project);
   const suite = command === "eval" ? evaluation.load(opts) : null;
@@ -135,13 +136,13 @@ async function run(args) {
   if (command === "export") dest = files.output(dir, opts.out, ".parquet", replace, sources);
 
   // A failed cast can expose source values in a worker error.
-  const result = await withSession({sources, views, checkViews, redactErrors:!!suite || command === "profile"}, async session => {
+  const result = await withSession({sources, views, schemas, checkViews, redactErrors:!!suite || command === "profile"}, async session => {
     const {catalog, version, request} = session;
     if (command === "annotate") return {version, annotations:manifest.edit(opts, annotations, catalog)};
     const selected = opts.table ? catalog.filter(t => keyOf(t) === opts.table) : catalog;
     if (!selected.length) throw Error("Choose a qualified table from catalog.");
     const notes = opts.table ? annotations.filter(a => a.table === opts.table) : annotations;
-    if (command === "catalog") return {version, catalog:selected, annotations:notes};
+    if (command === "catalog") return {version, schemas:schemaNames(project), catalog:selected, annotations:notes};
     if (command === "profile") {
       const {table,column} = opts;
       const profile = await runProfile(selected[0],column,request);

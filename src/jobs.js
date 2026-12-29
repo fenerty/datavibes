@@ -1,3 +1,4 @@
+import {relationKind} from "./schemas.js";
 import {workflowOutcome} from "./workflow-outcome.js";
 import {workflowSession} from "./workflow-session.js";
 import {newWorkflow,taskDesign,reviewWorkflow,editJobName,confirmDelete} from "./workflow-editor.js";
@@ -204,13 +205,13 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
       value.append(...values);
       fields.append(node("dt",name),value);
     }
-    const bronze=output?.startsWith("bronze.");
+    const isInput=catalog.has(output) && relationKind(catalog.get(output))==="table";
     if (task.status) field("Type",taskType(task));
     // A completed scan often names the same table as both its declared
     // target and an observed read. Give each table a single focus target.
     const reads=new Set(task.reads);
     const scanned=kind==="sql" && output && reads.delete(output);
-    if (output) field(scanned?"Scanned":kind==="sql" && bronze?"Input":"Output",link(output));
+    if (output) field(scanned?"Scanned":kind==="sql" && isInput?"Input":"Output",link(output));
     const inputs=dependsOn.filter(key=>!reads.has(key)).map(link);
     if (task.moreDependencies) inputs.push(node("span",task.moreDependencies+" more inputs omitted","jobHint"));
     if (inputs.length) field("Depends on",...inputs);
@@ -253,7 +254,7 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
       "DuckDB checked the compiled test SQL against local data. This step does not run dbt.","jobHint"));
     const check=["check","test"].includes(kind) && state.project.jobs?.checks.find(c=>c.name===task.name);
     const view=["sql","dbt","test"].includes(kind) && state.project.views.find(t=>keyOf(t)===output);
-    const input=bronze && catalog.get(output);
+    const input=isInput && catalog.get(output);
     if (!local && (kind==="python" || kind==="dbt" && !view && output)) {
       container.append(node("p",kind==="python"?
         "Refresh this input in the trusted Jobs window or with the Python command.":
@@ -302,13 +303,14 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
       const code=node("pre",draft.sql);
       code.tabIndex=0;
       container.append(row("jobLine jobSql",title,edit),code);
-    } else if (!(local && output && !catalog.has(output)) && !bronze && (kind==="sql" && output || kind==="check" || kind==="test")) {
+    } else if (!(local && output && !catalog.has(output)) && !isInput && (kind==="sql" && output || kind==="check" || kind==="test")) {
       container.append(node("p","This SQL definition is unavailable in the open workspace.","jobHint"));
     }
   }
 
   function renderTasks(record) {
     details.replaceChildren();
+    const inputs=new Set(state.catalog.filter(t=>relationKind(t)==="table").map(keyOf));
     const tasks=record ? record.tasks : state.catalog
       .map(t=>({name:keyOf(t),kind:"sql",output:keyOf(t),dependsOn:t.depends}));
     if (!tasks.length) return;
@@ -354,10 +356,10 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
     if (!record) selectedTask=tasks.find(t=>t.output===selectedTask?.output);
     if (!tasks.includes(selectedTask)) selectedTask=tasks.find(t=>t.status==="failed")
       || tasks.find(t=>t.kind==="dbt" && t.output)
-      || tasks.find(t=>t.kind==="sql" && t.output && !t.output.startsWith("bronze.")) || tasks[0];
+      || tasks.find(t=>t.kind==="sql" && t.output && !inputs.has(t.output)) || tasks[0];
     const longest=Math.max(1,...tasks.map(t=>t.durationMs || 0));
     const headings=record?["Task name","Type","Status","Duration"]:["Name","Depends on"];
-    const grid=graph?jobGraph(tasks,selectedTask,pick):table("jobTasks",record?"Tasks":"Saved views",headings,tasks,selectedTask,t=>{
+    const grid=graph?jobGraph(tasks,selectedTask,pick,{inputs}):table("jobTasks",record?"Tasks":"Saved views",headings,tasks,selectedTask,t=>{
       if (!record) return [t.dependsOn?.join(", ") || "—"];
       const bar=node("span",null,"jobBar "+workflowOutcome(t));
       bar.style.width=t.durationMs/longest*100+"%";

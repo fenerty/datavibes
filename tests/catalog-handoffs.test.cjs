@@ -40,7 +40,7 @@ test("a saved preview opens its lineage and a failed job opens the current quali
   await page.click("#newQuery");
   await page.fill("#sql","SELECT ride_id, dv_value AS miles FROM silver.rides");
   await page.click("#saveView");
-  await dialog.getByLabel("Layer").selectOption("gold");
+  await dialog.getByLabel("Schema").selectOption("gold");
   await dialog.getByLabel("View name").fill("ride_log");
   await cmd("Save view");
   await lineage.waitFor();

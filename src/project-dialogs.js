@@ -11,6 +11,7 @@ function inventory(spec) {
   const w=spec.workspace;
   const info=node("div",null,"projectInfo");
   const counts=[count(spec.inputs.length,"source"),count(spec.views.length,"view")];
+  if (spec.schemas) counts.push(count(spec.schemas.length,"schema"));
   if (spec.annotations) counts.push(count(spec.annotations.length,"catalog annotation"));
   if (w) {
     const guided=w.others.length+Number(!!w.pipeline);
@@ -207,7 +208,7 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
       });
       try {
         const folderPlan=selection && {files:selection.files,confirm:"Open project"};
-        await install({name:spec.name,sources,views:spec.views,annotations:spec.annotations,jobs:spec.jobs,demo:spec.sample,folder:selection?.binding},
+        await install({name:spec.name,sources,schemas:spec.schemas,views:spec.views,annotations:spec.annotations,jobs:spec.jobs,demo:spec.sample,folder:selection?.binding},
           {replace:true,expected:spec.inputs,reviewHeaders:true,workspace:spec.workspace,preview,folderPlan,
             recovery:resume.checked?recovery:null});
       } catch(e) {

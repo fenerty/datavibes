@@ -64,7 +64,7 @@ export async function executeTasks({project,catalog,request,report,stopped=()=>f
       await validateDashboard(definition,catalog,activeRequest);
     }
   }
-  for (const [i,{definition,...item}] of records.entries()) {
+  for (const [i,{definition,input,...item}] of records.entries()) {
     if (stopped()) throw Error("Job stopped.");
     reads=new Set();
     if (tasks?.[i].signature) item.revision=await workflowRevision(tasks[i].signature);

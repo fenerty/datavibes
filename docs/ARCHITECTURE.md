@@ -150,6 +150,14 @@ Guided previews count the full query separately from the bounded sample. The cou
 
 ## Local catalog
 
+### Schema registry and object identity
+
+One project is one local catalog. Use two-part names in SQL. The `layer` field on a view or catalog entry stores its schema name. The input and view collections define the object kinds. Keep this distinction in the worker catalog so that a view in bronze never becomes a source file. Preserve schema names even if empty. Quote custom schema identifiers in generated SQL.
+
+Versions 1–22 imply the original bronze, silver and gold schemas and their historical object rules. Version 23 adds an explicit `schemas` list including those compatibility schemas. Create a registry when adding a schema or saving a view outside the two legacy view targets. Keep older output formats when this feature is unused. Validate names, count, uniqueness, membership and reserved namespaces before installing anything. Do not accept a registry in an earlier version or invent missing schema names on reopen. Store the registry with definitions and the full project, including recovery and remembered copies. The default editor scope remains the current local project. A browser session or native bridge never acquires a persistent schema from a project file.
+
+Creating an empty schema validates the candidate project and size before committing metadata. Leave the running engine and its previews intact. Instantiate the schema at the next catalog build, including when saving the first view. A failed change leaves the previous workspace intact. A schema has no permissions, storage path or implicit quality promise. Existing input placement, guided steps, dashboard eligibility and view dependency rules remain separate constraints.
+
 Optional `annotations` attach descriptions, tags, and declarative expectations to a qualified relation and optionally an exact column. Keep one entry per target. Validate types, limits, and bindings against the candidate catalog before replacing anything. Save annotations in project version 6 or 7, including definitions-only projects. Continue emitting earlier versions when there is no metadata. Never serialize observed counts, rows, or generated lineage. The CLI manifest uses the same entries. Its explicit annotate command edits that manifest only.
 
 Use the regular worker to evaluate generated read-only expectation queries over complete relations. Report how many rows fail each rule. In the browser allow inspection and repair of failed records. In the CLI require expectations to pass before publishing. Invalidate checks when definitions or inputs change. Expectations are data, never executable code. A tag such as "sensitive" has no effect on file permissions or exports.

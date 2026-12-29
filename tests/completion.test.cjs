@@ -24,6 +24,17 @@ test("SQL completion offers local layers and fields including aliases to the rig
     {kind:"field",label:"amount",info:"DECIMAL(12,2)",insert:'"amount"'});
 });
 
+test("a schema that needs quotes completes safely without changing column qualifiers",()=>{
+  const table={...rides,layer:"default",kind:"view"};
+  for (const before of ["SELECT * FROM default.","SELECT * FROM DEFAULT.ri","SELECT * FROM silver.rides JOIN default."]) {
+    const {start,items}=suggestions(before,before.length,[table]);
+    assert.equal(before.slice(start).toLowerCase().split(".")[0],"default");
+    assert.equal(items[0].insert,'"default"."rides"');
+  }
+  assert.deepEqual(insertions(complete('FROM "default".',"",true,[table])),['"rides"']);
+  assert.deepEqual(insertions(complete('SELECT d.i',' FROM "default".rides d',true,[table])),['"id"']);
+});
+
 test("comments, quoted strings, parameter names and unrelated statements do not supply suggestions",()=>{
   for (const start of ["-- r.","/* /* inner */ r.","SELECT 'it''s r.","SELECT $$r.","SELECT $tag$r.",
     "SELECT E'it\\'s r.","SELECT :am",'SELECT "am']) {

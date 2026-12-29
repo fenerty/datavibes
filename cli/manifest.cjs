@@ -1,4 +1,5 @@
 const {validateName, recipe, parseRecipe, queryOf, keyOf, maxProjectBytes} = require("../src/project.js");
+const {isRelationName, schemaNames} = require("../src/schemas.js");
 const {projectName} = require("../src/workspace.js");
 const {readBoards, validateBoards} = require("../src/dashboard-model.js");
 const {validateDashboard, validateCheck} = require("../src/job-runner.js");
@@ -71,9 +72,10 @@ function read(dir, text = source(dir), {allowEmpty=false}={}) {
   let doc;
   try { doc = JSON.parse(text); }
   catch (e) { throw Error("Cannot read datavibes.json. " + e.message); }
-  shape(doc, ["version","name","inputs","views","checks","dashboards","annotations"], "manifest");
+  shape(doc, ["version","name","schemas","inputs","views","checks","dashboards","annotations"], "manifest");
   if (doc.version !== 1) throw Error("Expected manifest version 1.");
   const name = projectName(doc.name);
+  const schemas = schemaNames(doc);
   const seen = new Set();
   function unique(key) {
     if (seen.has(key)) throw Error("Duplicate name: " + key);
@@ -90,25 +92,27 @@ function read(dir, text = source(dir), {allowEmpty=false}={}) {
   const {views:definitions = [], checks:assertions = [], dashboards = []} = doc;
   const views = list(definitions, 1024, "views").map(item => {
     shape(item, ["name","file"], "view");
-    const match = typeof item.name === "string" && /^(silver|gold)\.([a-z_][a-z0-9_]{0,62})$/.exec(item.name);
-    if (!match) throw Error("Name each view silver.name or gold.name.");
+    const [layer,name] = isRelationName(item.name) ? item.name.split(".") : [];
+    if (!schemas.includes(layer) || (doc.schemas === undefined && layer === "bronze"))
+      throw Error(doc.schemas === undefined ? "Name each view silver.name or gold.name." :
+        "Name each view schema.name using a declared schema.");
     unique(item.name);
-    return {layer:match[1], name:match[2], sql:files.sql(dir, item.file)};
+    return {layer, name, sql:files.sql(dir, item.file)};
   });
   const checks = list(assertions, 64, "checks").map(item => {
     shape(item, ["name","file"], "check");
     const name = projectName(item.name);
-    unique("check." + name);
+    unique("check:" + name);
     return {name, sql:files.sql(dir, item.file)};
   });
   const items = list(dashboards, 12, "dashboards").map(item => {
     shape(item, ["name","source","filters","widgets","pages","page","applyMode"], "dashboard");
-    unique("dashboard." + projectName(item.name));
+    unique("dashboard:" + projectName(item.name));
     return board(item);
   });
   const boards = items.length ? readBoards({active:0, items}) : undefined;
   const annotations = readAnnotations(doc.annotations);
-  return {name, sources, views, boards, checks, annotations};
+  return {name, sources, views, boards, checks, annotations, schemas:doc.schemas};
 }
 
 // Explicit edits replace one whole target. Check that target in isolation
@@ -151,7 +155,7 @@ function serialize(project, catalog) {
   const table = catalog.find(t => keyOf(t) === selected);
   const sql = queryOf(table);
   const draft = {title:"Query " + selected, target:selected, sql, original:sql,
-    layer:table.layer === "bronze" ? "silver" : "gold"};
+    layer:project.schemas ? table.layer : table.layer === "bronze" ? "silver" : "gold"};
   const spec = recipe(project, catalog, {drafts:[draft], active:0, selected, panel:boards ? "dashboard" : "editor",
     pipeline:null, others:[], chart:null, boards});
   const json = JSON.stringify(spec, null, 2) + "\n";

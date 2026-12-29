@@ -588,7 +588,7 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     toggle.setAttribute("aria-expanded",String(show));
     $("sidebar").setAttribute("aria-label",show?"Workspace files":"Catalog");
     if (show) $("browse").textContent="Files · "+label(active);
-    else if (!tree.hidden) $("browse").textContent=state.selected?"Catalog · "+state.selected:"Browse tables";
+    else if (!tree.hidden) $("browse").textContent=state.selected?"Catalog · "+state.selected:"Browse catalog";
     catalog.hidden=$("tree").hidden=$("sidebar").querySelector(".search").hidden=show;
     files.hidden=tree.hidden=!show;
     tree.replaceChildren();

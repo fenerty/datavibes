@@ -1,5 +1,6 @@
 import { $, action, button, dismiss, field, modal, node, problem, select, textbox } from "./ui.js";
-import { keyOf } from "./project.js";
+import { keyOf, quoted } from "./project.js";
+import { relationKind, schemaSQL } from "./schemas.js";
 import { numeric } from "./dashboard-sql.js";
 import {lineage} from "./catalog-lineage.js";
 import {renderProfile} from "./catalog-profile.js";
@@ -7,7 +8,7 @@ import { compatibleAmount, qualitySQL } from "./catalog-model.js";
 
 const panels = [["columns","Overview"],["sample","Sample data"],["profile","Profile"],["quality","Quality"],["lineage","Lineage"]];
 const rules = {
-  nonempty:["Has rows", "The table must contain at least one row."],
+  nonempty:["Has rows", "At least one row is required."],
   not_null:["Not null", "Every row must have a value. Empty text is allowed."],
   not_blank:["Not blank", "Nulls, empty text, and whitespace fail this check."],
   unique:["Unique", "Every occurrence of a repeated value fails. Nulls are ignored."],
@@ -26,6 +27,12 @@ function icon(path) {
   line.setAttribute("d",path);
   svg.append(line);
   return svg;
+}
+
+export function relationIcon(t) {
+  return icon(relationKind(t)==="view"
+    ? "M2 13V2h12M6 6h12v12H6zM6 10h12M11 10v8"
+    : "M2.5 3.5h15v13h-15zM2.5 8h15M7.5 8v8.5");
 }
 
 function editButton(title, callback) {
@@ -50,7 +57,7 @@ function tags(values, remove) {
   return list;
 }
 
-function editDetails(entry, commit) {
+function editDetails(entry, commit, kind="column") {
   const form = node("div",null,"catalogForm");
   const description = node("textarea"), tag = textbox("");
   description.rows = 4;
@@ -88,7 +95,7 @@ function editDetails(entry, commit) {
   form.append(node("code",entry.table + (entry.column === undefined ? "" : " · " + entry.column)),
     field("Description",description),input,list,node("p","Tags help you find data. They do not control access.","catalogHint"));
   draw();
-  modal(entry.column === undefined ? "Edit table details" : "Edit column details",form);
+  modal("Edit "+kind+" details",form);
   action("Cancel",dismiss);
   action("Save changes",()=>{
     add();
@@ -223,7 +230,7 @@ function ruleFields(root, ctx, column, rule) {
 function editRule(ctx, lookup, commit, column, rule) {
   const {t} = ctx;
   const form = node("div",null,"catalogForm");
-  const target = select([["","Entire table"],...t.columns.map(([key])=>[key,key])],column || "");
+  const target = select([["","Entire "+relationKind(t)],...t.columns.map(([key])=>[key,key])],column || "");
   target.disabled = !!rule;
   const type = node("select"), hint = node("p",null,"catalogHint");
   const params = node("div");
@@ -299,7 +306,7 @@ function overview(ctx, lookup, commit) {
   const {inspect, t, showPanel} = ctx;
   const details = lookup();
   const header = node("div",null,"catalogRow");
-  const edit = button("Edit details",()=>editDetails(details,commit),"catalogText");
+  const edit = button("Edit details",()=>editDetails(details,commit,relationKind(t)),"catalogText");
   edit.prepend(icon("M3 13 14 2l4 4L7 17l-5 1zM11 5l4 4"));
   header.append(node("h3","Description"),edit);
   inspect.append(header,node("p",details.description || "Add a description to explain what one row represents.",
@@ -395,7 +402,7 @@ function quality(ctx, entries, lookup, commit) {
   for (const {entry,rule} of checks) {
     const row = body.insertRow();
     const result = state.quality?.find(r=>r.table===entry.table && r.column===entry.column && r.type===rule.type);
-    const label = ruleText(rule), subject = entry.column ?? "Entire table";
+    const label = ruleText(rule), subject = entry.column ?? "Entire "+relationKind(t);
     if (entry.column===ctx.column && rule.type===ctx.rule) row.className="catalogSelected";
     if (entry.column) {
       const trace=button(subject,()=>showPanel("lineage",entry.column),"catalogField");
@@ -428,7 +435,7 @@ function quality(ctx, entries, lookup, commit) {
     const desc = label + " on " + subject;
     actions.append(editButton("Edit " + desc,()=>editRule(ctx,lookup,commit,entry.column,rule)));
     const remove = button(null,()=>{
-      modal("Remove expectation?",node("p",desc),node("p","The table and its rows will stay in the workspace."));
+      modal("Remove expectation?",node("p",desc),node("p","The "+relationKind(t)+" and its rows will stay in the workspace."));
       action("Cancel",dismiss);
       action("Remove",()=>{
         const updated = {...entry,expectations:entry.expectations.filter(r=>r!==rule)};
@@ -445,7 +452,7 @@ function quality(ctx, entries, lookup, commit) {
   const pending=checks.length-passed-failed;
   const summary=[passed && passed+" passed",failed && failed+" failed",pending && pending+" not run"].filter(Boolean);
   message.textContent = total === undefined ?
-    "Run checks against all rows. Expectations report issues without changing the table." :
+    "Run checks against all rows. Expectations report issues without changing the data." :
     summary.join(" · ")+" · "+
     total.toLocaleString() + (total===1 ? " row" : " rows") + " checked."+
     (failed>1?" A row can fail more than one expectation.":"");
@@ -456,7 +463,7 @@ function header({state, t, inspect, view, source, createDashboard, openQuery, re
   const row = node("div",null,"catalogRow catalogHeading");
   const info = node("div");
   const title = node("h2",keyOf(t));
-  title.prepend(icon("M2.5 3.5h15v13h-15zM2.5 8h15M7.5 8v8.5"));
+  title.prepend(relationIcon(t));
   info.append(title);
   const fields = t.columns.length + (t.columns.length===1 ? " column" : " columns");
   const detail = source?.pattern ? source.pattern + " · " + source.files.length +
@@ -474,29 +481,31 @@ function header({state, t, inspect, view, source, createDashboard, openQuery, re
   const menu=node("div",null,"catalogMenu");
   const options=node("div");
   const more=button("•••",()=>toggle(options.hidden),"catalogMore");
+  const copyTitle=view?"Copy view name":"Copy table name";
+  const reference=schemaSQL(t.layer)+"."+quoted(t.name);
   function toggle(open) {
     options.hidden=!open;
     more.setAttribute("aria-expanded",String(open));
     if (open) {
-      options.firstChild.textContent="Copy table name";
+      options.firstChild.textContent=copyTitle;
       options.firstChild.focus();
     }
   }
-  options.append(button("Copy table name",async()=>{
+  options.append(button(copyTitle,async()=>{
     try {
-      await navigator.clipboard.writeText(keyOf(t));
+      await navigator.clipboard.writeText(reference);
       options.firstChild.textContent="Copied";
     } catch {
       if (options.hidden || !more.isConnected) return;
       toggle(false);
       more.focus();
-      modal("Copy table name",node("code",keyOf(t)));
+      modal(copyTitle,node("code",reference));
     }
   }),button(removeTitle,()=>{toggle(false);more.focus();remove();},"remove"));
   menu.addEventListener("focusout",event=>{if (!menu.contains(event.relatedTarget)) toggle(false);});
   menu.onkeydown=event=>{if (event.key==="Escape") {toggle(false);more.focus();}};
   toggle(false);
-  more.title="Table actions";
+  more.title=view?"View actions":"Table actions";
   more.setAttribute("aria-label",more.title);
   menu.append(more,options);
   controls.append(menu);
@@ -511,10 +520,10 @@ function header({state, t, inspect, view, source, createDashboard, openQuery, re
   }
 }
 
-function tabs({inspect, panel, showPanel}, count) {
+function tabs({inspect, panel, showPanel, view}, count) {
   const strip = node("div",null,"catalogTabs");
   strip.setAttribute("role","tablist");
-  strip.setAttribute("aria-label","Table details");
+  strip.setAttribute("aria-label",view?"View details":"Table details");
   for (const [id,label] of panels) {
     const tab = button(label,()=>{
       showPanel(id);

@@ -1,3 +1,4 @@
+import {schemaNames,schemaSQL} from "./schemas.js";
 import {inputOptions} from "./input-options.js";
 import {advancedBoard,dashboardInputs} from "./dashboard-data.js";
 import {readJobs,extendedJobs} from "./job-model.js";
@@ -8,12 +9,12 @@ import { validatePattern } from "./folder-files.js";
 import { readAnnotations, validateAnnotations } from "./catalog-model.js";
 
 export const maxProjectBytes = 2_000_000;
-export const maxProjectVersion = 22;
+export const maxProjectVersion = 23;
 export const keyOf = t => t.layer + "." + t.name;
 export const quoted = name => '"' + name.replaceAll('"', '""') + '"';
 export const queryOf = t => "SELECT " + (t.columns.length > 150
   ? t.columns.slice(0, 10).map(([c]) => quoted(c)).join(",\n       ")
-  : "*") + "\nFROM " + t.layer + "." + quoted(t.name) + ";";
+  : "*") + "\nFROM " + schemaSQL(t.layer) + "." + quoted(t.name) + ";";
 
 const alias = /^[a-z_][a-z0-9_]{0,62}$/;
 export function suggest(filename, used) {
@@ -66,6 +67,7 @@ export function recipe(project, catalog, workspace) {
   });
   const base={sample:!!project.demo, inputs,
     views:project.views.map(({layer,name,sql,reuse})=>({layer,name,sql,...(reuse?{reuse:true}:{})}))};
+  if (project.schemas!==undefined) base.schemas=[...schemaNames(project)];
   const saved=workspace?readWorkspace(workspace):null;
   const annotations=validateAnnotations(project.annotations,catalog);
   if (annotations.length) base.annotations=annotations;
@@ -79,7 +81,7 @@ export function recipe(project, catalog, workspace) {
 function projectVersion(base,saved) {
   const {inputs,jobs,annotations=[]}=base;
   return Math.max(
-    extendedConditions(jobs)?22:0,
+    base.schemas?23:0, extendedConditions(jobs)?22:0,
     aggregateLists(saved)?21:0,
     pipelineOptions(base,saved)?18:0,
     extendedJobs(jobs)?17:hasPython(saved)?16:enhanced(saved)?15:0,
@@ -136,6 +138,10 @@ export function parseRecipe(text) {
   if (!Number.isInteger(data?.version) || data.version<1 || data.version>maxProjectVersion ||
       !Array.isArray(data.inputs) || !Array.isArray(data.views))
     throw Error("Choose a version 1 through "+maxProjectVersion+" datavibes project.");
+  if ((data.version===23)!==("schemas" in data))
+    throw Error("A schema registry requires a version 23 project.");
+  const registered=data.version===23;
+  const targets=registered?schemaNames(data):["silver","gold"];
   const w=data.workspace;
   if (data.version<22 && (data.version===21)!==aggregateLists(w))
     throw Error("Project version 21 requires a list of summary calculations. Earlier versions cannot include one.");
@@ -164,6 +170,8 @@ export function parseRecipe(text) {
   }
   const inputs = data.inputs.map(input => {
     const {name,format,columns}=input || {};
+    if (input && ("layer" in Object(input) || "schema" in Object(input) || "kind" in Object(input)))
+      throw Error("Invalid input specification.");
     unique("bronze", name);
     if (data.sample && (!["rides_a","rides_b"].includes(name) || format!=="csv"))
       throw Error("Unknown cycling example input.");
@@ -192,7 +200,7 @@ export function parseRecipe(text) {
   if ((data.version===3 && !rules.length) || rules.length>32) throw Error("Expected 1 to 32 folder tables.");
   const views = data.views.map(view => {
     const {layer,name,sql}=view || {};
-    if (!["silver","gold"].includes(layer) || typeof sql !== "string" || !sql.trim() || sql.length > 16000)
+    if (!targets.includes(layer) || "kind" in view || "schema" in view || typeof sql !== "string" || !sql.trim() || sql.length > 16000)
       throw Error("Invalid view specification.");
     unique(layer,name);
     if ("reuse" in view && (data.version<18 || layer!=="gold" || view.reuse!==true))
@@ -200,8 +208,9 @@ export function parseRecipe(text) {
     return {layer,name,sql,...(view.reuse?{reuse:true}:{})};
   });
   const base = {version:data.version,sample:data.sample,inputs,views};
+  if (registered) base.schemas=targets;
   if (data.version===8 || hasJobs) base.jobs=readJobs(data.jobs);
-  if ((data.version===22)!==extendedConditions(base.jobs))
+  if (!registered && (data.version===22)!==extendedConditions(base.jobs))
     throw Error("Project version 22 requires an extended Run if condition. Earlier versions cannot include one.");
   if (data.version>=6) {
     const annotations=readAnnotations(data.annotations);
@@ -216,6 +225,7 @@ export function parseRecipe(text) {
     if (annotations.length) base.annotations=annotations;
     if (data.version<8 && !("workspace" in data)) return base;
   }
+  if (registered && !("workspace" in data) && !hasJobs) return base;
   if(data.version===18 && !("workspace" in data) && !hasJobs && pipelineOptions(base)) return base;
   if (data.version===12 && !("workspace" in data)) {
     if (hasJobs || !inputs.some(t=>t.renames)) throw Error("Version 12 definitions require renamed fields and no jobs.");
@@ -224,6 +234,8 @@ export function parseRecipe(text) {
   if (data.version===14 && !("workspace" in data) && !hasJobs) return base;
   if (data.version===1 || (data.version===3 && !("workspace" in data))) return base;
   const workspace=readWorkspace(data.workspace);
+  if (workspace.drafts.some(d=>d.layer!==undefined && !targets.includes(d.layer)))
+    throw Error("A query refers to an unknown destination schema.");
   if (data.version<19 && (data.version===18)!==pipelineOptions(base,workspace)) throw Error("Advanced reader and pipeline settings require project version 18.");
   if (data.version<18 && (data.version===17)!==extendedJobs(base.jobs)) throw Error("Saved jobs and extended run records require project version 17.");
   if (data.version<17 && (data.version===16)!==hasPython(workspace)) throw Error("Python cells require project version 16.");
