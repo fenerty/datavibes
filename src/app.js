@@ -21,7 +21,7 @@ import {addChart,editorText} from "./chart-dashboard.js";
 import {resultPane} from "./result-pane.js";
 import {workspaceSearch} from "./workspace-search.js";
 import {editorShortcuts} from "./editor-shortcuts.js";
-import {gotoError} from "./editor-error.js";
+import { gotoError, diagnosticAtLine } from "./editor-error.js";
 import {objectIdentity} from "./identity.js";
 import {versionHistory} from "./versions.js";
 import {field,textbox,disclosure} from "./ui.js";
@@ -534,7 +534,7 @@ let diagnostic;
 function locateFailure(error,offset){
   if (!error.location) return;
   const line=editor.value.slice(0,offset+error.location.start).split("\n").length;
-  error.message=error.message.replace(/^LINE \d+ · /,"LINE "+line+" · ");
+  error.message=diagnosticAtLine(error.message,line);
   if(gotoError(editor,error,offset))
     diagnostic={draft:state.drafts[state.active],start:editor.selectionStart,end:editor.selectionEnd};
 }

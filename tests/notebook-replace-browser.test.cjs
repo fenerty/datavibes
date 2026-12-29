@@ -192,7 +192,7 @@ test("a repaired SQL cell resumes the remaining run and receives keyboard focus"
   await button("Replace 1 match").click();
   assert.deepEqual(await page.evaluate(()=>window.statements),[before,broken]);
   await cell(1).locator(".nb-more").click();
-  await cell(1).getByRole("button",{name:"Run from here"}).click();
+  await cell(1).getByRole("button",{name:"Run All Below",exact:true}).click();
   await cell(2).locator("td",{hasText:"91"}).waitFor();
   await editor(1).and(page.locator(":focus")).waitFor();
   assert.deepEqual(await page.evaluate(()=>window.statements),[before,broken,"SELECT 36",after]);

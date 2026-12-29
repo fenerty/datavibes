@@ -34,7 +34,7 @@ async function capturePython({shot}){
     await cell("python","total = sum(ride['miles'] for ride in sql_rows)\nprint(f'{len(sql_rows)} rides · {total} miles')");
     await cell("python","publish([{'rides': len(sql_rows), 'miles': total}])");
     await cells.nth(1).getByLabel("Cell actions").click();
-    await page.getByRole("button",{name:"Run from here"}).click();
+    await page.getByRole("button",{name:"Run All Below"}).click();
     await page.click("#confirmPython:enabled");
     await wait();
     assert.match(await cells.nth(1).innerText(),/5 rides · 91 miles/);

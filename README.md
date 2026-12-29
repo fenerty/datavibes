@@ -124,8 +124,10 @@ Choose **New → Notebook**. Name it, press Enter and run `SELECT * FROM gold.we
 
 - **Ctrl+F** or **⌘+F** searches SQL, Python and text in the current notebook. Use Enter and Shift+Enter to move between matches. Expand **Replace**, review changes, skip cells or matches, then replace the current or selected occurrences. After exclusions, changing the search requires selecting matches again. Above 200 matches, narrow the search first. Use **Undo** or Ctrl/⌘+Z immediately to restore the source. Rerun edited cells to refresh output.
 - **Ctrl+Enter** or **⌘+Enter** runs the current cell. **Shift+Enter** runs and advances. **Run all** runs nonempty code cells in order until the first error or **Stop**. A skipped previous result is marked stale.
+- In a SQL cell, **⋯ → Run selected text** or **Ctrl+Shift+Enter** (⌘+Shift+Enter on Mac) runs the selection without advancing. With no selection it runs the current line. Blank text runs nothing. Only whole-cell runs save chart preferences.
+- **⋯ → Run All Above** stops before the current cell. **Run All Below** starts with it. After a whole cell fails, fix it and choose **Run from here** above the cells to resume.
 - The cell menu moves, inserts and deletes cells. Use **Save as view** to create a Silver or Gold definition from a query. The ordinary **Save** action keeps the notebook in your project.
-- Run a range from the cell menu, navigate to a failure from the outline and rerun from the repaired cell. Text cells render a limited Markdown subset. Notebook import and download use SQL, Python and Markdown sources in .ipynb format. Outputs are ignored. Imports never run.
+- Use the outline to jump to a failed cell. Text cells render a limited Markdown subset. Notebook import and download use SQL, Python and Markdown sources in .ipynb format. Outputs are ignored. Imports never run.
 - Return to the current notebook with **Notebook** or choose another in **Workspace**. Each project supports up to 12 notebooks with up to 100 cells of 16,000 characters each. Switching notebooks clears previous results. Use one read-only SELECT or WITH statement per SQL cell. Every preview shows up to 200 rows. Large runs can clear earlier previews to limit memory. Run a cell again to see its results.
 
 ### Optional local Python

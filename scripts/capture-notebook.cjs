@@ -58,6 +58,15 @@ async function captureNotebook({page,shot,open}) {
   await page.locator("#nbFeedback").getByText("Run from here").click();
   await page.locator('.nb-cell[data-state="done"]').nth(2).waitFor();
   assert.deepEqual(await sql.locator("td").allTextContents(),["104","78","91"]);
+  const selected=sql.last(),input=selected.locator("textarea");
+  await input.focus();
+  await input.evaluate(el=>el.setSelectionRange(0,el.value.indexOf("\nWHERE")));
+  await input.press("Control+Shift+Enter");
+  await selected.locator(".nb-status").filter({hasText:"Selection"}).waitFor();
+  assert.equal(await selected.locator("td").innerText(),"104");
+  await shot("notebook-selection",selected);
+  await input.press("Control+Enter");
+  await selected.locator("td").filter({hasText:"91"}).waitFor();
   await page.click("#addSql");
   const last=sql.last();
   await last.locator("textarea").fill("SELECT ride_id, dv_value::INTEGER AS miles\nFROM silver.rides\nWHERE dv_status = 'accepted'\nORDER BY ride_id");
