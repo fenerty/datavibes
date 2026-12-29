@@ -40,7 +40,7 @@ print(f'{len(sql_rows)} rides · {total} miles')
 publish([{'rides': len(sql_rows), 'miles': total}])
 ```
 
-From the first Python cell choose **⋯ → Run from here**. Review the interpreter, queued columns and both cells. Confirm **Run 2 Python cells**. The second cell uses the variable from the first. Add a SQL cell and run it.
+In the first Python cell choose **⋯ → Run All Below**. This includes the current cell. Python always runs whole cells. Review the interpreter, queued columns and both cells. Confirm **Run 2 Python cells**. The second cell uses the variable from the first. Add a SQL cell and run it.
 
 ```sql
 SELECT miles, miles / rides AS average_miles FROM python.result

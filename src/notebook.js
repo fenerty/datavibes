@@ -4,7 +4,7 @@ import { $, node, button, select, paint, modal, disclosure, picker, field, dialo
 import { insertText } from "./dom.js";
 import { readNotebookSource,writeNotebookSource } from "./notebook-source.js";
 import { noteBlocks } from "./notebook-notes.js";
-import { gotoError } from "./editor-error.js";
+import { gotoError, diagnosticAtLine } from "./editor-error.js";
 import { resultPane } from "./result-pane.js";
 import { maxProjectBytes } from "./project.js";
 import { notebookName, maxNotebookCells } from "./workspace.js";
@@ -191,7 +191,6 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
       ui.up.disabled=i===0;
       ui.down.disabled=i===book.cells.length-1;
       ui.above.disabled=i===0;
-      ui.below.disabled=i===book.cells.length-1;
       ui.run.disabled=running || !cell.source.trim();
       ui.save.disabled=ui.bind.disabled=!cell.source.trim();
       ui.more.disabled=ui.kind.disabled=ui.input.readOnly=running;
@@ -273,7 +272,27 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
     for (const cell of book.cells) markOld(view(cell));
   }
 
-  async function run(selected,advance=false,forceInsert=false,capture=false) {
+  function runText(cell) {
+    if (running || cell.type!=="sql") return;
+    const input=view(cell).input;
+    let {selectionStart:start,selectionEnd:end}=input;
+    const selected=start!==end;
+    if (!selected) {
+      start=input.value.slice(0,start).lastIndexOf("\n")+1;
+      end=input.value.indexOf("\n",end);
+      if (end<0) end=input.value.length;
+    }
+    const source=input.value.slice(start,end);
+    if (!source.trim()) {
+      feedback.textContent="Select SQL or place the cursor on a line with a query.";
+      return focus(cell);
+    }
+    const line=input.value.slice(0,start).split("\n").length;
+    const label=selected?"Selection":"Line "+line;
+    return run([cell],{portion:{source,start,line,label,selected}});
+  }
+
+  async function run(selected,{advance=false,forceInsert=false,capture=false,portion}={}) {
     if (running) return;
     invalidateUndo();
     const queue=selected.filter(cell=>cell.type!=="text" && cell.source.trim());
@@ -289,7 +308,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
       // value must remain focusable, and no earlier cell should run first.
       const bindings=new Map();
       try {
-        for (const item of queue) if(item.type==="sql") bindings.set(item,inputs.bind(item.source));
+        for (const item of queue) if(item.type==="sql") bindings.set(item,inputs.bind(portion?.source ?? item.source));
       } catch (error) {
         feedback.textContent=error.message;
         return;
@@ -328,12 +347,14 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
               continue;
             }
             const parameters=bindings.get(cell);
-            const record=historyPanel.start(cell.source,book.name+" · Cell "+(index(cell)+1),parameters);
+            const statement=portion ?? cell;
+            const record=historyPanel.start(statement.source,book.name+" · Cell "+(index(cell)+1),parameters,
+              !!portion,portion?.label);
             let data;
             // A conversion error can quote a value from python.result.
             // Keep the diagnostic in the cell, outside query history.
             const privateTable=python.hasTable;
-            try {data=await python.sql(engine,cell,parameters,capture);}
+            try {data=await python.sql(engine,statement,parameters,capture);}
             catch (error) {
               if (book===origin) record(null,privateTable && error.message!=="Stopped."?
                 Error("Inspect the failed notebook cell. Error details may contain Python values."):error);
@@ -342,9 +363,9 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
             if (origin!==book) return;
             record(data);
             ui.readsPython=data.depends?.includes("python.result");
-            results.render(ui,data,cell);
+            results.render(ui,data,portion?null:cell);
             const rows=data.more?"First 200 rows":data.rows.length+(data.rows.length===1?" row":" rows");
-            setStatus(ui,"✓ "+data.ms+" ms · "+(capture?rowCount(python.transfer)+" for Python":rows),"done");
+            setStatus(ui,"✓ "+(portion?portion.label+" · ":"")+data.ms+" ms · "+(capture?rowCount(python.transfer)+" for Python":rows),"done");
           }
         },"Running notebook…");
       } catch (e) {
@@ -354,10 +375,12 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
         results.clear(ui);
         const stopped=e.message==="Stopped.";
         const line=e.location?.line;
-        setStatus(ui,stopped?"Stopped":"Failed"+(line?" · Line "+line:""),"failed");
+        const cellLine=line?line+(portion?.line ?? 1)-1:portion?.line;
+        const scope=portion?.selected?"Selection · ":"";
+        setStatus(ui,stopped?"Stopped":scope+"Failed"+(cellLine?" · Line "+cellLine:""),"failed");
         if (!stopped) {
           ui.error.hidden=false;
-          ui.error.textContent=e.message;
+          ui.error.textContent=portion && line?diagnosticAtLine(e.message,cellLine):e.message;
         }
         for (const skipped of queue.slice(queue.indexOf(cell)+1)) markOld(view(skipped),"Not run");
       } finally {
@@ -375,13 +398,13 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
       const ui=view(cell);
       const reveal=()=>{
         focus(cell);
-        if (ui.root.dataset.state==="failed") gotoError(ui.input,failure);
+        if (ui.root.dataset.state==="failed") gotoError(ui.input,failure,portion?.start ?? 0);
         // Center the failure in the notebook without scrolling the app header away.
         const rect=ui.root.getBoundingClientRect();
         body.scrollTop+=rect.top-body.getBoundingClientRect().top-Math.max(0,(body.clientHeight-rect.height)/2);
       };
-      feedback.replaceChildren(button("Cell "+(index(cell)+1)+(failure.message==="Stopped."?" stopped":" failed"),reveal),
-        button("Run from here",()=>run(book.cells.slice(index(cell)))));
+      feedback.replaceChildren(button("Cell "+(index(cell)+1)+(failure.message==="Stopped."?" stopped":" failed"),reveal));
+      if (!portion) feedback.append(button("Run from here",()=>run(book.cells.slice(index(cell)))));
       reveal();
       return;
     }
@@ -406,7 +429,8 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
     }
     if (key==="enter" && (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) {
       e.preventDefault();
-      return run([cell],e.shiftKey || e.altKey,e.altKey);
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey) return runText(cell);
+      return run([cell],{advance:e.shiftKey || e.altKey,forceInsert:e.altKey});
     }
     if (!command && cell.type==="python" && key==="enter") {
       const input=ui.input;
@@ -446,15 +470,17 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
     const list=node("div",null,"popList");
     list.hidden=true;
     const up=button("Move up",()=>move(cell,-1)),down=button("Move down",()=>move(cell,1));
-    const above=button("Run above",()=>run(book.cells.slice(0,index(cell))));
-    const below=button("Run below",()=>run(book.cells.slice(index(cell)+1)));
-    const from=button("Run from here",()=>run(book.cells.slice(index(cell))));
+    const selected=button("Run selected text",()=>runText(cell));
+    selected.title=mod+" + Shift + Enter · With no selection, run the current line";
+    const above=button("Run All Above",()=>run(book.cells.slice(0,index(cell))));
+    const below=button("Run All Below",()=>run(book.cells.slice(index(cell))));
+    below.title="Include this cell";
     const save=button("Save as view",()=>{more.focus();saveView(cell.source);});
-    const bind=button("Run for Python",()=>run([cell],false,false,true));
+    const bind=button("Run for Python",()=>run([cell],{capture:true}));
     const add=offset=>insert(index(cell)+offset);
     const format=button("Format SQL",()=>formatInput(input));
     format.title=mod+" + Shift + F";
-    list.append(above,from,below,bind,save,format,button("Insert above",()=>add(0)),button("Insert below",()=>add(1)),up,down,
+    list.append(selected,above,below,bind,save,format,button("Insert above",()=>add(0)),button("Insert below",()=>add(1)),up,down,
       button("Delete cell",()=>remove(cell)));
     menu.append(more,list);
     disclosure(more,list);
@@ -470,7 +496,6 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
     input.autocomplete="off";
     input.autocapitalize="off";
     input.setAttribute("autocorrect","off");
-    input.setAttribute("aria-keyshortcuts","Control+Enter Meta+Enter Shift+Enter Alt+Enter");
     attachCompletion(input,getCatalog);
     input.onscroll=()=>{
       syntax.scrollTop=lines.scrollTop=input.scrollTop;
@@ -514,7 +539,9 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
     function update() {
       const sql=cell.type==="sql";
       root.dataset.type=cell.type;
-      save.hidden=format.hidden=!sql;
+      selected.hidden=save.hidden=format.hidden=!sql;
+      input.setAttribute("aria-keyshortcuts","Control+Enter Meta+Enter Shift+Enter Alt+Enter"+
+        (sql?" Control+Shift+Enter Meta+Shift+Enter":""));
       bind.hidden=!sql || !window.localNotebook;
       play.hidden=syntax.hidden=lines.hidden=cell.type==="text";
       input.spellcheck=false;
@@ -773,12 +800,13 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
       [mod+" + F","Find and replace across cells"],
       ["Ctrl + Space","Complete SQL from the catalog"],[":name","Use a parameter across SQL cells"],
       [mod+" + Shift + F","Format SQL or a selection"],
+      [mod+" + Shift + Enter","Run selected SQL or the current line"],
       [mod+" + Enter","Run the current cell"],["Shift + Enter","Run and advance"],["Alt + Enter","Run and insert below"],
       ["Esc / Enter","Select or edit a cell"],["Alt + ↑ / ↓","Go to the previous or next cell"],
       ["Alt + Shift + ↑ / ↓","Move the cell"],["Esc then A / B","Insert above or below"],[mod+" + S","Save the project"]
     ]) shortcuts.append(node("dt",keys),node("dd",description));
     modal("Notebook shortcuts",shortcuts,node("p","Use one SELECT or WITH query per SQL cell. Run all skips notes and empty cells. It stops on the first error."),
-      node("p","Use the cell menu to run above, below or from that cell. Open the outline to jump between cells. In text cells, use # for headings and - or 1. for lists."),
+      node("p","Run All Below includes this cell. Run All Above excludes it. Open the outline to jump between cells. In text cells, use # for headings and - or 1. for lists."),
       node("p","Save the entire workspace to keep your notebook. Results stay in this tab. Use the cell menu to save SQL as a view."));
   };
   disclosure($("newMenu"),$("newItems"));

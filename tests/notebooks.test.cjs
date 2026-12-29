@@ -121,13 +121,14 @@ test("source import stays inert, a failed cell in a long outline can resume with
   assert.equal(actual.length,49);
   assert.equal(actual[28],"SELECT 30 AS n");
   await page.locator("#nbHideIndex").click();
-  await cellAction(cells.nth(48),"Run below");
-  await page.waitForFunction(()=>window.statements.length===50);
+  await cellAction(cells.nth(48),"Run All Below");
   await page.locator("#runAll:not(.stop)").waitFor();
-  await cellAction(cells.nth(3),"Run above");
-  await page.waitForFunction(()=>window.statements.length===51);
+  await cellAction(cells.last(),"Run All Below");
   await page.locator("#runAll:not(.stop)").waitFor();
-  assert.deepEqual(await page.evaluate(()=>window.statements.slice(49)),["SELECT 50 AS n","SELECT 3 AS n"]);
+  await cellAction(cells.nth(3),"Run All Above");
+  await page.locator("#runAll:not(.stop)").waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.statements.slice(49)),
+    ["SELECT 49 AS n","SELECT 50 AS n","SELECT 50 AS n","SELECT 3 AS n"]);
   await menu("#nbExport");
   const [download]=await Promise.all([page.waitForEvent("download"),command("Download .ipynb")]);
   const text=fs.readFileSync(await download.path(),"utf8");
