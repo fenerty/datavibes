@@ -26,6 +26,15 @@ test("manifest rejects dataset SQL, unknown mapped fields and incompatible widge
     {filters:[{...dates,initial:{...dates.initial,extra:1}}]},
     {filters:[{...filter,mappings:[{source:"gold.unknown",column:"name"}]}]}])
     assert.throws(()=>parse({...board,...fields}));
+  // A real schema named dataset is allowed only when declared, just like any other.
+  const scoped={...board,source:"dataset.trips"};
+  const doc={version:1,name:"Demo",inputs:[],dashboards:[scoped]};
+  assert.throws(()=>parse(scoped),/declared schema/);
+  assert.throws(()=>parse({...board,widgets:[{...board.widgets[0],source:"other.trips"}],filters:[]}),/declared schema/);
+  const schemas=["bronze","silver","gold","dataset"];
+  const {boards}=read(".",JSON.stringify({...doc,schemas}),{allowEmpty:true});
+  assert.equal(boards.items[0].source,"catalog:dataset.trips");
+  assert.equal(boards.items[0].widgets[0].source,"catalog:dataset.trips");
   const [line,pivot,,scatter,text]=board.widgets;
   for(const widget of [{...line,text:"hidden"},{...line,split:"borough"},{...pivot,split:undefined},
     {...scatter,op:"sum"},{...text,group:"borough"},{...text,source:"dataset.x"}])

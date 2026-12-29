@@ -22,13 +22,14 @@ function list(items, limit, label, min = 0) {
 
 // A v1 manifest names only catalog relations, even for a schema named
 // "dataset". Encode that distinction at the dashboard model boundary.
-function dashboardSource(key) {
+function dashboardSource(key,schemas) {
   if (!isRelationName(key)) throw Error("Name each dashboard source schema.table or schema.view.");
   const [layer,name]=key.split(".");
+  if (!schemas.includes(layer)) throw Error("Name each dashboard source using a declared schema.");
   return dashboardKey({layer,name});
 }
 
-function board({name, source, filters = [], widgets, pages, page, applyMode}) {
+function board({name, source, filters = [], widgets, pages, page, applyMode}, schemas) {
   const design = list(widgets, 16, "widgets", 1).map(w => {
     shape(w, ["title","source","kind","measure","group","op","sort","limit","width","color","page",
       "secondMeasure","format","split","text"], "widget");
@@ -70,8 +71,8 @@ function board({name, source, filters = [], widgets, pages, page, applyMode}) {
     fields.add(key);
   }
   for (const item of [...design,...dropdowns,...dropdowns.flatMap(f=>f.mappings || [])])
-    item.source=dashboardSource(item.source);
-  return {name, source:dashboardSource(source), widgets:design, filters:dropdowns, pages, page, applyMode};
+    item.source=dashboardSource(item.source,schemas);
+  return {name, source:dashboardSource(source,schemas), widgets:design, filters:dropdowns, pages, page, applyMode};
 }
 
 function source(dir) {
@@ -134,7 +135,7 @@ function read(dir, text = source(dir), {allowEmpty=false,generatedInputs=[],bare
   const items = list(dashboards, 12, "dashboards").map(item => {
     shape(item, ["name","source","filters","widgets","pages","page","applyMode"], "dashboard");
     unique("dashboard:" + projectName(item.name));
-    return board(item);
+    return board(item,schemas);
   });
   const boards = items.length ? readBoards({active:0, items}) : undefined;
   const annotations = readAnnotations(doc.annotations);
