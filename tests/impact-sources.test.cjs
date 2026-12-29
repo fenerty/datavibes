@@ -70,6 +70,17 @@ test("workspace impact parses saved SQL without executing cells or using drafts,
     assert.equal((await impact("id")).found.find(d=>d.title==="Other · Cell 1").role,"Join");
     const all=await impact();
     assert.equal(all.found.length,7);
+    // Mixed batches must parse the saved scope for each source, never a working scope.
+    Object.assign(workspace.drafts[0],{original:"SELECT fee FROM trips",originalQuerySchema:"bronze",querySchema:"silver"});
+    const scoped=await impact("fee");
+    const match=scoped.found.find(d=>d.title==="Saved only");
+    assert.equal(match.querySchema,"bronze");
+    assert.equal(match.role,"Value");
+    assert.equal(scoped.tasks.some(d=>d.task.kind==="query"),false);
+    workspace.drafts[0].originalQuerySchema="silver";
+    const stale=await impact("fee");
+    assert.equal(stale.found.some(d=>d.title==="Saved only"),false);
+    assert.ok(stale.unresolved.some(d=>d.title==="Saved only"));
     const {sources:bad}=await request({op:"impact",items:["DELETE FROM bronze.trips","SELECT * FROM no.such_table"]});
     assert.ok(bad.every(r=>r.incomplete && !r.matches.length));
     assert.doesNotMatch(JSON.stringify(bad),/DELETE|no\.such_table/);

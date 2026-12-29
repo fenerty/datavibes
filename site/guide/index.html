@@ -972,6 +972,22 @@ WHERE dv_status = 'accepted'</code></pre>
             <figcaption>Hover over a row or focus it with Tab. The double arrow inserts the name. The other actions copy it or open the full Catalog.</figcaption>
           </figure>
           <p>Choose <strong>Insert</strong> beside <code>by_ride_id</code>. The quoted field replaces your selection. The previous 104-mile result stays visible until you run the edited query. Press <strong>Ctrl+Z</strong> or <strong>⌘Z</strong> to undo. Switch back to <strong>All types</strong>.</p>
+          <h3>Run the same SQL in two schemas</h3>
+          <p>Use a fresh cycling example. A schema tells this query where to look for short names. A name like <code>silver.rides</code> always points to the same object. <strong>Qualified only</strong> requires you to include the schema yourself.</p>
+          <ol>
+            <li>Choose <strong>New → SQL query</strong>. Set <strong>Schema</strong> beside Run to <code>silver</code>. Enter <code>SELECT * FROM rides WHERE dv_status='accepted'</code>. Choose <strong>Save as view</strong>. Check the expanded SQL, select <code>gold</code> as the destination and name the view <code>rides</code>.</li>
+            <li>Open a new SQL query. Select <code>silver</code> and run <code>SELECT count(*) AS total FROM rides</code>. The six rows include one repeat. Choose <strong>Save query</strong> and name it <strong>Ride count</strong>.</li>
+            <li>Change Schema to <code>gold</code>. The earlier result stays marked as previous. Choose <strong>Run</strong> to count the five accepted rides.</li>
+          </ol>
+          <figure>
+            <a href="images/query-schema.png" target="_blank" rel="noopener"><img src="images/query-schema.png" width="1360" height="850" loading="lazy" alt="The editor uses silver for the short name rides and returns six rows, even though gold.rides is selected in Catalog."></a>
+            <figcaption>Check the name under Results to see which table or view the query actually read.</figcaption>
+          </figure>
+          <p>Open <strong>Query history</strong> and select the earlier count marked <strong>Schema silver</strong>. Choose <strong>Open in editor</strong> and run it again. Expect six. The other tab keeps its working change to gold.</p>
+          <figure>
+            <a href="images/schema-history.png" target="_blank" rel="noopener"><img src="images/schema-history.png" width="1360" height="850" loading="lazy" alt="Query history distinguishes two identical statements by their schema. The earlier silver run is selected."></a>
+            <figcaption>History remembers the schema for this session. Save the project to keep both the working and saved query settings. A job uses the saved revision until you save your changes and update its pin.</figcaption>
+          </figure>
           <h3>Find the right column</h3>
           <p>In the <a href="#build">cycling example</a>, choose <strong>New → SQL query</strong>. Paste the query below and choose <strong>Run</strong>. Running a blank editor prompts you to enter SQL and leaves history unchanged. We’ve included a mistake so you can practice fixing it. Look for the error about <code>distance</code>.</p>
           <p>If you choose <strong>Reset</strong> on an edited draft, <strong>Cancel</strong> keeps your changes. <strong>Reset query</strong> discards them.</p>

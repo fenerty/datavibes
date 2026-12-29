@@ -31,10 +31,11 @@ export function addChart(state,{draft,result,kind,measure,current,runBatch,hasSe
     return unavailable("Dashboard datasets cannot use query parameters. Save and run a Gold query without parameters.");
   if(!result.depends.length || result.depends.some(key=>!key.startsWith("gold.")))
     return unavailable("Use a query that reads only saved Gold views. Save your transformation in Gold, then chart a query over it.");
-  if(!draft || draft.folder===undefined || draft.sql!==draft.original)
+  if(!draft || draft.folder===undefined || draft.sql!==draft.original || draft.querySchema!==draft.originalQuerySchema)
     return unavailable("Save this query in Workspace, then choose Add to dashboard again.",true);
   const group=result.fields[0],sql=result.sql,project=state.project;
   const fresh=()=>current() && project===state.project && draft===state.drafts[state.active] &&
+    draft.querySchema===result.querySchema && draft.querySchema===draft.originalQuerySchema &&
     draft.folder!==undefined && sql===editorText(draft.sql) && draft.sql===draft.original &&
     draft.viz?.kind===kind && !draft.viz.table && draft.viz.field===measure;
   if(!fresh()) return unavailable("Run the saved query again and select a chart with a unique measure.");
@@ -111,7 +112,8 @@ export function addChart(state,{draft,result,kind,measure,current,runBatch,hasSe
     checking=true;
     try {
       const attempt=runBatch(async(read,closed,worker)=>{
-        const parsed=await worker.request({op:"dashboardDataset",sql,checkRows:true});
+        const qualified=result.querySchema ? await worker.request({op:"qualify",querySchema:result.querySchema,sql}) : {sql};
+        const parsed=await worker.request({op:"dashboardDataset",sql:qualified.sql,checkRows:true});
         const datasets=readDatasets([...(next.datasets || []),{name:id,...parsed}]);
         const copy=datasets.at(-1);
         const table={...copy,layer:"dataset"};

@@ -14,7 +14,8 @@ async function demo(){
   const catalog=project.sources.map(s=>({layer:"bronze",name:s.name,
     columns:["ride_id","weekday","miles"].map(c=>[c,"VARCHAR"])}));
   const workspace={panel:"lineage",selected:"silver.rides",chart:null,pipeline:null,others:[],
-    drafts:[{folder:0,title:"Saved rides",original:"SELECT sum(dv_value) FROM silver.rides",sql:"SELECT 'UNSAVED'"}],active:0,
+    drafts:[{folder:0,title:"Saved rides",original:"SELECT sum(dv_value) FROM rides",originalQuerySchema:"silver",
+      sql:"SELECT 'UNSAVED'",querySchema:"bronze"}],active:0,
     notebook:{name:"Rides",active:0,cells:[{type:"sql",source:"SELECT dv_value FROM silver.rides"},{type:"python",source:"print(42)"}]},
     organizer:{current:0,folders:[],notebooks:[]}};
   const identity=objectIdentity();
@@ -62,8 +63,10 @@ test("lineage separates current SQL impact from recorded task references, preser
   for(const label of ["Rides · Cell 1","Nonnegative","Distance check / Count rides"])
     assert.equal(await section.locator(".impactLink",{hasText:label}).count(),1);
   await page.keyboard.press("Enter");
-  assert.equal(await dialog.locator("pre").innerText(),"SELECT sum(dv_value) FROM silver.rides");
+  assert.equal(await dialog.locator("pre").innerText(),"SELECT sum(dv_value) FROM rides");
+  assert.match(await dialog.innerText(),/Query schema · silver/);
   await cmd("Open copy in editor");
+  assert.equal(await page.inputValue("#querySchema"),"silver");
   assert.doesNotMatch(await page.inputValue("#sql"),/UNSAVED/);
   await page.click("#catalogReturn");
   await tap("Find workspace uses");
@@ -74,7 +77,8 @@ test("lineage separates current SQL impact from recorded task references, preser
   await page.click("#saveProject");
   const [file]=await Promise.all([page.waitForEvent("download"),cmd("Download project")]);
   const {workspace}=JSON.parse(fs.readFileSync(await file.path(),"utf8"));
-  assert.deepEqual(workspace.drafts.map(d=>d.sql),["SELECT 'UNSAVED'","SELECT sum(dv_value) FROM silver.rides","SELECT 123"]);
+  assert.deepEqual(workspace.drafts.map(d=>d.sql),["SELECT 'UNSAVED'","SELECT sum(dv_value) FROM rides","SELECT 123"]);
+  assert.deepEqual(workspace.drafts.map(d=>d.querySchema),["bronze","silver","silver"]);
   await page.click("#catalogReturn");
   await tap("1 run reference");
   const past=section.locator(".impactLink",{hasText:"Last month"});
@@ -95,5 +99,6 @@ test("lineage separates current SQL impact from recorded task references, preser
   await page.keyboard.press("Enter");
   await page.locator("#jobs").waitFor();
   assert.match(await page.locator("#jobs").innerText(),/Count rides/);
+  assert.equal(await page.locator("#jobs .wfSource .jobHint").textContent(),"Query schema · silver");
   assert.deepEqual(errors,[]);
 });

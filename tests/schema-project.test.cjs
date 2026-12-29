@@ -111,6 +111,42 @@ test("version 24 requires an explicit registry and at least one non-Bronze local
   assert.throws(()=>read({...spec,name:"Test",workspace:w}),/needs the saved view gold\.orders/);
 });
 
+test("query schemas survive empty, example, legacy and custom inputs without changing older contracts",()=>{
+  const table={layer:"bronze",name:"rides_a",format:"csv",kind:"table",columns:[["id","VARCHAR"]]};
+  const sales={...table,layer:"sales"};
+  const scoped={...workspace.drafts[0],querySchema:"bronze",originalQuerySchema:"silver"};
+  for(const [project,catalog] of [
+    [empty,[]],
+    [{...empty,demo:true,sources:[table]},[table]],
+    [{...empty,sources:[{name:"rides_a",format:"csv"}]},[table]],
+    [{...addSchema(empty,"sales"),sources:[table,sales]},[table,sales]]
+  ]) {
+    const selected=catalog.length?"bronze.rides_a":"";
+    const w={...workspace,selected,drafts:[scoped,{...workspace.drafts[0],originalQuerySchema:"gold"}]};
+    const {spec}=projectDocument(project,catalog,w);
+    assert.equal(spec.version,25);
+    assert.deepEqual(spec.schemas,schemaNames(project));
+    assert.deepEqual(spec.inputs.map(i=>i.layer),catalog.map(t=>t.layer));
+    assert.deepEqual(read(spec).workspace.drafts,w.drafts);
+    assert.ok(projectDocument(project,catalog).spec.version<25);
+    assert.throws(()=>read({...spec,workspace:undefined}));
+    assert.throws(()=>read({...spec,workspace:{...workspace,selected}}),/Query schemas/);
+    if(project.demo) assert.throws(()=>read({...spec,inputs:[{...spec.inputs[0],layer:"gold"}]}),/cycling/);
+    if(spec.inputs.length>1) assert.throws(()=>read({...spec,version:24}),/Query schemas/);
+    for(const key of ["querySchema","originalQuerySchema"]) for(const name of ["unknown","python","",false,null]){
+      const drafts=[{...scoped,[key]:name}];
+      assert.throws(()=>read({...spec,workspace:{...w,drafts}}));
+    }
+  }
+  for(const key of ["querySchema","originalQuerySchema"]){
+    const w={...workspace,drafts:[{...workspace.drafts[0],[key]:"bronze"}]};
+    const {spec}=projectDocument(empty,[],w);
+    assert.equal(spec.version,25);
+    assert.throws(()=>read({...spec,version:23}),/Query schemas/);
+    assert.throws(()=>read({...spec,version:2,schemas:undefined}),/Query schemas/);
+  }
+});
+
 test("a view in bronze remains a view for job repair and volatile reads cannot be reused",async()=>{
   const t={layer:"bronze",kind:"view",name:"stamp",depends:[],columns:[["x","INTEGER"]]};
   const second={...t,layer:"sales"};

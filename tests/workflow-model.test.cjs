@@ -1,8 +1,9 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
 const {randomUUID}=require("node:crypto");
-const {workflowOrder,readWorkflow,readWorkflows,workflowSources,workflowInputs}=require("../src/workflow-model.js");
-const {versionItems}=require("../src/version-source.js");
+const {workflowOrder,readWorkflow,readWorkflows,workflowSources,workflowInputs,workflowRevision}=require("../src/workflow-model.js");
+const {versionItems,readArchive,describeSource}=require("../src/version-source.js");
+const {gitFiles,gitChanges}=require("../src/git-files.js");
 const {objectIdentity}=require("../src/identity.js");
 const {readJobs}=require("../src/job-model.js");
 const {parseRecipe,projectDocument,recipe}=require("../src/project.js");
@@ -107,6 +108,37 @@ test("pin only saved source with its typed inputs and stable object identity",as
   const mixed=await source();
   assert.equal(mixed.length,1);
   assert.throws(()=>workflowInputs(config,mixed),/SQL-only/);
+});
+
+test("only a saved change in schema updates a query pin, source version and Git metadata",async()=>{
+  const identity=objectIdentity();
+  const original="SELECT * FROM orders";
+  const draft={title:"Orders",folder:0,sql:original,original};
+  const items=()=>versionItems({drafts:[draft]},identity);
+  const sources=()=>workflowSources({project:{},catalog:[],items:items()});
+  const legacy=await sources(),before=gitFiles(items());
+  assert.equal(legacy[0].revision,await workflowRevision({sql:original,parameters:[]}));
+  const job1=job(legacy.map(pinned));
+  draft.querySchema="sales";
+  assert.deepEqual(workflowInputs(job1,await sources()),[]);
+  assert.deepEqual(gitChanges(before,gitFiles(items())),[]);
+  draft.originalQuerySchema="sales";
+  draft.querySchema="returns";
+  const revised=await sources();
+  assert.throws(()=>workflowInputs(job1,revised),/changed/);
+  const job2=job(revised.map(pinned));
+  const saved=readArchive(JSON.stringify({format:"datavibes-source-v1",items:items()}));
+  assert.deepEqual(saved[0].source,{title:"Orders",sql:original,original,querySchema:"sales",originalQuerySchema:"sales"});
+  assert.match(describeSource(saved[0]),/Query schema · sales/);
+  assert.deepEqual(workflowInputs(job2,await workflowSources({project:{},catalog:[],items:saved})),[]);
+  const after=gitFiles(saved);
+  const changes=gitChanges(before,after);
+  assert.equal(changes.length,1);
+  assert.match(changes[0].path,/\.json$/);
+  assert.equal(JSON.parse(after.get(changes[0].path)).querySchema,"sales");
+  draft.originalQuerySchema="returns";
+  const replaced=await sources();
+  assert.throws(()=>workflowInputs(job2,replaced),/changed/);
 });
 
 test("job inputs merge by name, reject inconsistent types, and enforce the shared limit",async()=>{

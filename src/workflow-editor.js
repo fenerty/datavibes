@@ -27,7 +27,10 @@ function reviewSource(source,heading){
   const detail=node("details",null,"wfSource");
   const text=node("pre",code(source),"readout");
   text.tabIndex=0;
-  detail.append(node("summary",heading),text);
+  detail.append(node("summary",heading));
+  if(source.kind==="query" && source.definition.originalQuerySchema)
+    detail.append(hint("Query schema · "+source.definition.originalQuerySchema));
+  detail.append(text);
   return detail;
 }
 function downstream(workflow,id){

@@ -44,7 +44,7 @@ export function resultPane(data,owner,changed,options={}) {
   const series=measures(data);
   const source=owner?.source,sql=owner?.sql;
   const editable=()=>!options.previous?.() && owner && owner.source===source && owner.sql===sql &&
-    (owner.folder===undefined || owner.sql===owner.original);
+    (owner.folder===undefined || owner.sql===owner.original && owner.querySchema===owner.originalQuerySchema);
   const unique=i=>fields.indexOf(fields[i])===fields.lastIndexOf(fields[i]);
   const saved=editable()?owner.viz:null;
   const restored=series.find(i=>saved?.field===fields[i] && unique(i));

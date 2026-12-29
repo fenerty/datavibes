@@ -28,7 +28,7 @@ export function queryHistory({open,profile,editor}) {
     detail.replaceChildren();
     $("historyCount").textContent="";
   }
-  function start(sql,source,parameters,selection=false,scope) {
+  function start(sql,source,parameters,selection=false,scope,querySchema) {
     const time=Date.now(),clock=performance.now();
     const types=parameters?.map(({name,type})=>({name,type}));
     return (data,error)=>{
@@ -38,7 +38,7 @@ export function queryHistory({open,profile,editor}) {
       const message=types?.length && status==="Failed" ?
         "Open the statement in the editor and re-enter the parameters to inspect the error. Error details may contain values." :
         error?.message.slice(0,2000);
-      entries.unshift({sql,source,time,ms,types,selection,scope,status,rows:data?.rows.length,more:data?.more,error:message});
+      entries.unshift({sql,source,time,ms,types,selection,scope,querySchema,status,rows:data?.rows.length,more:data?.more,error:message});
       if (entries.length>limit) entries.pop();
       if (statement!==undefined && !entries.some(e=>e.sql===statement)) clearFilters();
     };
@@ -52,11 +52,12 @@ export function queryHistory({open,profile,editor}) {
     }
     origin=null;
   }
-  function measure(sql,{parameterTypes,parameters}) {
+  function measure(sql,{parameterTypes,parameters,querySchema}) {
     const review=[
       node("p","Rerun this statement on current data. Output is limited to 201 rows. The query may still scan every input row."),
       node("pre",sql,"readout")
     ];
+    if(querySchema)review.splice(1,0,node("p","Query schema · "+querySchema));
     let inputs;
     if (parameterTypes?.length) {
       const bar=node("div",null,"parameter-bar");
@@ -71,7 +72,7 @@ export function queryHistory({open,profile,editor}) {
     action("Rerun and measure",()=>{
       const values=inputs?inputs.bind(sql):parameters;
       dismiss();
-      profile(sql,values);
+      profile(sql,values,querySchema);
     },"accent");
     // Keep the scope visible on short screens. Tab reaches offscreen inputs.
     const first=$("content").querySelector("input");
@@ -94,6 +95,7 @@ export function queryHistory({open,profile,editor}) {
     };
     pair("Status",entry.status);
     pair("Source",entry.source);
+    if(entry.querySchema)pair("Schema",entry.querySchema);
     pair("Start time",new Date(entry.time).toLocaleString());
     pair("Duration",duration(entry));
     pair("Rows returned",entry.more?"First 200 shown":count(entry));
@@ -115,7 +117,7 @@ export function queryHistory({open,profile,editor}) {
     }
     const actions=node("div",null,"history-line");
     actions.append(button("Open in editor",()=>open(entry),"accent"));
-    if (entry.status==="Finished") actions.append(button("Measure plan",()=>measure(entry.sql,{parameterTypes:entry.types})));
+    if (entry.status==="Finished") actions.append(button("Measure plan",()=>measure(entry.sql,{parameterTypes:entry.types,querySchema:entry.querySchema})));
     detail.hidden=false;
     detail.replaceChildren(head,info);
     if (entry.error) detail.append(node("pre",entry.error,"history-error"));
@@ -130,7 +132,7 @@ export function queryHistory({open,profile,editor}) {
     same.hidden=statement===undefined;
     const matches=entries.filter(e=>(statement===undefined || e.sql===statement) &&
       (!filter.value || e.status===filter.value) &&
-      (!value || e.sql.toLowerCase().includes(value) || e.source.toLowerCase().includes(value)));
+      (!value || e.sql.toLowerCase().includes(value) || e.source.toLowerCase().includes(value) || e.querySchema?.includes(value)));
     clear.disabled=!entries.length;
     list.replaceChildren();
     detail.hidden=true;
@@ -158,6 +160,7 @@ export function queryHistory({open,profile,editor}) {
       const link=button(entry.sql,()=>inspect(entry,link),"history-link");
       link.setAttribute("aria-controls","historyDetail");
       sql.append(link,node("small",entry.source+(entry.scope?" · "+entry.scope:entry.selection?" · Selection":"")));
+      if(entry.querySchema)sql.append(node("small","Schema "+entry.querySchema,"historySchema"));
       const status=node("span",entry.status,"query-state");
       status.dataset.status=entry.status;
       row.insertCell().append(status);

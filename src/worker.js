@@ -1,9 +1,9 @@
 import { runTrial } from "./eval-trial.js";
 import { createColumnTracer, sqlReferences } from "./column-lineage.js";
-import { prepareParameters } from "./parameters.js";
-import { engineError, locate, preflight, statementAt } from "./interactive-sql.js";
+import { markerNames, prepareParameters, validName } from "./parameters.js";
+import { engineError, locate, preflight, qualifyTables, statementAt } from "./interactive-sql.js";
 import { inputOptions } from "./input-options.js";
-import { isRelationName, schemaNames, sourceKey, sourceLayer } from "./schemas.js";
+import { isRelationName, isSchemaName, schemaNames, sourceKey, sourceLayer } from "./schemas.js";
 import { viewOrder } from "./view-order.js";
 import { readRenames } from "./field-map.js";
 import { dashboardGold } from "./dashboard-gold.js";
@@ -120,7 +120,16 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     return root;
   }
 
-  function validate(input, {parameters, interactive, python, available=catalog, explainMissing} = {}) {
+  function checkSchema(querySchema) {
+    // A new empty schema can be selected before the next worker rebuild.
+    // Only a qualified key in the current catalog can authorize a read.
+    if (querySchema!==undefined && !isSchemaName(querySchema))
+      throw Error("Choose a project schema for this query.");
+  }
+
+  function validate(input, options={}, original) {
+    const {parameters, interactive, python, available=catalog, explainMissing, querySchema}=options;
+    checkSchema(querySchema);
     // DuckDB token offsets count UTF-8 bytes. Ignore comments while locating
     // the optional final terminator. Never split quoted text at semicolons.
     const offsets = tokenOffsets(input);
@@ -131,29 +140,42 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     const end = offsets.at(-1);
     if (offsets.some(pos => pos !== end && bytes[pos] === 59)) throw Error(statementHint);
     const statement = bytes[end] === 59 ? decode.decode(bytes.subarray(0, end)) : input;
-    const {sql, slots, values, ranges} = prepareParameters(statement, parameters);
-    const source = {input,sql,ranges};
+    const bindings=options.placeholders ? markerNames(statement).map(name=>({name,type:"text",value:"x"})) : parameters;
+    const {sql, slots, values, ranges} = prepareParameters(statement, bindings);
+    const source = {input,sql,ranges,...original};
     const root = parseRoot(source);
 
-    const depends = new Set(), bound = new Set();
+    const depends = new Set(), bound = new Set(), references=new Map();
+    const recursiveSteps=new WeakMap();
     function visit(node, scope) {
       if (node === null || typeof node !== "object") return;
+      if (recursiveSteps.has(node)) scope=new Set(scope).add(recursiveSteps.get(node));
       if (node.class === "PARAMETER") {
         if (slots.get(node.query_location) !== node.identifier)
           throw Error("Use :name for parameters instead of ? or $ markers.");
         bound.add(node.query_location);
       }
-      // A CTE is local to its query. It never creates an edge in the catalog.
-      if (Array.isArray(node.cte_map?.map)) {
+      // CTE bodies see the outer scope and earlier definitions. Only the
+      // recursive step sees the CTE itself. Its seed still reads the catalog.
+      const ctes=node.cte_map?.map;
+      if (Array.isArray(ctes)) {
         scope = new Set(scope);
-        for (const entry of node.cte_map.map) {
-          if (!/^[a-z_][a-z0-9_]*$/i.test(entry.key))
+        for (const {key,value} of ctes) {
+          if (!/^[a-z_][a-z0-9_]*$/i.test(key))
             throw Error("Use letters, numbers, and underscores in WITH names.");
-          scope.add(entry.key.toLowerCase());
+          if (value.query_node?.type==="RECURSIVE_CTE_NODE" && value.query_node.right)
+            recursiveSteps.set(value.query_node.right,key.toLowerCase());
+          visit(value,scope);
+          scope.add(key.toLowerCase());
         }
       }
       if (node.type === "BASE_TABLE") {
-        const schema = node.schema_name?.toLowerCase(), name = node.table_name.toLowerCase();
+        let schema = node.schema_name?.toLowerCase();
+        const name = node.table_name.toLowerCase();
+        if (!schema && !node.catalog_name && !scope.has(name) && querySchema && validName(node.table_name)) {
+          schema=querySchema;
+          references.set(node.query_location,name);
+        }
         const key = schema + "." + name;
         if (schema==="session" && !(interactive && sessionViews.has(key)))
           throw Error("Session views are only available in the current interactive session. Create the view again or use a saved view.");
@@ -161,9 +183,9 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
           throw Error("Publish python.result in this notebook before reading it from a SQL cell.");
         if (node.catalog_name || !(schema ? available.has(key) || (interactive && sessionViews.has(key)) ||
             (python && key==="python.result") : scope.has(name))) {
-          if (explainMissing && !node.catalog_name && schema && isRelationName(key))
+          if ((explainMissing || querySchema) && !node.catalog_name && schema && isRelationName(key))
             throw Error("Missing dependency. "+key+" is not in the catalog. Check its schema and name.");
-          throw Error("Use a table or view from the catalog with its schema, such as bronze.rides, or a WITH name.");
+          throw Error("Use schema.table from the catalog or a WITH name. In the SQL editor, you can also choose a schema for short names.");
         }
         if (schema) depends.add(key);
       }
@@ -174,11 +196,17 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
             !functions.has(node.function_name?.toLowerCase()))
           throw Error("Function " + (node.function_name || "call") + " is unavailable in this workspace.");
       }
-      for (const child of Object.values(node)) visit(child, scope);
+      for (const child of Object.values(node)) if (child!==node.cte_map) visit(child,scope);
     }
     visit(root, new Set());
     if (bound.size !== slots.size) throw Error("Use parameters only as scalar values.");
-    return {sql, depends:[...depends], root, values, source};
+    if (references.size) {
+      // Recheck the exact statement we will execute under the regular
+      // qualified-only policy. Never change a shared connection setting.
+      const {text,insertions}=qualifyTables(source,offsets,references,querySchema);
+      return validate(text,{...options,querySchema:undefined},{input,insertions});
+    }
+    return {sql, depends:[...depends], root, values, source, qualified:input};
   }
 
   function queryWithValues(sql, values, source) {
@@ -200,8 +228,8 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     return Array.from({length:meta.numRows}, (_, i) => [names.get(i), types.get(i)]);
   }
 
-  function inspect(input, limit, parameters, interactive, python) {
-    const parsed = validate(input, {parameters,interactive,python});
+  function inspect(input, limit, options) {
+    const parsed = validate(input, options);
     const from = " FROM (\n" + parsed.sql + "\n)";
     const allColumns=describe("SELECT *" + from, limit, undefined, parsed.values, parsed.source);
     return {...parsed, from, allColumns};
@@ -209,7 +237,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
 
   // No user DDL. Only the app can create a view, in this worker's separate
   // schema. Inputs must be saved catalog objects or inline query expressions.
-  function sessionView({name,sql,parameters}) {
+  function sessionView({name,sql,parameters,querySchema}) {
     if (typeof name!=="string" || !/^[a-z_][a-z0-9_]{0,62}$/.test(name))
       throw Error("Use a lowercase view name of up to 63 letters, numbers, and underscores.");
     if (parameters!==undefined && (!Array.isArray(parameters) || parameters.length))
@@ -217,7 +245,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     if (sessionViews.size>=32) throw Error("Use up to 32 views per session.");
     const key="session."+name;
     if (sessionViews.has(key)) throw Error(key+" already exists. Choose another name.");
-    const parsed=inspect(sql,catalogWidth);
+    const parsed=inspect(sql,catalogWidth,{querySchema});
     queryWithValues("CREATE VIEW "+relation("session",name)+" AS\n"+parsed.sql+"\n",[],parsed.source);
     sessionViews.add(key);
     return {view:{kind:"view",layer:"session",name,columns:parsed.allColumns,depends:parsed.depends}};
@@ -581,11 +609,12 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
   // Never bind real parameter values, describe, plan or run these reads.
   function impact(items) {
     if(!Array.isArray(items) || items.length>24) throw Error("Review up to 24 sources at once.");
-    return items.map(input=>{
+    return items.map(item=>{
       const matches=[];
       try {
+        const {sql:input,querySchema}=typeof item==="string"?{sql:item}:item;
         preflight(input,tokenOffsets(input),(sql,{parameters})=>{
-          const {root,depends}=validate(sql,{parameters});
+          const {root,depends}=validate(sql,{parameters,querySchema});
           matches.push({depends,...sqlReferences(root,catalog)});
         });
         return {matches};
@@ -727,14 +756,14 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
       throw Error("Choose one or more saved Gold views for this dataset.");
   }
 
-  function run({sql:input, guided = false, status:filter, inspectChecks = false, parameters, interactive}, dashboard = false, cell, named, sample=false) {
+  function run({sql:input, guided = false, status:filter, inspectChecks = false, parameters, interactive,querySchema}, dashboard = false, cell, named, sample=false) {
     const start = performance.now();
     if (filter !== undefined && (guided !== true || !statusNames.includes(filter)))
       throw Error("Choose a valid status for the guided preview.");
     if (guided && parameters?.length) throw Error("Use parameters in the SQL editor or a SQL cell.");
     const widePreview=interactive===true && !guided && !dashboard;
     const limit=cell?.capture?maxColumns:guided===true || widePreview?catalogWidth:previewWidth;
-    const parsed = inspect(input,limit,parameters,widePreview,cell?.python);
+    const parsed = inspect(input,limit,{parameters,interactive:widePreview,python:cell?.python,querySchema});
     const {sql, depends, from, allColumns, values} = parsed;
     if (dashboard) requireGoldViews(depends);
     const prepared = named ? gold.named(named) : dashboard===true && gold.prepare(parsed);
@@ -797,8 +826,8 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     }
   }
 
-  function profile({sql:input, parameters, interactive}) {
-    const {sql, values, source} = validate(input, {parameters,interactive:interactive===true});
+  function profile({sql:input, parameters, interactive,querySchema}) {
+    const {sql, values, source} = validate(input, {parameters,interactive:interactive===true,querySchema});
     const start = performance.now();
     const report = queryWithValues("EXPLAIN (ANALYZE, FORMAT JSON) SELECT * FROM (\n" +
       sql + "\n) LIMIT " + (previewSize + 1), values, source);
@@ -814,8 +843,8 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     return {plan,ms:Math.round(performance.now()-start)};
   }
 
-  function exportParquet({sql:input, parameters, interactive}) {
-    const {sql, values, source} = validate(input, {parameters,interactive:interactive===true});
+  function exportParquet({sql:input, parameters, interactive,querySchema}) {
+    const {sql, values, source} = validate(input, {parameters,interactive:interactive===true,querySchema});
     return copyParquet("(\n" + sql + "\n)", values, source);
   }
 
@@ -833,7 +862,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
   self.onmessage = async ({data}) => {
     try {
       // Give other workloads the worker's full memory budget.
-      if (!["dashboard","dashboardDataset","goldPreview","reuse","dependencies"].includes(data.op))
+      if (!["dashboard","dashboardDataset","goldPreview","reuse","dependencies","qualify"].includes(data.op))
         gold.clear(data.op==="run" && !data.interactive ? reusable : null);
       if (status === "new" && data.op === "start") {
         status = "starting";
@@ -850,16 +879,23 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
         postMessage(goldPreview(data));
       } else if (status === "ready" && data.op === "run") {
         if (data.workflow === true) {
-          const {from, values, source, depends} = inspect(data.sql, catalogWidth, data.parameters);
+          const {from, values, source, depends} = inspect(data.sql, catalogWidth,
+            {parameters:data.parameters,querySchema:data.querySchema});
           scanValues(from, values, source);
           postMessage({depends});
         } else postMessage(run(data));
       } else if (status === "ready" && (data.op==="notebook" || data.op==="validateNotebookTable")) {
         postMessage(notebook(data));
       } else if (status === "ready" && data.op === "statementAt") {
+        checkSchema(data.querySchema);
         postMessage(statementAt(data.sql,tokenOffsets(data.sql),data.caret));
       } else if (status === "ready" && data.op === "statements") {
-        postMessage(preflight(data.sql,tokenOffsets(data.sql),validate));
+        const interactive=data.workflow!==true && data.interactive!==false;
+        postMessage(preflight(data.sql,tokenOffsets(data.sql),(sql,{parameters})=>
+          validate(sql,{parameters,interactive,querySchema:data.querySchema})));
+      } else if (status === "ready" && data.op === "qualify") {
+        const {qualified}=validate(data.sql,{querySchema:data.querySchema,placeholders:true,explainMissing:true});
+        postMessage({sql:qualified});
       } else if (status === "ready" && data.op === "impact") {
         postMessage({sources:impact(data.items)});
       } else if (status === "ready" && data.op === "sessionView") {
@@ -880,7 +916,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
         scanViews(data.key);
         postMessage({scanned:true});
       } else if (status === "ready" && data.op === "dependencies") {
-        postMessage({depends:validate(data.sql,{explainMissing:true}).depends});
+        postMessage({depends:validate(data.sql,{explainMissing:true,querySchema:data.querySchema,parameters:data.parameters}).depends});
       } else if (status === "ready" && data.op === "trial") {
         postMessage(runTrial(data,{connection,catalog,run,scanViews}));
       } else if (status === "ready" && data.op === "describe") {

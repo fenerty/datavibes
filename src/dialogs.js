@@ -52,23 +52,30 @@ export function dialogs(state, options) {
     return "This replaces "+key+" and updates "+names+more+".";
   }
 
-  function saveView(cellSql) {
+  async function saveView(cellSql) {
     const fromCell=typeof cellSql==="string";
     const draft = fromCell?{}:state.drafts[state.active];
     const schemas=schemaNames(state.project);
-    const layer = select(schemas.map(schema=>[schema,schema]),draft.layer ||
+    const layer = select(schemas.map(schema=>[schema,schema]),draft.layer || draft.querySchema ||
       (draft.target?.startsWith("gold.") ? "gold" : "silver"));
     const name = textbox(draft.name || "");
     name.removeAttribute("maxlength");
-    const sql = fromCell?cellSql:$("sql").value;
+    let sql = fromCell?cellSql:$("sql").value;
     if (markerNames(sql).length) {
       modal("Parameters in a view",note("A view needs self-contained SQL. Remove the parameters or keep this SQL as a query or notebook cell."));
       action("Back",dismiss);
       return;
     }
+    if(draft.querySchema){
+      const resolved=await options.runBatch((_,closed,worker)=>
+        worker.request({op:"qualify",sql,querySchema:draft.querySchema}),"Resolving view inputs…");
+      sql=resolved.sql;
+    }
     const warning = node("p",null,"viewTarget");
     warning.setAttribute("role","status");
-    modal("Save as view",note("Save the project to reuse this view after closing."),
+    modal("Save as view",note(draft.querySchema?
+      "Short table names use "+draft.querySchema+". Review the qualified SQL before saving.":
+      "Save the project to reuse this view after closing."),
       field("Schema",layer),field("View name",name),warning,readout(sql));
     action("Cancel",dismiss);
     const submit = action("Save view",async()=>{

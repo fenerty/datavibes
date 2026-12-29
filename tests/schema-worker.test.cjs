@@ -138,6 +138,78 @@ const contracts=[
   {...input,layer:"sales",columns:[["id","VARCHAR"],["price","BIGINT"]]}
 ];
 
+test("query schemas apply only to this request and resolve known file and view names",async t=>{
+  const start=await runner(t);
+  const {request}=await start({schemas:registry,sources:[sales,returns],
+    views:[{layer:"select",name:"order",sql:"SELECT id FROM sales.orders WHERE price=25"}]});
+  const sql="SELECT id FROM orders ORDER BY id";
+  const ask=(op,querySchema,extra)=>request({op,querySchema,sql,...extra});
+  assert.deepEqual((await ask("run","sales")).rows,[["001"],["002"]]);
+  assert.deepEqual((await ask("run","returns")).rows,[["002"]]);
+  assert.deepEqual((await ask("run","select",{sql:'SELECT id FROM "Order"'})).rows,[["001"]]);
+  assert.deepEqual(await ask("dependencies","sales"),{depends:["sales.orders"]});
+  assert.deepEqual(await ask("run","returns",{workflow:true}),{depends:["returns.orders"]});
+  assert.ok((await ask("profile","sales")).plan);
+  assert.ok((await ask("export","returns")).bytes.length>0);
+  await assert.rejects(ask("run",undefined),/schema\.table from the catalog.*choose a schema/);
+  await assert.rejects(ask("run","gold"),/gold\.orders/);
+  await assert.rejects(ask("run","new_schema"),/new_schema\.orders/);
+  const explicit='SELECT id FROM "returns".orders';
+  assert.deepEqual((await ask("run","new_schema",{sql:explicit})).rows,[["002"]]);
+  assert.deepEqual(await ask("qualify","sales",{sql:explicit}),{sql:explicit});
+  const {sources}=await request({op:"impact",items:[{sql,querySchema:"sales"},explicit,{sql,querySchema:"gold"}]});
+  assert.deepEqual(sources[0].matches[0].depends,["sales.orders"]);
+  assert.deepEqual(sources[0].matches[0].fields[0].table,"sales.orders");
+  assert.deepEqual(sources[1].matches[0].depends,["returns.orders"]);
+  assert.equal(sources[2].incomplete,true);
+  const {view}=await ask("sessionView","sales",{name:"local_orders"});
+  assert.deepEqual(view.depends,["sales.orders"]);
+  const local="SELECT * FROM session.local_orders";
+  assert.deepEqual((await ask("run","returns",{sql:local,interactive:true})).rows,[["001"],["002"]]);
+  for (const op of ["qualify","dependencies","run","statements"])
+    await assert.rejects(ask(op,"sales",{sql:local,workflow:true}),/Session/);
+  await assert.rejects(ask("statements","sales",{sql:local,interactive:false}),/Session/);
+  for (const name of ["python","session","main","temp","memory","information_schema","A","sales.orders","s\"","",null])
+    await assert.rejects(ask("run",name,{sql:explicit}),/schema/);
+  for (const ref of ["memory.sales.orders","main.orders","information_schema.tables","python.result",
+      "read_csv('private.csv')","'private.csv'",'"orders.csv"',"'orders'"])
+    await assert.rejects(ask("qualify","sales",{sql:"SELECT * FROM "+ref}),/catalog|schema|python|disabled/i);
+});
+
+test("qualification respects CTE shadowing, scoped aliases, literals and explicit references",async t=>{
+  const start=await runner(t);
+  const {request}=await start({schemas:registry,sources:[sales,returns]});
+  const ask=(op,sql)=>request({op,sql,querySchema:"sales"});
+  const nested=`SELECT id FROM (
+    WITH "Orders" AS (SELECT '003' AS id) SELECT id FROM ORDERS
+  ) a UNION ALL SELECT id FROM "ORDERS" ORDER BY id`;
+  assert.deepEqual((await ask("run",nested)).rows,[["001"],["002"],["003"]]);
+  assert.equal((await ask("qualify",nested)).sql,nested.replace('FROM "ORDERS"','FROM "sales"."ORDERS"'));
+  const shadow=`WITH orders AS (SELECT id FROM "returns".orders),
+    output AS (SELECT * FROM orders) SELECT * FROM output`;
+  assert.deepEqual(await ask("qualify",shadow),{sql:shadow});
+  assert.deepEqual((await ask("run",shadow)).depends,["returns.orders"]);
+  const same="WITH orders AS (SELECT id FROM orders WHERE id='001') SELECT * FROM orders";
+  assert.deepEqual(await ask("qualify",same),{sql:same.replace("FROM orders WHERE",'FROM "sales".orders WHERE')});
+  assert.deepEqual((await ask("run",same)).rows,[["001"]]);
+  const recursive="WITH RECURSIVE orders(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM orders WHERE n<3) SELECT sum(n) FROM orders";
+  assert.deepEqual((await ask("run",recursive)).rows,[[6]]);
+  const seeded="WITH RECURSIVE orders(n) AS (SELECT price FROM orders WHERE id='001' UNION ALL SELECT n+1 FROM orders WHERE n<27) SELECT sum(n) FROM orders";
+  assert.equal((await ask("qualify",seeded)).sql,seeded.replace("FROM orders WHERE",'FROM "sales".orders WHERE'));
+  assert.deepEqual((await ask("run",seeded)).rows,[[78]]);
+  const query=`-- 🚲 FROM orders
+    SELECT o.id, 'FROM orders', $$FROM orders$$, :amount AS amount
+    FROM /* FROM orders */ orders o JOIN "returns".orders r USING(id)
+    WHERE :amount > 0 AND EXISTS (SELECT 1 FROM OrDeRs); -- FROM orders`;
+  const qualified=query.replace("orders o JOIN",'"sales".orders o JOIN').replace("FROM OrDeRs", 'FROM "sales".OrDeRs');
+  assert.equal((await ask("qualify",query)).sql,qualified);
+  assert.equal((await ask("qualify",qualified)).sql,qualified);
+  const parameters=[{name:"amount",value:"2",type:"number"}];
+  const result=await request({op:"run",sql:query,parameters,querySchema:"sales",interactive:true});
+  assert.deepEqual(result.rows,[["002","FROM orders","FROM orders",2]]);
+  assert.deepEqual(result.depends.sort(),["returns.orders","sales.orders"]);
+});
+
 test("qualified reconnect follows the schema and name across CSV, Parquet, and reordered inputs",async t=>{
   const start=await runner(t);
   const views=[
