@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const {pathToFileURL} = require("node:url");
 const {testPage}=require("./helpers/browser.cjs");
+const {captureCatalog,openCatalogRelation}=require("../scripts/capture-catalog.cjs");
 
 async function workspace(t) {
   const page = await testPage(t,{acceptDownloads:true});
@@ -48,7 +49,7 @@ async function workspace(t) {
 test("catalog edits, quality checks, exception rows, and value lineage survive an offline project round trip",
   {timeout:120000}, async t => {
   const {page,dialog,panel,unexpected,control,command,click,tab,field,checkRows,save,load,fits} = await workspace(t);
-  await page.locator("#tree .silver button").first().click();
+  await openCatalogRelation(page,"silver.rides");
   await click("Edit details");
   const description = "One row per <b>ride</b>, including repeats.";
   await field("Description").fill(description);
@@ -140,7 +141,7 @@ test("catalog edits, quality checks, exception rows, and value lineage survive a
   assert.equal(await page.locator("#sidebar").isVisible(),false);
   await page.click("#browse");
   assert.equal(await page.locator("#sidebar").isVisible(),true);
-  await page.locator("#tree .silver button").first().click();
+  await openCatalogRelation(page,"silver.rides");
   assert.equal(await page.locator("#sidebar").isVisible(),false);
   await tab("Overview").click();
   await fits(320);
@@ -156,7 +157,7 @@ test("catalog edits, quality checks, exception rows, and value lineage survive a
 
 test("requiring a check for dashboard exports survives reopening and can be turned off", {timeout:60000}, async t => {
   const {page,unexpected,command,click,tab,field,checkRows,save,load,fits} = await workspace(t);
-  await page.locator("#tree .silver button").first().click();
+  await openCatalogRelation(page,"silver.rides");
   await tab("Quality").click();
   await click("Add expectation");
   const required = field("Block dashboard export");
@@ -196,7 +197,7 @@ test("people can configure and repair cross-table expectations without writing S
       25 AS refunded_usd, 75 AS net_usd, 1::DOUBLE AS approximate
       UNION ALL SELECT '002', 'None', 30, 0, 30, 1`}
   ]});
-  await page.locator("#tree .gold button").first().click();
+  await openCatalogRelation(page,"gold.receipts");
   await tab("Quality").click();
   async function add(column, type) {
     await click("Add expectation");
@@ -259,7 +260,9 @@ test("search selects the exact column across tabs and navigation follows the gra
   {timeout:90000}, async t=>{
   const {page,panel,dialog,unexpected,click,tab,field,command,fits}=await workspace(t);
   await page.fill("#find","by_ride_id");
-  await page.locator("#tree .gold button").click();
+  const weekly=page.locator('[data-relation="gold.weekly_miles"]');
+  await weekly.locator(".relationName").click();
+  await weekly.getByRole("button",{name:"Open gold.weekly_miles.by_ride_id in Catalog",exact:true}).press("Enter");
   assert.equal(await panel.locator("button:focus").textContent(),"by_ride_id");
   await tab("Sample data").click();
   const cell=panel.locator("#sample td.catalogSelected");
@@ -320,6 +323,6 @@ test("a late column stays visible in a bounded wide sample on a small screen",
 test("the catalog guide exposes a duplicate and confirms a genuine Gold repair offline",
   {timeout:120000}, async t=>{
   const {page,unexpected}=await workspace(t);
-  await require("../scripts/capture-catalog.cjs").captureCatalog({page,open:async()=>{},shot:async()=>{}});
+  await captureCatalog({page,open:async()=>{},shot:async()=>{}});
   assert.deepEqual(unexpected,[]);
 });

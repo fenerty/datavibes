@@ -1,5 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const {openCatalogRelation}=require("../scripts/capture-catalog.cjs");
 const fs = require("node:fs");
 const path = require("node:path");
 const {pathToFileURL} = require("node:url");
@@ -273,7 +274,7 @@ test("replacing a Gold definition preserves both visual pipelines and the previo
   assert.equal(before.others[0].steps[2].customSql, null);
 
   await hit(page, '[data-panel="editor"]');
-  await page.locator("#tree").getByRole("button", {name:"weekly_high", exact:true}).click();
+  await openCatalogRelation(page,"gold.weekly_high");
   await page.locator("#inspect").getByRole("button", {name:"Edit definition"}).click();
   assert.equal(await sql(page).inputValue(), generated);
   const revised = generated + "\n-- Longest accepted ride this week";
@@ -286,7 +287,7 @@ test("replacing a Gold definition preserves both visual pipelines and the previo
   assert.equal(views.find(v => v.name === "weekly_high").sql, revised);
   const editDrafts=workspace.drafts.filter(d=>d.title==="Edit gold.weekly_high");
   assert.deepEqual(editDrafts.map(d=>d.original),[revised]);
-  await page.locator("#tree").getByRole("button",{name:"weekly_high",exact:true}).click();
+  await openCatalogRelation(page,"gold.weekly_high");
   await page.locator("#inspect").getByRole("button",{name:"Edit definition"}).click();
   assert.equal(await sql(page).inputValue(),revised);
   const edits=page.locator("#openTabs .item-select",{hasText:"Edit gold.weekly_high"});

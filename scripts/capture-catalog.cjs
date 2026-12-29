@@ -1,5 +1,12 @@
 const assert = require("node:assert/strict");
 
+// Hover reveals the Catalog action in SQL. Other panels use the name itself.
+async function openCatalogRelation(page,key) {
+  const row=page.locator('[data-relation="'+key+'"] > .relationRow');
+  await row.hover();
+  await row.locator(".catalogOpen").click();
+}
+
 // The initial cycling workspace needs no project file or source permissions.
 async function captureCatalog({page,shot,open}) {
   await open();
@@ -17,7 +24,7 @@ async function captureCatalog({page,shot,open}) {
     }
     await command("Save changes");
   }
-  await page.locator("#tree .silver button").first().click();
+  await openCatalogRelation(page,"silver.rides");
   await describe("Edit details","One row per exported entry, including repeats. Use accepted rides for weekly totals.",
     "cycling","training");
   await describe("Edit ride_id","Original identifier with leading zeros.","identifier");
@@ -127,4 +134,4 @@ async function captureCatalog({page,shot,open}) {
   assert.equal(await page.locator(".dashQuality").innerText(),"silver.rides · Checks not run · View quality");
 }
 
-module.exports = {captureCatalog};
+module.exports = {captureCatalog,openCatalogRelation};

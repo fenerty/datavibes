@@ -80,6 +80,10 @@ An editor draft becomes a named query by explicitly saving it to a folder. Its `
 
 Keep repository access outside the browser. Project saved queries, notebook cells and dashboard designs into stable, generated UTF-8 paths only after the author opens Git changes. Reuse the source version reader and document identities. Offer an empty starting point, a retained version or a chosen local version file. Compare to saved definitions, require explicit document selection, and review every included addition, removal and changed line before downloading a unified patch. Preserve independent edits by requiring an exact base check with installed Git in a clean, dedicated tree. The browser never runs Git, discovers a checkout, stages files or contacts a remote. Store no second history. Save the full project to preserve IDs and keep a matching source version alongside a successful handoff.
 
+## Inline schema browser
+
+The SQL editor browses the active project's validated catalog. Expand columns on demand. Search and object-type filters are local navigation state, as are open branches. Opening the full Catalog is an explicit action. Inserting a quoted identifier uses the active editor's selection, length limit and ordinary undo and input handling. It never runs a statement, changes the query target or invalidates a previous preview on its own. Copy requires an explicit gesture. Do not include sample values in the browser or persist its state.
+
 ## SQL editing, parameters and history
 
 Keep SQL shortcuts on the focused editor and document navigation on the open-item buttons. A short Escape sequence expires on focus loss, editing, another key or a pointer press. Escape consumed by a suggestion or Find closes only that control. Help uses the existing dialog. Font size is a session preference shared by the SQL input, syntax layer and gutter. Keep their geometry and scroll offsets aligned. Never persist the preference, intercept browser tab switching or apply editor zoom to notebooks and pipeline steps.

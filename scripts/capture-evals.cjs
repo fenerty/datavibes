@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict");
+const {openCatalogRelation}=require("./capture-catalog.cjs");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -12,7 +13,7 @@ async function captureEvals({page, shot, open}) {
   const command = name=>dialog.getByRole("button",{name,exact:true}).click();
   async function receipts() {
     await page.click('[data-panel="columns"]');
-    await page.locator("#tree .gold").getByRole("button",{name:"receipts",exact:true}).click();
+    await openCatalogRelation(page,"gold.receipts");
     await page.click("#catalogTab-quality");
   }
   try {

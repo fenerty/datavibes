@@ -1,5 +1,6 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
+const {openCatalogRelation}=require("../scripts/capture-catalog.cjs");
 const path=require("node:path");
 const fs=require("node:fs");
 const {pathToFileURL}=require("node:url");
@@ -72,8 +73,8 @@ test("create schemas without retiring output, save a named view and reopen its d
   await closed();
   await page.locator("#results td").filter({hasText:"77"}).waitFor();
   assert.match(await page.inputValue("#sql"),/"select"\."order"/);
-  const tree=page.locator('[data-schema="select"]');
-  await tree.getByRole("button",{name:"order",exact:true}).click();
+  const order=page.locator('[data-relation="select.order"]');
+  await openCatalogRelation(page,"select.order");
   await page.getByRole("button",{name:"Edit definition",exact:true}).click();
   await page.fill("#sql","SELECT 88 AS amount");
   await page.click("#saveView");
@@ -86,7 +87,7 @@ test("create schemas without retiring output, save a named view and reopen its d
   assert.equal(project.version,23);
   assert.equal(project.views.find(v=>v.layer==="select").sql,"SELECT 88 AS amount");
   await open(project);
-  assert.equal(await tree.locator("button").getAttribute("title"),"View · select.order");
+  assert.equal(await order.locator(".relationName").getAttribute("title"),"View · select.order");
 });
 
 test("an empty schema fits a narrow Catalog and survives a project round trip",async t=>{
@@ -108,7 +109,7 @@ test("an empty schema fits a narrow Catalog and survives a project round trip",a
   await open(project);
   if (await heading.isHidden()) await page.click("#browse");
   await heading.waitFor();
-  assert.equal(await page.locator("#tree button").count(),0);
+  assert.equal(await page.locator("#tree [data-relation]").count(),0);
 });
 
 test("a view in the input schema keeps its type and survives a rejected replacement",
@@ -127,7 +128,7 @@ test("a view in the input schema keeps its type and survives a rejected replacem
   const project=await save();
   assert.equal(project.version,23);
   await open(project);
-  await page.locator('[data-schema="bronze"]').getByRole("button",{name:"rides",exact:true}).click();
+  await openCatalogRelation(page,"bronze.rides");
   assert.equal(await page.locator("#layerBadge").innerText(),"View");
   await page.getByRole("button",{name:"Edit definition"}).click();
   const invalid="SELECT units FROM bronze.missing";
@@ -152,8 +153,7 @@ test("reopen a later input, then keep the old catalog and draft after a cycle or
     {layer:"gold",name:"prices",sql:original}
   );
   await open(project);
-  const tree=page.locator('[data-schema="gold"]');
-  await tree.getByRole("button",{name:"prices",exact:true}).click();
+  await openCatalogRelation(page,"gold.prices");
   await page.getByRole("button",{name:"Edit definition",exact:true}).click();
   const sql=page.locator("#sql");
   for(const [candidate,message] of [

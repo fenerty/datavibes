@@ -133,6 +133,10 @@
         <div class="search">
           <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="m12 12 5 5"/></svg>
           <input id="find" type="search" aria-label="Filter catalog" placeholder="Filter catalog" autocomplete="off" spellcheck="false">
+          <select id="catalogKind" aria-label="Catalog object type" title="Filter tables and views in this project" hidden>
+            <option value="">All types</option><option value="table">Tables</option><option value="view">Views</option>
+          </select>
+          <span id="browserStatus" role="status" hidden></span>
         </div>
         <div id="tree"></div>
         <div id="fileTree" role="group" aria-label="Workspace files" hidden></div>

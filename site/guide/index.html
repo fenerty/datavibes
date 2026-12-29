@@ -965,6 +965,13 @@ WHERE dv_status = 'accepted'</code></pre>
         <div class="step">
           <h2><span>13</span> Use the SQL editor</h2>
           <p class="lead">How much of your week came from rides under 15 miles? Start with the five rides, then try different distance limits without rewriting the query.</p>
+          <h3>Look up a name without leaving SQL</h3>
+          <p>In a fresh cycling example, select <code>all_rows</code> in the first line. In the Catalog sidebar, change <strong>All types</strong> to <strong>Views</strong>. Expand <code>gold</code> and select <code>weekly_miles</code> to see its columns. On a phone, open the Catalog bar above the query first.</p>
+          <figure>
+            <a href="images/sql-browser.png" target="_blank" rel="noopener"><img src="images/sql-browser.png" width="1360" height="850" loading="lazy" alt="The SQL editor and original results stay visible beside the expanded weekly_miles view. The insert button beside by_ride_id has keyboard focus."></a>
+            <figcaption>Hover over a row or focus it with Tab. The double arrow inserts the name. The other actions copy it or open the full Catalog.</figcaption>
+          </figure>
+          <p>Choose <strong>Insert</strong> beside <code>by_ride_id</code>. The quoted field replaces your selection. The previous 104-mile result stays visible until you run the edited query. Press <strong>Ctrl+Z</strong> or <strong>⌘Z</strong> to undo. Switch back to <strong>All types</strong>.</p>
           <h3>Find the right column</h3>
           <p>In the <a href="#build">cycling example</a>, choose <strong>New → SQL query</strong>. Paste the query below and choose <strong>Run</strong>. Running a blank editor prompts you to enter SQL and leaves history unchanged. We’ve included a mistake so you can practice fixing it. Look for the error about <code>distance</code>.</p>
           <p>If you choose <strong>Reset</strong> on an edited draft, <strong>Cancel</strong> keeps your changes. <strong>Reset query</strong> discards them.</p>

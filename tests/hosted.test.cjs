@@ -56,7 +56,7 @@ async function checkSession(t,offline) {
   await command("Clear workspace");
   await command("Clear workspace");
   assert.equal(await page.locator("#sql").inputValue(),"");
-  assert.equal(await page.locator("#tree button, #results td").count(),0);
+  assert.equal(await page.locator("#tree [data-relation], #results td").count(),0);
   assert.deepEqual(await storage(),[0,0,0,0,""]);
   assert.equal(page.url(),url);
   assert.deepEqual(requests,[["GET",url]]);

@@ -26,6 +26,8 @@ Keep the active document visible in a Files sidebar with its siblings. Make favo
 
 ## SQL editor and query history
 
+Browse tables, views, column names and types beside the query. Insert a reference at the caret, replace a selection, copy a name or open its Catalog details. Preserve the editor and previous results while browsing and make these actions available on touch and by keyboard.
+
 Let people search and replace text in one SQL query or a selected section, with visible matches, keyboard navigation and one-step undo. Keep the result visible and label it as previous after an edit.
 
 Return to a recent SQL tab with the same filtered grid, selected range or chart. Preserve the distinction between the current query and a previous run. Never spend compute automatically to recreate an evicted result. Keep these previews transient and bound their combined size.

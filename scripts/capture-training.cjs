@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict");
+const {openCatalogRelation}=require("./capture-catalog.cjs");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -31,7 +32,7 @@ async function captureTraining({page,shot,open}) {
     await run(["exercise",key,"--example",example]);
     await run(["pack",key,"--out",folder]);
     await connect(folder,path.join(folder,"Starter.datavibes.json"));
-    await page.locator("#tree .bronze").getByRole("button",{name:table,exact:true}).click();
+    await openCatalogRelation(page,"bronze."+table);
     await page.click("#newMenu");
     await page.click("#newQuery");
     await page.fill("#sql",sql);

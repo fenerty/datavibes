@@ -49,7 +49,7 @@ test("a saved preview opens its lineage and a failed job opens the current quali
   // Change the sidebar selection without replacing the result. Following
   // the link must also clear a catalog search that would hide the target.
   await page.fill("#find","silver.rides");
-  await page.locator("#tree button").filter({hasText:"rides"}).click();
+  await button(page.locator("#tree"),"Open silver.rides in Catalog").press("Enter");
   await page.click('[data-panel="editor"]');
   await lineage.press("Enter");
   assert.equal(await catalog.locator("h2").innerText(),"gold.ride_log");

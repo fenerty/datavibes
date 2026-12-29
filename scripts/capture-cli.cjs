@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict");
+const {openCatalogRelation}=require("./capture-catalog.cjs");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -35,7 +36,7 @@ async function captureCli({page, shot, open}) {
 
     await page.click('[data-panel="columns"]');
     await page.click("#catalogTab-lineage");
-    await page.locator("#tree .gold").getByRole("button", {name:"ride_log"}).click();
+    await openCatalogRelation(page,"gold.ride_log");
     await page.locator(".flow").getByText("silver.rides", {exact:true}).waitFor();
     await shot("cli-lineage");
 
