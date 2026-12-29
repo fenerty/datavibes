@@ -377,6 +377,7 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
         boards.restore(items.length?{items,active:Math.max(0,items.indexOf(active))}:undefined);
       } else {
         const active=draft();
+        closeQuery(item);
         state.drafts=state.drafts.filter(d=>d!==item);
         if (active===item) {
           if (!state.drafts.length) state.drafts.push({title:"New query",sql:"",original:""});
@@ -745,6 +746,7 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
       target.scrollIntoView({block:"nearest",inline:"nearest"});
     }
     if (dirty(item)) action("Restore saved SQL",()=>{
+      closeQuery(item);
       item.sql=item.original;
       item.parameters=item.originalParameters;
       dismiss();

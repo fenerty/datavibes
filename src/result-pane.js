@@ -84,7 +84,13 @@ export function resultPane(data,owner,changed,options={}) {
     (choices[0].isConnected?choices[0]:search).focus();
   },"linkAction");
   const notice=node("div",null,"chartNotice");
-  const filters=previewFilters(data,render);
+  const resume=options.resume;
+  if (resume) {
+    search.value=resume.term;
+    columns.value=resume.column;
+    ({sort,dir,mode,measure}=resume);
+  }
+  const filters=previewFilters(data,render,resume?.rules);
   const footer=node("div",null,"selectionStatus"),stats=node("span"),message=node("span");
   footer.setAttribute("role","status");
   let extending=false;
@@ -119,7 +125,7 @@ export function resultPane(data,owner,changed,options={}) {
     stats.textContent=message.textContent="";
     copy.textContent=anchor?"Copy selection":"Copy";
   }
-  function choose(cell,extend) {
+  function choose(cell,extend,restore=false) {
     const pos=[cell.parentNode.sectionRowIndex,cell.cellIndex];
     if (!extend || !anchor) anchor=pos;
     end=pos;
@@ -131,7 +137,7 @@ export function resultPane(data,owner,changed,options={}) {
     stats.textContent=summarize(shown,types,Math.min(anchor[0],end[0]),Math.max(anchor[0],end[0]),
       Math.min(anchor[1],end[1]),Math.max(anchor[1],end[1]));
     box.style.setProperty("--summary-height",footer.offsetHeight+"px");
-    if(cell.getBoundingClientRect().bottom>footer.getBoundingClientRect().top)
+    if(!restore && cell.getBoundingClientRect().bottom>footer.getBoundingClientRect().top)
       cell.scrollIntoView({block:"nearest",inline:"nearest"});
   }
   function render(){
@@ -228,5 +234,30 @@ export function resultPane(data,owner,changed,options={}) {
   }
   search.oninput=columns.onchange=render;
   render();
+  // Store values only. Reapply selection and scroll after layout without
+  // stealing keyboard focus from the newly activated query.
+  if (options.controls) {
+    const viewport=()=>body.querySelector(".grid,.bars");
+    options.controls.read=()=>{
+      const el=viewport();
+      return {sort,dir,mode,measure,anchor,end,term:search.value,column:columns.value,
+        rules:filters.snapshot(),left:el?.scrollLeft,top:el?.scrollTop};
+    };
+    options.controls.restore=()=>{
+      const el=viewport();
+      if (!el || !resume) return;
+      if (resume.end) {
+        const [r,c]=resume.end,cell=el.querySelector("tbody")?.rows[r]?.cells[c];
+        if (cell) {
+          el.querySelector("td").tabIndex=-1;
+          cell.tabIndex=0;
+          anchor=resume.anchor;
+          choose(cell,true,true);
+        }
+      }
+      el.scrollLeft=resume.left;
+      el.scrollTop=resume.top;
+    };
+  }
   return box;
 }

@@ -64,6 +64,8 @@ Opening Git changes does not grant repository access. Review both sides of the p
 
 ## Interactive SQL
 
+Recent SQL results can include sensitive data. In addition to the active query, up to three other query previews can remain in memory in the same browser tab. Their combined limit is 60,000 cells and two million characters. This includes previous runs, bound results and failed statement diagnostics. Close a query to remove its preview and parameter inputs. Clearing query history alone leaves open work intact. Replacing the workspace, refreshing its data or restarting the SQL engine releases the previews. They never enter project files, recovery or remembered workspaces.
+
 The editor checks a batch of up to ten read-only statements before executing each separately. When a selection is active, only the selection goes to the worker. Full workspace saves and Save query keep the complete document. Review SQL outside a selection as well as the part you ran. Temporary session views expire with the worker. Clipboard and CSV exports can include private values. Formula-like text is prefixed with an apostrophe. Use typed Parquet for exact data interchange.
 
 - Named parameters bind scalar Text, Number or Date values through DuckDB prepared statements. The worker validates the parsed query and matches its parameter positions before binding. Enter values without SQL quoting. Full project saves, recovery and remembered workspaces keep names and types. Values stay in the open document. Closing the item tab clears its inputs.

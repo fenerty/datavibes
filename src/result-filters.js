@@ -2,8 +2,8 @@ import {node,button,select} from "./dom.js";
 import {resultKind,operators,predicate} from "./result-values.js";
 
 // One draft at a time. Only committed predicates can affect rows or exports.
-export function previewFilters({fields,types},render) {
-  const rules=[];
+export function previewFilters({fields,types},render,initial=[]) {
+  const rules=initial.map(({index,operator,value})=>({index,operator,value,test:predicate(types[index],operator,value)}));
   const bar=node("div",null,"previewFilters"),chips=node("div"),form=node("form");
   form.hidden=true;
   form.setAttribute("aria-label","Filter preview rows");
@@ -56,6 +56,10 @@ export function previewFilters({fields,types},render) {
   }
   function update(){
     close();
+    paint();
+    render();
+  }
+  function paint(){
     toggle.textContent=rules.length?"Filter ("+rules.length+")":"Filter";
     chips.replaceChildren();
     for(const rule of rules){
@@ -68,8 +72,8 @@ export function previewFilters({fields,types},render) {
       chip.append(edit,remove);chips.append(chip);
     }
     if(rules.length>1) chips.append(button("Clear filters",()=>{rules.length=0;update();},"linkAction"));
-    render();
   }
+  if (rules.length) paint();
   column.onchange=reset;op.onchange=values;
   form.onkeydown=e=>{
     if(e.key==="Escape"){e.preventDefault();e.stopPropagation();close();}
@@ -89,5 +93,5 @@ export function previewFilters({fields,types},render) {
     }
     update();
   };
-  return {toggle,bar,matches:row=>rules.every(rule=>rule.test(row[rule.index]))};
+  return {toggle,bar,snapshot:()=>rules.map(({index,operator,value})=>({index,operator,value})),matches:row=>rules.every(rule=>rule.test(row[rule.index]))};
 }
