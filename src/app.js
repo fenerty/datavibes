@@ -358,7 +358,8 @@ async function install(project,{
 }={}) {
   if (job) return;
   if(imported && !replace) builder.checkImport();
-  if (!replace && !guidedSave && validate && focus && state.project.views.some(v=>keyOf(v)===focus)) {
+  const replacingView=!replace && validate && focus && state.project.views.some(v=>keyOf(v)===focus);
+  if (replacingView && !guidedSave) {
     const before=state.project;
     await taskInputs(project.views.find(v=>keyOf(v)===focus).sql,focus);
     if (job || before!==state.project) return;
@@ -399,7 +400,7 @@ async function install(project,{
       progress.remove();
       if (job!==candidate || !await reviewFolder({...project,sources},folderPlan,quality,catalog,replace?workspace?.boards:state.boards)) return;
     }
-    if (pipelineEdit) {
+    if (pipelineEdit || replacingView) {
       // The worker registers views after their inputs. Validate every value in
       // affected branches, including casts beyond the preview window.
       const changed=new Set([focus]);

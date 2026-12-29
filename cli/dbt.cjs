@@ -49,7 +49,10 @@ function plan(dir, original, project, {tasks,sources}) {
   const oldViews = generated(doc.views ?? []), oldChecks = generated(doc.checks ?? []);
   const repeat = oldViews.length > 0 || oldChecks.length > 0;
   if (repeat) {
-    if (!isDeepStrictEqual(oldViews,views) || !isDeepStrictEqual(oldChecks,checks) ||
+    // Both sets have unique qualified names. Reordering a view is safe,
+    // but moving its definition to another file is a local edit.
+    const mappings = items=>new Map(items.map(({name,file})=>[name,file]));
+    if (!isDeepStrictEqual(mappings(oldViews),mappings(views)) || !isDeepStrictEqual(oldChecks,checks) ||
         [...written].some(([file,sql])=>files.sql(dir,file)!==sql)) throw Error(conflict);
   } else {
     (doc.views ??= []).push(...views);

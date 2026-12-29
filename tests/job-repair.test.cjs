@@ -366,11 +366,30 @@ test("truncated history never certifies reuse even if all task definitions fit",
   assert.equal((await session.perform(original,true)).eligible,false);
 });
 
-test("dependency edits reject cycles, forward references and unknown relations",()=>{
+test("dependency edits permit later independent views and reject cycles or unknown inputs",()=>{
   const {catalog}=workspace();
   checkEdges(catalog,"silver.sales",["bronze.items"]);
   assert.throws(()=>checkEdges(catalog,"silver.sales",["silver.sales"]),/cycle/i);
   assert.throws(()=>checkEdges(catalog,"silver.sales",["gold.totals"]),/cycle/i);
-  assert.throws(()=>checkEdges(catalog,"silver.sales",["gold.stock"]),/after|earlier/i);
+  checkEdges(catalog,"silver.sales",["gold.stock"]);
   assert.throws(()=>checkEdges(catalog,"silver.sales",["bronze.missing"]));
+  assert.deepEqual(catalog[2].depends,["bronze.orders"]);
+});
+
+test("a later Gold input runs before Silver and invalidates linked checks on repair",async()=>{
+  const job=workspace();
+  const [orders,items,sales,totals,stock]=job.catalog;
+  job.project.views[0].sql="SELECT * FROM gold.stock";
+  job.catalog=[orders,items,stock,{...sales,depends:["gold.stock"]},totals];
+  job.fail="gold.stock";
+  const {baseline,row}=await execute(job);
+  assert.ok(baseline);
+  assert.equal(row.status,"failed");
+  assert.ok(!job.calls.some(c=>c.op==="scan" && c.key==="silver.sales"));
+  job.fail=null;
+  const result=await execute(job,baseline);
+  assert.equal(result.ok,true);
+  assert.deepEqual(job.calls.filter(c=>c.op==="scan").map(c=>c.key),["gold.stock","silver.sales","gold.totals"]);
+  assert.deepEqual(result.repair.reuse,["sql:bronze.orders","sql:bronze.items"]);
+  assert.equal(result.quality.length,2);
 });

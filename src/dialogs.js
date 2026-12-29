@@ -5,6 +5,7 @@ import { importDialog } from "./import-files.js";
 import { folderDialog } from "./folders.js";
 import { keyOf, validateName } from "./project.js";
 import { addSchema, relationKind, schemaNames } from "./schemas.js";
+import {catalogImpact} from "./catalog-impact.js";
 import { binary } from "./engine.js";
 
 const note = text => node("p",text);
@@ -41,6 +42,14 @@ export function dialogs(state, options) {
     };
     name.oninput=()=>{$("error").hidden=true;};
     name.focus();
+  }
+
+  function replacement(key) {
+    const {downstream}=catalogImpact({catalog:state.catalog},key);
+    if (!downstream.length) return "This replaces "+key+".";
+    const names=downstream.slice(0,3).map(t=>t.table).join(", ");
+    const more=downstream.length>3?" and "+(downstream.length-3)+" more":"";
+    return "This replaces "+key+" and updates "+names+more+".";
   }
 
   function saveView(cellSql) {
@@ -81,7 +90,7 @@ export function dialogs(state, options) {
       const blocked=existing && relationKind(existing)==="table";
       const upgrade=layer.value==="bronze" && !state.project.schemas;
       warning.textContent = blocked?"A table named "+key+" already exists. Choose another name.":
-        existing?"This replaces "+key+" and updates its downstream views.":
+        existing?replacement(key):
         (name.value.trim()?"New view · "+key:"")+(upgrade?" New project files will require version 23 or later.":"");
       warning.hidden=!warning.textContent;
       submit.disabled=!!blocked;

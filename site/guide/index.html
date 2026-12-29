@@ -502,6 +502,18 @@ WHERE dv_status = 'accepted'</code></pre>
             <a href="images/schema-view.png" target="_blank" rel="noopener"><img src="images/schema-view.png" width="1360" height="850" loading="lazy" alt="The training schema contains a view with ride_id, weekday and miles columns."></a>
             <figcaption>Use <strong>Save → Download project</strong> to keep the new schema and view. Open the file in a build that supports version 23 or later.</figcaption>
           </figure>
+          <h3>Change what a view reads</h3>
+          <p>Choose <strong>New → SQL query</strong> and enter the query below. Choose <strong>Save as view</strong>, select <strong>gold</strong> and name the new view <code>accepted</code>.</p>
+          <pre><code>SELECT * FROM silver.rides
+WHERE dv_status = 'accepted'</code></pre>
+          <p>Open <code>training.valid_rides</code> again. Choose <strong>Edit definition</strong>, enter this query and choose <strong>Save as view → Replace view</strong>. The five rides now come from a view you created later.</p>
+          <pre><code>SELECT ride_id, weekday, dv_value AS miles
+FROM gold.accepted</code></pre>
+          <p>Now edit <code>gold.accepted</code>. Add <code>AND dv_value &gt; 0</code> to the filter. Choose <strong>Save as view</strong> and check which view will update.</p>
+          <figure>
+            <a href="images/schema-replace.png" target="_blank" rel="noopener"><img src="images/schema-replace.png" width="1360" height="850" loading="lazy" alt="Replace view shows that changing gold.accepted also updates training.valid_rides."></a>
+            <figcaption>Choose <strong>Replace view</strong>. Datavibes checks both views before saving. If a change creates a loop, follow the names in the error back to the reference that needs changing. Cancel to return to your SQL.</figcaption>
+          </figure>
         </div>
       </section>
       <section id="evals">

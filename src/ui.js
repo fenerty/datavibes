@@ -63,7 +63,12 @@ export function problem(error) {
 export function action(text,callback,cls="") {
   const b = button(text, async () => {
     $("error").hidden = true;
-    try { await callback(); } catch (e) { problem(e); }
+    try { await callback(); } catch (e) {
+      problem(e);
+      // A busy dialog temporarily disables its buttons. Recover keyboard
+      // focus after a failed save unless the form focused a specific field.
+      if ($("dialog").open && b.isConnected && document.activeElement===document.body) b.focus();
+    }
   },cls);
   $("actions").append(b);
   return b;

@@ -18,5 +18,33 @@ async function captureSchemas({page,shot,open}) {
   await page.locator('[data-schema="training"]').getByRole("button",{name:"valid_rides",exact:true}).click();
   await page.getByRole("button",{name:"Edit definition",exact:true}).waitFor();
   await shot("schema-view");
+
+  // Add the upstream view last. The existing view can read it immediately.
+  const edit=()=>page.getByRole("button",{name:"Edit definition",exact:true}).click();
+  const view=(schema,name)=>page.locator('[data-schema="'+schema+'"]').getByRole("button",{name,exact:true});
+  const accepted="SELECT * FROM silver.rides\nWHERE dv_status = 'accepted'";
+  await page.click("#newMenu");
+  await page.click("#newQuery");
+  await page.fill("#sql",accepted);
+  await page.click("#saveView");
+  await dialog.getByLabel("Schema").selectOption("gold");
+  await dialog.getByLabel("View name").fill("accepted");
+  await command("Save view");
+  await dialog.waitFor({state:"hidden"});
+  await view("training","valid_rides").click();
+  await edit();
+  await page.fill("#sql","SELECT ride_id, weekday, dv_value AS miles\nFROM gold.accepted");
+  await page.click("#saveView");
+  await command("Replace view");
+  await dialog.waitFor({state:"hidden"});
+  await page.locator("#results tbody tr").nth(4).waitFor();
+  await view("gold","accepted").click();
+  await edit();
+  await page.fill("#sql",accepted+" AND dv_value > 0");
+  await page.click("#saveView");
+  await dialog.locator(".viewTarget").filter({hasText:"training.valid_rides"}).waitFor();
+  await shot("schema-replace");
+  await command("Replace view");
+  await dialog.waitFor({state:"hidden"});
 }
 module.exports={captureSchemas};

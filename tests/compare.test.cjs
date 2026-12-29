@@ -76,6 +76,19 @@ test("reference errors never become learner failures and expected views are abse
     outputs}),/reference/);
 });
 
+test("the exercise contract still requires ordered views and forbids Silver reading Gold",async ()=>{
+  const sources = [], outputs = targets([expected]);
+  const first = view("summary","SELECT * FROM gold.helper");
+  const helper = view("helper",expected.sql);
+  // Either graph can bind in an ordinary workspace. Do not publish an
+  // out-of-order key, or award points to a learner breaking layer rules.
+  await assert.rejects(referenceSchema({sources,reference:[first,helper],outputs}),/reference/);
+  const candidate = [helper,{layer:"silver",name:"helper",sql:"SELECT * FROM gold.helper"},
+    view("summary","SELECT * FROM silver.helper")];
+  const result = await compare({sources,reference:[helper,first],candidate,outputs});
+  assert.deepEqual(result,[{table:"gold.summary",status:"submission_error"}]);
+});
+
 test("the runner caps result transfers before sending bytes to the comparison session", async ()=>{
   await withSession({sources:[],views:[expected],redactErrors:true}, async ({request})=>{
     const sql="SELECT * FROM gold.summary";

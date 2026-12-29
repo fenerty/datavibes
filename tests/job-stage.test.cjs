@@ -100,6 +100,22 @@ test("defer a built project's SQL and checks until all generated inputs are regi
   assert.equal(fs.existsSync(file(totals.file)),false);
 });
 
+test("native mappings distinguish generated inputs from same-named and Bronze views before launch",async t=>{
+  const {config,doc,prepare,write} = await fixture(t);
+  const job = {...config,version:2};
+  const project = {...doc,schemas:["bronze","silver","gold","sales"],
+    views:[{name:"sales.orders",file:"orders.sql"},{name:"bronze.copy",file:"copy.sql"}]};
+  write("orders.sql","SELECT * FROM bronze.copy");
+  write("copy.sql","SELECT * FROM bronze.orders");
+  assert.equal(prepare(job,project).python[0].table,"bronze.orders");
+  assert.throws(()=>prepare(job,{...project,views:[{name:"bronze.orders",file:"orders.sql"}]}),
+    /Duplicate name: bronze.orders/);
+  const python = [{...job.python[0],inputs:["bronze.copy"]}];
+  assert.throws(()=>prepare({...job,python},project),/existing Bronze/);
+  write("dbt.json",JSON.stringify({sources:{"source.shop.orders":"bronze.copy"}}));
+  assert.throws(()=>prepare(job,project),/Map dbt/);
+});
+
 test("changing a script, mapping, SQL, manifest or job definition requires a restart",async t=>{
   const {config,doc,write,file,prepare} = await fixture(t);
   doc.views.push({name:"silver.clean",file:"silver/clean.sql"});

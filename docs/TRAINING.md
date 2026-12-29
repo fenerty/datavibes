@@ -76,7 +76,7 @@ Open `handout/START-HERE.html`. Check the brief, public files, downloadable proj
 
 > Work only with the supplied handout. Read START-HERE.md, BRIEF.md, and assignment.json. Inspect the supplied inputs. Build all required views using the datavibes SQL rules. Validate your work against the sample if you have a local engine. Return one submission.json with the views in dependency order. Leave the original files unchanged. Do not search for solutions, request private data, or use the instructor's grader.
 
-Here is the single-file format with one illustrative helper. Include all required views and any helpers, each with one DuckDB SELECT or WITH query. Use fully qualified table names. Silver may use Bronze and earlier Silver. Gold may also use earlier Gold.
+Here is the single-file format with one illustrative helper. Include all required views and any helpers, each with one DuckDB SELECT or WITH query. Use fully qualified table names. The learner handout keeps a stricter contract than ordinary projects. List prerequisites first. Silver may use Bronze and earlier Silver. Gold may also use earlier Gold.
 
 ```json
 {

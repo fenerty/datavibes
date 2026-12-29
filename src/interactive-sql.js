@@ -95,7 +95,7 @@ export function preflight(input,offsets,validate) {
   for (const [index,item] of statements.entries()) {
     item.names=markerNames(item.sql);
     try {
-      validate(item.sql,"gold",item.names.map(name=>({name,type:"text",value:"x"})),true);
+      validate(item.sql,{parameters:item.names.map(name=>({name,type:"text",value:"x"})),interactive:true});
     } catch (error) {
       if (statements.length===1) throw error;
       const {start,end}=error.location ?? {start:0,end:item.sql.length};
