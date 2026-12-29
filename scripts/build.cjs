@@ -6,6 +6,7 @@ const {createHash} = require("node:crypto");
 const {gzipSync} = require("node:zlib");
 const esbuild = require("esbuild");
 const {runtime} = require("./fetch.cjs");
+const {cyclingReport,cyclingPreview} = require("./cycling-report.cjs");
 
 const root = path.resolve(__dirname, "..");
 const text = name => fs.readFileSync(path.resolve(root, name), "utf8").replaceAll("\r\n", "\n");
@@ -99,7 +100,24 @@ function viewer({SANS,MARK}) {
     .replace("@@VIEWER_NOTICES@@", () => license);
   if (html.split("__DV_SNAPSHOT__").length !== 2 || /@@[A-Z_]+@@/.test(html))
     throw Error("Check the viewer template slots");
-  return Buffer.from(html).toString("base64");
+  return html;
+}
+
+function landingPage(html, assets, report) {
+  const total = Buffer.byteLength(html);
+  const engine = assets.ENGINE.length + assets.PARQUET.length + assets.JSON.length;
+  const mb = bytes => (bytes / 1e6).toFixed(1);
+  const share = Math.round(100 * engine / total);
+  const slots = {
+    ...cyclingPreview(),
+    TOTAL_MB: mb(total), ENGINE_MB: mb(engine), APP_MB: mb(total - engine),
+    ENGINE_PERCENT: share, APP_PERCENT: 100 - share,
+    REPORT_KB: Math.round(Buffer.byteLength(report) / 1000)
+  };
+  return text("site/index.html").replace(/@@([A-Z_]+)@@/g, (_, key) => {
+    if (!Object.hasOwn(slots, key)) throw Error("Unknown landing page token " + key);
+    return slots[key];
+  });
 }
 
 async function build() {
@@ -120,7 +138,8 @@ async function build() {
     JSON: engine.json.toString("base64"),
     LICENSES: notices(bindings, app)
   };
-  assets.VIEWER = viewer(assets);
+  const viewerTemplate = viewer(assets);
+  assets.VIEWER = Buffer.from(viewerTemplate).toString("base64");
 
   // Hash the final inline body, including whitespace supplied by the template.
   // Replacement callbacks preserve dollar signs in bundled source.
@@ -145,8 +164,11 @@ async function build() {
 
   // Stage only public, reviewed assets. Never ship the checkout or a local data folder.
   fs.copyFileSync(path.join(dist, "datavibes.html"), path.join(pages, "app/index.html"));
+  const report = cyclingReport(viewerTemplate);
+  fs.writeFileSync(path.join(pages, "cycling.html"), report);
+  fs.writeFileSync(path.join(pages, "index.html"), landingPage(html, assets, report));
   for (const file of [
-    "site/index.html", "site/site.css", "assets/datavibes.svg",
+    "site/site.css", "assets/datavibes.svg",
     "assets/dm-sans-latin.woff2", "assets/dm-mono-latin.woff2"
   ]) fs.copyFileSync(path.join(root, file), path.join(pages, path.basename(file)));
   const captures = Object.values(require("./guide-images.cjs")).flat();
