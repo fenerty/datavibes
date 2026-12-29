@@ -10,7 +10,7 @@
   color-scheme:light;
   --paper:#fff; --ink:#0b2026; --body:#35485b; --quiet:#576a7a; --line:#dbe3ea;
   --panel:#fff; --fog:#f5f8fb; --action:#1769ad; --hover:#0e538b; --on-action:white;
-  --chart:#1077d4; --bronze:#91491c; --silver:#506479; --gold:#895b00;
+  --chart:#1077d4; --teal:#087e72; --purple:#7151b8;
   --mono:"DM Mono",monospace;
   font:16px/1.55 "DM Sans","Segoe UI",sans-serif; color:var(--ink); background:var(--paper);
 }
@@ -19,20 +19,20 @@
     color-scheme:dark;
     --paper:#11171c; --ink:#f7fbff; --body:#c6d5e7; --quiet:#a3b5c6; --line:#35434e;
     --panel:#19232b; --fog:#162029; --action:#70b7f2; --hover:#a1d2fc; --on-action:#0b2026;
-    --chart:#66baff; --bronze:#f5b380; --silver:#c6d5e7; --gold:#ffcf65;
+    --chart:#66baff; --teal:#66cdbc; --purple:#b6a0f6;
   }
 }
 * {box-sizing:border-box}
-body,h1,h2,h3,p,figure,dl,dd {margin:0}
+body,h1,h2,p,figure,dl,dd {margin:0}
 .wrap {width:min(1136px,90%); margin:auto}
 a {color:var(--action); font-weight:600; text-underline-offset:.19em}
 a:hover {color:var(--hover)}
 :focus-visible {outline:3px solid var(--chart); outline-offset:4px}
 svg {width:1.25em; height:1.25em; flex:none; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round}
-header,footer,nav,nav a,.brand,.actions,.actions a,.privacy,.example-head,.example h2,label,h3 {
+header,footer,nav,nav a,.brand,.actions,.actions a,.privacy,.example-head,.example h2,.report,.report a,.benefits h2 {
   display:flex; align-items:center;
 }
-header,footer,.example-head {justify-content:space-between}
+header,footer,.example-head,.report {justify-content:space-between}
 header {min-height:80px; border-bottom:1px solid var(--line)}
 .brand {font-size:29px; font-weight:560; letter-spacing:-.015em; line-height:1; gap:.14em; font-optical-sizing:none}
 .brand img {width:1em; height:1em}
@@ -61,27 +61,58 @@ h1 {font-size:clamp(46px,5.05vw,68px); line-height:1.07; font-weight:650; letter
 .example h2 {font-size:18px; letter-spacing:-.025em; gap:10px}
 .example h2 svg {width:26px; color:var(--action)}
 .example-head>span {font:13px var(--mono); color:var(--quiet)}
-.summary {margin:20px 0 12px; font-size:21px; font-weight:500; font-variant-numeric:tabular-nums}
-.summary strong {font-size:48px; line-height:1; font-weight:600; letter-spacing:-.02em}
-.summary span span {font-size:16px; border-left:1px solid var(--line); margin-left:12px; padding-left:16px; color:var(--quiet)}
-.plot {display:block; width:100%; height:auto; color:var(--chart); stroke-width:2.5}
+.distance {
+  display:grid; grid-template-columns:repeat(3,1fr); gap:3px; margin:18px 0 20px; padding:4px;
+  border-radius:9px; background:var(--fog); font-size:14px; font-weight:550; color:var(--body);
+}
+.distance label {
+  position:relative; display:grid; place-items:center; min-height:36px; border-radius:6px;
+  border:1px solid transparent; cursor:pointer;
+}
+.distance input {position:absolute; inset:0; margin:0; width:100%; height:100%; opacity:0; cursor:pointer; scroll-margin-block-end:min(65vw,280px)}
+.distance label:hover {color:var(--action); background:var(--panel)}
+.distance label:has(:checked) {
+  color:var(--action); background:var(--panel); border-color:color-mix(in srgb,var(--action) 40%,var(--line)); font-weight:650;
+  box-shadow:0 1px 4px rgb(20 56 84 / .1);
+}
+.distance label:has(:focus-visible) {outline:2px solid var(--chart); outline-offset:1px}
+@media (forced-colors:active) {
+  .distance label:has(:checked) {border-color:Highlight; text-decoration:underline}
+}
+.summary {margin-bottom:16px; font-variant-numeric:tabular-nums}
+.summary .result {display:flex; align-items:baseline; gap:18px; font-size:16px; color:var(--quiet)}
+.summary strong {font-size:44px; font-weight:600; line-height:1; letter-spacing:-.025em; color:var(--ink)}
+.summary strong span {font-size:21px; font-weight:500; letter-spacing:0; margin-left:-.2em}
+.summary .result>span {border-left:1px solid var(--line); padding-left:18px}
+.summary b {font-weight:600; color:var(--ink)}
+.plot {display:block; width:100%; height:auto; color:var(--chart); stroke-width:2.6}
 .plot .area {fill:url(#fill); stroke:none}
 .plot .grid {stroke:var(--line); stroke-dasharray:3 4; stroke-width:1}
-.plot text {font:12px var(--mono); fill:var(--quiet); stroke:none}
+.plot text {font:13px var(--mono); fill:var(--body); stroke:none}
+.plot text:not(.day) {paint-order:stroke; stroke:var(--panel); stroke-width:4px}
+.plot .day {fill:var(--quiet)}
 .plot circle {fill:currentColor; stroke:var(--panel); stroke-width:2}
-.plot .halo {opacity:.16; stroke:none}
-.raw,.example:has(input:not(:checked)) .clean {display:none}
-.example:has(input:not(:checked)) .raw {display:inline}
-label {gap:12px; border-top:1px solid var(--line); padding:17px 0 19px; margin-top:18px; font-weight:600; cursor:pointer}
-input {margin:0; flex:none; width:19px; height:19px; accent-color:var(--action); cursor:pointer}
-small {display:block; color:var(--quiet); font-size:14px; font-weight:400}
-.workflow {background:var(--fog); border-block:1px solid var(--line); padding:52px 0}
+.plot .point:hover circle {r:6px}
+.plot .point:hover text {fill:var(--action)}
+.example:not(:has([value="short"]:checked)) .short,
+.example:not(:has([value="long"]:checked)) .long,
+.example:has([value="short"]:checked,[value="long"]:checked) .all {display:none}
+@media (prefers-reduced-motion:no-preference) {
+  .plot .result {animation:reveal .22s ease-out}
+  @keyframes reveal {from {opacity:.35; transform:translateY(3px)}}
+}
+.report {margin-top:18px; padding:7px 0; border-top:1px solid var(--line); font-size:14px; color:var(--quiet)}
+.report a {gap:7px; min-height:44px; text-decoration:none}
+.report a:hover {text-decoration:underline}
+.report a span {color:var(--quiet); font:12px var(--mono)}
+.benefits {background:var(--fog); border-block:1px solid var(--line); padding:46px 0}
+.benefits .wrap {display:grid; grid-template-columns:repeat(3,1fr); gap:5%}
 h2 {font-size:clamp(25px,2.4vw,32px); font-weight:630; letter-spacing:-.015em; line-height:1.25; text-wrap:balance}
-.steps {display:grid; grid-template-columns:repeat(3,1fr); gap:5%; margin-top:34px}
-h3 {font-size:19px; font-weight:640; gap:10px; letter-spacing:-.02em; color:var(--bronze); margin-bottom:10px}
-.steps div:nth-child(2) h3 {color:var(--silver)}
-.steps div:nth-child(3) h3 {color:var(--gold)}
-.steps p,.details p,.questions p {color:var(--body); line-height:1.65; text-wrap:pretty}
+.benefits h2 {font-size:20px; gap:10px; margin-bottom:12px}
+.benefits svg {color:var(--teal)}
+.benefits div:nth-child(2) svg {color:var(--action)}
+.benefits div:nth-child(3) svg {color:var(--purple)}
+.benefits p,.details p,.questions p {color:var(--body); line-height:1.65; text-wrap:pretty}
 .details {display:grid; grid-template-columns:1.1fr 1fr; gap:7%; align-items:center; padding:58px 0}
 .details p {margin:14px 0; max-width:31em}
 .release {display:inline-flex; align-items:center; gap:4px; font-size:15px}
@@ -117,13 +148,12 @@ footer a {color:var(--body)}
 }
 @media (max-width:920px) {
   .wrap {width:min(620px,89%)}
-  .hero,.details,.steps {grid-template-columns:1fr; gap:30px}
+  .hero,.details,.benefits .wrap {grid-template-columns:1fr; gap:30px}
   .hero {padding:48px 0; gap:40px}
   h1 {font-size:clamp(32px,9.5vw,64px)}
   .intro>p {max-width:30em}
-  .workflow,.details {padding:40px 0}
-  .steps {margin-top:26px; gap:24px}
-  h3 {margin-bottom:4px}
+  .benefits,.details {padding:40px 0}
+  .benefits h2 {margin-bottom:5px}
 }
 @media (max-width:540px) {
   header {min-height:66px}
@@ -140,10 +170,15 @@ footer a {color:var(--body)}
   .example-head>span {font-size:11px}
   .example h2 {font-size:16px; gap:6px}
   .example h2 svg {width:22px}
-  .summary strong {font-size:40px}
+  .summary strong {font-size:38px}
+  .summary .result {gap:12px; font-size:14px}
+  .summary strong span {font-size:18px}
+  .summary .result>span {padding-left:12px}
+  .distance {font-size:14px; margin:15px 0}
   .plot text {font-size:15px}
-  label {font-size:15px; gap:10px}
-  small {font-size:13px}
+  .report {font-size:13px; margin-top:12px}
+  .report a {gap:5px}
+  .report a span {font-size:11px}
   .size dl {font-size:14px}
   .size dl div {grid-template-columns:1fr auto 2.5em; gap:6px}
   .size dt {gap:6px}
@@ -155,6 +190,13 @@ footer a {color:var(--body)}
   nav {gap:10px}
   .brand {font-size:20px}
   .intro .privacy {font-size:13px}
-  .example h2 svg {display:none}
+  .example h2 {font-size:15px}
+  .example h2 svg {width:19px}
+  .example-head>span {font-size:10px}
+  .summary .result {gap:8px; font-size:13px}
+  .summary .result>span {padding-left:8px}
+  .summary strong {font-size:32px}
+  .distance,.report {font-size:12px}
+  .report svg {display:none}
   .example {padding-inline:12px}
 }

@@ -20,6 +20,8 @@ Serve the single document as `app/index.html`. Offer the same build as `datavibe
 
 Show the size of the current web app on the landing page without fetching the workspace. At build time measure the final HTML in UTF-8 bytes and count the embedded Base64 payloads for DuckDB core, Parquet and JSON. Group everything else, including the worker bindings, fonts and notices, with the application. Display decimal MB and percentages of the complete HTML. This measures file size only. A tagged download, compressed transfer and running session can have different sizes.
 
+Demonstrate offline sharing with the built-in Cycling overview. The landing page uses native radio controls and CSS to switch between three synthetic summaries without loading the workspace, viewer, or any scripts. Only the report link requests `cycling.html`. Assemble that file from the standalone dashboard viewer and reviewed synthetic results at build time. Keep it reproducible with a fixed sample date. Check it against a browser export with both distance groups enabled. No project, user files, browser storage or additional runtime service participate.
+
 Opening the hosted workspace requires a request to the host, which sees ordinary request metadata. Other pages on the same HTTPS host share its origin. Review the code delivered by that origin and keep the file download available for people who want a fixed copy they can check and run disconnected. The browser path adds no app API, third-party embeds, telemetry, service worker, or default project storage. Verify both the hosted subpath and the local file with synthetic data. Check network activity separately from browser storage.
 
 ## Decisions

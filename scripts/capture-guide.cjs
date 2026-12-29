@@ -4,10 +4,11 @@ const path = require("node:path");
 const {pathToFileURL} = require("node:url");
 const {chromium} = require("playwright");
 const groups = require("./guide-images.cjs");
-const url = pathToFileURL(path.resolve(__dirname, "../dist/datavibes.html")).href;
 const dest = path.resolve(__dirname, "../site/guide/images");
 
 async function capture(browser, group) {
+  const input = group==="cycling" ? "../dist/pages/cycling.html" : "../dist/datavibes.html";
+  const url = pathToFileURL(path.resolve(__dirname, input)).href;
   const context = await browser.newContext({
     offline:true, serviceWorkers:"block", viewport:{width:1360,height:850}, deviceScaleFactor:1,
     colorScheme:"light", reducedMotion:"reduce", timezoneId:"UTC", locale:"en-US"
@@ -25,7 +26,7 @@ async function capture(browser, group) {
   async function open() {
     if (page.url()===url) await page.reload();
     else await page.goto(url);
-    await page.locator("#lesson").waitFor();
+    await page.locator(group==="cycling"?"#viewChoice":"#lesson").waitFor();
   }
   const pending = new Set(groups[group]);
   const photos = [];
