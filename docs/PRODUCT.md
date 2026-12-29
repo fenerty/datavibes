@@ -4,7 +4,7 @@ One person can explore a file, a student can practice a transformation, and a co
 
 Two entry points share one project format and execution policy. The self-contained browser workspace supports visual editing and SQL without an installation. The optional CLI supports unattended authoring and validation from a trusted checkout. Neither requires an AI account. Keep the compact workspace focused on the data. Leave agent conversations in the user's own tools.
 
-## The first workflow
+## A guided example with the current project format
 
 1. Start with a working example or choose local files. No account or tutorial gate. Show a readable table name before importing each file.
 2. Expose the original records in Bronze. Preserve text identifiers, make file boundaries visible, and never modify the source. A view of a mutable file is only as reproducible as the copy the user keeps.
@@ -18,7 +18,7 @@ The reference case has six rows across two files. The sum is 104 miles. Counting
 
 Start in a temporary session. Let people opt into remembering a named workspace on this device, restore their open documents and cursor positions, and choose a startup workspace independently. Keep recent work in Home. Ask separately before retaining read access to selected files or a folder. If a grant expires or an input changes, explain which connection needs attention and offer a way back. Leave unfinished SQL idle. Keep the browser copy easy to forget and the portable project free of local access grants.
 
-Organize a project's named queries, notebooks and dashboards in folders. Keep a separate Catalog for Bronze tables and Silver and Gold views. Let users search across both, switch tabs without losing edits or their place, and close a tab without deleting its contents. Reopening the full project brings back the current folder and saved work. Tab layout and cursor positions are temporary.
+Organize a project's named queries, notebooks and dashboards in folders. Keep Catalog separate from the workspace browser. Today it groups Bronze tables and Silver and Gold views. Let users search across both, switch tabs without losing edits or their place, and close a tab without deleting its contents. Reopening the full project brings back the current folder and saved work. Tab layout and cursor positions are temporary.
 
 Keep a working query and its most recently saved SQL together. Compare and restore should make an experiment reversible without running it or implying the underlying data was versioned. Promote a draft in place. Duplicate only by explicit request. Offer a plain SQL download for local review. Keep workspace names and edits out of definitions-only downloads.
 
@@ -138,13 +138,17 @@ A learner gets a self-contained local workspace, a starter with Bronze tables, c
 
 ## Design direction
 
-Keep the compact SQL workspace from the portfolio. Use the original mark, typography, catalog tree, stage colors, editor gutter, query actions, and results grid. Put common tasks where the user needs them. Let a control generate ordinary SQL, then let the user inspect and change it. Keep feedback close to the action. Explain failures in terms of what users can do next.
+Start from the familiar Databricks workflow for each supported task. Use the [workspace navigation](https://docs.databricks.com/aws/en/workspace/navigate-workspace), [catalog hierarchy](https://docs.databricks.com/aws/en/database-objects) and [SQL editor](https://docs.databricks.com/aws/en/sql/user/sql-editor/write-queries) as references. Compare names, density, placement, defaults, keyboard commands and what happens to the user's work after each action. Keep the datavibes name and visual identity. Describe local execution accurately.
+
+A difference should protect the user, solve a concrete local problem or reflect a real technical boundary. For example, a separate review before running native code protects files on the user's machine. Retain useful teaching tools by choice. A past layout, a familiar example or a color convention alone cannot justify a restriction. Record gaps honestly until the workflow has been tested.
+
+The current app opens Cycling on a fresh start and gives Bronze, Silver and Gold fixed roles. These are current limitations. [Medallion architecture](https://docs.databricks.com/aws/en/lakehouse/medallion) is a useful pattern to teach. The design goal is to let people choose their own schemas and examples, start from Home or resume work by choice. Preserve existing projects and SQL as these defaults evolve. Keep generated SQL visible and editable, and never use a layer name as evidence of quality or permission to share.
 
 Retain drafts when inspecting a table. Make keyboard navigation, visible focus, dark mode, narrow screens, long names, and useful empty states part of each feature. Prefer a small working tool to a disabled control for a future idea. Keep promotional and social links out of private sessions.
 
 ## Boundaries
 
-Start with one local workspace or CLI run and explicitly chosen files. Keep the source, SQL, and results under the user's control. No remote job service, clusters, account system, shared catalog, remote query endpoint, AI service, or compatibility claims about Spark or Delta Lake. The three layers describe the work on the data. This is a single-device analytical workspace.
+Start with one local workspace or CLI run and explicitly chosen files. Keep the source, SQL, and results under the user's control. No remote job service, clusters, account system, shared catalog, remote query endpoint, AI service, or compatibility claims about Spark or Delta Lake. This is a single-device analytical workspace.
 
 ## What would make this worth keeping?
 
