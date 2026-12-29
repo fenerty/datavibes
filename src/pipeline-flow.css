@@ -62,3 +62,12 @@
 #settings .addAggregate {margin:0 0 10px}
 #settings .aggregateRow [aria-invalid=true] {border-color:var(--rust)}
 #settings .aggregateRow .warning {font-size:12px;margin:-4px 0 8px}
+#steps.flexible button span {color:var(--quiet)}
+#steps.flexible button:not(.complete) span::before {background:var(--quiet)}
+#steps.flexible [aria-current] span {color:var(--blue)}
+#steps.flexible button[aria-current]:not(.complete) span::before {background:var(--action)}
+#outputName .flowDestination {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:8px}
+#outputName .flowDestination :is(input,select) {min-width:0}
+#outputName details {margin-bottom:10px}
+#outputName summary {color:var(--blue);cursor:pointer;padding:4px 0 8px}
+#outputName details button {width:100%}

@@ -1,4 +1,4 @@
-import {schemaNames,schemaSQL,sourceKey,sourceLayer} from "./schemas.js";
+import {hasLegacySchemas,schemaNames,schemaSQL,sourceKey,sourceLayer} from "./schemas.js";
 import {inputOptions} from "./input-options.js";
 import {advancedBoard,dashboardInputs} from "./dashboard-data.js";
 import {readJobs,extendedJobs} from "./job-model.js";
@@ -9,7 +9,7 @@ import { validatePattern } from "./folder-files.js";
 import { readAnnotations, validateAnnotations } from "./catalog-model.js";
 
 export const maxProjectBytes = 2_000_000;
-export const maxProjectVersion = 26;
+export const maxProjectVersion = 27;
 export const keyOf = t => t.layer + "." + t.name;
 export const quoted = name => '"' + name.replaceAll('"', '""') + '"';
 export const queryOf = t => "SELECT " + (t.columns.length > 150
@@ -32,6 +32,8 @@ export function validateName(name) {
 }
 
 const scopedQueries=w=>w?.drafts.some(d=>d.querySchema!==undefined || d.originalQuerySchema!==undefined);
+const flexiblePaths=w=>w?[w.pipeline,...w.others].filter(p=>p?.steps[0].layer!==undefined):[];
+const needsVersion27=(schemas,w)=>(schemas!==undefined && !hasLegacySchemas(schemas)) || flexiblePaths(w).length>0;
 
 function dashboardVersion(boards,views) {
   if (!boards) return 0;
@@ -66,20 +68,22 @@ function pipelineOptions({inputs,views},workspace){
 
 export function recipe(project, catalog, workspace) {
   const saved=workspace?readWorkspace(workspace):null;
+  const schemas=schemaNames(project);
   const boardVersion=dashboardVersion(saved?.boards,project.views);
-  const qualified=boardVersion===26 || scopedQueries(saved) || project.sources.some(s=>sourceLayer(s)!=="bronze");
+  const qualified=needsVersion27(schemas,saved) || boardVersion===26 || scopedQueries(saved) ||
+    project.sources.some(s=>sourceLayer(s)!=="bronze");
   const tables=new Map(catalog.filter(t=>t.kind!=="view").map(t=>[keyOf(t),t]));
   const inputs = project.sources.map(s=>{
     const {name,format,pattern,recordKey,renames}=s;
     const table=tables.get(sourceKey(s));
-    if (!table) throw Error("Missing input table "+sourceKey(s)+".");
+    if (!table || !schemas.includes(sourceLayer(s))) throw Error("Missing input table "+sourceKey(s)+".");
     const {columns}=table;
     return {...(qualified?{layer:sourceLayer(s)}:{}),name,format,columns,...(pattern?{pattern,recordKey}:{}),...(renames?{renames}:{}),
       ...inputOptions({...s,columns})};
   });
   const base={sample:!!project.demo, inputs,
     views:project.views.map(({layer,name,sql,reuse})=>({layer,name,sql,...(reuse?{reuse:true}:{})}))};
-  if (qualified || project.schemas!==undefined) base.schemas=[...schemaNames(project)];
+  if (qualified || project.schemas!==undefined) base.schemas=[...schemas];
   const annotations=validateAnnotations(project.annotations,catalog);
   if (annotations.length) base.annotations=annotations;
   if (saved && (project.jobs || saved.panel==="jobs"))
@@ -92,6 +96,7 @@ export function recipe(project, catalog, workspace) {
 function projectVersion(base,saved,boardVersion=dashboardVersion(saved?.boards,base.views)) {
   const {inputs,jobs,annotations=[]}=base;
   return Math.max(
+    needsVersion27(base.schemas,saved)?27:0,
     scopedQueries(saved)?25:0,
     inputs.some(s=>sourceLayer(s)!=="bronze")?24:base.schemas?23:0, extendedConditions(jobs)?22:0,
     aggregateLists(saved)?21:0,
@@ -245,7 +250,11 @@ export function parseRecipe(text) {
     if (annotations.length) base.annotations=annotations;
     if (data.version<8 && !("workspace" in data)) return base;
   }
-  if (registered && !("workspace" in data) && !hasJobs) return base;
+  if (registered && !("workspace" in data) && !hasJobs) {
+    if (data.version===27 && hasLegacySchemas(targets))
+      throw Error("Version 27 requires an independent schema list or a flexible pipeline.");
+    return base;
+  }
   if(data.version===18 && !("workspace" in data) && !hasJobs && pipelineOptions(base)) return base;
   if (data.version===12 && !("workspace" in data)) {
     if (hasJobs || !inputs.some(t=>t.renames)) throw Error("Version 12 definitions require renamed fields and no jobs.");
@@ -254,6 +263,19 @@ export function parseRecipe(text) {
   if (data.version===14 && !("workspace" in data) && !hasJobs) return base;
   if (data.version===1 || (data.version===3 && !("workspace" in data))) return base;
   const workspace=readWorkspace(data.workspace);
+  if ((data.version===27)!==needsVersion27(base.schemas,workspace))
+    throw Error("Independent schemas and flexible pipelines require version 27.");
+  const savedViews=new Set(views.map(keyOf));
+  for (const {steps} of flexiblePaths(workspace)) {
+    const {first,right,others,mode}=steps[0];
+    if (!seen.has(first) || others.some(k=>!seen.has(k)) || right===first ||
+        (right===null?["left","inner"].includes(mode):!seen.has(right)))
+      throw Error("A pipeline refers to a missing or invalid source.");
+    if (steps.some(s=>!targets.includes(s.layer) || s.saved!==null && !savedViews.has(s.saved)))
+      throw Error("A pipeline refers to an unknown schema or saved view.");
+    if (steps[2] && steps[1].saved!==keyOf(steps[1]))
+      throw Error("A summary must use its saved prepared view.");
+  }
   if (data.version<26 && (data.version===25)!==scopedQueries(workspace))
     throw Error("Query schemas require a version 25 or later workspace.");
   if (workspace.drafts.some(d=>[d.querySchema,d.originalQuerySchema].some(s=>s!==undefined && !targets.includes(s))))
@@ -280,11 +302,11 @@ export function parseRecipe(text) {
     throw Error("Version 5 requires a saved dashboard export. Older versions cannot include one.");
   if (workspace.selected ? !seen.has(workspace.selected) : seen.size>0 || !["editor","jobs","notebook","workspace"].includes(workspace.panel))
     throw Error("The selected table is missing from this project.");
-  const allowed=data.version===26?seen:new Set(views.filter(v=>v.layer==="gold").map(keyOf));
+  const allowed=data.version>=26?seen:new Set(views.filter(v=>v.layer==="gold").map(keyOf));
   for (const board of workspace.boards?.items || []) {
     for (const source of dashboardInputs(board))
       if (!allowed.has(source)) throw Error("Dashboard “"+board.name+"” needs the "+
-        (data.version===26?"table or view ":"saved view ")+source+".");
+        (data.version>=26?"table or view ":"saved view ")+source+".");
   }
   return {...base,name:projectName(data.name),workspace};
 }

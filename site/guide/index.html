@@ -1257,6 +1257,25 @@ ORDER BY ride_id</code></pre>
           <p>Both invalid counts should be zero. Missing or unreadable numbers are excluded from the calculation and included in that measure’s invalid count. Choose <strong>Save Gold</strong>.</p>
           <p><a href="#share">Save the workspace</a> to keep the join settings and both views for your next refresh.</p>
         </div>
+        <div class="step" id="detail-view">
+          <h3>Save a filtered view without a summary</h3>
+          <p>Save your current work before trying this exercise. Choose <strong>Project → Clear workspace</strong> and confirm. In the blank SQL editor, paste the following three orders and choose <strong>Save as view</strong>. Name the view <code>orders</code> in the <code>default</code> schema.</p>
+          <pre><code>SELECT * FROM (VALUES
+  ('01', 'West', 25),
+  ('02', 'East', 18),
+  ('03', 'West', 40)
+) AS orders(order_id, region, amount)</code></pre>
+          <p>Open <code>default.orders</code> in Catalog. Choose <strong>View actions (•••) → Start pipeline</strong>. Choose <strong>Prepare data</strong> and name the view <code>west_orders</code>. Turn on <strong>Filter rows</strong>, choose <code>region</code>, keep <strong>Equals</strong> and enter <code>West</code>. Choose <strong>Run</strong>.</p>
+          <figure>
+            <a href="images/detail-filter.png" target="_blank" rel="noopener"><img src="images/detail-filter.png" width="1360" height="920" loading="lazy" alt="The generated filter selects West orders 01 and 03 with amounts 25 and 40."></a>
+            <figcaption>Compare <strong>Input</strong> and <strong>Output</strong>. Two orders remain. Edit the generated SQL or change a control and the last preview stays labeled until you run again.</figcaption>
+          </figure>
+          <p>Choose <strong>Save view → Graph</strong>. The output is a reusable detail view. You can build a dashboard, choose <strong>Transform further</strong> to filter again, or choose <strong>Summarize</strong> for a total. Save the project to reopen these settings later.</p>
+          <figure>
+            <a href="images/detail-output.png" target="_blank" rel="noopener"><img src="images/detail-output.png" width="1360" height="920" loading="lazy" alt="Graph connecting default.orders to the saved detail view default.west_orders, with two rows in Output."></a>
+            <figcaption>For the original layered workflow, start from a file and select <strong>Medallion starter</strong> under <strong>Pipeline type</strong>. Cycling uses this starter.</figcaption>
+          </figure>
+        </div>
         <div class="step" id="pipeline-branches">
           <h3>Build two reports from one Silver view</h3>
           <p>Order numbers repeat across stores. We want monthly sales and a count of qualifying lines for each store. Both reports should use the same filter. Each row in sales is one order line. <code>cost</code> is its sales amount. Stores E and W are East and West.</p>

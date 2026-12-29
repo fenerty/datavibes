@@ -110,7 +110,9 @@ test("guided joins, late issues, filters, and recovery of an edited step", {time
   await page.locator("#run").click();
   await page.locator("#notice:visible").waitFor();
   assert.ok(await next.isDisabled());
-  assert.equal(await rows.count(), 0);
+  assert.deepEqual((await data()).map(row=>row[3]),["900","901"]);
+  assert.match(await page.locator("#previousRun").innerText(),/Run failed/);
+  assert.ok(await page.locator("#download").isHidden());
   await page.locator("#useControls").click();
   await ready();
   assert.ok(await control("Filter rows").isEnabled());

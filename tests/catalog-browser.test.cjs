@@ -293,8 +293,10 @@ test("search selects the exact column across tabs and navigation follows the gra
   await page.keyboard.press("Escape");
   assert.equal(await panel.locator("button:focus").getAttribute("aria-label"),"View actions");
   await click("View actions");
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
+  for (const action of ["Copy view name","Start pipeline","Remove view"]) {
+    assert.equal(await panel.locator("button:focus").textContent(),action);
+    await page.keyboard.press("Tab");
+  }
   assert.equal(await panel.getByRole("button",{name:"View actions"}).getAttribute("aria-expanded"),"false");
   assert.deepEqual(unexpected,[]);
 });

@@ -54,7 +54,10 @@ test("catalog names are bounded and reserved schemas cannot shadow local-only ob
   const schemas=[...schemaNames(empty),...Array.from({length:61},(_,i)=>"s"+i)];
   assert.equal(schemaNames({schemas}).length,64);
   assert.throws(()=>addSchema({schemas},"overflow"),/64/);
-  assert.throws(()=>schemaNames({schemas:["sales"]}),/required/);
+  assert.throws(()=>schemaNames({schemas:[]}),/64/);
+  assert.deepEqual(schemaNames({schemas:["sales"]}),["sales"]);
+  for (const version of [1,23,24,25,26])
+    assert.throws(()=>schemaNames({version,schemas:["sales"]}),/required/);
 });
 
 test("qualified files keep separate contracts, including implicit Bronze and folder inputs",()=>{

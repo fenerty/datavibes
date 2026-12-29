@@ -1,5 +1,5 @@
 import {sourceKey,sourceLayer} from "./schemas.js";
-import {destinations} from "./destinations.js";
+import {destinations,replacementProject} from "./destinations.js";
 import { $, action, button, dialogSignal, dismiss, field, grid, modal, node, picker, select as choose, textbox } from "./ui.js";
 import { Session } from "./engine.js";
 import { queryOf, suggest, validateName } from "./project.js";
@@ -154,9 +154,8 @@ function filePreview(root,validityChanged) {
     try {
       const file=item.file,format=formatOf(file);
       const name=item.name,layer=item.schema.value;
-      const schemas=[...new Set(["bronze","silver","gold",layer])];
       session=reader=new Session();
-      const {catalog}=await reader.start({schemas,sources:[{layer,name,file,format,...options(item)}],views:[]});
+      const {catalog}=await reader.start({schemas:[layer],sources:[{layer,name,file,format,...options(item)}],views:[]});
       if (session!==reader) return;
       columns=catalog[0].columns;
       item.columns=columns;
@@ -211,8 +210,9 @@ export function folderChoice(form,project,organizer,keep=!project.name) {
 
 export function importDialog(state,{install,saving,organizer},folder,initial=[]) {
   let replacing=state.project.demo;
-  const base=()=>replacing?{sources:[],views:[],demo:false}:state.project;
-  const destination=destinations(state.project);
+  const replacement=replacementProject(state.project);
+  const base=()=>replacing?replacement:state.project;
+  let destination=destinations(state.project),alternate;
   function suggestNames(){
     const {sources,views}=base();
     const used=new Map();
@@ -261,7 +261,24 @@ export function importDialog(state,{install,saving,organizer},folder,initial=[])
     for(const [title,replace] of [["Add to workspace",false],["Start new workspace",true]]){
       const input=node("input"),label=node("label");
       input.type="radio";input.name="importScope";input.checked=!replace;
-      input.onchange=()=>{replacing=replace;suggestNames();update();};
+      input.onchange=()=>{
+        if(replacing===replace)return;
+        replacing=replace;
+        // Keep both sets of choices local to their scope. The same file
+        // previews, CSV options and edited names survive the switch.
+        destination.reset();
+        alternate??=destinations(base());
+        destination.editor.replaceWith(alternate.editor);
+        [destination,alternate]=[alternate,destination];
+        for (const [i,item] of rows.entries()) {
+          const previous=item.schema;
+          item.schema=item.alternate ?? schemaPicker(item,i+1);
+          previous.replaceWith(item.schema);
+          item.alternate=previous;
+        }
+        suggestNames();
+        update();
+      };
       label.append(input,title);
       scope.append(label);
     }
@@ -281,6 +298,18 @@ export function importDialog(state,{install,saving,organizer},folder,initial=[])
     else submit.removeAttribute("title");
   });
   let rows=[];
+  function schemaPicker(item,index) {
+    const schema=destination.picker(undefined,()=>{
+      $("error").hidden=true;
+      suggestNames();
+      viewer.select(item);
+    },()=>{
+      viewer.select(item);
+      return "New schema for "+item.pick.textContent;
+    });
+    schema.setAttribute("aria-label","Destination schema for "+item.file.name+" ("+index+")");
+    return schema;
+  }
   function load(files) {
     viewer.clear();
     $("error").hidden=true;
@@ -293,24 +322,16 @@ export function importDialog(state,{install,saving,organizer},folder,initial=[])
       const name=suggest(file.name,new Set());
       const input=textbox(name);
       const index=rows.length+1;
-      const schema=destination.picker(undefined,()=>{
-        $("error").hidden=true;
-        suggestNames();
-        viewer.select(item);
-      },()=>{
-        viewer.select(item);
-        return "New schema for "+item.pick.textContent;
-      });
-      schema.setAttribute("aria-label","Destination schema for "+file.name+" ("+index+")");
       const row=node("div",null,"import-files-row");
       const label=counts.get(file.name)>1?file.name+" ("+index+")":file.name;
       const pick=button(label,()=>viewer.select(item));
       pick.title="Preview "+file.name;
       pick.setAttribute("aria-pressed","false");
-      const item={file,name,input,pick,schema,delimiter:"",types:new Map()};
+      const item={file,name,input,pick,delimiter:"",types:new Map()};
+      item.schema=schemaPicker(item,index);
       input.onfocus=()=>viewer.select(item);
       input.oninput=()=>{item.edited=true;};
-      row.append(pick,schema,input);
+      row.append(pick,item.schema,input);
       list.append(row);
       rows.push(item);
     }

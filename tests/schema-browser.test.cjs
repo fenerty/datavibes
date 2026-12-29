@@ -105,7 +105,8 @@ test("an empty schema fits a narrow Catalog and survives a project round trip",a
   await heading.waitFor();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   const project=await save();
-  assert.deepEqual(project.schemas,["bronze","silver","gold",name]);
+  assert.equal(project.version,27);
+  assert.deepEqual(project.schemas,["default",name]);
   await open(project);
   if (await heading.isHidden()) await page.click("#browse");
   await heading.waitFor();
@@ -218,7 +219,8 @@ test("file aliases stay in their own schemas through inline creation, collision,
   await closed();
   await page.locator("#next:enabled").waitFor();
   const spec=await save();
-  assert.equal(spec.version,24);
+  assert.equal(spec.version,27);
+  assert.equal(spec.workspace.pipeline.steps[0].layer,"sales");
   assert.deepEqual(spec.inputs.map(t=>t.layer+"."+t.name),["sales.orders","returns.orders"]);
   await page.click("#project");
   await command("Open project");

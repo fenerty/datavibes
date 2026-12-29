@@ -459,7 +459,7 @@ function quality(ctx, entries, lookup, commit) {
   inspect.append(wrap);
 }
 
-function header({state, t, inspect, view, source, createDashboard, openQuery, remove, back}) {
+function header({state, t, inspect, view, source, createDashboard, startPipeline, openQuery, remove, back}) {
   const row = node("div",null,"catalogRow catalogHeading");
   const info = node("div");
   const title = node("h2",keyOf(t));
@@ -501,7 +501,7 @@ function header({state, t, inspect, view, source, createDashboard, openQuery, re
       more.focus();
       modal(copyTitle,node("code",reference));
     }
-  }),button(removeTitle,()=>{toggle(false);more.focus();remove();},"remove"));
+  }),button("Start pipeline",()=>{toggle(false);startPipeline();}),button(removeTitle,()=>{toggle(false);more.focus();remove();},"remove"));
   menu.addEventListener("focusout",event=>{if (!menu.contains(event.relatedTarget)) toggle(false);});
   menu.onkeydown=event=>{if (event.key==="Escape") {toggle(false);more.focus();}};
   toggle(false);

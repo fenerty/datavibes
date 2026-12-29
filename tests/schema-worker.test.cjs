@@ -138,6 +138,40 @@ const contracts=[
   {...input,layer:"sales",columns:[["id","VARCHAR"],["price","BIGINT"]]}
 ];
 
+test("a standalone default schema supports an empty workspace, its first file and a saved view",async t=>{
+  const start=await runner(t);
+  const schemas=["default"];
+  const blank=await start({schemas,sources:[]});
+  assert.deepEqual(blank.catalog,[]);
+  assert.deepEqual((await blank.request({op:"run",sql:"SELECT 42"})).rows,[[42]]);
+  const sources=[{...sales,layer:"default"}];
+  const expected=[{...contracts[1],layer:"default"}];
+  const views=[{layer:"default",name:"total",sql:'SELECT sum(price) AS amount FROM "default".orders'}];
+  const {catalog,request}=await start({schemas,sources,expected,views});
+  assert.deepEqual(catalog.map(t=>[t.layer,t.name,t.kind,t.depends]),[
+    ["default","orders","table",[]],["default","total","view",["default.orders"]]
+  ]);
+  assert.deepEqual((await request({op:"run",sql:"SELECT amount FROM total",querySchema:"default"})).rows,[[65]]);
+  for (const layer of ["bronze","silver","gold"])
+    await assert.rejects(request({op:"run",sql:"SELECT * FROM "+layer+".orders"}),/catalog/);
+  // An omitted layer still means bronze, never the project's first schema.
+  await assert.rejects(start({schemas,sources:[input]}),/existing project schema/);
+  await assert.rejects(start({schemas,sources,expected:[{...expected[0],layer:undefined}]}),/existing project schema/);
+  await assert.rejects(start({schemas,sources,views:[{...views[0],layer:"silver"}]}),/existing project schema/);
+  await assert.rejects(start({schemas:[],sources:[]}),/schemas/);
+});
+
+test("an independent registry binds folder snapshots and views without a default or compatibility schema",async t=>{
+  const start=await runner(t);
+  const schemas=["sales","select"];
+  const source={...sales,parts:["id,price\n001,25\n002,40\n","id,price\n002,40\n"],recordKey:"id"};
+  const views=[{layer:"select",name:"orders",sql:"SELECT id FROM sales.orders WHERE price>30"}];
+  const {request,folderStats}=await start({schemas,sources:[source],expected:[contracts[1]],views});
+  assert.deepEqual(folderStats,[{name:"orders",layer:"sales",raw:3,kept:2}]);
+  assert.deepEqual((await request({op:"run",sql:'SELECT * FROM "select".orders'})).rows,[["002"]]);
+  await assert.rejects(request({op:"run",sql:"SELECT * FROM orders",querySchema:"default"}),/default\.orders/);
+});
+
 test("query schemas apply only to this request and resolve known file and view names",async t=>{
   const start=await runner(t);
   const {request}=await start({schemas:registry,sources:[sales,returns],

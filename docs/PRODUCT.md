@@ -160,7 +160,9 @@ Observe people trying it with public or synthetic data. Can they explain why a t
 
 ### Compare measures at the same level of detail
 
-A visual Gold summary can show several named results side by side. Let a new user calculate sales, distinct orders and average line amount without writing SQL. Make grouping, null handling and the effect of duplicate lines clear. Preserve custom SQL, older summaries and separate pipeline branches.
+Let an author start at a table or saved view and choose where to save a row-level result. A flexible pipeline can end at a join, projection or filter, then supply a dashboard or another transformation. Keep the previous preview labeled while editing, with a fresh run required to use the new definition. Offer the original guided layers as a starter.
+
+A visual summary can show several named results side by side. Let a new user calculate sales, distinct orders and average line amount without writing SQL. Make grouping, null handling and the effect of duplicate lines clear. Preserve custom SQL, older summaries and separate pipeline branches.
 
 ### Find a definition
 

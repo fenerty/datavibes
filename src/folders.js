@@ -1,5 +1,5 @@
 import {sourceKey,sourceLayer} from "./schemas.js";
-import {destinations} from "./destinations.js";
+import {destinations,replacementProject} from "./destinations.js";
 import { $, action, button, field, modal, node, problem, select, textbox } from "./ui.js";
 import { folderPicker, matchSummary } from "./folder-picker.js";
 import { matchFiles } from "./folder-files.js";
@@ -90,11 +90,11 @@ function ruleRow(rule,fixed,singles,destination,onChange,remove) {
 }
 
 export function folderDialog(state,{install,snapshot,saving,organizer},refresh,keep,replace=state.project.demo) {
-  const base=replace?{sources:[],views:[],demo:false}:state.project;
+  const base=replace?replacementProject(state.project):state.project;
   const existing=base.sources.filter(s=>s.pattern);
   const singles=base.sources.filter(s=>!s.pattern);
   const views=base.views;
-  const destination=destinations(state.project);
+  const destination=destinations(state.project.demo?state.project:base);
   const rows=[],rules=node("div"),matches=node("div",null,"matchList");
   const add=button("Add table",()=>{
     const box=addRule({name:"",pattern:"",recordKey:null});
@@ -157,10 +157,11 @@ export function folderDialog(state,{install,snapshot,saving,organizer},refresh,k
       sources.push(...added);
       const resume=!!base.sources.length && next.some(t=>base.sources.some(s=>sourceKey(s)===sourceKey(t)));
       const workspace=resume?readWorkspace(snapshot()):undefined;
-      // A pipeline with only one table previously had no join candidate.
+      // Older one-file pipelines need an initial join candidate. A flexible
+      // pipeline may already join a saved view. Never redirect that input.
       if (workspace && base.sources.length===1 && added.length) {
         for (const pipeline of [workspace.pipeline,...workspace.others])
-          if (pipeline) pipeline.steps[0].right=sourceKey(added[0]);
+          if (pipeline) pipeline.steps[0].right??=sourceKey(added[0]);
       }
       const plan={files,previous:base.sources,confirm:existing.length?"Apply refresh":replace && !state.project.demo?"Start new and connect":"Connect folder"};
       if (!refresh) plan.editKeys=keys=>{
