@@ -22,6 +22,7 @@ async function captureObjects({page,shot,open,history=true}) {
   }
   async function run(expected) {
     await page.click("#run");
+    await page.locator("#run:not(.stop)").waitFor();
     await page.locator("#results tbody td").first().waitFor();
     assert.deepEqual(await page.locator("#results tbody td").allTextContents(),[String(expected)]);
   }
@@ -75,11 +76,14 @@ async function captureObjects({page,shot,open,history=true}) {
   await command("Duplicate");
   assert.equal(await editor.inputValue(),saved);
   await editor.fill(working);
+  await run(36);
+  // Both answers stay in their original tabs. Switching never needs Run.
   await tab("Weekly miles");
   assert.equal(await editor.inputValue(),saved);
+  assert.deepEqual(await page.locator("#results tbody td").allTextContents(),["91"]);
   await tab("Short rides");
   assert.equal(await editor.inputValue(),working);
-  await run(36);
+  assert.deepEqual(await page.locator("#results tbody td").allTextContents(),["36"]);
   assert.equal(await page.innerText("#queryStatus"),"This tab only");
   await shot("query-saving");
   await page.click("#compareQuery");

@@ -8,6 +8,7 @@ async function captureEditor({page,open,shot}) {
   const sql=page.locator("#sql");
   const command=name=>page.locator("#dialog").getByRole("button",{name,exact:true}).click();
   const results=page.locator("#results tbody td");
+  const tab=name=>page.locator("#openTabs").getByTitle(name,{exact:true}).click();
   const parameter=page.locator("#queryParameters");
   const value=parameter.getByLabel("Value for max_miles");
   const kind=parameter.getByLabel("Type for max_miles");
@@ -96,8 +97,9 @@ WHERE dv_status = 'accepted'
   assert.equal(await kind.inputValue(),"number");
   assert.equal(await value.inputValue(),"");
   assert.equal(await results.count(),0);
-  await page.locator("#openTabs").getByTitle("Ride distances",{exact:true}).click();
+  await tab("Ride distances");
   assert.equal(await sql.inputValue(),both);
+  assert.deepEqual(await results.allTextContents(),["91"]);
   await page.click("#historyNav");
   await page.locator("#historyFilter").selectOption("Failed");
   await history.locator(".history-link").click();
@@ -118,6 +120,14 @@ WHERE dv_status = 'accepted'
   await preview.getByRole("button",{name:"Apply",exact:true}).click();
   await results.nth(1).click();
   await page.keyboard.press("Shift+ArrowDown");
+  const batch=await page.locator("#openTabs .item-select[aria-pressed=true]").getAttribute("title");
+  await tab("Ride distances");
+  assert.deepEqual(await results.allTextContents(),["91"]);
+  await tab(batch);
+  assert.equal(await page.getByRole("button",{name:"Result 1",exact:true}).getAttribute("aria-pressed"),"true");
+  assert.equal(await preview.locator('th[aria-sort="ascending"]').innerText(),"miles");
+  assert.deepEqual(await results.allTextContents(),["Tue","25","Mon","30"]);
+  assert.deepEqual(await preview.locator("td.picked").allTextContents(),["25","30"]);
   assert.match(await preview.innerText(),/2 selected · 2 numeric · Sum 55 · Avg 27.5/);
   await shot("editor-results");
 
@@ -139,8 +149,21 @@ ORDER BY ride_id`;
   const pane=page.locator("#results");
   const choice=name=>pane.getByRole("button",{name,exact:true});
   const measure=pane.getByLabel("Chart measure");
+  // Keep the open tabs and both endpoints of the line in the same frame.
+  await page.setViewportSize({width:1500,height:1020});
   await choice("Line").click();
   await measure.selectOption({label:"miles_so_far"});
+  await tab("Ride distances");
+  assert.deepEqual(await results.allTextContents(),["91"]);
+  await tab("Weekly progress");
+  assert.equal(await choice("Line").getAttribute("aria-pressed"),"true");
+  assert.equal(await measure.locator("option:checked").innerText(),"miles_so_far");
+  assert.deepEqual(await pane.locator(".previewLine circle title").allTextContents(),
+    ["Mon · 30","Tue · 55","Thu · 68","Sat · 78","Sun · 91"]);
+  const chart=await pane.locator(".previewLine").boundingBox();
+  assert.ok(chart.y+chart.height<=page.viewportSize().height);
+  await shot("editor-return");
+  await page.setViewportSize({width:1360,height:850});
   await choice("Table").click();
   await page.click("#saveProject");
   const [download]=await Promise.all([page.waitForEvent("download"),command("Download project")]);

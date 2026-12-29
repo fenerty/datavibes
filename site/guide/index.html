@@ -805,16 +805,17 @@ WHERE dv_status = 'accepted'</code></pre>
           <h3>Compare a change without losing the original</h3>
           <p>Beside <strong>Weekly miles</strong>, choose <strong>⋯ → Duplicate</strong> and name the copy <strong>Short rides</strong>. At the end of the query, add this condition on a new line.</p>
           <pre><code>  AND dv_value &lt; 15</code></pre>
-          <p>Switch to the <strong>Weekly miles</strong> tab to check the original. Then return to <strong>Short rides</strong> and choose <strong>Run</strong>. Three rides of 13, 10 and 13 miles add up to <strong>36 miles</strong>. Before saving the edit, choose <strong>Compare</strong>.</p>
+          <p>Choose <strong>Run</strong>. Three rides of 13, 10 and 13 miles add up to <strong>36 miles</strong>. Switch to the <strong>Weekly miles</strong> tab to check the original total of <strong>91</strong>. Return to <strong>Short rides</strong>. The 36-mile result is still there, without another run.</p>
+          <figure>
+            <a href="images/query-saving.png" target="_blank" rel="noopener"><img src="images/query-saving.png" width="1360" height="850" loading="lazy" alt="The Short rides tab is active. Its working SQL filters distances below 15 miles and the result shows 36. Weekly miles is still open."></a>
+            <figcaption>Each tab keeps its own SQL and recent result. Working edits means you changed the query. This tab only means the workspace has no automatic copy.</figcaption>
+          </figure>
+          <p>Before saving the edit, choose <strong>Compare</strong>.</p>
           <figure>
             <a href="images/compare-query.png" target="_blank" rel="noopener"><img src="images/compare-query.png" width="1360" height="850" loading="lazy" alt="Compare shows the saved SQL beside the working SQL for Short rides. The working query adds a filter for distances below 15 miles."></a>
             <figcaption>Compare uses the last saved text of this query. The Weekly miles query, dashboard and Silver view are unchanged.</figcaption>
           </figure>
           <p>Choose <strong>Restore saved SQL</strong> and run again to get 91. This replaces the working text and clears its Undo history. Leave <strong>Short rides</strong> open for <a href="#resume">chapter 12</a>. To keep the shorter distance rule instead, close Compare and choose <strong>Save query</strong>. In Workspace, use <strong>⋯ → Move</strong> to file the copy under <strong>Monthly reviews</strong>.</p>
-          <figure>
-            <a href="images/query-saving.png" target="_blank" rel="noopener"><img src="images/query-saving.png" width="1360" height="850" loading="lazy" alt="Short rides shows Working edits and This tab only above the SQL. The query returns 36 miles."></a>
-            <figcaption>Before restoring, Short rides has a 36-mile working edit. Save query changes the named SQL. This tab only means the workspace has no automatic copy.</figcaption>
-          </figure>
           <aside><strong>Keep both versions.</strong> Choose <strong>This tab only → Entire workspace → Download project</strong> to include the saved SQL and working edits. Check Downloads before closing. <strong>Download requested</strong> cannot confirm that the browser wrote the file. If you see <strong>Download again</strong>, make another copy. Version history keeps saved definitions separately.</aside>
           <p>For automatic updates, open <strong>Save → Autosave and recovery</strong>. Wait for <strong>File saved</strong> or <strong>Recovery saved</strong> before closing. <strong>Browser saved</strong> refers to a remembered workspace. If a destination says <strong>paused</strong>, select the status to see why. Another destination can still be up to date.</p>
         </div>
@@ -913,7 +914,7 @@ ORDER BY ride_id;</code></pre>
             <a href="images/editor-previous.png" target="_blank" rel="noopener"><img src="images/editor-previous.png" width="1360" height="850" loading="lazy" alt="The formatted query above its five ride distances. Previous run identifies the last successful result."></a>
             <figcaption>Keep editing beside the last grid or chart. If a rerun fails, you can still inspect the previous rows. Choose Previous run above the editor to see the SQL behind them.</figcaption>
           </figure>
-          <p>Run again to refresh the result and enable copying and export. Changing a parameter value, switching queries or replacing the data clears this preview.</p>
+          <p>Run again to refresh the result and enable copying and export. If you switch queries and come back, <strong>Previous run</strong> still marks the older result. Changing a parameter value clears that query’s preview.</p>
         </div>
         <div class="step">
           <h3>Change the distance limit</h3>
@@ -946,7 +947,7 @@ WHERE dv_status = 'accepted'
           </figure>
           <ol>
             <li>Choose <strong>Rerun and measure</strong>. Select a step to see its measured time and rows out. <strong>Estimated Cardinality</strong>, when available, is DuckDB’s prediction.</li>
-            <li>Close the plan and choose <strong>Open in editor</strong>. The statement opens in a new tab with <strong>Number</strong> selected and the value blank. Your original <strong>Ride distances</strong> tab still holds both statements.</li>
+            <li>Close the plan and choose <strong>Open in editor</strong>. The statement opens in a new tab with <strong>Number</strong> selected and the value blank. Switch to <strong>Ride distances</strong> to see both statements and the earlier 91-mile result.</li>
             <li>Back in <strong>Query history</strong>, change <strong>All statuses</strong> to <strong>Failed</strong>. Select the first attempt to see the error about <code>distance</code>. You can reopen it to try the fix again.</li>
           </ol>
           <h3>Compare two results</h3>
@@ -957,10 +958,14 @@ WHERE dv_status = 'accepted'
 ORDER BY ride_id;
 SELECT count(*) AS rides FROM silver.rides WHERE dv_status = 'accepted';</code></pre>
           <p>Open <strong>Result 1</strong> and select the miles header to sort. Choose <strong>Filter</strong>, set <strong>miles ≥ 20</strong> and select <strong>Apply</strong>. Click 25 and press <strong>Shift+↓</strong> to include 30. On touch, tap 25, <strong>Extend selection</strong>, then 30. Check the sum of 55 and average of 27.5. Nulls and other skipped cells don’t count toward the average.</p>
-          <p><strong>Copy selection</strong> copies the rectangle. <strong>CSV</strong> downloads the filtered preview. <strong>Parquet</strong> reruns the full statement, including all five rides. Select a condition to edit it or × to remove it. Add another to require both. Use <strong>Is null</strong> for missing values and <strong>=</strong> for exact text like <code>NULL</code>. Try the same filters in a <a href="#notebook">notebook</a> result.</p>
-          <figure><a href="images/editor-results.png" target="_blank" rel="noopener"><img src="images/editor-results.png" width="1360" height="850" loading="lazy" alt="Two rides of at least 20 miles selected in Result 1, with a sum of 55 and an average of 27.5."></a>
-            <figcaption>Bar and Line chart up to 200 preview rows. Charts on selections and multi-statement results are temporary. To reuse a parameter-free read over saved tables, choose Session view and name it. Query <code>session.my_result</code> until you stop or replace the engine.</figcaption>
+          <h3>Switch queries without losing your place</h3>
+          <p>Switch to the <strong>Ride distances</strong> tab to check the weekly total of 91. Return to the tab you just left. <strong>Result 1</strong> still shows the two longer rides in ascending order. Their 55 miles plus the 36 miles from shorter rides account for the full week.</p>
+          <figure><a href="images/editor-results.png" target="_blank" rel="noopener"><img src="images/editor-results.png" width="1360" height="850" loading="lazy" alt="Back in Result 1, the miles filter and ascending sort are active. The selected 25 and 30 show a sum of 55 and average of 27.5."></a>
+            <figcaption>Returning to a recent tab restores the result, filters, sort order, scroll position and selection without rerunning SQL.</figcaption>
           </figure>
+          <p><strong>Copy selection</strong> copies the rectangle. <strong>CSV</strong> downloads the filtered preview. <strong>Parquet</strong> reruns the full statement, including all five rides. Select a condition to edit it or × to remove it. Add another to require both. Use <strong>Is null</strong> for missing values and <strong>=</strong> for exact text like <code>NULL</code>. Try the same filters in a <a href="#notebook">notebook</a> result.</p>
+          <aside><strong>How long do previews last?</strong> Up to three inactive query tabs share a limit of 60,000 cells and 2 million characters in memory. The oldest preview goes first. Closing a tab clears its preview. Refreshing data, replacing the engine or opening another workspace clears them all. Choose <strong>Run</strong> to get fresh results.</aside>
+          <p>To reuse a parameter-free read over saved tables, choose <strong>Session view</strong> and name it. Query <code>session.my_result</code> until you stop or replace the engine.</p>
           <aside><strong>Keep the query for next week.</strong> <a href="#share">Save the entire workspace</a> to keep the SQL and parameter types. Enter fresh values when you return. History keeps up to 100 runs in this session, including <a href="#notebook">notebook</a> SQL cells. <strong>Clear history</strong> removes the list and leaves your saved work intact.</aside>
         </div>
         <div class="step">
@@ -973,6 +978,13 @@ WHERE dv_status = 'accepted'
 ORDER BY ride_id</code></pre>
           <ol>
             <li>Choose <strong>Save query</strong>, name it <strong>Weekly progress</strong> and select <strong>Save → Run</strong>. Choose <strong>Line</strong> and change the measure from <code>miles</code> to <code>miles_so_far</code>.</li>
+            <li>Switch to <strong>Ride distances</strong> and back to <strong>Weekly progress</strong>. Check that the line still reaches 91 on Sunday.</li>
+          </ol>
+          <figure>
+            <a href="images/editor-return.png" target="_blank" rel="noopener"><img src="images/editor-return.png" width="1500" height="1020" loading="lazy" alt="Weekly progress after switching tabs. Line is selected and the miles_so_far chart rises from 30 on Monday to 91 on Sunday."></a>
+            <figcaption>Bar and Line use up to 200 preview rows. Charts for selected SQL and multi-statement results last only in this session. A saved single query can keep its chart settings in the project.</figcaption>
+          </figure>
+          <ol start="3">
             <li>Switch to <strong>Table</strong>. Saturday’s ride was 10 miles, bringing the total to 78. Choose <strong>Save → Entire workspace → Download project</strong>.</li>
             <li>In a fresh tab, choose <strong>Project → Open project</strong>. Select the file, then <strong>Review project → Open without preview</strong>. Run <strong>Weekly progress</strong> again.</li>
           </ol>
