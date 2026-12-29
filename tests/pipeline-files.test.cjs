@@ -2,8 +2,6 @@ const test=require("node:test");
 const {openHome,openCycling}=require("../scripts/capture-start.cjs");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
-const path=require("node:path");
-const {pathToFileURL}=require("node:url");
 const {testPage}=require("./helpers/browser.cjs");
 const {parseRecipe,projectDocument}=require("../src/project.js");
 
@@ -35,7 +33,6 @@ async function open(t,files,{preview=false}={}) {
   const errors=[];
   const page=await testPage(t);
   t.after(()=>assert.deepEqual(errors,[]));
-  const url=pathToFileURL(path.resolve(__dirname,"../dist/datavibes.html")).href;
   page.setDefaultTimeout(18000);
   page.on("pageerror",e=>errors.push(e.message));
   page.on("request",r=>{if (/^https?:/.test(r.url())) errors.push("Unexpected network request");});
@@ -44,7 +41,7 @@ async function open(t,files,{preview=false}={}) {
   const ready=()=>page.locator("#next:visible:enabled").waitFor();
   const next=async()=>{await page.click("#next");await ready();};
   const run=async()=>{await page.click("#run");await ready();};
-  await openCycling(page,url);
+  await openCycling(page);
   await page.click("#newMenu");
   await page.click("#newData");
   await dialog.locator('input[type="file"]').setInputFiles(files);
@@ -194,7 +191,7 @@ test("two exports through Gold, safe cancellation, repeat refresh and a renamed 
   const spec=parseRecipe(buffer.toString());
   assert.deepEqual(spec.inputs[1].renames,[["miles","distance"]]);
   assert.equal(spec.workspace.pipeline.steps[0].mode,"append");
-  await openHome(page,url);
+  await openHome(page);
   await page.click("#project");
   await command("Open project");
   await dialog.locator("input[type=file]").setInputFiles({name:"rides.json",mimeType:"application/json",buffer});
@@ -280,7 +277,7 @@ test("grouping the right side preserves the sales grain and survives a full proj
   const project=parseRecipe(buffer.toString());
   assert.equal(project.version,12);
   assert.throws(()=>parseRecipe(JSON.stringify({...project,version:2})),/Version 12/);
-  await openHome(page,url);
+  await openHome(page);
   await page.click("#project");
   await command("Open project");
   await dialog.locator("input[type=file]").setInputFiles({name:"joined.json",mimeType:"application/json",buffer});
@@ -373,7 +370,7 @@ test("two-key joins, compound filters and month-by-store totals remain editable 
     Object.assign(copy.workspace.pipeline.steps[i],change);
     assert.throws(()=>parseRecipe(JSON.stringify(copy)));
   }
-  await openHome(page,url);
+  await openHome(page);
   await page.click("#project");
   await command("Open project");
   await dialog.locator("input[type=file]").setInputFiles({name:"shop.json",mimeType:"application/json",buffer});
