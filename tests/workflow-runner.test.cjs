@@ -273,9 +273,11 @@ test("repair reruns a private dashboard query and its descendants after an indep
   const {data,report,gate,audit}=await fixture();
   const board=data.items.find(item=>item.type==="Dashboard").source;
   const dataset={name:"recent",columns:[["id","INTEGER"]],depends:[board.source],
-    sql:"SELECT id FROM gold.daily WHERE current_date >= DATE '2024-01-01'"};
+    sql:"SELECT id FROM gold.daily WHERE current_date >= :month",
+    parameters:[{name:"month",type:"date",initial:"2024-01-01"}]};
   board.datasets=[dataset];
   board.widgets[0].source="dataset.recent";
+  board.filters=[{source:"dataset.recent",column:"id"}];
   report.revision=(await workflowSources(data)).find(s=>s.kind==="dashboard").revision;
   report.after=[gate.id];
   const request=data.request;
@@ -286,14 +288,22 @@ test("repair reruns a private dashboard query and its descendants after an indep
   assert.equal(first.byKind("check").status,"failed");
   assert.equal(first.byKind("dashboard").status,"succeeded");
   assert.equal(first.row.tasks.find(t=>t.taskId===audit.id).status,"succeeded");
+  // Changing only the dashboard default invalidates the saved pin.
+  dataset.parameters[0].initial="2024-03-01";
+  await assert.rejects(data.run(first.baseline),/changed source/);
+  assert.deepEqual(data.calls,[]);
+  dataset.parameters[0].initial="2024-01-01";
   data.check=true;
   const repair=await data.run(first.baseline);
   assert.equal(repair.ok,true);
   assert.equal(repair.byKind("query").detail,reusedDetail);
   assert.equal(repair.byKind("dashboard").status,"succeeded");
   assert.equal(repair.row.tasks.find(t=>t.taskId===audit.id).status,"succeeded");
-  assert.ok(data.calls.some(m=>m.op==="run" && m.sql.includes(dataset.sql)));
-  assert.doesNotMatch(JSON.stringify(repair.row),/current_date/);
+  const reads=data.calls.filter(m=>m.op==="run" && m.sql.includes(dataset.sql));
+  assert.equal(reads.length,2);
+  // A query task also uses :month. It must not override a dataset default.
+  for(const read of reads) assert.deepEqual(read.parameters,[{name:"month",type:"date",value:"2024-01-01"}]);
+  assert.doesNotMatch(JSON.stringify(repair.row),/current_date|2024-01-01/);
 });
 
 test("invalid parameters and Stop cannot leave an eligible success or trigger more retries",async()=>{
@@ -413,8 +423,10 @@ test("the real offline worker handles saved batches, notebook reads and monthly 
     // A dashboard may use the real dataset.rides and a private dataset
     // named rides in two different widgets. Evidence follows executed SQL.
     const board=data.items.find(item=>item.type==="Dashboard").source;
-    const parsed=await request({op:"dashboardDataset",sql:"SELECT id FROM bronze.rides"});
-    board.datasets=[{name:"rides",...parsed}];
+    const parameter={name:"private_id",type:"text",initial:"003"};
+    const parsed=await request({op:"dashboardDataset",sql:"SELECT id FROM bronze.rides WHERE id=:private_id",
+      parameters:[{name:parameter.name,type:parameter.type,value:parameter.initial}]});
+    board.datasets=[{name:"rides",...parsed,parameters:[parameter]}];
     board.widgets[0].source="catalog:dataset.rides";
     board.widgets.push({...board.widgets[0],source:"dataset.rides"});
     data.parameters=[];
@@ -423,6 +435,6 @@ test("the real offline worker handles saved batches, notebook reads and monthly 
     assert.equal(chart.ok,true);
     assert.deepEqual(chart.byKind("dashboard").reads,["dataset.rides","bronze.rides"]);
     assert.deepEqual(chart.byKind("dashboard").dependsOn,chart.byKind("dashboard").reads);
-    assert.doesNotMatch(JSON.stringify(chart.row),/catalog:dataset|SELECT/);
+    assert.doesNotMatch(JSON.stringify(chart.row),/catalog:dataset|SELECT|private_id/);
   });
 });

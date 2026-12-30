@@ -1,6 +1,8 @@
 import {catalogKey} from "./dashboard-source.js";
 import {action,button,dismiss,field,grid,modal,node,select,textbox} from "./ui.js";
-import {datasetKey,readDatasets,bindings} from "./dashboard-data.js";
+import {datasetInputs,savedParameters} from "./dashboard-parameters.js";
+import {markers} from "./parameters.js";
+import {datasetKey,readDatasets,bindings,datasetBindings} from "./dashboard-data.js";
 import {validateBoards} from "./dashboard-model.js";
 import {keyOf,queryOf} from "./project.js";
 
@@ -19,7 +21,9 @@ export function editDatasets(container,board,tables,{runBatch,stop,apply,preferr
     for(let n=2;items.some(d=>d.name===name);n++) name="dataset_"+n;
     return {name,sql:queryOf(starter),key:keyOf(starter)};
   };
-  const existing=d=>({item:d,name:d.name,sql:d.sql,key:d.depends[0]});
+  const existing=d=>({item:d,name:d.name,sql:d.sql,key:d.depends[0],
+    parameters:d.parameters?.map(({name,type})=>({name,type})),defaults:datasetBindings(d),
+    bind:!!d.parameters || !markers(d.sql).length});
   const first=items.find(d=>datasetKey(d)===preferred) || items[0];
   let current=drafts.get(board) || (first?existing(first):blank());
   function keepDraft(keep){
@@ -56,15 +60,19 @@ export function editDatasets(container,board,tables,{runBatch,stop,apply,preferr
     sql.maxLength=12000;sql.spellcheck=false;sql.value=current.sql;
     const top=node("div",null,"dashRow");
     top.append(field("Dataset name",name));
-    const hint=node("small","Start with a table or view or edit the SELECT. Preview with Ctrl + Enter or ⌘ + Enter.");
+    const hint=node("small","Start with a table or view or edit the SELECT. Type :name for a parameter. Preview with Ctrl + Enter or ⌘ + Enter.");
     const controls=node("div",null,"dashRow");
     const status=node("small",null,"dvStatus"),preview=node("div",null,"dvResult");
     status.setAttribute("role","status");
+    const inputs=datasetInputs(current,sql,edited);
+    const toolbar=node("div",null,"dashRow dvDatasetTools");
+    toolbar.append(hint,inputs.insert);
     let checked;
     function edited(){
       checked=undefined;
       save.disabled=true;
       current.name=name.value;current.sql=sql.value;
+      inputs.sync();
       keepDraft(true);
       preview.replaceChildren();
       status.textContent="Only in this tab · Run preview to check your edits";
@@ -76,9 +84,12 @@ export function editDatasets(container,board,tables,{runBatch,stop,apply,preferr
     }
     const run=button("Run preview",async()=>{
       if(controls.dataset.running) return;
+      let parameters;
+      try{parameters=inputs.bind();}
+      catch(e){error(e);return;}
       controls.dataset.running="true";
       const fromEditor=document.activeElement===sql;
-      nav.inert=top.inert=sql.inert=true;
+      nav.inert=toolbar.inert=top.inert=sql.inert=inputs.box.inert=true;
       run.disabled=save.disabled=true;halt.hidden=false;
       checked=undefined;
       status.classList.remove("warning");
@@ -86,12 +97,13 @@ export function editDatasets(container,board,tables,{runBatch,stop,apply,preferr
       preview.replaceChildren();
       try{
         const result=await runBatch(async(read,closed,worker)=>{
-          const parsed=await worker.request({op:"dashboardDataset",sql:sql.value});
-          const [item]=readDatasets([{name:name.value.trim(),...parsed}]);
+          const parsed=await worker.request({op:"dashboardDataset",sql:sql.value,parameters});
+          const [item]=readDatasets([{name:name.value.trim(),...parsed,
+            ...(parameters?{parameters:savedParameters(parameters)}:{})}]);
           if(items.some(d=>d!==old && d.name===item.name)) throw Error("Choose a different dataset name.");
           const datasets=old?items.map(d=>d===old?item:d):[...items,item];
           validateBoards({active:0,items:[{...board,datasets}]},tables);
-          const answer=await read(item.sql);
+          const answer=await read(item.sql,parameters);
           return {datasets,answer};
         },"Previewing dataset…");
         if(!container.contains(body) || !body.contains(run)) return;
@@ -99,7 +111,8 @@ export function editDatasets(container,board,tables,{runBatch,stop,apply,preferr
         preview.append(grid(fields,rows,types));
         status.textContent=(more?"First ":"")+rows.length+(rows.length===1?" row":" rows")+" · "+fields.length+(fields.length===1?" column":" columns");
         const item=result.datasets.find(d=>d.name===name.value.trim());
-        if(old && old.sql===item.sql && JSON.stringify(old.columns)===JSON.stringify(item.columns) &&
+        if(old && old.sql===item.sql && JSON.stringify(old.parameters)===JSON.stringify(item.parameters) &&
+            JSON.stringify(old.columns)===JSON.stringify(item.columns) &&
             JSON.stringify(old.depends)===JSON.stringify(item.depends)){
           keepDraft(false);
           status.textContent+=" · No changes";
@@ -111,7 +124,7 @@ export function editDatasets(container,board,tables,{runBatch,stop,apply,preferr
         }
       }catch(e){error(e);}
       finally{
-        nav.inert=top.inert=sql.inert=false;
+        nav.inert=toolbar.inert=top.inert=sql.inert=inputs.box.inert=false;
         run.disabled=false;halt.hidden=true;delete controls.dataset.running;
         if(document.activeElement===document.body || document.activeElement===halt)
           (fromEditor || !checked?sql:save).focus({preventScroll:true});
@@ -126,7 +139,7 @@ export function editDatasets(container,board,tables,{runBatch,stop,apply,preferr
         catch(e){error(e);}
       };
       if(old && board.exportSettings?.widgets.some(({index})=>board.widgets[index].source===datasetKey(old))){
-        modal("Review export change",node("p","This dataset is used in a saved export. Applying its SQL clears the export settings so you can review the new results."));
+        modal("Review export change",node("p","This dataset is used in a saved export. Applying changes to its SQL or defaults clears the export settings so you can review the new results."));
         action("Cancel",dismiss);
         action("Apply and clear settings",()=>{dismiss();commit(true);},"accent");
       }else commit(false);
@@ -167,7 +180,7 @@ export function editDatasets(container,board,tables,{runBatch,stop,apply,preferr
       controls.append(remove);
     }
     if(drafts.has(board)) edited();
-    body.replaceChildren(top,hint,sql,controls,status,preview);
+    body.replaceChildren(top,toolbar,sql,inputs.box,controls,status,preview);
     (old?sql:name).focus({preventScroll:true});
   }
   render();

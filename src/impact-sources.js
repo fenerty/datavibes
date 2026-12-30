@@ -14,7 +14,8 @@ export function impactSources(workspace,identity,jobs) {
       documents.push({kind:"query",target,title,sql:source.original,parameters:source.originalParameters,
         querySchema:source.originalQuerySchema});
     if(type==="Dashboard") for(const dataset of source.datasets ?? []){
-      documents.push({kind:"dataset",target,title:title+" / "+dataset.name,sql:dataset.sql,depends:dataset.depends});
+      documents.push({kind:"dataset",target,title:title+" / "+dataset.name,sql:dataset.sql,depends:dataset.depends,
+        parameters:dataset.parameters?.map(({name,type})=>({name,type}))});
     }
     if(type==="Notebook") source.cells.forEach((cell,i)=>{
       if(!cell.source.trim()) return;

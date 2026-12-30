@@ -58,3 +58,14 @@
   white-space:normal;height:auto;color:var(--blue);border-color:transparent;padding:4px 0;font-size:13px}
 #dashInspector .widgetField[aria-description] {padding:6px 8px;background:var(--wash);border-color:var(--rule)}
 #dashInspector .widgetField:hover {text-decoration:underline}
+.dvDefaults {display:grid;gap:8px}
+.dvDefaults label:has(input[type=checkbox]) {display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600}
+.dvDefaults input[type=checkbox] {width:16px;height:16px;margin:0}
+.dvDefaults .dashRow,#canvasParameters {gap:12px;align-items:flex-start}
+:is(.dvDefaults,#canvasParameters) .param-field {min-width:0;font-size:13px}
+.dvDatasetTools {justify-content:space-between}
+.dvDatasetTools button {font-size:13px}
+.dvParameter span small {font-weight:400;color:var(--blue);margin-left:6px}
+.dvParameter {display:block;width:235px;min-width:0;max-width:100%}
+.dvParameter span {display:block;overflow-wrap:anywhere;font-size:13px;font-weight:600}
+.dvParameter button {text-align:left;overflow:hidden;text-overflow:ellipsis}

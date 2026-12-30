@@ -1110,6 +1110,33 @@ FROM gold.accepted</code></pre>
             </figure>
             <p>For an unfinished job task, choose <strong>Return to task</strong> and then <strong>Save task</strong> or <strong>Add task</strong>. Download again or wait for the next save. File autosave, recovery and remembered workspaces all use the same applied definitions.</p>
           </div>
+          <div class="step" id="dataset-parameters">
+            <h3>Count trips on high-fare days</h3>
+            <p>Start a fresh copy of <a href="#dashboard-data">Borough trips</a>. Each source row represents one borough on one day. To count trips only on days when that borough collected at least $2,000, apply the threshold <em>before</em> adding up trips. A filter on an already grouped result would answer a different question.</p>
+            <ol>
+              <li>Choose <strong>Edit → Data</strong>. Name the dataset <strong>busy_days</strong> and replace the starter query with this SQL.</li>
+            </ol>
+            <pre><code>SELECT borough, SUM(trips) AS rides
+FROM gold.trips
+WHERE fare &gt;= :minimum_fare
+GROUP BY borough
+ORDER BY borough</code></pre>
+            <p>Leave <strong>Bind named parameters</strong> checked. You can also insert a marker at the cursor with <strong>+ Parameter</strong>. Choose <strong>Number</strong>, enter <strong>2000</strong> and choose <strong>Run preview</strong>. Applying this definition will store the default in the private project in plain text.</p>
+            <figure>
+              <a href="images/dataset-default.png" target="_blank" rel="noopener"><img src="images/dataset-default.png" width="1360" height="960" loading="lazy" alt="Dataset SQL contains the minimum_fare marker. The separate Number input is 2000 and the preview shows 993, 1,741 and 289 rides."></a>
+              <figcaption>Choose Create dataset. The SQL retains the marker, so changing a value never requires rewriting the query.</figcaption>
+            </figure>
+            <ol start="2">
+              <li>Choose <strong>Add visualization</strong>. Select <strong>busy_days</strong> and <strong>Counter</strong>. Set <strong>Calculation</strong> to <strong>Sum</strong> and <strong>Field</strong> to <strong>rides</strong>. Title it <strong>Trips on qualifying days</strong>.</li>
+              <li>Add a <strong>Bar</strong> on the same dataset. Sum <strong>rides</strong> again and group by <strong>borough</strong>. Title it <strong>Trips by borough</strong> and choose <strong>Done</strong>. Check for <strong>3,023</strong> trips.</li>
+              <li>Open <strong>minimum_fare</strong> above the charts. Enter <strong>3000</strong> to try a higher threshold.</li>
+            </ol>
+            <figure>
+              <a href="images/dataset-parameter.png" target="_blank" rel="noopener"><img src="images/dataset-parameter.png" width="1360" height="960" loading="lazy" alt="The temporary parameter dialog has 3000 ready to apply. The canvas still shows 3,023 trips and three boroughs."></a>
+              <figcaption>Choose Apply. Only Manhattan qualifies, with 1,142 trips. Reset parameters returns the dashboard to 3,023 and enables HTML export again.</figcaption>
+            </figure>
+            <p>To make a new threshold permanent, use <strong>Edit → Data</strong>, change the default to <strong>2500</strong>, then choose <strong>Run preview → Apply changes</strong>. Expect <strong>2,007</strong>. If a saved report includes this dataset, review its export settings again. Jobs use the applied defaults. Save the project to keep them.</p>
+          </div>
           <div class="step" id="dashboard-visuals">
             <h3>Why did fares dip on March 3?</h3>
             <p>Save your work and open a fresh copy of <strong>borough-trips.datavibes.json</strong>. Each row in <code>gold.trips</code> summarizes one borough on one day. Choose <strong>Edit</strong> and use <strong>Add visualization</strong> for each step.</p>

@@ -1,7 +1,8 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
 const duckdb=require("@duckdb/duckdb-wasm/blocking");
-const {readDatasets,dashboardInputs,bindDatasets,datasetTables,dashboardTables,inputsOf}=require("../src/dashboard-data.js");
+const {readDatasets,dashboardInputs,bindDatasets,datasetTables,dashboardTables,inputsOf,
+  datasetBindings,dashboardRead}=require("../src/dashboard-data.js");
 const {dashboardKey,dashboardLabel,catalogKey}=require("../src/dashboard-source.js");
 const {activeFilters,remapControls,clonePage}=require("../src/dashboard-layout.js");
 const {readBoards,validateBoards}=require("../src/dashboard-model.js");
@@ -64,6 +65,41 @@ test("dataset definitions are bounded and rechecked against worker metadata on i
   assert.deepEqual(requests,[{op:"dashboardDataset",sql:data.sql}]);
   for(const changed of [{sql:data.sql+" LIMIT 1"},{columns:gold.columns},{depends:["gold.other"]}])
     await assert.rejects(bindDatasets(saved,async()=>({...data,...changed})),/rides.*Week/);
+});
+
+test("private dataset bindings follow SQL order and keep reviewed defaults separate from live values",async()=>{
+  const period={name:"period",type:"dateRange",initial:{min:days.from,max:days.to}};
+  const price={name:"minimum",type:"number",initial:"9007199254740993"};
+  const sql=data.sql+" WHERE trips >= :minimum AND pickup::DATE BETWEEN :period.min AND :period.max -- :ignored";
+  const input={...data,sql,parameters:[period,{...price,value:"EXCLUDED"}]};
+  const [saved]=readDatasets([input]);
+  assert.deepEqual(saved.parameters,[price,period]);
+  const expected=[{name:price.name,type:price.type,value:price.initial},
+    {name:period.name,type:period.type,value:{...period.initial}}];
+  const [table]=datasetTables({datasets:[saved]});
+  const request=dashboardRead(table,optionsSQL(table,"district"));
+  assert.deepEqual(request,{sql:optionsSQL(table,"district"),parameters:expected});
+  assert.doesNotMatch(request.sql,/9007199254740993|2024-02/);
+  assert.equal(dashboardRead({...table,kind:"table"},"SELECT 1"),"SELECT 1");
+  assert.equal(dashboardRead(rides,"SELECT 1"),"SELECT 1");
+  assert.equal(datasetBindings(gold),undefined);
+  assert.equal(datasetBindings({sql:"SELECT {'key' :borough} FROM gold.trips"}),undefined);
+  period.initial.max="2024-03-01";
+  assert.deepEqual(datasetBindings(saved),expected);
+  const design=boards({...report,datasets:[saved]});
+  await bindDatasets(design,async message=>{
+    assert.deepEqual(message,{op:"dashboardDataset",sql,parameters:expected});
+    return saved;
+  });
+  await assert.rejects(bindDatasets(design,async()=>{throw Error("Changed field");}),/rides.*Week.*Changed field/);
+  saved.parameters[1].initial.min="2024-02-29";
+  assert.deepEqual(request.parameters,expected);
+  assert.notDeepEqual(dashboardRead(table,request.sql),request);
+  for(const parameters of [null,[],[period],[period,period],[period,price,price],
+    [period,{...price,type:"text",initial:"A\r\nB"}],[period,{...price,initial:""}],[period,{...price,type:"sql"}],[period,{...price,name:"other"}],
+    [price,{...period,type:"date",initial:days.to}],[price,{...period,initial:{min:days.to,max:days.from}}]])
+    assert.throws(()=>readDatasets([{...input,parameters}]));
+  assert.throws(()=>readDatasets([{...data,parameters:[price]}]));
 });
 
 test("a real dataset schema and private SQL with identical names keep separate fields and dependencies",async()=>{
@@ -161,6 +197,14 @@ test("advanced boards and explicit list or date export filters require v19 while
   }});
   const parse=doc=>parseRecipe(JSON.stringify(doc));
   const scalar={...field,value:null};
+  const parameterized={...report,datasets:[{...data,sql:data.sql+" WHERE pickup >= :day",
+    parameters:[{name:"day",type:"date",initial:days.from}]}]};
+  const current=save(parameterized);
+  assert.equal(current.version,32);
+  assert.deepEqual(parse(current),current);
+  assert.throws(()=>parse({...current,version:31}),/version 32/);
+  assert.throws(()=>parse({...current,workspace:save(report).workspace}),/version 32/);
+  assert.throws(()=>parse({...current,workspace:undefined}),/Version 32/);
   for(const [version,board] of [[4,plain],[5,exported(scalar)],[13,exported({...scalar,targets:[0]})],
     [19,report],[19,{...plain,datasets:[data]}],[19,{...plain,filters:[{...field,initial:null}]}],
     [19,exported({...field,value:locations})],[19,exported({source,column:"pickup",value:days})],

@@ -21,6 +21,8 @@ Dependencies control ordering. Choose **Run if** after selecting dependencies. *
 
 Use **Runs → Matrix** to compare tasks by stable ID, even after a rename. Select a cell to see attempts, links and the recorded revision. **Catalog → Lineage → Find workspace uses** inspects current saved definitions separately from recorded table references. References describe completed statements or explicit scans, not physical access counts or proof that every row was read. Native internals, dynamic references and some SQL expressions cannot be resolved. Inspect the source before deciding a column is safe to change.
 
+A dashboard task binds the dataset defaults that were applied in **Edit → Data**. A temporary value on the canvas affects only that view. Changing a default changes the dashboard source revision. Update the task’s source in the job before running again. Repair rechecks private datasets.
+
 After a failure, **Repair run** rechecks eligibility against the live session, including file identity and content, settings, source revisions and the original parameter values. Failed or changed tasks, dashboards with private SQL datasets and their downstream tasks are marked for rerun. Each task still has to meet its run condition. Reused tasks are marked and a successful repair is partial. Use **Run now** for a complete pass, after a refresh or reopen, or whenever the inputs cannot be verified. Saved history cannot authorize reuse.
 
 ## Fresh tests and replay

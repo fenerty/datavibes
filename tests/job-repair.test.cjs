@@ -162,7 +162,8 @@ test("dashboard repair follows actual file names, private SQL and linked fields 
   const job=workspace();
   const file={layer:"dataset",kind:"table",name:"sales",columns:[["id","INTEGER"]],depends:[]};
   const direct="catalog:dataset.sales";
-  const dataset={name:"sales",columns:file.columns,sql:"SELECT id FROM silver.sales",depends:["silver.sales"]};
+  const dataset={name:"sales",columns:file.columns,sql:"SELECT id FROM silver.sales WHERE id > :cutoff",
+    parameters:[{name:"cutoff",type:"number",initial:"12345678901234567890"}],depends:["silver.sales"]};
   job.catalog.push(file);
   job.project.sources.push({layer:file.layer,name:file.name,format:"csv"});
   job.project.boards.items.push({name:"Linked",source:direct,datasets:[dataset],
@@ -181,8 +182,14 @@ test("dashboard repair follows actual file names, private SQL and linked fields 
   assert.deepEqual(result.repair.rerun,["sql:dataset.sales","dashboard:Linked"]);
   const sql=job.calls.filter(m=>m.op==="run").map(m=>m.sql);
   assert.equal(sql.filter(s=>s.includes('FROM "dataset"."sales" AS g')).length,2);
-  assert.ok(sql.some(s=>s.includes(dataset.sql)));
+  const widgetRead=job.calls.find(m=>m.op==="run" && m.sql.includes(dataset.sql));
+  assert.deepEqual(widgetRead.parameters,[{name:"cutoff",type:"number",value:"12345678901234567890"}]);
+  assert.doesNotMatch(JSON.stringify(result.row),/cutoff|12345678901234567890/);
   assert.ok(sql.some(s=>s.includes('FROM "bronze"."items" AS g')));
+  const tasks=await planTasks(job);
+  const repair=planRepair(baseline,tasks);
+  dataset.parameters[0].initial="0";
+  await assert.rejects(executeTasks({...job,tasks,repair}),/changed/);
 });
 
 test("changing a reader setting or reviewed folder exclusion invalidates repair even with unchanged headers",async()=>{

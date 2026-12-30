@@ -3,6 +3,7 @@ const {openHome}=require("../scripts/capture-start.cjs");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const {chromium}=require("playwright");
+const {captureThreshold}=require("../scripts/capture-threshold.cjs");
 const {captureDatasets}=require("../scripts/capture-datasets.cjs");
 const {openExample}=require("../scripts/dashboard-example.cjs");
 
@@ -108,5 +109,29 @@ test("Borough trips keeps mapped defaults, private dataset SQL and a fixed compa
   assert.deepEqual(await totals(),["1401","132","3737"]);
   await click("Done");
   assert.equal((await save()).workspace.boards.items[0].exportSettings,undefined);
+  // Reuse this browser for a separate synthetic board with reviewed defaults.
+  await captureThreshold({page,shot:async()=>{},open:async()=>{}});
+  const saved=await save(),definition=saved.workspace.boards.items[0].datasets[0];
+  assert.equal(saved.version,32);
+  assert.deepEqual(definition.parameters,[{name:"minimum_fare",type:"number",initial:"2000"}]);
+  assert.doesNotMatch(JSON.stringify(saved.workspace.boards),/3000/);
+  await click("Reset parameters");
+  await ready();
+  assert.deepEqual(await totals(),["3023"]);
+  await openExample(page,Buffer.from(JSON.stringify(saved)));
+  assert.deepEqual(await totals(),["3023"]);
+  await click("Edit");
+  await click("Data");
+  const input=board.getByLabel("Value for minimum_fare");
+  await input.fill("2500");
+  await click("Done");
+  assert.ok(await page.locator("#dashExport").isDisabled());
+  await click("Edit");
+  await click("Data");
+  assert.equal(await input.inputValue(),"2500");
+  await click("Run preview");
+  await click("Apply changes");
+  await ready();
+  assert.deepEqual(await totals(),["2007"]);
   assert.deepEqual(issues,[]);
 });

@@ -63,6 +63,37 @@ test("widget filters survive linked queries but publish only scope flags on incl
   await assert.rejects(buildSnapshot({...context,board:{widgets:next}},once,answers,run),/Reload/);
 });
 
+test("exports recheck parameter defaults for the overview, linked groups and generated queries", async () => {
+  const dates = {min:"2037-02-01",max:"2037-02-28"};
+  const dataset = {name:"recent",sql:"SELECT region FROM gold.private WHERE day BETWEEN :period.min AND :period.max",
+    columns:[["region","VARCHAR"]],depends:["gold.private"],parameters:[{name:"period",type:"dateRange",initial:dates}]};
+  const counter = {...widget,source:"dataset.recent",kind:"counter",op:"count",sort:"value",group:null,measure:null};
+  const board = {datasets:[dataset],widgets:[{...counter,kind:"bar",group:"region"},counter,{...counter,source:widget.source}]};
+  const context = {board,table:key=>key===counter.source?{...dataset,layer:"dataset"}:
+    {layer:"gold",name:"private",columns:dataset.columns}};
+  const settings = {title:"Region totals",widgets:["Region","Month","Overall"].map((title,index)=>({title,index})),
+    filters:[],driver:0,groups:["West"]};
+  const run = async plans=>new Map(plans.map(plan=>{
+    if (typeof plan==="string") {
+      assert.doesNotMatch(plan,/:period\./);
+      return [plan,{rows:[[100]],more:false}];
+    }
+    assert.deepEqual(plan.parameters,[{name:"period",type:"dateRange",value:dates}]);
+    assert.match(plan.sql,/:period\.min/);
+    assert.doesNotMatch(plan.sql,/2037-/);
+    const rows = plan.sql.includes("GROUP BY") ? [["West",5]] : [[plan.sql.includes("= 'West'") ? 5 : 10]];
+    return [plan,{rows,more:false}];
+  }));
+  const answers = await savedAnswers(context,settings,false,run);
+  const snapshot = await buildSnapshot(context,settings,answers,run);
+  assert.equal(snapshot.filtered,true);
+  for (const view of snapshot.views) assert.deepEqual(view.map(w=>w.filtered),[true,true,false]);
+  assert.deepEqual(snapshot.views.map(v=>v[1].rows[0][0]),[10,5]);
+  assert.doesNotMatch(serializeSnapshot(snapshot),/2037-|period|private|recent|parameters/);
+  dates.max="2037-02-27";
+  await assert.rejects(buildSnapshot(context,settings,answers,run),/Reload/);
+});
+
 test("publish visible marks in display order and preserve exact values without workspace fields", () => {
   const before = structuredClone(answer);
   const result = projectWidget(widget, answer, " Monthly sales ");
