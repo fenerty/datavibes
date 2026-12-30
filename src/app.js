@@ -181,6 +181,7 @@ const inputs=parameterBar($("queryParameters"),(key,edit)=>{
   $("notice").hidden=true;
   if (state.drafts[state.active].folder===undefined)
     $("context").textContent="Parameters apply only to this query. Values stay in this tab.";
+  if (output) delete output.failure;
   if (!keepPreview("Previous run · Parameter changed")) dropResult("Parameter changed. Run to update results.");
   if (edit) {objects.edit();saving.changed(true);}
 });
