@@ -36,7 +36,8 @@ import { pipeline } from "./pipeline.js";
 import { refreshCounts, resumeProject } from "./resume.js";
 import { hasDatasetDraft } from "./dashboard-datasets.js";
 import { dashboards } from "./dashboards.js";
-import { catalogMatches, catalogNavigation } from "./catalog-navigation.js";
+import { catalogNavigation } from "./catalog-navigation.js";
+import { catalogMatches } from "./catalog-search.js";
 import { runProfile } from "./catalog-profile.js";
 import {schemaBrowser} from "./schema-browser.js";
 import { renderCatalog } from "./catalog-ui.js";
@@ -941,7 +942,7 @@ function showPanel(name,deferred=false,column,rule) {
     createDashboard:()=>boards.create(keyOf(t)),
     startPipeline:()=>builder.startFrom(keyOf(t)),
     remove:()=>removeRelation(source,view),
-    save:saveAnnotation,check:checkQuality,stop:()=>job?.close(),
+    searchTag:searchWorkspace,save:saveAnnotation,check:checkQuality,stop:()=>job?.close(),
     sample:sampleColumn=>{
       if (deferred) $("sample").replaceChildren(button("Load sample",()=>showPanel("sample")));
       else {
@@ -1365,10 +1366,10 @@ $("resultLineage").onclick = () => {
 };
 $("queryTable").onclick = queryTable;
 for (const b of document.querySelectorAll("[data-panel]")) b.onclick = () => showPanel(b.dataset.panel);
-$("searchAll").onclick = () => {
-  workspaceSearch(objects.sources,find=>{
-    const results=objects.search(find);
-    for (const {t,column,hint} of catalogMatches(state,find)) {
+function searchWorkspace(initialTag="") {
+  workspaceSearch(objects.sources,(find,filters)=>{
+    const results=filters?[]:objects.search(find);
+    for (const {t,column,hint} of catalogMatches(state,find,filters)) {
       const key=keyOf(t);
       const b = button(key,()=>{dismiss();$("catalogKind").value=$("find").value="";explorer.start(key,"columns",column);});
       b.append(node("small",hint || t.columns.slice(0,5).map(c=>c[0]).join(", ")));
@@ -1378,8 +1379,9 @@ $("searchAll").onclick = () => {
       results.push({rank,button:b});
     }
     return results.sort((a,b)=>a.rank-b.rank).map(r=>r.button);
-  });
-};
+  },state,initialTag);
+}
+$("searchAll").onclick=()=>searchWorkspace();
 document.addEventListener("keydown",e=>{
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==="s") {
     e.preventDefault();

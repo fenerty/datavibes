@@ -1,7 +1,7 @@
 import {$,node,button,insertText} from "./dom.js";
 import {keyOf,quoted} from "./project.js";
 import {relationKind,schemaNames,schemaSQL} from "./schemas.js";
-import {catalogMatches} from "./catalog-navigation.js";
+import {catalogMatches} from "./catalog-search.js";
 import {relationIcon} from "./catalog-ui.js";
 
 const paths={

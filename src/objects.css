@@ -124,7 +124,14 @@
 .searchScope {display:flex;gap:16px;margin:8px 0 10px;border-bottom:1px solid var(--rule)}
 .searchScope button {border:0;border-radius:0;border-bottom:2px solid transparent;padding:7px 2px;font-size:13px}
 .searchScope button[aria-pressed=true] {color:var(--blue);border-color:currentColor}
-.searchScope + small {color:var(--quiet)}
+.searchFilters:not([hidden]) {display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:0 0 9px}
+#content .searchFilters select {flex:0 1 auto;width:auto;min-width:0;max-width:42%;padding:4px 6px;font:13px var(--ui);text-overflow:ellipsis}
+#content .searchFilters select:has(option:checked:not([value=""])) {color:var(--blue);border-color:var(--action)}
+.searchFilters + small {color:var(--quiet)}
+#matches button:not(.sourceResult) small {white-space:pre-wrap}
+@media(max-width:560px) {
+  #content .searchFilters select {flex:1 1 40%;max-width:calc(50% - 3px)}
+}
 #matches .sourceResult {font-family:var(--ui);font-weight:600;gap:3px 10px;min-width:0}
 #matches .sourceResult small {font-weight:400;white-space:normal}
 .sourceResult code {flex-basis:100%;font:12px/1.6 var(--mono);color:var(--quiet);white-space:pre-wrap;overflow-wrap:anywhere}

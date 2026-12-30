@@ -43,9 +43,16 @@ function editButton(title, callback) {
   return edit;
 }
 
-function tags(values, remove) {
+function tags(values, {remove,search}) {
   const list = node("div",null,"catalogTags");
   for (const tag of values) {
+    if (search) {
+      const find=button(tag,()=>search(tag),"catalogTag");
+      find.title="Search for this tag";
+      find.setAttribute("aria-label","Search for tag "+tag);
+      list.append(find);
+      continue;
+    }
     const chip = node("span",tag);
     if (remove) {
       const clear = button("×",()=>remove(tag));
@@ -68,11 +75,11 @@ function editDetails(entry, commit, kind="column") {
   tag.placeholder = "Add a tag";
   const list = node("div"), values = new Set(entry.tags);
   function draw() {
-    list.replaceChildren(tags(values, value => {
+    list.replaceChildren(tags(values, {remove:value=>{
       values.delete(value);
       draw();
       tag.focus();
-    }));
+    }}));
   }
   function add() {
     const value = tag.value.trim();
@@ -319,7 +326,7 @@ function overview(ctx, lookup, commit) {
   header.append(node("h3","Description"),edit);
   inspect.append(header,node("p",details.description || "Add a description to explain what one row represents.",
     "catalogDescription" + (details.description ? "" : " catalogHint")));
-  if (details.tags?.length) inspect.append(tags(details.tags));
+  if (details.tags?.length) inspect.append(tags(details.tags,{search:ctx.searchTag}));
   const toolbar = node("div",null,"catalogRow");
   const filter = node("input");
   filter.type = "search";
@@ -343,7 +350,7 @@ function overview(ctx, lookup, commit) {
     if (!entry.description) row.insertCell().className = "catalogMissing";
     else row.insertCell().textContent = entry.description;
     const cell = row.insertCell();
-    if (entry.tags?.length) cell.append(tags(entry.tags));
+    if (entry.tags?.length) cell.append(tags(entry.tags,{search:ctx.searchTag}));
     else cell.className = "catalogMissing";
     const profile=button(null,()=>showPanel("profile",key),"catalogEdit");
     profile.title="Profile "+key;
