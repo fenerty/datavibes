@@ -42,6 +42,8 @@ Default to running up to ten checked statements in sequence. Let people run the 
 
 Help a person find the right field in the catalog while typing. Run an explicitly selected statement from a longer document without losing the rest of the draft. Show which result came from a selection. Make it possible to answer the same question for a new period, amount or category by changing a typed input. A saved query keeps the SQL and parameter types. Let notebook cells share inputs within a notebook.
 
+Keep a reusable SQL snippet library inside each full project. Offer the same templates from autocomplete in SQL queries and SQL notebook cells. Make insertion a single undoable edit, preserve the previous preview, and let people navigate numbered defaults without turning those defaults into Run selection. Editing or deleting a template leaves past insertions alone.
+
 Make failed and successful work easy to find in Query history. Combine search, run status, SQL editor or notebook origin, elapsed time and exact SQL. Keep resetting the filters separate from clearing the session's history. A person should be able to inspect a run, open exactly what ran in a new tab, repair an error, or measure a fresh plan against current inputs. Identify preview limits and separate estimates from actual operator counts. Keep input values and history out of project files and local checkpoints.
 
 ## Jobs and lineage
