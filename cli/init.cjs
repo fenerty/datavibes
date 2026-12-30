@@ -44,10 +44,37 @@ async function rides(project, write) {
   });
 }
 
+// Keep the investigation in sync with Home. Only definitions ship here.
+function nycTaxi(project, write) {
+  const lab = require("../src/taxi-example.js").taxiProject(true);
+  project.name = lab.name;
+  project.inputs = lab.inputs.map(({name}) => ({name, file:"data/"+name+".csv"}));
+  project.views = lab.views.map(({layer, name, sql}) => {
+    const file = layer+"/"+name+".sql";
+    write(file, sql+"\n");
+    return {name:layer+"."+name, file};
+  });
+  project.annotations = lab.annotations;
+  project.checks = lab.jobs.checks.map(({name, sql}, i) => {
+    const file = "checks/check-"+(i+1)+".sql";
+    write(file, sql+"\n");
+    return {name, file};
+  });
+  // The browser carries explicit defaults that the CLI forbids on notes and tables.
+  project.dashboards = lab.workspace.boards.items.map(board => ({...board,
+    widgets:board.widgets.map(({op, measure, group, source, ...widget}) => {
+      if (widget.kind === "text") return widget;
+      if (widget.kind === "table") return {...widget, source, group};
+      return {...widget, source, op, measure, group};
+    })
+  }));
+  write("evals.json", fs.readFileSync(path.join(__dirname,"examples/nyc-taxi/evals.json")));
+}
+
 async function init(dir, example) {
   const native=["jobs","python-job","dbt-job"].includes(example);
-  if (example !== undefined && !native && !["rides","high-street"].includes(example))
-    throw Error("Available examples include rides, high-street, jobs, python-job and dbt-job.");
+  if (example !== undefined && !native && !["rides","high-street","nyc-taxi"].includes(example))
+    throw Error("Available examples include rides, high-street, nyc-taxi, jobs, python-job and dbt-job.");
   const project = {version:1, name:projectName(path.basename(dir)), inputs:[], views:[], annotations:[], checks:[], dashboards:[]};
   if (fs.existsSync(dir)) throw Error("Choose a new directory for init.");
   fs.mkdirSync(path.dirname(dir), {recursive:true});
@@ -62,7 +89,12 @@ async function init(dir, example) {
     return {manifest:path.join(dir, "datavibes.json"), evals:path.join(dir, "evals.json"), next:"eval"};
   }
   if (example === "rides") await rides(project, write);
+  if (example === "nyc-taxi") nycTaxi(project, write);
   write("datavibes.json", JSON.stringify(project, null, 2) + "\n");
+  if (example === "nyc-taxi") return {
+    manifest:path.join(dir, "datavibes.json"), evals:path.join(dir, "evals.json"),
+    next:"Save the two NYC Open Data extracts as data/trips.csv and data/zones.csv, then run eval. See docs/CLI.md."
+  };
   return {manifest:path.join(dir, "datavibes.json"), next:example==="dbt-job" ? "Copy the order lab output to data/orders.parquet and review docs/LAUNCHER.md." : native ? "Review docs/JOBS-EXAMPLE.md and the local script." : example ? "build" : "Add inputs to datavibes.json."};
 }
 

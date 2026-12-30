@@ -40,7 +40,7 @@
 #homePanel {grid-column:2/-1;min-width:0;background:var(--surface);border:1px solid var(--rule);border-radius:9px}
 .home-inner {max-width:1120px;margin:auto;padding:clamp(20px,3.8vw,56px)}
 #homePanel svg {width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
-.home-heading,.home-command,.home-tabs,.home-row,.home-item,#homeQuick button,#tryCycling {display:flex;align-items:center;gap:9px}
+.home-heading,.home-command,.home-tabs,.home-row,.home-item,#homeQuick button,.home-example {display:flex;align-items:center;gap:9px}
 #homeTitle {font-size:24px;letter-spacing:-.5px;margin-right:auto;outline:none}
 .home-heading {flex-wrap:wrap}
 #homePanel button {font-weight:550}
@@ -61,14 +61,14 @@
 .home-empty {text-align:center;padding:52px 12px}
 .home-empty p {margin:5px auto;max-width:340px;color:var(--quiet)}
 .home-row {border-bottom:1px solid var(--rule);padding-right:6px}
-.home-row:hover,#tryCycling:hover {background:var(--hover)}
-.home-item,#tryCycling {text-align:left;background:none;border:none;gap:12px}
+.home-row:hover,.home-example:hover {background:var(--hover)}
+.home-item,.home-example {text-align:left;background:none;border:none;gap:12px}
 .home-item {flex:1;min-width:0;padding:12px 8px}
 .home-item:hover {background:none}
 .home-item span {min-width:0;flex:1}
 .home-item strong,.home-item small {display:block;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
-.home-item strong,#tryCycling {font-weight:600;color:var(--blue)}
-.home-item small,#tryCycling small {display:block;font-weight:400;font-size:12px;color:var(--quiet)}
+.home-item strong,.home-example {font-weight:600;color:var(--blue)}
+.home-item small,.home-example small {display:block;font-weight:400;font-size:12px;color:var(--quiet)}
 .home-item .home-status {background:var(--fog);padding:2px 6px;border-radius:4px}
 .home-side h3 {font-size:15px;padding:8px 0;border-bottom:1px solid var(--rule)}
 .home-side section+section {margin-top:30px}
@@ -76,9 +76,9 @@
 .home-side p {color:var(--quiet);margin:12px 0 6px;font-size:13px}
 .home-side .recent-row:first-child {border-top:0}
 .home-side .recent-row,.home-side .recent-open {padding-inline:0;min-width:0}
-#tryCycling {align-items:start;padding:13px 6px;width:100%}
-#tryCycling small {margin-top:3px;font-size:13px}
-#homePanel #tryCycling svg {width:22px;height:22px}
+.home-example {align-items:start;padding:13px 6px;width:100%}
+.home-example small {margin-top:3px;font-size:13px}
+#homePanel .home-example svg {width:22px;height:22px}
 #homePanel #import {margin:0}
 #homePanel #import svg {display:block}
 #newItems,#objectKinds {overflow:auto;max-height:min(70vh,320px)}
@@ -118,3 +118,8 @@
  .workbench nav .home-actions:has(#homeNav:not([hidden])) #newMenu {height:43px;width:32px}
  .workbench nav .home-actions #homeNav {height:43px}
 }
+#homePanel .home-example + .home-example {border-top:1px solid var(--rule);border-radius:0}
+#content .taxiStart {font-size:14px;line-height:1.5}
+.taxiStart strong {display:block;margin-bottom:12px}
+.taxiStart a {color:var(--blue);font-weight:600;text-underline-offset:3px}
+.taxiStart small {display:block;color:var(--quiet);font-size:13px;margin-top:3px}

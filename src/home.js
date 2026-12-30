@@ -18,6 +18,9 @@ export function homePage({objects,form,query,settings,example}) {
     $("import").classList.remove("home-command","accent");
     $("about").before($("import"));
     workbench.classList.remove("at-home");
+    // Enter new work at the top, even after scrolling to a phone's examples.
+    // Back to workspace restores the prior scroll and focus in resume().
+    window.scrollTo(0,0);
     $("homeNav").setAttribute("aria-pressed","false");
     previous?.setAttribute("aria-pressed","true");
     $("homeItems").replaceChildren();
@@ -109,6 +112,7 @@ export function homePage({objects,form,query,settings,example}) {
     $("homeSettings").onclick=settings;
     $("homeBack").onclick=resume;
     $("tryCycling").onclick=example;
+    $("tryTaxi").onclick=form.openTaxi;
     $("homeRecent").onclick=()=>select("Recents");
     $("homeFavorites").onclick=()=>select("Favorites");
     document.addEventListener("keydown",e=>{

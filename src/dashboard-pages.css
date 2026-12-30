@@ -62,6 +62,7 @@
  .dashPageTabs button {font-size:13px}
 }
 
+.dashScopeNote {flex-basis:100%;font-size:13px;color:var(--quiet)}
 .layoutHistory {display:flex;gap:2px;align-items:center}
 .layoutHistory .dashIcon {padding:6px}
 .layoutHistory .dashIcon:disabled {background:none;color:var(--quiet);opacity:.5;cursor:default}

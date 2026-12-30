@@ -31,6 +31,18 @@ Expect **28 quality expectations, 3 SQL checks, and 6 passing cases**. The sampl
 node cli/datavibes.cjs eval .work/shops --case "New receipt at the same price"
 ```
 
+## NYC taxi joins
+
+[Set up NYC after dark](CLI.md#nyc-after-dark) with both public CSVs. Run `node cli/datavibes.cjs eval .work/nyc --json` to check the original extract and [three variations](../cli/examples/nyc-taxi/evals.json).
+
+| Change | Expected behavior |
+| --- | --- |
+| Repeat zone 75 | The distinct zone labels and every hourly total stay the same. |
+| Reverse the zone file | The hourly results and the join audit stay the same. |
+| Repeat the first trip | The pickup table gains one row and the sum of hourly trip counts increases by one. |
+
+Zone 75 matched 8,064 pickups in the reference extract. If it no longer selects exactly one zone record, investigate the lookup before choosing another key with pickups. The trip projection has no unique ride key, so repeating any trip must add a ride. The January reference check applies only to the original files.
+
 ## Start with your own dataset
 
 1. Use a [CLI project](CLI.md#commands) with a `datavibes.json` manifest. Start with an approved sample. Inspect `catalog` for exact input names and fields.

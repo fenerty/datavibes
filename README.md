@@ -22,6 +22,8 @@ Home starts with an empty workspace unless you selected automatic resume. Choose
 
 For a guided example, choose **Home → Try Cycling**. Start with **Build this pipeline → Prepare data → Save Silver & continue → Save Gold**. The example stacks two cycling exports and counts the repeated Thursday ride once. Look for five accepted rides and 91 miles. Each step shows the query and its results. No typing is required.
 
+**[NYC after dark](https://datavibes.apf.fyi/guide/#nyc-taxi)** starts with a harder question. Why did joining taxi zones add 31 pickups? Download two NYC Open Data extracts using the guide. In **Home → NYC after dark**, connect the trip and zone CSVs and review the project. Explore the dashboard, run the notebook and check the join under **Jobs → Workspace validation**. The December 2026 reference had 48,288 pickups, including 129 unmatched trips. Revised extracts can differ. Neither file is bundled or fetched by the app. For a local CLI project use `node cli/datavibes.cjs init nyc --example nyc-taxi` and follow [the CLI instructions](docs/CLI.md).
+
 ## Build with your own files
 
 Choose **Pipeline** to work from a local table or saved view. From Catalog, open the table or view’s **••• → Start pipeline** menu to start a new path from that object. In **Flexible views**, choose **Prepare data** to reshape or filter rows. Choose the destination schema, enter a view name and **Save view**. Stop there, create a dashboard, or choose **Transform further** to use this view in a new path. **Summarize** is optional. **Save source as view** also lets you name a join or union before any preparation.

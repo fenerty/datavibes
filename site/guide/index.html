@@ -56,6 +56,7 @@
         <a href="#resume"><span>12</span> Resume a workspace</a>
         <a href="#editor"><span>13</span> Use the SQL editor</a>
         <a href="#pipeline"><span>14</span> Combine local files</a>
+        <a href="#nyc-taxi"><span>15</span> NYC after dark</a>
         <p>Open the workspace in a second tab. Select any screenshot to see it full size.</p>
       </nav>
       <div class="chapters">
@@ -65,8 +66,8 @@
           <p class="lead">Open the workspace and choose <strong>Try Cycling</strong> under Examples. The two invented ride logs let you follow along without importing a file.</p>
           <p>If a <a href="#resume">remembered workspace</a> opens automatically, save your work first. Choose <strong>Home → Try Cycling → Load example</strong> to replace the current session.</p>
           <figure id="home-start">
-          <a href="images/home.png" target="_blank" rel="noopener"><img src="images/home.png" width="1360" height="850" alt="Home shows Open project, Import files, five creation shortcuts, Recents, Favorites, Recent workspaces and Try Cycling."></a>
-          <figcaption>For your own work, choose <strong>Open project</strong> for a saved file, <strong>Import files</strong> for data, or <strong>SQL query</strong> for a blank editor. Use <strong>New</strong> to create a folder, query, notebook, dashboard, job or pipeline from anywhere.</figcaption>
+          <a href="images/home.png" target="_blank" rel="noopener"><img src="images/home.png" width="1360" height="850" alt="Home shows Open project, Import files, five creation shortcuts, Recents, Favorites, Recent workspaces, Try Cycling and NYC after dark."></a>
+          <figcaption>For your own work, choose <strong>Open project</strong> for a saved file, <strong>Import files</strong> for data, or <strong>SQL query</strong> for a blank editor. Use <strong>New</strong> to create a folder, query, notebook, dashboard, job or pipeline from anywhere. For a two-file join investigation, try <a href="#nyc-taxi">NYC after dark</a>.</figcaption>
           </figure>
           <h3>Compare the three totals</h3>
           <p>Read the results below the SQL editor. Adding every row gives 104 miles. Counting each distance once gives 78 because two different rides were both 13 miles. Counting each <strong>ride ID</strong> once gives 91. Choose <strong>Build this pipeline</strong> above the editor.</p>
@@ -1376,6 +1377,59 @@ ORDER BY ride_id</code></pre>
             <figcaption>Ride 003 repeats across files. Without elevation the two copies agree, so six rows become five rides.</figcaption>
           </figure>
           <p>If elevation does not identify a distinct ride, check <strong>Exclude this field from bronze.rides</strong> and apply the refresh. The dashboard now shows <strong>91 miles</strong>. To keep elevation, cancel and import a consistent set of files separately. Missing or incompatible required fields block the refresh.</p>
+        </div>
+      </section>
+      <section id="nyc-taxi">
+        <div class="step">
+          <h2><span>15</span> NYC after dark</h2>
+          <p class="lead">How did 48,288 green taxi pickups become 48,319 rows? Join two public files, trace the extra pickups and compare night trips across boroughs.</p>
+          <aside class="samples">
+            <strong>Get the two CSVs from NYC Open Data</strong>
+            <p>Each link contacts the city in a new tab. Save the files as <code>trips.csv</code> and <code>zones.csv</code>. If your browser shows text, use Save as. The workspace reads your local copies.</p>
+            <a href="https://data.cityofnewyork.us/resource/nkud-f3se.csv?$select=lpep_pickup_datetime,lpep_dropoff_datetime,pulocationid,dolocationid,trip_distance,total_amount,payment_type,cbd_congestion_fee&amp;$where=lpep_pickup_datetime%20%3E%3D%20%272025-01-01T00%3A00%3A00%27%20and%20lpep_pickup_datetime%20%3C%20%272025-02-01T00%3A00%3A00%27&amp;$order=:id&amp;$limit=50000" target="_blank" rel="noopener noreferrer">January trips · 4.3 MB ↗</a>
+            <a href="https://data.cityofnewyork.us/resource/8meu-9t5y.csv?$select=locationid,borough,zone&amp;$order=locationid&amp;$limit=1000" target="_blank" rel="noopener noreferrer">Taxi zones · 9 KB ↗</a>
+          </aside>
+          <p>Use these extracts with eight trip columns and three zone columns. The full datasets and monthly Parquet files have different fields. The reference figures below come from files downloaded on <strong>29 December 2026</strong>. The publisher can revise them.</p>
+          <ol>
+            <li>Save any work you want to keep. In <a href="../app/" target="_blank" rel="noopener">datavibes</a>, choose <strong>Home → NYC after dark</strong>.</li>
+            <li>Connect <code>trips.csv</code> to <code>raw.trips</code> and <code>zones.csv</code> to <code>raw.zones</code>. You can check each header under <strong>Expected columns</strong>.</li>
+            <li>Expand <strong>Review SQL and settings</strong>, then choose <strong>Open and run</strong>. This replaces the current session. Notebook cells and job checks wait for you to run them.</li>
+          </ol>
+          <figure>
+            <a href="images/taxi-files.png" target="_blank" rel="noopener"><img src="images/taxi-files.png" width="1360" height="1120" loading="lazy" alt="The NYC after dark review connects trips.csv and zones.csv to two local tables."></a>
+            <figcaption>All screenshots in this chapter use five invented trips. Follow the larger reference counts in the text when working with the city files.</figcaption>
+          </figure>
+        </div>
+        <div class="step">
+          <h3>Compare the night shift</h3>
+          <p><strong>Pickup patterns</strong> opens on Night, from 8 PM to just before 6 AM in New York. The reference shows <strong>8,977</strong> night pickups. Switch Period to Day for <strong>39,311</strong>. Use <strong>Clear all</strong> to get 48,288. Compare pickups per hour when the two windows differ in length.</p>
+          <figure>
+            <a href="images/taxi-night.png" target="_blank" rel="noopener"><img src="images/taxi-night.png" width="1360" height="1120" loading="lazy" alt="Pickup patterns with period set to Night, three example pickups, two screened trips and a $25 total."></a>
+            <figcaption>The example has three night trips. A trip with zero miles still counts as a pickup. Only two charges pass the screen for positive distance, duration and amount.</figcaption>
+          </figure>
+          <h3>Check the join</h3>
+          <p>Choose <strong>Join audit</strong>. The page always covers the whole extract. Read left to right. The reference starts at 48,288, reaches 48,319 after the raw join and returns to 48,288 after identical zone labels are collapsed. A left join also preserves <strong>129</strong> pickups with no matching location.</p>
+          <figure>
+            <a href="images/taxi-audit.png" target="_blank" rel="noopener"><img src="images/taxi-audit.png" width="1360" height="1120" loading="lazy" alt="The synthetic join audit shows five trips, seven joined rows, five reconciled trips and one unmapped pickup."></a>
+            <figcaption>Here two trips use zone 501, which occurs twice. Joining both copies adds two rows. Preserve all trip records, even when two look identical.</figcaption>
+          </figure>
+        </div>
+        <div class="step">
+          <h3>Find the extra pickups</h3>
+          <ol>
+            <li>Choose <strong>Notebook</strong>. In the first SQL cell of <strong>Find the extra pickups</strong>, select only line one. Run the selection with <strong>Ctrl+Shift+Enter</strong> or <strong>⌘+Shift+Enter</strong>. On touch, place the cursor on line one and choose <strong>Cell actions → Run selected text</strong>. Compare the source count with the full cell.</li>
+            <li>Choose <strong>Run all</strong>. Look for location 56 in the third query. Each of its 31 pickups matched twice. Location 103 appears three times but accounts for zero extra pickups. A repeated label matters only when a trip uses it.</li>
+            <li>In the last query, change <code>Queens</code> to <code>Brooklyn</code> and rerun that cell. Night pickups change from 3,172 to 1,888. In <strong>Pickup patterns</strong>, clear all filters and apply the same period and borough to check the answer.</li>
+          </ol>
+          <figure>
+            <a href="images/taxi-notebook.png" target="_blank" rel="noopener"><img src="images/taxi-notebook.png" width="1360" height="850" loading="lazy" alt="Find the extra pickups notebook with the two-line SQL cell and the inflated seven-row count."></a>
+            <figcaption>The first line counts trips. The second attaches every matching map record. Check which IDs repeat before changing the lookup.</figcaption>
+          </figure>
+          <h3>Validate before using the numbers</h3>
+          <p>Choose <strong>Jobs → Workspace validation → Run now</strong>. The reference passes 21 tasks. Five SQL checks cover the January window and extract limits, label consistency, trip preservation, hourly totals and the captured reference. Across all periods, 45,499 trips contributed $1,028,506.83 in screened charges. The dataset cannot establish driver income.</p>
+          <p>If only <strong>Match the captured January sample</strong> fails, check the source date and changed counts. Investigate any other failed checks before interpreting the report. A file at either limit (50,000 trips or 1,000 zones) might be incomplete. Conflicting labels for one ID require review even when the row count balances.</p>
+          <p><strong>Save</strong> the full project to keep your edits. After replacing the input files, use <strong>Refresh</strong> and run validation again. For an editable folder of SQL, checks and three evaluation cases, try the <a href="https://github.com/fenerty/datavibes/blob/main/docs/CLI.md#nyc-after-dark" target="_blank" rel="noopener noreferrer">CLI starter</a>. It uses the original three schema names and omits the notebook.</p>
+          <p>Source data from the NYC Taxi and Limousine Commission via NYC Open Data. See <a href="https://data.cityofnewyork.us/d/nkud-f3se">2025 Green Taxi Trip Data</a>, <a href="https://data.cityofnewyork.us/d/8meu-9t5y">NYC Taxi Zones</a>, <a href="https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page">trip documentation</a> and <a href="https://www.nyc.gov/main/terms-of-use">city terms</a>. The trip selection includes local pickups on or after January 1, 2025 and before February 1. The zone selection omits map geometry.</p>
         </div>
       </section>
       </div>

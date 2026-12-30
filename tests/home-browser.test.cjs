@@ -2,6 +2,7 @@ const test=require("node:test");
 const assert=require("node:assert/strict");
 const {testPage}=require("./helpers/browser.cjs");
 const {openHome}=require("../scripts/capture-start.cjs");
+const {captureTaxi}=require("../scripts/capture-taxi.cjs");
 const {captureHome}=require("../scripts/capture-home.cjs");
 
 async function setup(t,options={}) {
@@ -37,6 +38,18 @@ test("a clean visit starts without a worker or storage and runs Cycling only on 
   assert.ok(workers.length);
 });
 
+test("the NYC example reconciles the join and distinguishes revised inputs from a broken check",async t=>{
+  const {page}=await setup(t);
+  await captureTaxi({page,open:()=>openHome(page),shot:async()=>{}});
+  // The tiny extract has a missing distance and a zero-distance trip. Only
+  // the historical reference check should fail, even for all-null groups.
+  await page.click("#jobsNav");
+  await page.click("#runNow");
+  await page.locator("#jobs .jobRuns tbody tr",{hasText:"Failed"}).waitFor();
+  const failed=page.locator("#jobs .jobTasks tbody tr",{hasText:"Failed"});
+  assert.deepEqual(await failed.locator("button").allTextContents(),["Match the captured January sample"]);
+});
+
 test("Home preserves the active draft, caret and previous result through menu cancellation and Recents",async t=>{
   const {page,workers}=await setup(t);
   await openHome(page);
@@ -51,12 +64,12 @@ test("Home preserves the active draft, caret and previous result through menu ca
   await sql.fill(edit);
   await sql.press("Shift+ArrowLeft");
   const home=page.locator("#homeItems .home-item");
-  for(const viaBack of [true,false]) {
+  for(const [viaBack,example] of [[true,"#tryCycling"],[false,"#tryCycling"],[false,"#tryTaxi"]]) {
     await page.click("#homeNav");
     assert.equal(await home.count(),1);
     assert.match(await home.innerText(),/Draft/);
-    await page.click("#tryCycling");
-    await page.getByRole("heading",{name:"Replace this session?"}).waitFor();
+    await page.click(example);
+    await page.getByRole("heading",{name:example==="#tryCycling"?"Replace this session?":"NYC after dark",exact:true}).waitFor();
     await page.keyboard.press("Escape");
     if(viaBack) await page.keyboard.press("Escape");
     else await home.click();
@@ -79,6 +92,10 @@ test("new actions and favorites stay keyboard accessible on narrow screens",asyn
     if(width<=650) assert.equal(new Set(rows).size,3);
   }
   await page.setViewportSize({width:320,height:745});
+  await page.locator("#tryTaxi").press("Enter");
+  assert.ok(await page.locator("#dialog").evaluate(d=>d.scrollWidth<=d.clientWidth));
+  await page.keyboard.press("Escape");
+  assert.equal(await page.evaluate(()=>document.activeElement.id),"tryTaxi");
   await page.locator("#newMenu").press("Enter");
   assert.deepEqual(await page.locator("#newItems button").allTextContents(),
     ["SQL query","Notebook","Dashboard","Folder","Job","Pipeline","Add data"]);

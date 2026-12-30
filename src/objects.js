@@ -753,7 +753,10 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     const add=button("+",()=>$("newQuery").click(),"add-query");
     add.setAttribute("aria-label","New SQL query");
     tabs.append(add);
-    revealTab();
+    // The strip can move into a hidden panel during a document switch.
+    // Equal widths before and after that move need not fire ResizeObserver.
+    if (tabs.clientWidth) revealTab();
+    else queueMicrotask(revealTab);
   }
   function revealTab() {
     const selected=tabs.querySelector('[aria-pressed=true]')?.parentElement;

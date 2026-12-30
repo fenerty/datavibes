@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "Repeated zone rows leave pickup demand intact",
+      "input": "bronze.zones",
+      "change": "duplicate",
+      "match": {"locationid": "75"},
+      "expect": [
+        {"unchanged": "gold.hourly"},
+        {"unchanged": "silver.zones"}
+      ]
+    },
+    {
+      "name": "Zone order has no effect",
+      "input": "bronze.zones",
+      "change": "reverse",
+      "expect": [
+        {"unchanged": "gold.hourly"},
+        {"unchanged": "gold.join_audit"}
+      ]
+    },
+    {
+      "name": "Another trip with identical projected fields is still a trip",
+      "input": "bronze.trips",
+      "change": "duplicate",
+      "row": 1,
+      "expect": [
+        {"table": "silver.pickups", "rowsDelta": 1},
+        {"table": "gold.hourly", "sum": "trips", "delta": "1"}
+      ]
+    }
+  ]
+}
