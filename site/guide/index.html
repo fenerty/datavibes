@@ -695,7 +695,7 @@ FROM range(250) t(i) ORDER BY i</code></pre>
             <pre><code># Count each ride once
 - Thursday appears in both files.
 - Which rule keeps Sunday’s ride?</code></pre>
-            <p>Choose <strong>+ Code</strong> for each of the three queries below. Copy one query into each cell, then choose <strong>Run all</strong>.</p>
+            <p>Choose <strong>+ Code</strong> for each of the three queries below. Copy one query into each cell. Run all three with <strong>Run all</strong>, or <a href="#selected-cells">try a selection first</a>.</p>
             <pre><code>SELECT sum(dv_value)::INT AS all_rows FROM silver.rides</code></pre>
             <pre><code>SELECT sum(DISTINCT dv_value)::INT AS by_distance FROM silver.rides</code></pre>
             <pre><code>SELECT sum(dv_value)::INT AS by_ride
@@ -705,6 +705,15 @@ WHERE dv_status = 'accepted'</code></pre>
               <a href="images/notebook.png" target="_blank" rel="noopener"><img src="images/notebook.png" width="1460" height="1160" loading="lazy" alt="A formatted heading and list above three SQL cells. Each query shows its own result, 104, 78 and 91 miles."></a>
               <figcaption>104 counts Thursday twice. 78 counts the 13-mile distance just once, losing Sunday’s separate ride. The Silver rule counts each ride ID once and returns 91.</figcaption>
             </figure>
+          </div>
+          <div class="step" id="selected-cells">
+            <h3>Run only the cells you choose</h3>
+            <p>Before <strong>Run all</strong>, click the numbers on cells <strong>4</strong> and <strong>2</strong>. Choose <strong>Run selected</strong>. They run from top to bottom, even when you pick them in reverse. The middle query stays idle.</p>
+            <figure>
+              <a href="images/notebook-batch.png" target="_blank" rel="noopener"><img src="images/notebook-batch.png" width="1460" height="1160" loading="lazy" alt="Cells 2 and 4 selected with 104 and 91 miles. The query for cell 3 has no result."></a>
+              <figcaption>Clear the selection with ×, then choose <strong>Run all</strong> to compare all three results. If selected code fails, fix it and choose <strong>Retry selected</strong> to finish only that group.</figcaption>
+            </figure>
+            <p>For keyboard selection, press <strong>Esc</strong> in a cell. Use the arrow keys to move, <strong>Space</strong> to toggle a cell or <strong>Shift+↑/↓</strong> for a range. Press <strong>Ctrl+Enter</strong> or <strong>⌘+Enter</strong> in command mode to run the selected cells. Inside an editor the same shortcut runs one cell.</p>
           </div>
           <div class="step" id="find-cells">
             <h3>Review a change across cells</h3>
