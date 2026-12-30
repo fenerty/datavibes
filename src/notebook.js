@@ -1,13 +1,12 @@
 import {notebookSelection} from "./notebook-selection.js";
 import {findDialog} from "./notebook-find.js";
 import {formatInput,formatShortcut} from "./format-action.js";
-import { $, node, button, select, paint, modal, disclosure, picker, field, dialogSignal, action, dismiss, download } from "./ui.js";
+import { $, node, button, select, paint, modal, disclosure, action, dismiss, download } from "./ui.js";
 import { insertText } from "./dom.js";
-import { readNotebookSource,writeNotebookSource } from "./notebook-source.js";
+import { writeNotebookSource } from "./notebook-source.js";
 import { noteBlocks } from "./notebook-notes.js";
 import { gotoError, diagnosticAtLine } from "./editor-error.js";
 import { resultPane } from "./result-pane.js";
-import { maxProjectBytes } from "./project.js";
 import { notebookName, maxNotebookCells } from "./workspace.js";
 import { applyPosition } from "./session-tabs.js";
 import { attachCompletion } from "./completion.js";
@@ -53,7 +52,7 @@ function previews(changed) {
   return {clear,render,reset:()=>sizes.clear()};
 }
 
-export function createNotebook({runBatch,stop,saveView,rename,changed,historyPanel,getCatalog,importBook,checkpoint,validateChanges}) {
+export function createNotebook({runBatch,stop,saveView,rename,changed,historyPanel,getCatalog,checkpoint,validateChanges}) {
   const name=$("notebookName"), all=$("runAll"), cells=$("nbCells"), feedback=$("nbFeedback");
   const views=new WeakMap(), results=previews(changed);
   const outline=$("nbIndex"), steps=$("nbSteps"), toggle=$("nbOutline");
@@ -790,18 +789,6 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
   $("addSql").onclick=()=>insert(book.cells.length);
   $("addText").onclick=()=>insert(book.cells.length,blank("text"));
   disclosure($("nbFile"),$("nbFileMenu"));
-  $("nbImport").onclick=()=>{
-    const file=picker(".ipynb");
-    modal("Import notebook",field("Choose a notebook (.ipynb)",file),
-      node("p","Open a new notebook in this folder. Only SQL, Python and Markdown source will carry over. Nothing runs on import."));
-    action("Cancel",dismiss);
-    action("Import",async()=>{
-      const signal=dialogSignal(), selected=file.files[0];
-      if (!selected || selected.size>maxProjectBytes) throw Error("Choose a notebook up to 2 MB.");
-      const source=await selected.text();
-      if (!signal.aborted && file.files[0]===selected) importBook(readNotebookSource(source,selected.name));
-    },"accent");
-  };
   $("nbExport").onclick=()=>{
     const filename=book.name.replace(/[^a-z0-9 _.-]/gi,"_")+".ipynb";
     modal("Export notebook",node("h3",filename,"projectName"),

@@ -1,12 +1,14 @@
+import { readNotebookSource } from "./notebook-source.js";
+import { maxProjectBytes } from "./project.js";
 import {editorText} from "./chart-dashboard.js";
-import { $, node, field, button, select, textbox, modal, action, dismiss, problem, disclosure, download, dialogSignal } from "./ui.js";
+import { $, node, field, picker, button, select, textbox, modal, action, dismiss, problem, disclosure, download, dialogSignal } from "./ui.js";
 import { objectName, equalName, notebookName, maxFolders, maxNotebooks, maxDrafts } from "./workspace.js";
 import { captureSession, readSession, applyPosition } from "./session-tabs.js";
 import { validateBoards } from "./dashboard-model.js";
 
 const kinds=["Folder","Query","Notebook","Dashboard"];
 const icons={Folder:"workspaceNav",Query:"newQuery",Notebook:"notebook",Dashboard:"dashboards",
-  Pipeline:"pipeline",Job:"jobsNav","Add data":"import"};
+  Pipeline:"pipeline",Job:"jobsNav","Import notebook":"notebook","Add data":"import"};
 const icon=type=>$(icons[type]).querySelector("svg").cloneNode(true);
 const label=item=>item.title??item.name;
 const parent=item=>item.parent??item.folder??0;
@@ -269,9 +271,34 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     changed(true);
     checkpoint("Created "+name);
   }
-  function importBook(source) {
+  function chooseBook(folder) {
+    const file=picker(".ipynb,.sql");
+    const formats=node("p","Choose a Jupyter notebook or Databricks SQL source with this first line");
+    formats.append(node("br"),node("code","-- Databricks notebook source"));
+    file.onchange=()=>{
+      $("error").hidden=true;
+      file.removeAttribute("aria-invalid");
+    };
+    modal("Import notebook",node("p",path(folder),"location"),field("Notebook file (.ipynb or .sql)",file),formats,
+      node("p","Opens an editable copy without results. Nothing runs on import."));
+    action("Cancel",dismiss);
+    action("Import",async()=>{
+      const signal=dialogSignal(), selected=file.files[0];
+      try {
+        if (!selected) throw Error("Choose a notebook file.");
+        if (selected.size>maxProjectBytes) throw Error("Choose a notebook up to 2 MB.");
+        const source=await selected.text();
+        if (!signal.aborted && file.files[0]===selected) importBook(readNotebookSource(source,selected.name),folder);
+      } catch (error) {
+        if (signal.aborted || file.files[0]!==selected) return;
+        file.setAttribute("aria-invalid","true");
+        file.focus();
+        throw error;
+      }
+    },"accent");
+  }
+  function importBook(source,folder) {
     if (books().length>=maxNotebooks) throw Error("This workspace already has 12 notebooks.");
-    const folder=parent(notebook.snapshot());
     const name=suggested("Notebook",folder,source.name);
     const item={name,folder,cells:source.cells,active:0};
     // Check the resulting workspace, including the outgoing book, against
@@ -335,6 +362,7 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     });
   }
   function create(type) {
+    if (type==="Import notebook") return chooseBook(current);
     if (type==="Add data") return importFiles();
     if (type==="Pipeline") return launchPipeline();
     if (type==="Job") return createJob();
@@ -613,6 +641,7 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
   };
   disclosure($("createObject"),$("objectKinds"));
   $("newNotebook").onclick=newBook;
+  $("nbImport").onclick=()=>chooseBook(parent(notebook.snapshot()));
 
   function choices() {
     $("examples").replaceChildren(...state.drafts.map((d,i)=>
@@ -867,6 +896,6 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
     const item=items.find(doc=>identity.id(doc)===target);
     if(item) open(type,item);
   }
-  return {openSource,snapshot,restore,show,search,sources,create,homeItems,rememberJob,edit,dirty,renameBook,newBook,importBook,updateTabs,focusTabs,session,resume,destination,
+  return {openSource,snapshot,restore,show,search,sources,create,homeItems,rememberJob,edit,dirty,renameBook,newBook,updateTabs,focusTabs,session,resume,destination,
     folderPath:()=>path(current),copyName,importObject,bookmarks,validateCurrent:()=>validateWorkspace(w=>w)};
 }

@@ -19,12 +19,12 @@
  border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);vertical-align:2px}
 .folder-toggle[aria-expanded=true]::before,#createObject::after,.file-link[aria-expanded=true]::before {transform:rotate(45deg);vertical-align:3px}
 #objectBody {padding:20px 26px;overflow-wrap:anywhere}
-.object-head {align-items:flex-start;flex-wrap:wrap}
-#gitChanges {margin-left:auto;flex:none}
+.object-head {align-items:flex-start;flex-wrap:wrap;justify-content:flex-end}
+.object-head #objectPath {margin-right:auto}
+#gitChanges {flex:none}
 @media(max-width:550px) {
   #objectPath {flex-basis:100%}
   .object-head {gap:6px}
-  .object-head #gitChanges {margin-left:0}
   .object-head :is(#gitChanges,#versionHistory,#createObject) {padding-inline:7px;font-size:12px}
 }
 #objectPath {flex-wrap:wrap;gap:2px 10px;min-height:32px}

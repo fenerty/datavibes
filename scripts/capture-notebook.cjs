@@ -87,6 +87,30 @@ async function captureNotebook({page,shot,open}) {
   await page.locator("#nbBody").evaluate(body=>body.scrollTop=body.scrollHeight);
   await page.evaluate(()=>scrollTo(0,0));
   await shot("notebook-chart");
+
+  await page.click("#workspaceNav");
+  await page.click("#createObject");
+  await page.locator("#objectKinds").getByRole("button",{name:"Import notebook"}).click();
+  const source=`-- Databricks notebook source
+-- MAGIC %md
+-- MAGIC # Miles by day
+-- MAGIC Which day had the longest ride?
+-- COMMAND ----------
+SELECT day, miles FROM (VALUES
+  ('Mon', 12), ('Wed', 24), ('Sat', 18)
+) AS rides(day, miles)
+ORDER BY miles DESC`;
+  await dialog.locator('input[type=file]').setInputFiles({name:"Weekly rides.sql",mimeType:"text/plain",buffer:Buffer.from(source)});
+  await command("Import");
+  await dialog.waitFor({state:"hidden"});
+  assert.equal(await page.locator(".nb-cell").count(),2);
+  assert.equal(await page.locator(".nb-note h3").innerText(),"Miles by day");
+  assert.equal(await page.locator(".nb-result:visible").count(),0);
+  await page.setViewportSize({width:1360,height:770});
+  await shot("notebook-source");
+  await page.click("#runAll");
+  await page.locator(".nb-cell td").first().waitFor();
+  assert.deepEqual(await page.locator(".nb-cell td").allTextContents(),["Wed","24","Sat","18","Mon","12"]);
 }
 
 module.exports={captureNotebook};
