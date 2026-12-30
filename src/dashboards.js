@@ -445,7 +445,7 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
     const context=answer?.related?" · Choices reflect other applied filters":"";
     wrap.title=scopeText(board(),def)+context+(answer?.more?" · First 200 choices":"");
     pick.setAttribute("aria-description",wrap.title);
-    const empty=answer?.related && !answer.rows.length;
+    const empty=answer?.related && answer.rows?.length===0;
     if(outside || empty){
       const label=!outside?"No matching values":answer.more?"Outside suggestions":answer.related?
         (def.mode?"Some choices don’t match":"No match with filters"):def.mode?"Some values missing":"Value missing";

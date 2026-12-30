@@ -117,7 +117,17 @@ test("manual filters keep staged, applied, authored and shared totals separate a
   await total(92);
   await filter("Reset to defaults");
   await total(92);
-  await filter("Apply");
+  // Stop in the same task before the worker can answer. Failed dependent
+  // pickers have no rows and must not be mistaken for empty choice lists.
+  await controls.getByRole("button",{name:"Apply",exact:true}).evaluate(apply=>{
+    apply.click();
+    document.querySelector("#dashStatus button").click();
+  });
+  await page.locator("#dashStatus").getByRole("button",{name:"Retry"}).waitFor();
+  assert.equal(await controls.getByText("Data unavailable",{exact:true}).count(),2);
+  assert.equal(await controls.locator(".dvMissing").count(),0);
+  assert.match(await page.locator("#dashGrid").innerText(),/Data unavailable/);
+  await page.locator("#dashStatus button").click();
   await total(12);
 
   // Train disappears. Dropping that restriction would silently include bus trips.
