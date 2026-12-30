@@ -53,7 +53,12 @@ export function dashboardRead(table,sql){
   return sql;
 }
 
-export function readDatasets(list){
+// A CLI author supplies SQL and defaults. Only a worker binding can supply
+// the columns and dependencies required in a saved workspace.
+export const readDatasetDeclarations=list=>readDatasetList(list,false);
+export const readDatasets=list=>readDatasetList(list,true);
+
+function readDatasetList(list,bound){
   if(!Array.isArray(list) || list.length>8) throw Error("Use up to eight datasets per dashboard.");
   const ids=new Set();
   return Array.from(list,d=>{
@@ -62,11 +67,15 @@ export function readDatasets(list){
     ids.add(name);
     if(typeof sql!=="string" || !sql.trim() || sql.length>12000 || sql.includes("\0"))
       throw Error("Use one read-only query of up to 12,000 characters.");
-    if(!Array.isArray(depends) || !depends.length || depends.length>64 || new Set(depends).size!==depends.length ||
-        depends.some(s=>!isRelationName(s)))
-      throw Error("Datasets must read project tables or saved views.");
-    if(columnMap(columns).size>150) throw Error("Choose up to 150 dataset columns.");
-    const item={name,sql,columns:columns.map(pair=>[...pair]),depends:[...depends]};
+    const item={name,sql};
+    if(bound){
+      if(!Array.isArray(depends) || !depends.length || depends.length>64 || new Set(depends).size!==depends.length ||
+          depends.some(s=>!isRelationName(s)))
+        throw Error("Datasets must read project tables or saved views.");
+      if(columnMap(columns).size>150) throw Error("Choose up to 150 dataset columns.");
+      item.columns=columns.map(pair=>[...pair]);
+      item.depends=[...depends];
+    }
     const parameters=datasetBindings(d);
     if(parameters) item.parameters=parameters.map(({name,type,value:initial})=>({name,type,initial}));
     return item;

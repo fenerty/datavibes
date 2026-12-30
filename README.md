@@ -235,6 +235,8 @@ Try the [two-page rides exercise](https://datavibes.apf.fyi/guide/#dashboard-pag
 
 ## Build from the terminal
 
+[Build an editable dashboard from the command line](https://datavibes.apf.fyi/guide/#cli-datasets) with private SQL datasets, typed defaults and filters that link fields across sources. Keep the [manifest](docs/CLI.md#private-dashboard-datasets) private. Rebuilds read that file, so copy back any changes you want to keep from the browser.
+
 A coding agent can use the [local CLI](docs/CLI.md) to build the same kind of project. Try the [visual walkthrough](https://datavibes.apf.fyi/guide/#cli) with synthetic records. After [setup](docs/CLI.md#setup), run these commands from the repository root.
 
 ```sh

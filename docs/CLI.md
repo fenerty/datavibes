@@ -234,7 +234,7 @@ The following smaller manifest works with the files from the rides exercise.
 | --- | --- |
 | `title`, `kind` | Required title and one of `counter`, `line`, `bar`, `table`, `pivot`, `scatter`, `text`. |
 | `page` | Optional zero-based page index when the dashboard declares `pages`. Defaults to 0. |
-| `source` | Qualified Gold name. Defaults to the board's source. |
+| `source` | Catalog relation such as `sales.orders` or dashboard dataset such as `dataset:daily`. Defaults to the dashboard's catalog source. |
 | `op`, `measure` | Choose `count` for rows, `distinct` with a column, or `sum`, `avg`, `min`, `max` with a numeric column. Omit both for tables and text. Scatter uses a numeric Y `measure` without an `op`. |
 | `group`, `split` | Group bars and lines by `group`. Pivot rows use `group` and columns use a different field named by `split`. Scatter requires a numeric X `group` distinct from Y. Tables may use `group` for sorting. |
 | `secondMeasure`, `format` | Bars and lines can compare two numeric measures on one scale with `sum`, `avg`, `min` or `max`. Use `usd`, `eur`, `gbp` or `percent` for displayed values (scatter Y only). A ratio of 1 displays as 100%. |
@@ -242,9 +242,40 @@ The following smaller manifest works with the files from the rides exercise.
 | `sort`, `limit` | Use `value`, `label`, or `recent`. Set 1–100 displayed items. Defaults are 10 bars by value, 30 line points by recency, and 25 table rows. |
 | `width`, `color` | Choose `third`, `half`, or `full` and `blue`, `teal`, `purple`, `orange`, or `rose`. |
 
-Pivot tables and scatter plots default to 100 pairs sorted by row or X. Use `label` for ascending or `recent` for descending. Pivots display up to 20 columns. Use a qualified catalog name like `sales.orders` as the default, widget or filter source. `dataset.orders` refers to the real schema in the manifest. Add dashboard SQL datasets in the browser or define a reusable view in the manifest.
+Pivot tables and scatter plots default to 100 pairs sorted by row or X. Use `label` for ascending or `recent` for descending. Pivots display up to 20 columns.
 
 A filter is a column name or an object with `column`, optional `source` and optional `targets`. By default it affects all data widgets on its source across all pages. The `count` operation counts source rows. If each row already represents a group, use `sum` on the precomputed count.
+
+### Private dashboard datasets
+
+How many of the week's 91 miles came from rides of at least 15 miles? In the [rides starter](#a-complete-project-in-two-commands), replace the first object in `dashboards` with this one. Both counters follow the same day filter. Only the second uses the distance threshold.
+
+```json
+{
+  "name": "Long rides",
+  "source": "gold.ride_log",
+  "datasets": [{
+    "name": "daily",
+    "sql": "SELECT ride_day AS day_label, sum(miles) AS miles FROM gold.ride_log WHERE miles >= :minimum GROUP BY ride_day",
+    "parameters": [{"name":"minimum","type":"number","initial":"15"}]
+  }],
+  "filters": [{"column":"ride_day","mappings":[{"source":"dataset:daily","column":"day_label"}]}],
+  "widgets": [
+    {"title":"All miles","kind":"counter","op":"sum","measure":"miles"},
+    {"title":"Long ride miles","kind":"counter","op":"sum","measure":"miles","source":"dataset:daily"}
+  ]
+}
+```
+
+1. Run `validate DIR --json`, then `build DIR --out long-rides.datavibes.json --json`. Open the project, reconnect `data/rides.csv` and check the totals of 91 and 55 miles.
+2. In **Edit → Data**, set `minimum` to 30, then choose **Run preview → Apply changes**. With all days selected the second counter becomes 30. Canvas overrides are temporary.
+3. To reproduce the change in a later build, edit `initial` to `"30"` in `datavibes.json`. Copy any reviewed SQL changes to `sql` as well. Build to a fresh filename. Saving in the browser leaves the CLI directory untouched.
+
+Declare up to eight datasets per dashboard. Give each a unique lowercase identifier of up to 63 characters. Use `dataset:daily` in widget, filter or mapping sources. A dotted `dataset.daily` always means the real catalog relation in a schema named `dataset`. The dashboard's own source must be a catalog relation.
+
+Provide one inline `SELECT` or `WITH` query per dataset, up to 12,000 characters. Reference qualified project tables and views. The CLI derives columns and dependencies, and checks every projected value during validation and build, even for unused datasets. Leave `file`, `columns`, `depends` and results out of the declaration.
+
+Omit `parameters` for plain SQL. Otherwise supply one default per named marker, up to 32 names. Use strings for `text`, `number` and `date` (YYYY-MM-DD). For `BETWEEN :period.min AND :period.max`, use `{"name":"period","type":"dateRange","initial":{"min":"2026-03-01","max":"2026-03-31"}}`. Defaults apply before grouping. Keep SQL and defaults private. They are saved in plain text. The CLI manifest remains version 1. Parameterized datasets require browser project version 32.
 
 ### Dashboard pages and scoped filters
 

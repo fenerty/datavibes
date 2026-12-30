@@ -1502,6 +1502,17 @@ WHERE dv_status = 'accepted' GROUP BY weekday</code></pre>
             <aside>
               <strong>Rebuild from the terminal.</strong> A browser download leaves the project directory untouched. Make the same edit in <code>gold/ride_log.sql</code>. Update <code>checks/weekly.sql</code> and the check’s name in <code>datavibes.json</code> to reflect three rides and 36 miles. Run the build again with <code>--out short-rides.datavibes.json</code> to keep both versions.</aside>
           </div>
+          <div class="step" id="cli-datasets">
+            <h3>Compare long rides with the whole week</h3>
+            <p>Start from the original six entries in a fresh rides starter. In <code>datavibes.json</code>, replace the first dashboard with the <a href="https://github.com/fenerty/datavibes/blob/main/docs/CLI.md#private-dashboard-datasets">Long rides example</a>. Validate and build again. Reconnect <code>rides.csv</code> as above.</p>
+            <p>The first counter reads the full 91 miles. The second uses a private query named <code>daily</code>. At least 15 miles per ride gives <strong>55 miles</strong> for the week. Pick a day to narrow both totals, then clear the selection.</p>
+            <p>Choose <strong>Edit → Data</strong>. Change the default for <code>minimum</code> to <strong>30</strong> and choose <strong>Run preview</strong>.</p>
+            <figure>
+              <a href="images/cli-dataset.png" target="_blank" rel="noopener"><img src="images/cli-dataset.png" width="1360" height="850" loading="lazy" alt="Long rides on the Data tab with a minimum of 30 miles and one matching day."></a>
+              <figcaption>Apply changes to see 91 miles overall and 30 from qualifying rides.</figcaption>
+            </figure>
+            <p>To keep this change on your next build, set <code>initial</code> to <code>"30"</code> in the manifest. Copy any reviewed SQL edits back too. Browser downloads and temporary controls leave the source files unchanged. Keep SQL and defaults private.</p>
+          </div>
           <p class="up"><a href="#chapters">Back to chapters ↑</a></p>
         </section>
 

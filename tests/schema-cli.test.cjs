@@ -169,7 +169,7 @@ test("v1 dashboards and mapped filters use qualified catalog names including a r
   const definition=board=>JSON.stringify({...manifest,schemas,inputs,dashboards:[board]});
   for (const source of ["orders","catalog:dataset.orders","session.orders","python.result","memory.dataset.orders"])
     assert.throws(()=>read(dir,definition({name:"Test",source,widgets:[layout.widgets[0]]})),/dashboard source/);
-  assert.throws(()=>read(dir,definition({...layout,datasets:[]})),/Unknown dashboard field/);
+  assert.throws(()=>read(dir,definition({...layout,datasets:[]})),/dashboard datasets/);
   write("datavibes.json",definition(layout));
   const output=await run(["build",dir,"--out","dashboard.datavibes.json","--json"]);
   assert.equal(output.dashboards,1);
@@ -182,10 +182,20 @@ test("v1 dashboards and mapped filters use qualified catalog names including a r
   assert.equal(spec.workspace.selected,"dataset.orders");
   assert.equal(spec.workspace.drafts[0].target,"dataset.orders");
   assert.equal((await run(["eval",dir,"--init"])).table,"dataset.orders");
+  // The private source can read the identically named catalog table.
+  layout.datasets=[{name:"orders",sql:"SELECT id, total FROM dataset.orders CROSS JOIN bronze.totals"}];
+  layout.widgets.push({kind:"counter",title:"Filtered total",source:"dataset:orders",op:"sum",measure:"total"});
+  layout.filters[0].mappings.push({source:"dataset:orders",column:"id"});
+  write("datavibes.json",definition(layout));
   const result=await run(["lineage",dir,"--table","dataset.orders","--json"]);
-  assert.deepEqual(result.lineage.charts.map(c=>c.via),["dataset.orders","dataset.orders"]);
+  assert.deepEqual(result.lineage.charts.map(c=>c.via),["dataset.orders","dataset.orders","dataset.orders"]);
+  assert.doesNotMatch(JSON.stringify(result.lineage),/CROSS JOIN|recent\.csv/);
   const job=await run(["run",dir,"--out","job.datavibes.json","--json"]);
   assert.equal(job.run.status,"succeeded",job.error);
   const task=job.run.tasks.find(t=>t.kind==="dashboard");
-  assert.deepEqual(task.dependsOn.sort(),["bronze.orders","dataset.orders","sales.orders"]);
+  assert.deepEqual(task.dependsOn.sort(),["bronze.orders","bronze.totals","dataset.orders","sales.orders"]);
+  const saved=parseRecipe(fs.readFileSync(job.output,"utf8")).workspace.boards.items[0];
+  assert.equal(saved.widgets[0].source,"catalog:dataset.orders");
+  assert.equal(saved.widgets[3].source,"dataset.orders");
+  assert.deepEqual(saved.datasets[0].depends.sort(),["bronze.totals","dataset.orders"]);
 });

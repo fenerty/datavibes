@@ -54,6 +54,37 @@ async function captureCli({page, shot, open}) {
     await dialog.waitFor({state:"hidden"});
     await page.click("#dashboards:enabled");
     await counters(36, 3);
+
+    // Rebuild from the original example, not the browser's short-ride edit.
+    const file=path.join(dir,"datavibes.json");
+    const manifest=JSON.parse(fs.readFileSync(file,"utf8"));
+    const docs=fs.readFileSync(path.join(__dirname,"../docs/CLI.md"),"utf8");
+    const example=docs.split("### Private dashboard datasets")[1].split("```json")[1].split("```")[0];
+    manifest.dashboards[0]=JSON.parse(example);
+    fs.writeFileSync(file,JSON.stringify(manifest));
+    execFileSync(process.execPath,[cli,"build",dir,"--out","long-rides.datavibes.json"]);
+    await open("home");
+    await page.click("#project");
+    await command("Open project");
+    await dialog.locator('input[type="file"]').setInputFiles(path.join(dir,"long-rides.datavibes.json"));
+    await command("Review project");
+    await dialog.locator('input[accept=".csv"]').setInputFiles(path.join(dir,"data/rides.csv"));
+    await command("Open and run");
+    const checked=async miles=>{
+      await page.locator("#dashboard:not([aria-busy]) .dashNumber").first().waitFor();
+      assert.deepEqual(await page.locator(".dashNumber").allTextContents(), ["91", miles]);
+    };
+    await checked("55");
+    await page.click("#dashEdit");
+    const dashboard=page.locator("#dashboard");
+    const choose=name=>dashboard.getByRole("button",{name,exact:true}).click();
+    await choose("Data");
+    await dashboard.getByLabel("Value for minimum").fill("30");
+    await choose("Run preview");
+    await page.locator("#dashboard button:enabled").filter({hasText:"Apply changes"}).first().waitFor();
+    await shot("cli-dataset");
+    await choose("Apply changes");
+    await checked("30");
   } finally {
     fs.rmSync(temp, {recursive:true, force:true});
   }

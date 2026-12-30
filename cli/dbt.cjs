@@ -89,6 +89,7 @@ async function validate(project, tasks, report, signal) {
           durationMs:scan.durationMs + item.durationMs});
       } else report(item);
     }
+    await manifest.bindDashboards(project,request);
     const {ok,checks} = await executeTasks({project,catalog,request,report:record});
     if (!ok) {
       const failed = checks.filter(c=>tests.has(c.name) && !c.passed).map(c=>c.name);
