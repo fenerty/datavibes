@@ -88,7 +88,11 @@ function plot(box,widget,rows,filter) {
     chart.append(svg("line",{x1:left,y1:y(mark),x2:right,y2:y(mark),class:mark===0?"plotZero":"plotGrid"}),
       svg("text",{x:left-9,y:y(mark)+4,"text-anchor":"end"},axis(mark,widget.format)));
   }
-  const every=Math.max(1,Math.ceil(56/step));
+  const calendar=widget.calendar;
+  const singleDay=calendar && rows.every(([v])=>v==null || String(v).slice(0,10)===String(rows[0][0]).slice(0,10));
+  const timestamps=calendar && rows.some(([v])=>/^\d{4}-\d\d-\d\d /.test(v));
+  const every=Math.max(1,Math.ceil((timestamps && !singleDay?145:calendar?88:56)/step));
+  let tickEnd=0;
   const maxLength=Math.max(3,Math.floor(step*every/7)-1);
   const dates=maxLength<10 && dayLabels(rows);
   const radius=step<12?2:4;
@@ -115,7 +119,7 @@ function plot(box,widget,rows,filter) {
       (fields.length>1?name+" ":"")+exactValue(values[j],widget.format)).join(" · ");
     const action=widget.pointAction?widget.pointAction(i):"Filter "+widget.source+" by "+widget.group;
     const point=svg("g",{class:"plotPoint",tabindex:0,role:"button",
-      "aria-label":exact+". "+(action || "No linked view")});
+      "aria-label":exact+". "+(action || widget.inactive || "No linked view")});
     if (!action) point.setAttribute("aria-disabled","true");
     if (widget.pointAction) point.setAttribute("aria-pressed",String(widget.selectedIndices?.includes(i) ?? (i===widget.selected)));
     series.forEach((vals,j)=>{
@@ -132,14 +136,23 @@ function plot(box,widget,rows,filter) {
       }
     });
     if (i%every===0) {
-      const anchor=every===1?"middle":cx<left+32?"start":cx>right-32?"end":"middle";
-      const tick=svg("text",{x:cx,y:bottom+27,"text-anchor":anchor},dates?.[i] || shortLabel(text,maxLength));
+      const anchor=calendar || every===1?"middle":cx<left+32?"start":cx>right-32?"end":"middle";
+      const dateText=timestamps && text.includes(" ")?(singleDay?text.slice(11):text.slice(0,19)):text;
+      const shown=dates?.[i] || (calendar?dateText:shortLabel(text,maxLength));
+      const extent=calendar?shown.length*3.8:0;
+      const tickX=calendar?Math.min(width-extent-1,Math.max(extent+1,cx)):cx;
+      const tick=svg("text",{x:tickX,y:bottom+27,"text-anchor":anchor},shown);
       tick.append(svg("title",{},text));
-      point.append(tick);
+      // Edge labels move inward. Skip a tick if that would collide with
+      // its neighbor, while every mark retains its full title and action.
+      if(!calendar || tickX-extent>=tickEnd){
+        point.append(tick);
+        tickEnd=tickX+extent+5;
+      }
     }
     point.append(svg("rect",{x:cx-step/2,y:top-8,width:step,height:height-top+6,class:"plotTarget"}));
     const show=()=>{
-      tip.textContent=action?exact:exact+" · No linked view";
+      tip.textContent=action?exact:exact+" · "+(widget.inactive || "No linked view");
       tip.hidden=false;
       tip.style.left=Math.max(0,Math.min(width-tip.offsetWidth,cx-tip.offsetWidth/2))+"px";
       // Leave the exact value printed on a bar unobscured.
@@ -150,10 +163,18 @@ function plot(box,widget,rows,filter) {
     point.onpointerleave=point.onblur=()=>{tip.hidden=true;};
     const activate=keyboard=>{if (action) filter(label,i,keyboard);};
     point.onclick=e=>activate(e.detail===0);
+    if(widget.periodMenu) point.oncontextmenu=e=>{
+      e.preventDefault();
+      widget.periodMenu(label);
+    };
     point.onkeydown=e=>{
       if (e.key==="Enter" || e.key===" ") {
         e.preventDefault();
         if (!e.repeat) activate(true);
+      }
+      if (widget.periodMenu && e.shiftKey && e.key==="F10") {
+        e.preventDefault();
+        widget.periodMenu(label);
       }
       if (e.key==="Escape") tip.hidden=true;
       if (e.key==="ArrowLeft" || e.key==="ArrowRight") {

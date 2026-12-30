@@ -74,14 +74,19 @@ ORDER BY ${group} ASC NULLS ${includeMissingFirst?"FIRST":"LAST"}`);
 
 // The worker bounds previews after sorting. Widget limits belong to the
 // renderer so the editable query and Parquet export keep the full result.
-export function dashboardSQL(table, widget, filters = []) {
+export function dashboardSQL(table, widget, filters = [], dateLevel) {
   const {columns,from} = dashboardSource(table);
   const {kind, op, group, measure, sort, limit} = widget || {};
   if (!["counter", "bar", "line", "table", "pivot", "scatter"].includes(kind)) throw Error("Choose a dashboard widget.");
   if (!["count", "distinct", "sum", "avg", "min", "max"].includes(op)) throw Error("Choose a calculation.");
   if (!["value", "label", "recent"].includes(sort)) throw Error("Choose a sort order.");
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw Error("Show between 1 and 100 items.");
-  const dimension = group === null ? null : field(columns, group);
+  let dimension = group === null ? null : field(columns, group);
+  if (dateLevel) {
+    if (!["bar","line"].includes(kind) || !dateField(columns.get(group)) || !["year","month","day"].includes(dateLevel))
+      throw Error("Choose a calendar level on a date chart.");
+    dimension = "CAST(date_trunc('" + dateLevel + "', " + dimension + ") AS DATE)";
+  }
   const metric = measure === null ? null : field(columns, measure);
   const condition = predicate(columns, filters, widget.fixedFilter);
   const filtered = condition ? "\nWHERE " + condition : "";
@@ -110,7 +115,9 @@ export function dashboardSQL(table, widget, filters = []) {
   }
   if (kind === "counter") return checked("SELECT " + value + " AS value" + source);
   if (!dimension) throw Error("Choose a column to group the chart by.");
-  const label = asLabel(dimension, columns.get(group));
+  const label = dateLevel && dateLevel!=="day" ?
+    "strftime(" + dimension + ", '" + (dateLevel==="year"?"%Y":"%Y-%m") + "')" :
+    asLabel(dimension, columns.get(group));
   if (kind === "pivot") {
     const other = field(columns, widget.split);
     if (widget.split === group) throw Error("Choose different row and column fields.");

@@ -15,6 +15,7 @@ import {resizeGrip} from "./dashboard-resize.js";
 import {pageStrip} from "./dashboard-pages.js";
 import {qualityScope} from "./catalog-impact.js";
 import {renderExtra} from "./dashboard-extra.js";
+import {dateAxis,dateViews} from "./dashboard-dates.js";
 import {dashboardParameters} from "./dashboard-parameters.js";
 import {bindDatasets,bindings,dashboardTables,dashboardRead,inputsOf} from "./dashboard-data.js";
 import {activeChip,advancedPicker,applyBar,choiceText,scopeText,widgetFilter} from "./dashboard-controls.js";
@@ -66,7 +67,8 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
   const draftValues=()=>pending ?? values;
   const pages=$("dashPages");
   const card=index=>canvas.querySelector('[data-widget="'+index+'"]');
-  const selections=()=>activeFilters(board(),values);
+  const dates=dateViews();
+  const selections=()=>activeFilters(board(),values).concat(dates.restrictions(board()));
   const usedFilters=index=>selections().filter(f=>f.source===board().widgets[index].source &&
     (!f.targets || f.targets.includes(index)));
 
@@ -170,6 +172,7 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
       state.boards={items:[...items,next],active:items.length};
       values=[];
     }
+    dates.clear(board());
     selected=next.widgets.length-1;
     editing=true;
     changed(true);
@@ -262,6 +265,10 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
   function openDraft(target){
     const active=state.boards?.items.indexOf(target) ?? -1;
     if(active<0 || !hasDatasetDraft(target) || !canLeaveFilters()) return;
+    if(dates.active(target)){
+      dates.clear(target);
+      if(target===board()) loaded=false;
+    }
     // Keep a preview and its Apply action when returning to the same form.
     // A hidden or different board has no fresh canvas. Defer its queries
     // until the user chooses Canvas, Done or applies a dataset.
@@ -342,7 +349,8 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
       $("dashEdit").focus({preventScroll:true});
     },"dashPrimary");
     toggle.id="dashEdit";
-    toggle.disabled=settings.disabled=!!pending;
+    toggle.disabled=settings.disabled=!!pending || dates.active(current);
+    if(dates.active(current)) toggle.title=settings.title="Reset date views before editing.";
     if (editing && dataPane.hidden) {
       const add=button("Add visualization",()=>addWidget(catalog(),current,item=>{
         if (pageOf(current)) item.page=current.page;
@@ -359,12 +367,13 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
         board:current,results,values:selections(),table,queryBatch,stop,storeExport,saveProject,qualityIssues,openQuality
       }));
       share.id="dashExport";
-      share.disabled=!loaded || !!pending || !!parameters.active(current) || hasDatasetDraft(current);
+      share.disabled=!loaded || !!pending || dates.active(current) || !!parameters.active(current) || hasDatasetDraft(current);
       if (current.exportSettings) {
         share.className="hasExport";
         share.title="Review saved export · "+current.exportSettings.title;
       }
-      if(parameters.active(current)) share.title="Reset temporary parameters to export.";
+      if(dates.active(current)) share.title="Reset date views to export.";
+      else if(parameters.active(current)) share.title="Reset temporary parameters to export.";
       else if(hasDatasetDraft(current)) share.title="Apply or discard dataset edits to export.";
       tools.append(button("New dashboard",()=>create(catalogKey(current.source)),"dashAdd"),share);
     }
@@ -536,6 +545,8 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
         strip.append(button("Reset to defaults",()=>displayChoices(authored,{reset:true}),"linkAction"));
       filters.append(strip);
     }
+    if(dates.active(current)) filters.append(dates.strip(current,!!pending,w=>refresh({date:{index:current.widgets.indexOf(w)}})));
+    syncDateControls();
     const sources=new Set(current.widgets.map(w=>w.source));
     const visible=onPage(current).filter(i=>current.widgets[i].kind!=="text");
     if (values.length && visible.length && !visible.some(i=>usedFilters(i).length))
@@ -619,6 +630,8 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
       }
       heading.append(badge);
     }
+    const calendar=!editing && dateAxis(w,table(w.source));
+    const drill=calendar && dates.controls(w,heading,()=>!!pending,label=>refresh({date:{index,label}}));
     heading.append(tool);
     card.append(heading);
     if (editing) {
@@ -677,6 +690,7 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
       parts.push(value===null?"No value":describeMetric(w));
     } else if (!rows.length) {
       card.append(info("No matching rows"));
+      parts.push(dates.active(board())?"Clear the period or adjust filters":"Adjust filters or check the source");
     } else if (w.kind==="scatter" || w.kind==="pivot"){
       card.append(renderExtra(w,rows,clipped,plots));
       if(editing || board().widgets.some(item=>item.source!==w.source)) card.append(node("small",dashboardLabel(w.source),"dashFoot"));
@@ -689,8 +703,16 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
       if (w.sort==="recent") rows.reverse();
       const choice=usedFilters(index).find(f=>f.column===w.group);
       const selectedIndices=choice?rows.flatMap(([v],i)=>contains(choice.value,v)?[i]:[]):[];
-      const chart={...w,selected:selectedIndices[0]??-1,selectedIndices,pointAction:()=>editing?"Edit "+w.title:"Filter "+dashboardLabel(w.source)+" by "+w.group};
-      card.append(plots.chart(chart,rows,(value,_,keyboard)=>editing?selectTile(index):
+      const chart={...w,calendar,selected:selectedIndices[0]??-1,selectedIndices,pointAction:()=>editing?"Edit "+w.title:"Filter "+dashboardLabel(w.source)+" by "+w.group};
+      if(drill){
+        chart.pointAction=i=>drill.canDrill(rows[i][0])?drill.hint:"";
+        chart.periodMenu=drill.menu;
+        chart.inactive="No finer date level";
+        chart.selected=-1;
+        chart.selectedIndices=[];
+        card.append(plots.chart(chart,rows,drill.down));
+        if(rows.some(([label])=>drill.canDrill(label))) parts.push(drill.hint);
+      }else card.append(plots.chart(chart,rows,(value,_,keyboard)=>editing?selectTile(index):
         setFilter({source:w.source,column:w.group},value,{index,value,keyboard})));
       parts.push(describeMetric(w)+" by "+w.group.replaceAll("_"," "));
       if (clipped) parts.push((w.sort==="recent"?"Last ":w.sort==="value"?"Top ":"First ")+rows.length+" groups");
@@ -702,11 +724,21 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
     card.append(node("small",parts.join(" · "),"dashFoot"));
     return card;
   }
+  function syncDateControls(){
+    for(const time of canvas.querySelectorAll(".dvTime")){
+      const tile=time.closest(".dashCard"),up=tile.querySelector(".dvUp");
+      time.disabled=!!pending;
+      if(up) up.disabled=!!pending;
+      const plot=tile.querySelector(".dashPlot");
+      if(plot && time.value) plot.inert=!!pending;
+    }
+  }
   function renderTiles() {
     plots.clear();
     const {widgets}=board();
     const indices=onPage(board());
     canvas.replaceChildren(...indices.map(index=>tile(widgets[index],index)));
+    syncDateControls();
     if (!indices.length) {
       const box=node("div",null,"dashPageEmpty");
       box.append(node("strong","No visualizations on this page"),
@@ -852,7 +884,7 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
     panel.querySelector(".layoutActions")?.after(historyButtons(true));
     syncHistory();
   }
-  async function refresh({setting,parameter,filter,reveal,pageFocus,mark,reset,removed}={}) {
+  async function refresh({setting,date,parameter,filter,reveal,pageFocus,mark,reset,removed}={}) {
     history.clear();
     const token=++generation;
     loaded=false;
@@ -875,7 +907,7 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
           return {options,related};
         }
         const source=table(item.source);
-        const sql=dashboardSQL(source,item,usedFilters(i-current.filters.length));
+        const sql=dashboardSQL(source,item,usedFilters(i-current.filters.length),dates.level(item));
         const request=dashboardRead(source,sql);
         jobs.push(request);
         return {request};
@@ -945,6 +977,11 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
     if (!status.hidden) return status.querySelector("button").focus();
     if (setting) panel.querySelector('[data-setting="'+setting+'"]')?.focus({preventScroll:true});
     if (mark?.keyboard && plots.focus(card(mark.index)?.querySelector(".dashPlot"),mark.value)) return;
+    if(date){
+      const target=card(date.index) || canvas.querySelector(".dashCard:has(.dvTime)");
+      if(date.label && plots.focus(target?.querySelector(".dashPlot"),date.label)) return;
+      (target?.querySelector(".dvUp,.dvTime") || $("dashEdit")).focus({preventScroll:true});
+    }
     if (parameter) filters.querySelector('[data-parameter="'+parameter+'"]')?.focus();
     if (filter || reset) focusFilter(filter,!!mark && !mark.keyboard);
     if (removed) (card(selected)?.querySelector(".tileEdit") || head.querySelector(".dashAdd")).focus();
