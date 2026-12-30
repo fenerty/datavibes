@@ -1,5 +1,11 @@
 # One workspace for the web and offline use
 
+## Dashboard calculations
+
+A version 33 dashboard can define up to 16 local calculations in `calculations`. Each has a lowercase identifier and one catalog or private dataset source. A dimension classifies a numeric column using a decimal threshold, with separate labels below and at or above the threshold. Missing values remain SQL NULL. Dimensions are available to rows, groupings, filter choices and distinct counts. Measures use a difference or ratio of sums at the widget's grouping grain. Each operand names a numeric column or another measure on the same source. All sums in one expression use the rows with complete inputs for that expression. A missing sum or a zero divisor gives NULL.
+
+Validate every definition, including unused ones, against the source. Reject collisions, missing fields, cycles and excessive expression expansion. Compile only the supported operations with quoted identifiers and escaped labels, preserving native types and bound dataset parameters. The query limit remains 16,000 characters. The project stores definitions only. Review changes before sharing, and include only approved visible results and labels in a snapshot.
+
 ## Fixed widget filters
 
 A visualization can own one `fixedFilter` with a field and an exact value, a list of values or a calendar range on its own source. Apply it in the generated widget query before aggregation and intersect it with any shared controls that target the widget. Excluding the widget from shared controls keeps a comparison constant. Reset only clears interactive choices. Preserve the fixed filter in the full dashboard definition, validate its field during repair and require project version 31 or later. A source change or conversion to a note needs explicit review before dropping the filter.

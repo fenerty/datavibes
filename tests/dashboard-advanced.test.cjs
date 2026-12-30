@@ -1,3 +1,4 @@
+const {captureCalculations}=require("../scripts/capture-calculations.cjs");
 const test=require("node:test");
 const {captureCalendar}=require("../scripts/capture-calendar.cjs");
 const {openCycling}=require("../scripts/capture-start.cjs");
@@ -150,5 +151,7 @@ test("chart editor keeps the shared scale, pair grain and literal text after sav
   await points.first().waitFor();
   assert.equal(await board.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
   await captureCalendar({page,open:async()=>{},shot:async()=>{}});
+  await page.setViewportSize({width:1360,height:850});
+  await captureCalculations({page,open:async()=>{},shot:async()=>{}});
   assert.deepEqual(errors,[]);
 });

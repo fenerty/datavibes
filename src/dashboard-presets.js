@@ -17,6 +17,7 @@ export const dateType=type=>/^(DATE|TIMESTAMP)/.test(type);
 export function describeMetric({op,measure,secondMeasure}) {
   if (op==="count") return "Row count";
   const field=measure.replaceAll("_"," ");
+  if (op==="calculated") return labelOf(measure);
   if (op==="distinct") return "Distinct "+field;
   return operations.find(([id])=>op===id)[1]+" of "+field+(secondMeasure?" and "+secondMeasure.replaceAll("_"," "):"");
 }

@@ -17,9 +17,9 @@ export function sourceFor(type,item) {
     return {name,cells,active:0,...(parameters?{parameters}:{})};
   }
   if(type!=="Dashboard") throw Error("Choose a query, notebook or dashboard.");
-  const {name,source,widgets,filters,pages,datasets,applyMode}=readBoards({active:0,items:[item]}).items[0];
-  return {name,source,widgets,filters,...(datasets?{datasets}:{}),...(pages?{pages,page:0}:{}),
-    ...(applyMode?{applyMode}:{})};
+  const {name,source,widgets,filters,pages,datasets,calculations,applyMode}=readBoards({active:0,items:[item]}).items[0];
+  return {name,source,widgets,filters,...(datasets?{datasets}:{}),...(calculations?{calculations}:{}),
+    ...(pages?{pages,page:0}:{}),...(applyMode?{applyMode}:{})};
 }
 
 export function versionItems(w,identity){

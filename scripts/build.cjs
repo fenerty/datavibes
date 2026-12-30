@@ -60,7 +60,7 @@ function stylesheet(name) {
     .replace("@@PIPELINEFLOW@@", () => text("src/pipeline-flow.css")+"\n"+text("src/pipeline-branches.css"))
     .replace("@@EDITOR@@", () => text("src/editor.css"))
     .replace("@@COMPLETION@@", () => text("src/completion.css"))
-    .replace("@@DASHBOARD@@", () => ["dashboard-pages","dashboard-advanced","dashboard-data"].map(name=>text("src/"+name+".css")).join("\n"))
+    .replace("@@DASHBOARD@@", () => ["dashboard-pages","dashboard-advanced","dashboard-data","dashboard-calculation-editor"].map(name=>text("src/"+name+".css")).join("\n"))
     .replace("@@SAVING@@", () => text("src/saving.css"))
     .replace("@@CARDS@@", () => text("src/cards.css"));
 }

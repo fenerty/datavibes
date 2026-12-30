@@ -1,3 +1,4 @@
+import {calculatedMeasures} from "./dashboard-calculations.js";
 import {relationKind} from "./schemas.js";
 import {dashboardLabel} from "./dashboard-source.js";
 import { equalName } from "./workspace.js";
@@ -374,15 +375,19 @@ export function inspector(board,index,catalog,{card,update,layout,remove,inspect
   if (scatter) pair("X axis","Y axis",options(numbers),"measure");
   if (pivot) pair("Rows","Columns",options(table.columns),"split");
   if (aggregate) {
-    choose("Calculation",numbers.length?operations:operations.slice(0,2),item.op,"op",op=>{
-      const choices=op==="distinct"?table.columns:numbers;
+    const measures=calculatedMeasures(table).map(({name})=>[name]);
+    const fields=op=>op==="calculated"?measures:op==="distinct"?table.columns:numbers;
+    const available=numbers.length?operations.slice():operations.slice(0,2);
+    if(measures.length) available.push(["calculated","Custom measure"]);
+    choose("Calculation",available,item.op,"op",op=>{
+      const choices=fields(op);
       const measure=choices.find(([name])=>name===item.measure)?.[0] || choices[0]?.[0];
-      return {op,measure:op==="count"?null:measure,secondMeasure:["count","distinct"].includes(op)?undefined:item.secondMeasure};
+      return {op,measure:op==="count"?null:measure,secondMeasure:["count","distinct","calculated"].includes(op)?undefined:item.secondMeasure};
     });
     if (item.op!=="count")
-      choose("Field",options(item.op==="distinct"?table.columns:numbers),item.measure,"measure",measure=>
+      choose("Field",options(fields(item.op)),item.measure,"measure",measure=>
         measure===item.secondMeasure?{measure,secondMeasure:item.measure}:{measure});
-    if (chart && numbers.length>1 && !["count","distinct"].includes(item.op))
+    if (chart && numbers.length>1 && !["count","distinct","calculated"].includes(item.op))
       choose("Second measure",[["","None"],...options(numbers.filter(([name])=>name!==item.measure))],
         item.secondMeasure || "","secondMeasure");
   }

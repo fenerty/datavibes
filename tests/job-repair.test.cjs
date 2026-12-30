@@ -112,6 +112,29 @@ test("changed expectations and dashboard definitions rerun even on previously su
   assert.deepEqual(repair.rerun,["quality:gold.stock.id","check:Four orders","dashboard:Orders"]);
 });
 
+test("a threshold edit invalidates a successful dashboard and any pending repair",async()=>{
+  const job=workspace();
+  job.fail="check";
+  const board=job.project.boards.items[0];
+  const band={source:board.source,kind:"dimension",name:"tier",column:"id",threshold:"10",below:"Low",otherwise:"High"};
+  board.calculations=[band,{...band,source:"bronze.items"}];
+  board.widgets.push(widget(job.catalog.at(-1),"counter",{fixedFilter:{column:"tier",value:"High"}}));
+  const {baseline,row}=await execute(job);
+  const dashboard=row.tasks.at(-1);
+  assert.equal(dashboard.status,"succeeded");
+  assert.ok(dashboard.dependsOn.includes("bronze.items")); // Even an unused calculation was checked.
+  const tasks=await planTasks(job),repair=planRepair(baseline,tasks);
+  assert.ok(repair.reuse.includes("dashboard:Orders"));
+  band.threshold="76543";
+  await assert.rejects(executeTasks({...job,tasks,repair}),/changed/);
+  job.fail=null;
+  const changed=await execute(job,baseline);
+  assert.equal(changed.ok,true);
+  assert.deepEqual(changed.repair.rerun,["check:Four orders","dashboard:Orders"]);
+  assert.ok(job.calls.some(m=>m.sql?.includes("76543")));
+  assert.doesNotMatch(JSON.stringify(changed.row),/76543|threshold/);
+});
+
 test("changed SQL checks rerun even if the worker resolves the same inputs",async()=>{
   const job=workspace();
   job.fail="gold.stock";

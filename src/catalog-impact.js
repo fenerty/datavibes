@@ -1,7 +1,8 @@
 import {relationKind} from "./schemas.js";
 import { lineageFor } from "./catalog-model.js";
 import { keyOf } from "./project.js";
-import {bindings,datasetFor} from "./dashboard-data.js";
+import {bindings,dashboardTables,datasetFor} from "./dashboard-data.js";
+import {calculationInputs} from "./dashboard-calculations.js";
 import {catalogKey} from "./dashboard-source.js";
 
 // A referenced table can affect row membership even when none of its values
@@ -145,12 +146,13 @@ export function catalogImpact({catalog, annotations = [], boards}, table, column
   }
   for (const [board,layout] of (boards?.items ?? []).entries()) {
     const name = layout.name;
+    const sources=new Map(dashboardTables(catalog,layout).map(t=>[keyOf(t),t]));
     const exported = new Set(layout.exportSettings?.widgets.map(w => w.index));
     // Private SQL can project new names or alter row membership. Do not
     // claim a particular column is read without column-level proof.
     function use(key,names){
       const d=datasetFor(layout,key);
-      if(!d) return match([[catalogKey(key),names]]);
+      if(!d) return match([[catalogKey(key),calculationInputs(layout,key,names)]]);
       const via=d.depends.filter(k=>depth.has(k)).sort((a,b)=>depth.get(a)-depth.get(b))[0];
       if(via) return {via,depth:depth.get(via),scope:scoped?"possible":"table"};
     }
@@ -159,7 +161,7 @@ export function catalogImpact({catalog, annotations = [], boards}, table, column
       if (kind==="text") continue;
       const dataset=datasetFor(layout,source);
       if (!dataset && !depth.has(catalogKey(source))) continue;
-      const hit = use(source,widgetFields(widget,dataset || tables.get(catalogKey(source))));
+      const hit = use(source,widgetFields(widget,sources.get(source)));
       const page=layout.pages?.[widget.page ?? 0];
       if (hit) charts.push({board,name,index,title,kind,...(page?{page}:{}),...hit,...(exported.has(index) ? {exported:true} : {})});
     }

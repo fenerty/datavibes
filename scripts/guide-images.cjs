@@ -1,5 +1,6 @@
 // Explicit list of synthetic captures that may ship on Pages.
 module.exports = {
+  calculations: ["calculation-rate","calculation-chart"],
   threshold: ["dataset-default","dataset-parameter"],
   home: ["home"],
   importing: ["home-two-files","home-checked","home-total"],

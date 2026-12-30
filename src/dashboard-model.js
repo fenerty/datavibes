@@ -1,7 +1,8 @@
 import {catalogKey,dashboardLabel,isCatalogSource} from "./dashboard-source.js";
 import {isRelationName} from "./schemas.js";
 import { numeric } from "./dashboard-sql.js";
-import {bindings,datasetFor,readDatasetDeclarations,readDatasets} from "./dashboard-data.js";
+import {bindings,dashboardTables,datasetFor,readDatasetDeclarations,readDatasets} from "./dashboard-data.js";
+import {calculationSQL,readCalculations} from "./dashboard-calculations.js";
 import {dateField,readChoice,valueMode} from "./dashboard-choices.js";
 
 // Only copy authored settings, including fixed restrictions and defaults.
@@ -49,7 +50,8 @@ function readWidget(widget, pages, boardSource) {
   check(widget && typeof widget === "object" && !Array.isArray(widget));
   const {kind, op, sort, limit, width, color, measure, group} = widget;
   check(["counter","bar","line","table","pivot","scatter","text"].includes(kind));
-  check(["count","distinct","sum","avg","min","max"].includes(op));
+  check(["count","distinct","sum","avg","min","max","calculated"].includes(op));
+  if(op==="calculated") check(["counter","bar","line","pivot"].includes(kind));
   check(["value","label","recent"].includes(sort));
   check(Number.isInteger(limit) && limit >= 1 && limit <= 100);
   check(["third","half","full"].includes(width));
@@ -185,8 +187,12 @@ function readBoard(board,readSources) {
     design.applyMode = board.applyMode;
   }
   if(board.datasets!==undefined) design.datasets=readSources(board.datasets);
-  for(const item of [...widgets,...filters.flatMap(bindings)])
+  if(board.calculations!==undefined) design.calculations=readCalculations(board.calculations);
+  for(const item of [...widgets,...filters.flatMap(bindings),...(design.calculations || [])])
     if(item.source.startsWith("dataset.")) check(datasetFor(design,item.source));
+  for(const widget of widgets) if(widget.op==="calculated" && !design.calculations?.some(c=>
+    c.kind==="measure" && c.source===widget.source && c.name===widget.measure))
+    throw Error("Choose a calculated measure for “"+widget.title+"” on its data source.");
   if (pages.length) {
     design.pages = pages;
     design.page = board.page === undefined ? 0 : pageIndex(board.page, pages);
@@ -218,13 +224,18 @@ export function validateBoards(boards, catalog) {
   for (const board of design.items) {
     // Parsed SQL dependencies always name real objects, even if the schema
     // and relation names coincide with a private dashboard dataset.
-    for(const d of board.datasets || []) d.depends.forEach(requireTable);
-    function requireTable(key) {
-      const table = sources.get(key);
-      if (!table) throw Error("Dashboard “"+board.name+"” needs the table or view "+key+".");
+    for(const d of board.datasets || []) for(const key of d.depends)
+      if(!sources.has(key)) throw Error("Dashboard “"+board.name+"” needs the table or view "+key+".");
+    const tables=new Map(dashboardTables(catalog,board).map(t=>[t.layer+"."+t.name,t]));
+    function requireSource(key) {
+      const table = tables.get(key);
+      if (!table) throw Error("Dashboard “"+board.name+"” needs the table or view "+dashboardLabel(key)+".");
       return table;
     }
-    const requireSource = key => datasetFor(board,key) || requireTable(catalogKey(key));
+    for(const key of new Set(board.calculations?.map(c=>c.source))){
+      const table=requireSource(key);
+      calculationSQL(table,new Map(table.baseColumns),numeric);
+    }
     function requireColumn(key, name) {
       const field = requireSource(key).columns.find(([label]) => label === name);
       if (!field) throw Error("Dashboard “"+board.name+"” needs column “"+name+"” in "+dashboardLabel(key)+".");
@@ -248,7 +259,8 @@ export function validateBoards(boards, catalog) {
           throw Error("Widget “"+widget.title+"” needs a numeric column for “"+name+"” in "+dashboardLabel(source)+".");
       }
       if (group !== null) axis(group, kind === "scatter");
-      if (measure !== null) axis(measure, kind === "scatter" || (kind !== "table" && op !== "count" && op !== "distinct"));
+      if (measure !== null && op!=="calculated")
+        axis(measure, kind === "scatter" || (kind !== "table" && op !== "count" && op !== "distinct"));
       if (widget.split !== undefined) requireColumn(source, widget.split);
       if (widget.secondMeasure !== undefined) axis(widget.secondMeasure, true);
       if (widget.fixedFilter)

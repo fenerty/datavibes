@@ -7,12 +7,25 @@ export const datasetKey=d=>"dataset."+d.name;
 export const bindings=filter=>[filter,...(filter.mappings || [])];
 export const datasetTables=board=>(board?.datasets || []).map(d=>({...d,layer:"dataset"}));
 // A project schema named "dataset" must not shadow private dashboard SQL.
-export const dashboardTables=(catalog,board)=>catalog.filter(isCatalogSource)
-  .map(t=>t.layer==="dataset"?{...t,layer:"catalog:dataset"}:t).concat(datasetTables(board));
+export function dashboardTables(catalog,board){
+  const tables=catalog.filter(isCatalogSource)
+    .map(t=>t.layer==="dataset"?{...t,layer:"catalog:dataset"}:t).concat(datasetTables(board));
+  if(!board?.calculations?.length) return tables;
+  return tables.map(t=>{
+    const calculations=board.calculations.filter(c=>c.source===t.layer+"."+t.name);
+    if(!calculations.length) return t;
+    const dimensions=calculations.filter(c=>c.kind==="dimension").map(c=>[c.name,"VARCHAR"]);
+    const columns=[...t.columns];
+    // Keep dimensions visible even when the widget caps its projection.
+    columns.splice(150-dimensions.length,0,...dimensions);
+    return {...t,baseColumns:t.columns,columns,calculations};
+  });
+}
 export const datasetFor=(board,key)=>board.datasets?.find(d=>datasetKey(d)===key);
 export const inputsOf=(board,key)=>datasetFor(board,key)?.depends || [catalogKey(key)];
 export const dashboardInputs=board=>[...new Set([catalogKey(board.source),
   ...(board.datasets || []).flatMap(d=>d.depends),
+  ...(board.calculations || []).flatMap(c=>inputsOf(board,c.source)),
   ...board.widgets.filter(w=>w.kind!=="text").flatMap(w=>inputsOf(board,w.source)),
   ...board.filters.flatMap(f=>bindings(f).flatMap(b=>inputsOf(board,b.source)))])];
 
