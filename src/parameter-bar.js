@@ -17,8 +17,9 @@ function kindsOf(sql) {
 }
 
 function definition(name,range,previous,removed) {
-  const type=previous?.find(p=>p.name===name)?.type ?? removed?.get(name);
-  return {name,type:range?"dateRange":!type || type==="dateRange"?"text":type};
+  const type=previous?.find(p=>p.name===name)?.type;
+  const scalar=type && type!=="dateRange"?type:removed?.get(name)??"text";
+  return {name,type:range?"dateRange":scalar};
 }
 
 export function dateRangeInputs(name) {
@@ -83,17 +84,22 @@ export function parameterBar(root,changed) {
     values=sessions.get(owner);
     const previous=owner.parameters;
     // Native undo and cell undo restore SQL alone. Remember only the last
-    // removed types for this open document, never their input values.
+    // scalar types across removal or conversion to ranges, never their values.
     const typesByName=removed.get(owner) || new Map();
-    for (const {name,type} of previous || []) if (!next.includes(name)) {
+    for (const {name,type} of previous || []) if (type!=="dateRange" && (!next.includes(name) || names.get(name))) {
       typesByName.delete(name);
       typesByName.set(name,type);
       if (typesByName.size>limit) typesByName.delete(typesByName.keys().next().value);
     }
     removed.set(owner,typesByName);
     const list=next.map(name=>definition(name,names.get(name),previous,typesByName));
-    for (const [name,entry] of values)
-      if (!list.some(p=>p.name===name && p.type===entry.type)) values.delete(name);
+    for (const [name,entry] of values) {
+      const field=list.find(p=>p.name===name);
+      if (field?.type===entry.type) continue;
+      values.delete(name);
+      // One cell can change the binding for other, unedited cells.
+      if (field && document.cells) changed(name,false);
+    }
     definitions=owner.parameters=list.length?list:undefined;
     fields.clear();
     root.replaceChildren();

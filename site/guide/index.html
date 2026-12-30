@@ -501,7 +501,7 @@ WHERE dv_status = 'accepted'</code></pre>
           <div class="step">
             <h2><span>07</span> Use the SQL editor</h2>
             <p class="lead">How much of your week came from rides under 15 miles? Start with the five rides, then try different distance limits without rewriting the query.</p>
-            <p>Follow along in Cycling or skip to <a href="#parameters">parameters</a>, <a href="#history">query history</a>, <a href="#chart-to-dashboard">adding a chart to a dashboard</a> or <a href="#preview-limit">CSV and Parquet</a>.</p>
+            <p>Follow along in Cycling or skip to <a href="#parameters">parameters</a>, <a href="#date-range">date ranges</a>, <a href="#snippets">snippets</a>, <a href="#history">query history</a>, <a href="#chart-to-dashboard">adding a chart to a dashboard</a> or <a href="#preview-limit">CSV and Parquet</a>.</p>
             <h3>Look up a name without leaving SQL</h3>
             <p>In a fresh cycling example, select <code>all_rows</code> in the first line. In the Catalog sidebar, change <strong>All types</strong> to <strong>Views</strong>. Expand <code>gold</code> and select <code>weekly_miles</code> to see its columns. On a phone, open the Catalog bar above the query first.</p>
             <figure>
@@ -551,7 +551,7 @@ ORDER BY ride_id;</code></pre>
               <a href="images/editor-previous.png" target="_blank" rel="noopener"><img src="images/editor-previous.png" width="1360" height="850" loading="lazy" alt="The formatted query above its five ride distances. Previous run identifies the last successful result."></a>
               <figcaption>Keep editing beside the last grid or chart. If a rerun fails, you can still inspect the previous rows. Choose Previous run above the editor to see the SQL behind them.</figcaption>
             </figure>
-            <p>Run again to refresh the result and enable copying and export. If you switch queries and come back, <strong>Previous run</strong> still marks the older result. Changing a parameter value clears that query’s preview.</p>
+            <p>Run again to refresh the result and enable copying and export. If you switch queries and come back, <strong>Previous run</strong> still marks the older result. Changing a parameter or entering an invalid range keeps the previous rows visible too.</p>
           </div>
           <div class="step" id="parameters">
             <h3>Change the distance limit</h3>
@@ -566,7 +566,7 @@ WHERE dv_status = 'accepted'
             </ol>
             <figure>
               <a href="images/editor-scope.png" target="_blank" rel="noopener"><img src="images/editor-scope.png" width="1360" height="850" loading="lazy" alt="The Run options menu beside the two Ride distances statements offers Run all statements and Run active statement."></a>
-              <figcaption>New queries start with Run all statements. Choosing a mode changes what the Run button does for this open query. It doesn’t start a run.</figcaption>
+              <figcaption>New queries start with Run all statements. Choosing a mode changes what the Run button does for this open query. The previous five rows stay visible until the next successful run.</figcaption>
             </figure>
             <p>Choose <strong>Run active statement</strong>, then <strong>Run statement</strong>. Check for <strong>Statement 2 of 2</strong> above the result. The three short rides add up to <strong>36 miles</strong>.</p>
             <figure>
@@ -586,7 +586,7 @@ WHERE dv_status = 'accepted'
             </figure>
             <p>Choose <strong>Replace all</strong>. Check that the first statement still says <code>AS miles</code> and the second now says <code>AS short_miles</code>. The 36-mile total stays visible as <strong>Previous run</strong>. Press <strong>Escape</strong> to return to the editor, then <strong>Ctrl+Z</strong> (⌘+Z on Mac) once to undo the edit.</p>
             <p>For a shortcut, <strong>Ctrl+H</strong> opens both fields. With the cursor in Find, <strong>Ctrl+F</strong> (⌘+F on Mac) opens browser search. A search highlight alone leaves the button on <strong>Run statement</strong>.</p>
-            <p>Highlight the second statement again and change <strong>15</strong> to <strong>31</strong>. The old result clears. The button now says <strong>Run selection</strong> even though the query is in active statement mode. Choose it to see <strong>91 miles</strong>. All five rides qualify.</p>
+            <p>Highlight the second statement again and change <strong>15</strong> to <strong>31</strong>. The previous 36 miles stay visible until the new run succeeds. The button now says <strong>Run selection</strong> even though the query is in active statement mode. Choose it to see <strong>91 miles</strong>. All five rides qualify.</p>
           </div>
           <div class="step" id="history">
             <h3>Trace a run back to its SQL</h3>
@@ -671,6 +671,24 @@ ORDER BY ride_id</code></pre>
               <a href="images/chart-widget.png" target="_blank" rel="noopener"><img src="images/chart-widget.png" width="1360" height="850" loading="lazy" alt="The new bar chart is selected and the dashboard inspector shows Sum of miles grouped by counting_rule."></a>
               <figcaption>Edit the widget in the inspector or open Data to edit its SQL independently. Return to Canvas and choose Done. For an existing dashboard, link filters to the new dataset and review any changes to a saved export separately.</figcaption>
             </figure>
+          </div>
+          <div class="step" id="date-range">
+            <h3>Count trips across two dates</h3>
+            <p>In a new SQL query, paste these three trips. The second starts one second before midnight on leap day.</p>
+            <pre><code>SELECT count(*) AS trips
+FROM (VALUES
+  (TIMESTAMP '2024-02-28 08:00:00'),
+  (TIMESTAMP '2024-02-29 23:59:59'),
+  (TIMESTAMP '2024-03-01 00:00:00')
+) AS rides(pickup)
+WHERE pickup::DATE BETWEEN</code></pre>
+            <p>Leave the cursor after <code>BETWEEN</code>. Choose <strong>+ Parameter</strong>, enter <code>period</code> as the name, choose <strong>Date range</strong> and select <strong>Add parameter</strong>. The editor finishes the line with <code>:period.min AND :period.max</code>. You can also type those markers in a query or SQL notebook cell.</p>
+            <p>Enter February 28 and February 29, 2024. Choose <strong>Save query</strong>, name it <strong>Trip count</strong>, save and run.</p>
+            <figure>
+              <a href="images/editor-date-range.png" target="_blank" rel="noopener"><img src="images/editor-date-range.png" width="1360" height="850" loading="lazy" alt="Trip count with two date inputs for period and a result of two trips, including the one just before midnight."></a>
+              <figcaption><code>pickup::DATE</code> compares calendar days. <code>BETWEEN</code> includes both dates, so the two February trips count. For timestamps, <code>pickup &gt;= :period.min AND pickup &lt; :period.max + 1</code> also includes the entire last day.</figcaption>
+            </figure>
+            <p>Move the start to March 1 and run. Correct the reversed range by setting both dates to February 29. The previous count of two stays visible until the next successful run returns <strong>1</strong>. The project keeps the range name and type. Enter both dates again after reopening or <a href="#job-dates">running it as a job</a>.</p>
           </div>
           <div class="step" id="snippets">
             <h3>Reuse part of a query</h3>
@@ -1296,6 +1314,14 @@ WHERE dv_status = 'accepted' GROUP BY weekday</code></pre>
             <h3>Return to a saved job</h3>
             <p>Open the full project and choose <strong>Jobs</strong>. Switch from <strong>Workspace validation</strong> to <strong>Weekly ride report</strong>. Inspect the earlier attempts in <strong>Runs</strong> or review sources in <strong>Tasks</strong>. Enter a fresh value with <strong>Run now</strong>. Reopening clears permission to reuse earlier successes.</p>
             <p>Run history keeps up to 25 recent runs across the project. Near the 2 MB file limit, <strong>Save project</strong> tells you how many older runs the copy will omit. Your job definitions take priority.</p>
+          </div>
+          <div class="step" id="job-dates">
+            <h3>Check a saved query for another month</h3>
+            <p>Use the project with <a href="#date-range">Trip count</a>. In <strong>Jobs</strong>, choose <strong>+ Create job</strong>. Name it <strong>Monthly trips</strong>, pick <strong>SQL query → Trip count</strong> and name the task <strong>Check trips</strong>. Choose <strong>Create job → Run now</strong>.</p>
+            <figure>
+              <a href="images/jobs-date-range.png" target="_blank" rel="noopener"><img src="images/jobs-date-range.png" width="581" height="406" loading="lazy" alt="Run job requests both dates for period. The example runs from February 1 through February 29, 2024."></a>
+              <figcaption>Enter February 1 and February 29, 2024 and select <strong>Run job</strong>. A successful task confirms that the saved query ran. To see the February count, open <strong>Trip count</strong> in the SQL editor, enter the same dates and run it. Expect <strong>2</strong> trips. Each new run asks for fresh dates. A repair needs the original pair.</figcaption>
+            </figure>
           </div>
           <p class="up"><a href="#chapters">Back to chapters ↑</a></p>
         </section>

@@ -158,6 +158,24 @@ test("tab navigation waits for Enter and snippet insertion edits the active quer
   assert.equal(await editor.inputValue(),"SELECT COUNT() + 200 AS total -- ${literal}");
   await key("Tab");
   assert.equal(await selected(),"total");
+
+  // A range adds two controls above the editor. Its first stop must remain
+  // visible even when the trigger was on the last line of a phone screen.
+  await page.click("#querySnippets");
+  await command("Edit");
+  await source.fill("SELECT :period.min AS ${1:starts}, :period.max AS ${2:ends}");
+  await command("Save");
+  await command("Cancel");
+  await page.setViewportSize({width:320,height:510});
+  await editor.fill("quick_sum");
+  await key("Control+End");
+  await editor.evaluate(el=>window.scrollBy(0,el.getBoundingClientRect().top-innerHeight+44));
+  await key("Control+Space");
+  await key("Enter");
+  assert.equal(await selected(),"starts");
+  assert.ok(await editor.evaluate(el=>el.getBoundingClientRect().top+40<=innerHeight));
+  await key("Tab");
+  assert.equal(await selected(),"ends");
   await page.click("#historyNav");
   assert.equal(await page.locator("#historyList .history-link").count(),0);
 });

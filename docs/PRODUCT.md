@@ -44,6 +44,8 @@ Help a person find the right field in the catalog while typing. Run an explicitl
 
 Keep a reusable SQL snippet library inside each full project. Offer the same templates from autocomplete in SQL queries and SQL notebook cells. Make insertion a single undoable edit, preserve the previous preview, and let people navigate numbered defaults without turning those defaults into Run selection. Editing or deleting a template leaves past insertions alone.
 
+Treat one date interval as a single parameter with two labeled calendar inputs. Let queries and SQL notebook cells share that pair within a document. Accept same-day ranges. Explain incomplete or reversed dates at the relevant control. Keep the last successful rows visible while any input changes and prevent stale exports. History and jobs ask for fresh values.
+
 Make failed and successful work easy to find in Query history. Combine search, run status, SQL editor or notebook origin, elapsed time and exact SQL. Keep resetting the filters separate from clearing the session's history. A person should be able to inspect a run, open exactly what ran in a new tab, repair an error, or measure a fresh plan against current inputs. Identify preview limits and separate estimates from actual operator counts. Keep input values and history out of project files and local checkpoints.
 
 ## Jobs and lineage

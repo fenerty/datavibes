@@ -509,8 +509,13 @@ test("notebook markers share values across SQL cells, skip text and restore defi
   await page.click("#runAll");
   await page.locator(".nb-result td").nth(3).waitFor();
   assert.deepEqual(await page.locator(".nb-result td").allTextContents(),["70011","2","70009","2024-02-28"]);
-  await to.fill("2024-03-02");
+  await cells.nth(2).fill("SELECT :cutoff - 1, :period.min, :period.max");
+  assert.equal(await page.locator(".nb-cell.stale").count(),1);
+  await cells.nth(2).fill("SELECT :cutoff.min, :period.min");
   assert.equal(await page.locator(".nb-cell.stale").count(),2);
+  await cells.nth(2).fill("SELECT :cutoff - 1, :period.min");
+  assert.equal(await type("cutoff").inputValue(),"number");
+  assert.equal(await value("cutoff").inputValue(),"");
   await value("cutoff").fill("70123");
   assert.equal(await page.locator(".nb-cell.stale").count(),2);
   const data=await save();

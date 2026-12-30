@@ -57,7 +57,8 @@ test("date range endpoints stay in one field with individually bound DATE positi
   assert.deepEqual([...result.slots.values()],["1","2","3","1"]);
   assert.deepEqual(result.ranges.map(({start,end})=>input.slice(start,end)),[":span.max",":n",":span.min",":span.max"]);
   assert.deepEqual(prepareParameters("SELECT :span.max",[span]).values,["2024-02-29"]);
-  assert.equal(prepareParameters("SELECT :n.max()",[n]).sql,"SELECT ($1::BIGINT).max()");
+  for (const call of ['.max()', '."max"()', '.max /* comment */ ()', '.max -- comment\n()'])
+    assert.equal(prepareParameters("SELECT :n"+call,[n]).sql,"SELECT ($1::BIGINT)"+call);
   assert.throws(()=>prepareParameters("SELECT :span.min, :span.max",[span,n]),/only/);
   assert.throws(()=>prepareParameters("SELECT :n.min",[n]),/Date range/);
   assert.throws(()=>prepareParameters("SELECT :n.MIN",[n]),/:n\.min or :n\.max/);

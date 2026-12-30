@@ -56,6 +56,11 @@ test("date ranges require version 30 in each definition, without either bound",(
     assert.throws(()=>parseRecipe(JSON.stringify({...spec,workspace:blank})),/version 30/);
     assert.throws(()=>parseRecipe(JSON.stringify({...spec,workspace:undefined})),/Version 30/);
   }
+  const snippets=[{name:"bounds",description:"",source:":period.min AND :period.max"}];
+  const mixed=projectDocument(empty,[],{...blank,notebook:book,snippets});
+  assert.equal(mixed.spec.version,30);
+  assert.deepEqual(parseRecipe(mixed.json).workspace.snippets,snippets);
+  assert.throws(()=>parseRecipe(JSON.stringify({...mixed.spec,version:29})),/version 30/);
 });
 
 const project={...empty,views:[{layer:"gold",name:"totals",sql:"SELECT 91 AS miles"}]};

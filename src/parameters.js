@@ -3,7 +3,6 @@
 // the translated statement with its normal parsed-query policy.
 const word = /[A-Za-z0-9_$\u0080-\uffff]/;
 const identifier = /[a-z_][a-z_0-9]*/iy;
-const method = /\.[a-z_][a-z_0-9]*\s*\(/iy;
 const dollarTag = /\$(?:[a-z_\u0080-\uffff][a-z_0-9\u0080-\uffff]*)?\$/iy;
 
 export const parameterLabel=type=>type==="dateRange"?"Date range":type;
@@ -61,9 +60,24 @@ export function* scanSQLRanges(sql, {databricks=false}={}) {
 }
 
 // Preserve existing DuckDB method calls such as :label.upper() and :n.max().
-function callsMethod(sql, offset) {
-  method.lastIndex = offset;
-  return method.test(sql);
+function callsMethod(sql, dot, ranges, k) {
+  let at = dot + 1;
+  function skipTrivia() {
+    while (at < sql.length) {
+      if (/\s/.test(sql[at])) at++;
+      else if (ranges[k]?.start === at && ranges[k].kind === "comment") at = ranges[k++].end;
+      else break;
+    }
+  }
+  skipTrivia();
+  if (ranges[k]?.start === at && ranges[k].kind === "identifier") at = ranges[k++].end;
+  else {
+    identifier.lastIndex = at;
+    if (!identifier.test(sql)) return false;
+    at = identifier.lastIndex;
+  }
+  skipTrivia();
+  return sql[at] === "(";
 }
 
 export function markers(sql) {
@@ -86,12 +100,17 @@ export function markers(sql) {
     const name = identifier.exec(sql)?.[0];
     if (name && !word.test(sql[i + name.length] || "")) {
       i += name.length;
-      if ((sql.startsWith(".min",i) || sql.startsWith(".max",i)) &&
-          !word.test(sql[i+4] || "") && !callsMethod(sql,i)) {
-        const endpoint = sql.slice(i+1,i+4);
-        i += 4;
-        result.push({start, end:i, name, endpoint});
-      } else result.push({start, end:i, name});
+      const marker = {start, end:i, name};
+      if (sql[i] === "." && !callsMethod(sql,i,ranges,k)) {
+        if ((sql.startsWith(".min",i) || sql.startsWith(".max",i)) && !word.test(sql[i+4] || "")) {
+          marker.endpoint = sql.slice(i+1,i+4);
+          i += 4;
+          marker.end = i;
+        }
+        if (sql[i] === "." && (!marker.endpoint || !callsMethod(sql,i,ranges,k)))
+          marker.invalidSuffix = true;
+      }
+      result.push(marker);
     }
   }
   return result;
@@ -109,8 +128,8 @@ function rangeHint(name) {
 // A batch may use different endpoints, but must agree on the parameter kind.
 export function parameterKinds(sql, types = new Map()) {
   const names = new Set();
-  for (const {name,endpoint,end} of markers(sql)) {
-    if (sql[end]==="." && !callsMethod(sql,end)) throw rangeHint(name);
+  for (const {name,endpoint,invalidSuffix} of markers(sql)) {
+    if (invalidSuffix) throw rangeHint(name);
     const type = endpoint ? "dateRange" : "text";
     if (types.has(name) && types.get(name) !== type) throw rangeHint(name);
     types.set(name,type);
@@ -180,10 +199,10 @@ export function prepareParameters(input, parameters = []) {
   }
   const encoder = new TextEncoder();
   let sql = "", offset = 0, previous = 0;
-  for (const {start, end, name, endpoint} of markers(input)) {
+  for (const {start, end, name, endpoint, invalidSuffix} of markers(input)) {
     const binding = definitions.get(name);
     if (!binding) throw Error("Enter a value for :" + name + ".");
-    if ((input[end] === "." && !callsMethod(input,end)) || (binding.type === "dateRange" && !endpoint))
+    if (invalidSuffix || (binding.type === "dateRange" && !endpoint))
       throw rangeHint(name);
     if (endpoint && binding.type !== "dateRange") throw Error("Choose Date range for :" + name + ".");
     const {positions,value} = binding;
