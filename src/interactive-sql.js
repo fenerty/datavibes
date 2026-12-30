@@ -1,4 +1,4 @@
-import {markerNames} from "./parameters.js";
+import {parameterPlaceholders} from "./parameters.js";
 
 // DuckDB positions are byte offsets. Textarea selection uses UTF-16. Keep
 // the original marker lengths, never the user's bound values, in this map.
@@ -118,10 +118,12 @@ export function preflight(input,offsets,validate) {
   if (spans.length>10) throw Error("Run up to 10 SQL statements at a time.");
   const statements=spans.map(read);
   if (statements.length===1) statements[0]={sql:input,start:0,end:input.length};
+  const types=new Map();
   for (const [index,item] of statements.entries()) {
-    item.names=markerNames(item.sql);
     try {
-      validate(item.sql,{parameters:item.names.map(name=>({name,type:"text",value:"x"})),interactive:true});
+      const parameters=parameterPlaceholders(item.sql,types);
+      item.names=parameters.map(p=>p.name);
+      validate(item.sql,{parameters,interactive:true});
     } catch (error) {
       if (statements.length===1) throw error;
       const {start,end}=error.location ?? {start:0,end:item.sql.length};

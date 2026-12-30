@@ -1,5 +1,5 @@
 import {isRelationName} from "./schemas.js";
-import {markerNames,validName} from "./parameters.js";
+import {markers,validName} from "./parameters.js";
 
 const id=value=>typeof value==="string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value);
 const table=isRelationName;
@@ -83,10 +83,17 @@ export async function workflowRevision(definition){
 }
 
 function inputs(statements,types){
-  const names=new Set();
-  for(const sql of statements) for(const name of markerNames(sql)) names.add(name);
   const byName=new Map(types?.map(p=>[p.name,p.type]));
-  return [...names].map(name=>({name,type:byName.get(name)??"text"}));
+  const parameters=new Map();
+  for(const sql of statements) for(const {name,endpoint} of markers(sql)){
+    // Imported SQL can lack definitions. Never override an explicit type,
+    // or let one inconsistent source prevent unrelated jobs from opening.
+    if(!parameters.has(name))
+      parameters.set(name,{name,type:byName.get(name)??(endpoint?"dateRange":"text")});
+    const parameter=parameters.get(name);
+    if(!!endpoint!==(parameter.type==="dateRange")) parameter.mismatch=true;
+  }
+  return [...parameters.values()];
 }
 
 // Call with versionItems from this workspace. Only saved queries are
@@ -132,9 +139,11 @@ export function workflowInputs(workflow,sources){
     if(!source) throw Error("Task “"+task.name+"” needs a source. Choose a saved definition or an SQL-only notebook.");
     if(source.revision!==task.revision)
       throw Error("Task “"+task.name+"” has a changed source. Review and pin the current revision before running.");
-    for(const {name,type} of source.parameters){
+    for(const {name,type,mismatch} of source.parameters){
       if(!validName(name) || byName.size>=32 && !byName.has(name))
         throw Error("Use up to 32 job parameters with names of up to 63 characters.");
+      if(mismatch)
+        throw Error("Check task “"+task.name+"”. Use :"+name+".min or :"+name+".max for a Date range, or :"+name+" for a single value.");
       if(byName.has(name) && byName.get(name)!==type)
         throw Error("Use the same type for :"+name+" in every task.");
       byName.set(name,type);

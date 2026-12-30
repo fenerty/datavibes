@@ -1,7 +1,8 @@
 import {action,button,dismiss,field,modal,node,problem,select,textbox} from "./ui.js";
 import {jobGraph} from "./job-graph.js";
 import {conditions,workflowInputs} from "./workflow-model.js";
-import {validateValue} from "./parameters.js";
+import {parameterLabel,validateValue} from "./parameters.js";
+import {dateRangeInputs} from "./parameter-bar.js";
 
 export const kinds={query:"SQL query",notebook:"SQL notebook",sql:"Table scan",quality:"Quality checks",check:"SQL assertion",dashboard:"Dashboard"};
 const hint=text=>node("p",text,"jobHint");
@@ -138,7 +139,8 @@ function taskForm({job,task,sources,save,cancel,remove,openSource}){
       open.disabled=form.classList.contains("wfDirty");
       review.append(open);
     }
-    if(choice.parameters.length) review.append(hint("Run inputs · "+choice.parameters.map(p=>":"+p.name+" ("+p.type+")").join(", ")));
+    if(choice.parameters.length) review.append(hint("Run inputs · "+choice.parameters.map(p=>
+      ":"+p.name+" ("+parameterLabel(p.type)+")").join(", ")));
     if(stale){
       confirm=node("input");
       confirm.type="checkbox";
@@ -282,6 +284,11 @@ export function reviewWorkflow(job,sources,plan,start,edit){
     review.append(details);
   }
   const parameters=inputs.map(({name,type})=>{
+    if(type==="dateRange"){
+      const {start,end,controls}=dateRangeInputs(name);
+      review.append(group("field",":"+name+" · Date range",controls));
+      return {name,type,el:start,end};
+    }
     const el=node("input");
     el.type=type==="date"?"date":"text";
     el.autocomplete="off";
@@ -292,10 +299,16 @@ export function reviewWorkflow(job,sources,plan,start,edit){
   modal(plan?"Repair run":"Run job",review);
   action("Cancel",dismiss);
   action(plan?"Start repair":"Run job",async()=>{
-    const values=parameters.map(({name,type,el})=>{
-      try{validateValue(type,el.value);}
-      catch(error){el.focus();throw Error(":"+name+" · "+error.message);}
-      return {name,type,value:el.value};
+    const values=parameters.map(({name,type,el,end})=>{
+      const value=end?{min:el.value,max:end.value}:el.value;
+      try{validateValue(type,value);}
+      catch(error){
+        const invalid=end && el.value && el.validity.valid?end:el;
+        if(end) invalid.setAttribute("aria-invalid","true");
+        invalid.focus();
+        throw Error(":"+name+" · "+error.message);
+      }
+      return {name,type,value};
     });
     dismiss();
     await start(values);

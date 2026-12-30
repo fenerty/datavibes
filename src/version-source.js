@@ -1,3 +1,4 @@
+import {parameterLabel} from "./parameters.js";
 import {readBoards,validateBoards} from "./dashboard-model.js";
 import {dashboardInputs} from "./dashboard-data.js";
 import {objectName,readNotebook,readDraft} from "./workspace.js";
@@ -81,7 +82,7 @@ export function describeSource(item) {
   if(!item) return "";
   const {type,name,folder,source:s}=item;
   const title=type+" · "+(folder?folder+" / ":"")+name;
-  const parameters=(s.originalParameters || s.parameters || []).map(p=>":"+p.name+" · "+p.type);
+  const parameters=(s.originalParameters || s.parameters || []).map(p=>":"+p.name+" · "+parameterLabel(p.type));
   function chart({viz}) {
     if (!viz) return "";
     if (!viz.items) return "\n"+viz.kind+" chart · "+viz.field+(viz.table?" · Table selected":"");

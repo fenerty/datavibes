@@ -1,9 +1,48 @@
 import {node,field,select,modal,action,dismiss,textbox} from "./ui.js";
-import {markerNames,markers,validateValue,validName} from "./parameters.js";
+import {parameterKinds,markers,validateValue,validName} from "./parameters.js";
 import {insertText} from "./dom.js";
 
 const types=[["text","Text"],["number","Number"],["date","Date"]];
+const addTypes=[...types,["dateRange","Date range"]];
 const limit=32;
+
+// Infer a single range even if its endpoints are in different SQL cells.
+function kindsOf(sql) {
+  const names=new Map();
+  for (const {name,endpoint} of markers(sql)) {
+    names.set(name,!!endpoint || names.get(name)===true);
+    if (names.size>limit) break;
+  }
+  return names;
+}
+
+function definition(name,range,previous,removed) {
+  const type=previous?.find(p=>p.name===name)?.type ?? removed?.get(name);
+  return {name,type:range?"dateRange":!type || type==="dateRange"?"text":type};
+}
+
+export function dateRangeInputs(name) {
+  const controls=node("div",null,"date-range-inputs");
+  const date=which=>{
+    const input=node("input");
+    input.type="date";
+    input.autocomplete="off";
+    input.min="0001-01-01";
+    input.max="9999-12-31";
+    input.setAttribute("aria-label",which+" date for "+name);
+    return input;
+  };
+  const start=date("Start"),end=date("End");
+  controls.append(start,node("span","to"),end);
+  controls.addEventListener("input",()=>{
+    if (!controls.querySelector("[aria-invalid=true]")) return;
+    start.removeAttribute("aria-invalid");
+    end.removeAttribute("aria-invalid");
+    const error=controls.closest("dialog")?.querySelector("#error");
+    if (error) error.hidden=true;
+  },{capture:true});
+  return {start,end,controls};
+}
 
 // Draft and notebook objects only receive names and types. Current values
 // belong to a particular open document and never enter project snapshots.
@@ -19,24 +58,25 @@ export function parameterBar(root,changed) {
       fields.clear();
       return;
     }
-    const names=new Set();
+    const names=new Map();
     for (const item of document.cells || [document]) {
       if (item.type && item.type!=="sql") continue;
       const sql=item.source??item.sql;
       let entry=cache.get(item);
       if (entry?.sql!==sql) {
-        entry={sql,names:markerNames(sql)};
+        entry={sql,names:kindsOf(sql)};
         cache.set(item,entry);
       }
-      for (const key of entry.names) {
-        names.add(key);
+      for (const [key,range] of entry.names) {
+        names.set(key,range || names.get(key)===true);
         if (names.size>limit) break;
       }
       if (names.size>limit) break;
     }
-    const next=[...names].slice(0,limit).filter(validName);
+    const next=[...names.keys()].slice(0,limit).filter(validName);
     if (owner===document && document.parameters===definitions &&
-        fields.size===next.length && next.every((name,i)=>definitions[i].name===name)) return;
+        fields.size===next.length && next.every((name,i)=>definitions[i].name===name &&
+          (definitions[i].type==="dateRange")===names.get(name))) return;
 
     owner=document;
     if (!sessions.has(owner)) sessions.set(owner,new Map());
@@ -51,7 +91,7 @@ export function parameterBar(root,changed) {
       if (typesByName.size>limit) typesByName.delete(typesByName.keys().next().value);
     }
     removed.set(owner,typesByName);
-    const list=next.map(name=>previous?.find(p=>p.name===name) || {name,type:typesByName.get(name)??"text"});
+    const list=next.map(name=>definition(name,names.get(name),previous,typesByName));
     for (const [name,entry] of values)
       if (!list.some(p=>p.name===name && p.type===entry.type)) values.delete(name);
     definitions=owner.parameters=list.length?list:undefined;
@@ -60,17 +100,40 @@ export function parameterBar(root,changed) {
     root.hidden=!list.length;
     for (const {name,type} of list) {
       const group=node("div",null,"param-field");
-      const input=node("input");
-      const kind=select(types,type);
-      kind.setAttribute("aria-label","Type for "+name);
+      const range=type==="dateRange"?dateRangeInputs(name):null;
+      const input=range?.start || node("input");
+      const kind=range?null:select(types,type);
+      kind?.setAttribute("aria-label","Type for "+name);
+      const currentType=()=>kind?.value??type;
+      const id=(root.id || "historyParameters")+"-value-"+fields.size;
+      const read=()=>range?{min:input.value,max:range.end.value}:input.value;
+      const update=()=>{
+        if (!range) input.removeAttribute("aria-invalid");
+        values.set(name,{type:currentType(),value:read()});
+        changed(name,false);
+      };
+      const label=node("label",name);
+      label.title=":"+name;
+      label.htmlFor=input.id=id;
+      const row=node("div",null,"param-controls");
+      fields.set(name,{input,kind,read,range,currentType});
+      group.append(label,row);
+      root.append(group);
+      input.oninput=update;
+      if (range) {
+        group.classList.add("range-field");
+        label.append(node("span"," · Date range"));
+        label.title=":"+name+".min to :"+name+".max";
+        input.value=values.get(name)?.value.min??"";
+        range.end.value=values.get(name)?.value.max??"";
+        range.end.oninput=update;
+        row.append(range.controls);
+        continue;
+      }
       input.autocomplete="off";
       input.maxLength=16000;
       input.spellcheck=false;
       input.setAttribute("aria-label","Value for "+name);
-      const label=node("label",name);
-      label.title=":"+name;
-      label.htmlFor=input.id=(root.id || "historyParameters")+"-value-"+fields.size;
-      const row=node("div",null,"param-controls");
       const render=()=>{
         input.type=kind.value==="date"?"date":"text";
         input.inputMode=kind.value==="number"?"decimal":"text";
@@ -79,11 +142,6 @@ export function parameterBar(root,changed) {
         input.removeAttribute("aria-invalid");
       };
       render();
-      input.oninput=()=>{
-        input.removeAttribute("aria-invalid");
-        values.set(name,{type:kind.value,value:input.value});
-        changed(name,false);
-      };
       kind.onchange=()=>{
         values.delete(name);
         definitions=owner.parameters=definitions.map(p=>p.name===name?{name,type:kind.value}:p);
@@ -91,26 +149,25 @@ export function parameterBar(root,changed) {
         changed(name,true);
         input.focus();
       };
-      fields.set(name,{input,kind});
-      label.onclick=()=>input.focus();
       row.append(input,kind);
-      group.append(label,row);
-      root.append(group);
     }
   }
 
   function bind(sql,onInvalid=input=>input.focus()) {
-    const names=markerNames(sql);
+    const expected=new Map();
+    for (const [name,field] of fields) expected.set(name,field.range?"dateRange":"text");
+    const names=parameterKinds(sql,expected).map(p=>p.name);
     if (!names.length) return;
     if (names.length>limit || !names.every(name=>fields.has(name)))
       throw Error("Use up to 32 parameter names per document, each with at most 63 characters.");
     return names.map(name=>{
-      const {input,kind}=fields.get(name);
-      const type=kind.value,value=input.value;
+      const {input,currentType,read,range}=fields.get(name);
+      const type=currentType(),value=read();
       try {validateValue(type,value);}
       catch (error) {
-        input.setAttribute("aria-invalid","true");
-        onInvalid(input);
+        const invalid=range && input.value && input.validity.valid?range.end:input;
+        invalid.setAttribute("aria-invalid","true");
+        onInvalid(invalid);
         throw Error(":"+name+" · "+error.message);
       }
       return {name,type,value};
@@ -119,22 +176,35 @@ export function parameterBar(root,changed) {
 
   function insert(editor) {
     const start=editor.selectionStart,end=editor.selectionEnd;
-    const name=textbox("parameter"), type=select(types,"text");
+    const name=textbox("parameter"), type=select(addTypes,"text");
+    const help=node("p");
     modal("Add parameter",field("Name",name),field("Type",type),
-      node("p","Insert a named value at the cursor. Reuse the same name to apply one value in several places. Values stay in this tab."));
+      help);
+    type.onchange=()=>{
+      help.textContent=type.value==="dateRange"
+        ?"Place the cursor after BETWEEN to insert the .min and .max dates. For a full calendar day, cast timestamp columns to DATE."
+        :"Insert a named value at the cursor. Reuse the same name to apply one value in several places. Values stay in this tab.";
+    };
     action("Cancel",dismiss);
     const submit=action("Add parameter",()=>{
       const key=name.value.trim();
       if (!validName(key)) throw Error("Start with a letter or underscore. Use letters, digits and underscores only.");
       const existing=fields.has(key);
       if (!existing && fields.size>=limit) throw Error("Use up to 32 parameters per document.");
-      const sql=editor.value.slice(0,start)+":"+key+editor.value.slice(end);
-      if (sql.length>editor.maxLength || !markers(sql).some(m=>m.start===start && m.name===key))
+      const fragment=type.value==="dateRange"?":"+key+".min AND :"+key+".max":":"+key;
+      const left=editor.value.slice(0,start);
+      const prefix=type.value==="dateRange" && /\bBETWEEN$/i.test(left)?" ":"";
+      const right=start+prefix.length+fragment.length;
+      const sql=left+prefix+fragment+editor.value.slice(end);
+      const found=markers(sql).filter(m=>m.start>=start && m.start<right);
+      if (sql.length>editor.maxLength || found.length!==(type.value==="dateRange"?2:1) ||
+          found.some(m=>m.name!==key) || found.at(-1).end!==right)
         throw Error("Place the cursor where a value belongs, outside quotes and comments.");
       dismiss();
-      insertText(editor,start,end,":"+key);
+      insertText(editor,start,end,prefix+fragment);
       const item=fields.get(key);
       if (existing) editor.focus();
+      else if (item?.range) item.input.focus();
       else if (item) {
         item.kind.value=type.value;
         item.kind.onchange();
@@ -143,7 +213,8 @@ export function parameterBar(root,changed) {
     name.oninput=()=>{
       const existing=fields.get(name.value.trim());
       type.disabled=!!existing;
-      if (existing) type.value=existing.kind.value;
+      if (existing) type.value=existing.currentType();
+      type.onchange();
     };
     name.oninput();
     name.onkeydown=e=>{
@@ -165,15 +236,15 @@ export function parameterBar(root,changed) {
   // Compute a batch edit's prospective definitions without changing live
   // parameter controls or taking a copy of the entered values.
   function preview(document,cells) {
-    const names=new Set();
+    const names=new Map();
     for (const cell of cells) if (cell.type==="sql") {
-      for (const key of markerNames(cell.source)) {
-        names.add(key);
+      for (const [key,range] of kindsOf(cell.source)) {
+        names.set(key,range || names.get(key)===true);
         if (names.size>limit) throw Error("Use up to 32 parameters per notebook.");
       }
     }
-    const list=[...names].filter(validName).map(name=>document.parameters?.find(p=>p.name===name) ||
-      {name,type:removed.get(document)?.get(name)??"text"});
+    const list=[...names.keys()].filter(validName).map(name=>
+      definition(name,names.get(name),document.parameters,removed.get(document)));
     return list.length?list:undefined;
   }
   return {show,bind,insert,forget,preview};

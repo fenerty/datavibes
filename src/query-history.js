@@ -1,3 +1,4 @@
+import {parameterLabel} from "./parameters.js";
 import {$,action,button,dismiss,modal,node} from "./ui.js";
 import {parameterBar} from "./parameter-bar.js";
 
@@ -108,7 +109,7 @@ export function queryHistory({open,profile,editor}) {
     pair("Duration",duration(entry));
     pair("Rows returned",entry.more?"First "+entry.rows+" shown":count(entry));
     if (entry.types?.length) {
-      pair("Parameters",entry.types.map(p=>":"+p.name+" · "+p.type).join(", "))
+      pair("Parameters",entry.types.map(p=>":"+p.name+" · "+parameterLabel(p.type)).join(", "))
         .append(node("small","Values omitted from history."));
     }
     const repeats=entries.filter(e=>e.sql===entry.sql);

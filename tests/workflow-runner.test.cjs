@@ -171,6 +171,32 @@ test("explicit branches gate a dashboard while diagnostics continue, with typed 
   assert(!data.calls.some(c=>c.op==="statements"));
 });
 
+test("job date ranges bind the reviewed pair and require the same dates on repair",async()=>{
+  const {data,diagnostics}=await fixture();
+  const parameter={name:"period",type:"dateRange"};
+  const dates={min:"2025-02-01",max:"2025-02-28"};
+  const book=data.items[1].source;
+  book.cells[1].source="SELECT :period.min FROM bronze.rides";
+  book.parameters.push(parameter);
+  diagnostics.revision=(await workflowSources(data)).find(s=>s.kind==="notebook").revision;
+  const input={...parameter,value:{...dates,max:""}};
+  data.parameters.push(input);
+  await assert.rejects(data.run(),/period.*end date/);
+  assert.deepEqual(data.calls,[]);
+  input.value={...dates};
+  data.onTask=()=>{input.value.max="2025-03-01";};
+  const failed=await data.run();
+  assert.deepEqual(data.calls.find(c=>c.sql===book.cells[1].source).parameters,[{...parameter,value:dates}]);
+  assert.doesNotMatch(JSON.stringify(failed),/2025-/);
+  data.onTask=undefined;
+  await assert.rejects(data.run(failed.baseline),/parameters or views changed/);
+  input.value={...dates,min:"2025-02-02"};
+  await assert.rejects(data.run(failed.baseline),/parameters or views changed/);
+  input.value={max:dates.max,min:dates.min};
+  data.failed=0;
+  assert.equal((await data.run(failed.baseline)).ok,true);
+});
+
 test("reject stale pins and ineligible repairs before the first SQL request",async()=>{
   const {data,query,gate,scan,audit}=await fixture();
   const {baseline}=await data.run();
@@ -355,12 +381,16 @@ test("the real offline worker handles saved batches, notebook reads and monthly 
     assert.deepEqual(run.byKind("check").reads,["gold.daily"]);
     assert.equal(data.calls.some(msg=>msg.sql?.includes("Draft only")),false);
     const source=data.items[0].source;
-    source.original="SELECT :month FROM rides; SELECT :limit FROM gold.daily";
+    source.original="SELECT :month, :period.min FROM rides; SELECT :limit, :period.max FROM gold.daily";
+    const range={name:"period",type:"dateRange"};
+    source.originalParameters.push(range);
+    data.parameters.push({...range,value:{min:"2026-10-01",max:"2026-10-31"}});
     source.originalQuerySchema="bronze";
     source.querySchema="silver";
     query.revision=(await workflowSources(data)).find(s=>s.kind==="query").revision;
     const scoped=await data.run();
     assert.equal(scoped.ok,true,JSON.stringify(scoped.row.tasks));
+    assert.doesNotMatch(JSON.stringify(scoped.row),/2026-10-/);
     assert.deepEqual(scoped.byKind("query").reads,["bronze.rides","gold.daily"]);
     assert.deepEqual(data.calls.filter(m=>m.querySchema).map(m=>[m.op,m.querySchema]),
       [["statements","bronze"],["run","bronze"],["run","bronze"]]);
