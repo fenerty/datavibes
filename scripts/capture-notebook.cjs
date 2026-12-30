@@ -2,7 +2,7 @@
 const assert=require("node:assert/strict");
 
 async function captureNotebook({page,shot,open}) {
-  await page.setViewportSize({width:1460,height:1160});
+  await page.setViewportSize({width:1460,height:1310});
   await open();
   await page.click("#newMenu");
   await page.click("#newNotebook");
@@ -36,6 +36,9 @@ async function captureNotebook({page,shot,open}) {
   await page.locator("#nbBody").evaluate(body=>body.scrollTop=0);
   await page.evaluate(()=>scrollTo(0,0));
   assert.deepEqual(await sql.locator("td").allTextContents(),["104","78","91"]);
+  const lastValue=await sql.last().locator("td").boundingBox();
+  const visible=await page.locator("#nbBody").boundingBox();
+  assert.ok(lastValue.y+lastValue.height<=visible.y+visible.height,"Show all three ride totals");
   await shot("notebook");
 
   // Preview the change across the three active SQL cells. Keep the
@@ -79,9 +82,19 @@ async function captureNotebook({page,shot,open}) {
   await selected.locator("td").filter({hasText:"91"}).waitFor();
   await page.click("#addSql");
   const last=sql.last();
-  await last.locator("textarea").fill("SELECT ride_id, dv_value::INTEGER AS miles\nFROM silver.rides\nWHERE dv_status = 'accepted'\nORDER BY ride_id");
+  await last.locator("textarea").fill("SELECT ride_id, dv_value::INTEGER AS miles,\n       SUM(dv_value) OVER (ORDER BY ride_id)::INTEGER AS running_miles\nFROM silver.rides\nWHERE dv_status = 'accepted'\nORDER BY ride_id");
   await last.locator("textarea").press("Control+Enter");
-  await last.getByRole("button",{name:"Bar",exact:true}).click();
+  async function chart(name,kind,measure){
+    await last.getByRole("button",{name:"Add visualization"}).click();
+    await dialog.getByLabel("Visualization name").fill(name);
+    await dialog.getByLabel("Visualization type").selectOption(kind);
+    await dialog.getByLabel("Chart measure").selectOption({label:measure});
+    await command("Add");
+  }
+  await chart("Distance","Bar","miles");
+  await chart("Running total","Line","running_miles");
+  await last.locator(".previewLine").waitFor();
+  await last.getByRole("tab",{name:"Running total"}).press("ArrowLeft");
   await last.locator(".bars b").nth(4).waitFor();
   assert.equal((await last.locator(".bars b").allTextContents()).reduce((n,v)=>n+Number(v),0),91);
   await page.locator("#nbBody").evaluate(body=>body.scrollTop=body.scrollHeight);
