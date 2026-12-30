@@ -242,6 +242,12 @@ For a standalone CSV, examine at most the first 64 KiB for the header delimiter.
 
 Use the same blank-key test in new Prepare steps, folder checks and Catalog expectations. Retain older generated SQL on reopen only when the earlier generator reproduces the saved step exactly. An existing annotation keeps its task position on edit so a change to its rule can be repaired without manufacturing a change to the dependency graph.
 
+### Dashboard choice dependencies
+
+Use the applied selections to plan one distinct-value query per field binding. For a candidate binding, omit its own selection and any fixed widget predicate. Match other controls by physical field, mapped source and overlapping non-text widget scope. Combine restrictions on one widget with AND and distinct target scopes with OR. An unrestricted target admits all rows on its source. Combine mapped sources by exact label, including SQL NULL. The worker and menu retain their existing bounds. The choice list is an aid to exploration, never a policy or evidence that a value was deleted.
+
+Apply mode keeps suggestions on the last committed filters while edits are pending. Preserve unavailable selections until the viewer removes or replaces them. Never substitute another value, change a saved default, or use truncated suggestions to validate a public snapshot. No dependency graph or result cache is persisted.
+
 ## Local dashboards
 
 ### Session-local Gold tables

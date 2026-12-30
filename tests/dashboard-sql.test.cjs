@@ -108,6 +108,26 @@ test("filters match exact displayed text and distinguish NULL, literal NULL, and
   assert.deepEqual(rows(optionsSQL(sales, item)), [[""],["NULL"],["O'Brien; blue"],[null]]);
 });
 
+test("choices union matching scopes in one query and exclude the picker on every binding",()=>{
+  const {choiceScopes,activeFilters}=require("../src/dashboard-layout.js");
+  const source="gold.sales",other="gold.orders";
+  const picker={source:other,column:"id",mappings:[{source,column:"label"}]};
+  const name={source,column:'item "name"',targets:[0,2]},value={source,column:"value",targets:[1]};
+  const board={widgets:[{source},{source},{source},{source:other}],filters:[picker,name,value]};
+  const active=activeFilters(board,[{...picker,value:"20"},{...name,value:["O'Brien; blue",null]},{...value,value:"1.00"}]);
+  const scope=()=>choiceScopes(board,picker,picker.mappings[0],active);
+  assert.deepEqual(choiceScopes(board,picker,picker,active),[]);
+  assert.equal(scope().length,2);
+  const sql=optionsSQL(sales,"label",true,scope());
+  assert.deepEqual(rows(sql),[[null],["2"],["10"]]);
+  assert.equal(sql.match(/FROM/g).length,1);
+  picker.targets=[0,3];
+  assert.deepEqual(rows(optionsSQL(sales,"label",true,scope())),[["2"],["10"]]);
+  board.widgets.push({source});
+  delete picker.targets;
+  assert.deepEqual(scope(),[]); // An unfiltered target admits the full domain.
+});
+
 test("fixed filters intersect shared choices before grouping and include the last calendar day",()=>{
   const column='item "name"';
   const fixed={...chart,fixedFilter:{column,value:["O'Brien; blue",null]}};

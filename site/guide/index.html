@@ -1087,6 +1087,20 @@ FROM gold.accepted</code></pre>
             <p>When a shared filter includes this widget, a row must satisfy both filters. Reset keeps the widget filter. Its field and values are private project settings. The HTML report marks filtered results and includes the public titles and values you approve. Check what those reveal.</p>
             <p>To restore the original comparison, reset the shared controls. Edit Reference trips, select <strong>Borough · Manhattan</strong> and choose <strong>Remove filter</strong>. Rename it All trips and choose <strong>Done</strong>. Expect 3,737 again.</p>
           </div>
+          <div class="step" id="filter-choices">
+            <h3>Find a day by its trip count</h3>
+            <p>Start at 726 in <a href="#dashboard-data">Borough trips</a> with the two saved filters applied immediately. The <strong>trips</strong> field holds one day’s count for one borough.</p>
+            <ol>
+              <li>Choose <strong>Edit → Add filter</strong>. Leave <strong>gold.trips</strong> and <strong>Single value</strong> selected. Choose <strong>trips</strong> as the field. Uncheck <strong>All trips</strong>, then choose <strong>Add filter → Done</strong>.</li>
+              <li>Open the new control. Its five suggestions come from Brooklyn and Queens on March 2–4. Choose <strong>104</strong> for Queens on March 2. Reopen the list. All five choices are still available because a control never narrows its own list.</li>
+              <li>Change the start date to <strong>March 3</strong> and choose <strong>Apply</strong>. The day with 104 trips is outside the selected dates.</li>
+            </ol>
+            <figure>
+              <a href="images/report-choices.png" target="_blank" rel="noopener"><img src="images/report-choices.png" width="1360" height="960" loading="lazy" alt="Trips retains 104 with a warning. Selected trips has no matching rows, rainfall still shows 34 and All trips shows 3,737."></a>
+              <figcaption>Choose All in the Trips control to include the three matching counts of 115, 172 and 181. Selected trips returns to 468.</figcaption>
+            </figure>
+            <p>Lists follow other applied controls. A choice stays available if it works on any linked dataset and targeted visualization. Pending changes wait for <strong>Apply</strong>. A value outside the first 200 suggestions can still match. Use <strong>Enter exact value…</strong> for a known value.</p>
+          </div>
           <div class="step" id="pending-edits">
             <h3>Check for edits that stay in this tab</h3>
             <p>On your next dataset, or in a separate copy of the <a href="#dashboard-data">Borough trips example</a>, pause after <strong>Run preview</strong> and choose <strong>Save</strong> before creating the dataset. <strong>Only in this tab</strong> lists pending edits, including drafts on other dashboards. Choose <strong>Return to dataset</strong> and then <strong>Create dataset</strong>. When changing an existing dataset, choose <strong>Apply changes</strong>.</p>

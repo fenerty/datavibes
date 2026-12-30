@@ -25,7 +25,7 @@ module.exports = {
   workspace: ["workspace", "prepare", "gold", "dashboard", "edit", "export", "project"],
   cycling: ["cycling-snapshot"],
   reports: ["report-pages","report-clone","report-scope","report-filtered","report-gold","report-refresh"],
-  datasets: ["report-dataset","pending-edits","report-fields","report-mapped","report-pending","widget-filter"],
+  datasets: ["report-dataset","pending-edits","report-fields","report-mapped","report-pending","widget-filter","report-choices"],
   visuals: ["report-visuals"],
   protection: ["saving-settings", "recovery-review"],
   folder: ["import", "folder", "refresh", "reopen"],

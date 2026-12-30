@@ -29,7 +29,7 @@ function asLabel(column, type) {
   return value + "::VARCHAR";
 }
 
-function where(columns, filters, fixedFilter) {
+function predicate(columns, filters, fixedFilter) {
   if (!Array.isArray(filters)) throw Error("Check the dashboard filters.");
   // A viewer selection can narrow a saved widget, never replace its scope.
   if (fixedFilter !== undefined) filters = [fixedFilter, ...filters];
@@ -51,7 +51,7 @@ function where(columns, filters, fixedFilter) {
     if (typeof value !== "string" || value.includes("\0")) throw Error("Choose a valid filter value.");
     return asLabel(column, columns.get(filter.column)) + " = '" + value.replaceAll("'", "''") + "'";
   });
-  return "\nWHERE " + tests.join("\n  AND ");
+  return tests.join("\n  AND ");
 }
 
 function checked(sql) {
@@ -61,11 +61,13 @@ function checked(sql) {
 
 // Compare and sort native values. Convert labels to text only for display
 // and the exact-match filters, retaining a separate option for SQL NULL.
-export function optionsSQL(table, column, includeMissingFirst=false) {
+export function optionsSQL(table, column, includeMissingFirst=false, scopes=[]) {
   const {columns,from} = dashboardSource(table);
   const group = field(columns, column);
+  const tests=scopes.map(scope=>predicate(columns,scope));
+  const filter=tests.length?"\nWHERE ("+tests.join(")\n  OR (")+")":"";
   return checked(`SELECT ${asLabel(group, columns.get(column))} AS label
-FROM ${from} AS g
+FROM ${from} AS g${filter}
 GROUP BY ${group}
 ORDER BY ${group} ASC NULLS ${includeMissingFirst?"FIRST":"LAST"}`);
 }
@@ -81,7 +83,8 @@ export function dashboardSQL(table, widget, filters = []) {
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw Error("Show between 1 and 100 items.");
   const dimension = group === null ? null : field(columns, group);
   const metric = measure === null ? null : field(columns, measure);
-  const filtered = where(columns, filters, widget.fixedFilter);
+  const condition = predicate(columns, filters, widget.fixedFilter);
+  const filtered = condition ? "\nWHERE " + condition : "";
   const source = "\nFROM " + from + " AS g" + filtered;
   if (kind === "scatter") {
     if (group === measure || !numeric(columns.get(group)) || !numeric(columns.get(measure)))

@@ -98,6 +98,8 @@ Separate dataset authoring from layout on Data and Canvas. Let a beginner select
 
 Let an author fix a comparison on one visualization while keeping its dataset reusable. Show the restriction in the canvas and inspector. Intersect it with in-scope controls before aggregation. Keep it when clearing the viewer’s selections. The public report identifies filtered results without copying private filter definitions.
 
+Narrow suggestions with the other applied filters. Leave each control’s own alternatives available. Keep choices that still apply to any of the control’s targets. Preserve an unmatched selection with a warning. Distinguish a full list with no match from a capped set of suggestions.
+
 Let a date range or a set of exact values apply to different fields in different datasets. Show affected charts and fixed comparisons. Allow clearing one selection or all of them. Only keep defaults the author explicitly saves. Keep reviewed HTML exports independent of later interactive changes.
 
 Use page tabs within a dashboard to separate a summary from its details. Keep the current selection when switching pages. Let authors choose which visualizations respond across pages and keep fixed comparisons visible. Explain the effect of each filter on the visualization and in its SQL. Support the same design through the CLI.
