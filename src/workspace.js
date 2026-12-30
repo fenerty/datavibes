@@ -40,6 +40,7 @@ export function projectName(name) {
 }
 
 export const maxNotebookCells=100;
+export const maxCellCharts=6;
 export const maxNotebooks=12;
 export const maxFolders=100;
 export const maxDrafts=1024;
@@ -82,9 +83,28 @@ export function hasParameters(w) {
     w.notebook?.parameters || w.organizer?.notebooks.some(b=>b.parameters)));
 }
 
-function readViz(source,target) {
-  if (source.viz!==undefined) {
-    const viz=record(source.viz);
+function readCellCharts(viz) {
+  requireValue(Object.keys(record(viz)).every(key=>["items","active"].includes(key)));
+  const names=new Set(["table"]);
+  const items=Array.from(list(viz.items,maxCellCharts,1),item=>{
+    requireValue(Object.keys(record(item)).every(key=>["name","kind","dimension","field"].includes(key)));
+    const name=text(item.name).trim(), key=nameKey(name);
+    requireValue(name && name.length<=64 && !/[\x00-\x1f\x7f-\x9f]/.test(item.name) && !names.has(key));
+    names.add(key);
+    const dimension=text(item.dimension),field=text(item.field);
+    requireValue(dimension.trim() && field.trim() && dimension!==field);
+    return {name,kind:choice(item.kind,["Bar","Line"]),dimension,field};
+  });
+  return {items,active:viz.active===null?null:position(viz.active,items.length)};
+}
+
+function readViz({viz},target) {
+  if (viz?.items!==undefined || viz?.active!==undefined) {
+    requireValue(target.type==="sql");
+    target.viz=readCellCharts(viz);
+  } else if (viz!==undefined && (target.type===undefined || target.type==="sql")) {
+    // Earlier projects stored one chart on a query or SQL cell.
+    record(viz);
     target.viz={kind:choice(viz.kind,["Line","Bar"]),field:text(viz.field)};
     if (viz.table!==undefined && flag(viz.table)) target.viz.table=true;
   }
@@ -104,12 +124,16 @@ export function hasPython(w) {
   return !!w && [w.notebook,...(w.organizer?.notebooks || [])].some(b=>b?.cells.some(c=>c.type==="python"));
 }
 
+export function hasCellCharts(w) {
+  return !!w && [w.notebook,...(w.organizer?.notebooks || [])].some(b=>b?.cells.some(c=>c.viz?.items));
+}
+
 export function readNotebook(value) {
   const book=record(value);
   const cells=list(book.cells,maxNotebookCells,1).map(cell=>{
     record(cell);
     const next={type:choice(cell.type,["sql","text","python"]),source:text(cell.source)};
-    return next.type==="sql"?readViz(cell,next):next;
+    return readViz(cell,next);
   });
   const notebook={name:notebookName(book.name),cells,active:position(book.active,cells.length)};
   readParameters(book,notebook);

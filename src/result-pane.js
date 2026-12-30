@@ -1,3 +1,4 @@
+import {notebookCharts} from "./notebook-charts.js";
 import {grid,chart,button,node,measures,select,download} from "./ui.js";
 import {delimited,compareValues,summarize} from "./result-values.js";
 import {previewFilters} from "./result-filters.js";
@@ -47,12 +48,13 @@ export function resultPane(data,owner,changed,options={}) {
     (owner.folder===undefined || owner.sql===owner.original && owner.querySchema===owner.originalQuerySchema);
   const unique=i=>fields.indexOf(fields[i])===fields.lastIndexOf(fields[i]);
   const saved=editable()?owner.viz:null;
+  const tabs=options.saveChart?notebookCharts({fields,series,unique,saved,body,editable,commit:options.saveChart,render}):null;
   const restored=series.find(i=>saved?.field===fields[i] && unique(i));
   let sort=-1,dir=1,shown=rows,anchor,end;
   let measure=restored??series[0];
   let mode=restored!==undefined && !saved.table?saved.kind:"Table";
   const modes=series.length?["Table","Bar","Line"]:["Table"];
-  const choices=modes.map(label=>button(label,()=>{
+  const choices=tabs?[]:modes.map(label=>button(label,()=>{
     if (mode===label) return;
     mode=label;save();render();
   }));
@@ -125,6 +127,7 @@ export function resultPane(data,owner,changed,options={}) {
     tools.append(downloads);
   } else tools.append(csv);
   tools.append(metrics);
+  if (tabs) box.append(tabs.bar);
   box.append(tools,filters.bar,notice,body,footer);
   function resetStatus(){
     revision++;
@@ -155,7 +158,9 @@ export function resultPane(data,owner,changed,options={}) {
     const term=search.value.toLowerCase();
     shown=rows.filter(row=>filters.matches(row) && (!term || row.some((x,i)=>(!columns.value || Number(columns.value)===i) && String(x??"NULL").toLowerCase().includes(term))));
     if (sort>=0) shown.sort((a,b)=>dir*compareValues(a[sort],b[sort],types[sort]));
-    const chartDef=editable()?owner.viz:null;
+    const tab=tabs?.selected();
+    if (tab) ({mode,measure}=tab);
+    const chartDef=!tab && editable()?owner.viz:null;
     const available=chartDef && series.some(i=>fields[i]===chartDef.field && unique(i));
     choices.forEach(choice=>{
       choice.setAttribute("aria-pressed",String(choice.textContent===mode));
@@ -168,7 +173,9 @@ export function resultPane(data,owner,changed,options={}) {
       }
     });
     notice.replaceChildren();
-    if(mode==="Table" && chartDef && !available)
+    if (tab?.missing)
+      notice.append(node("span","Showing the table. This chart needs “"+tab.missing.dimension+"” first and a unique numeric “"+tab.missing.field+"” column with values."));
+    else if(mode==="Table" && chartDef && !available)
       notice.append(node("span","Showing the table. The saved measure “"+chartDef.field+"” needs a unique numeric column with values."),remove);
     else if(editable() && mode!=="Table" && !unique(measure))
       notice.append(node("span","Temporary chart. Give the measure a unique column name to save it."));
@@ -199,7 +206,8 @@ export function resultPane(data,owner,changed,options={}) {
       const label=node("label","Plot by "+fields[0]+" ","measure");
       label.append(pick);
       const controls=node("div",null,"chartControls");
-      controls.append(label);
+      if (tab) controls.append(node("small",fields[measure]+" by "+fields[0]));
+      else controls.append(label);
       if(options.addChart && !options.pipeline)
         controls.append(button("Add to dashboard",()=>options.addChart(mode,fields[measure])));
       if(chartDef && available) controls.append(remove);

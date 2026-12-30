@@ -2,6 +2,7 @@ const test=require("node:test");
 const assert=require("node:assert/strict");
 const {examples,parseRecipe,projectDocument}=require("../src/project.js");
 const {readWorkspace}=require("../src/workspace.js");
+const {writeNotebookSource}=require("../src/notebook-source.js");
 
 const empty={sources:[],views:[]};
 const notebook={name:"Mileage",active:1,cells:[
@@ -89,6 +90,72 @@ test("version 16 preserves Python source in active or filed notebooks without ru
   const previous=projectDocument(empty,[],workspace);
   assert.equal(previous.spec.version,9);
   assert.throws(()=>parseRecipe(JSON.stringify({...previous.spec,version:16})),/Python/);
+});
+
+const chart={name:"By day",kind:"Bar",dimension:"Ride day",field:"Miles"};
+
+test("version 28 keeps named charts in active and filed notebooks, including unfinished SQL",()=>{
+  const demo=examples(),catalog=demo.sources.map(({name})=>({name,layer:"bronze",columns:[["miles","VARCHAR"]]}));
+  for (const project of [empty,{...empty,schemas:["default"]},demo]) {
+    const w=structuredClone(workspace);
+    const tables=project.demo?catalog:[];
+    if (project.demo) w.selected="gold.weekly_miles";
+    const viz={active:project.demo?null:1,items:[chart,{...chart,name:"Trend",kind:"Line"}]};
+    const book=structuredClone({...notebook,name:"Charts"});
+    const cell=book.cells[1];
+    Object.assign(cell,{viz,rows:["PRIVATE"],status:"done"});
+    if (project.demo) w.organizer={current:0,folders:[],notebooks:[book]};
+    else w.notebook=book;
+    const {spec,json}=projectDocument(project,tables,w);
+    assert.equal(spec.version,28);
+    assert.deepEqual(spec.schemas,project.schemas??["bronze","silver","gold"]);
+    assert.ok(spec.inputs.every(t=>t.layer==="bronze"));
+    assert.deepEqual(parseRecipe(json),spec);
+    const saved=project.demo?spec.workspace.organizer.notebooks[0]:spec.workspace.notebook;
+    assert.deepEqual(saved.cells[1].viz,viz);
+    assert.doesNotMatch(json,/PRIVATE/);
+    assert.doesNotMatch(writeNotebookSource(saved),/By day|Trend|viz/);
+    assert.doesNotMatch(projectDocument(project,tables).json,/notebook|viz/);
+    assert.throws(()=>parseRecipe(JSON.stringify({...spec,version:27})),/version 28/);
+    assert.throws(()=>parseRecipe(JSON.stringify({...spec,workspace:undefined})),/Version 28/);
+    cell.viz={kind:"Bar",field:"Miles",table:true};
+    const previous=projectDocument(project,tables,w);
+    assert.equal(previous.spec.version,project.schemas?27:15);
+    assert.deepEqual(parseRecipe(previous.json),previous.spec);
+    assert.throws(()=>parseRecipe(JSON.stringify({...spec,workspace:previous.spec.workspace})),/version 28/);
+  }
+});
+
+test("only SQL cells accept one to six named charts with unambiguous names and a valid active tab",()=>{
+  const w=structuredClone(workspace),cell=w.notebook.cells[1];
+  const items=Array.from({length:6},(_,i)=>({...chart,name:"  Trip "+i+"  "}));
+  cell.viz={items,active:5};
+  const {spec}=projectDocument(empty,[],w);
+  assert.equal(spec.workspace.notebook.cells[1].viz.items[5].name,"Trip 5");
+  const check=()=>parseRecipe(JSON.stringify({...spec,workspace:w}));
+  const valid={items:[chart],active:0};
+  cell.viz=valid;
+  assert.deepEqual(check().workspace.notebook.cells[1].viz,valid);
+  for(const viz of [
+    {items:[]},{items:[],active:null},{items},{items:null,active:0},{items:[...items,chart],active:null},
+    {...valid,table:true},{...valid,kind:"Bar",field:"x"},{...valid,rows:[]},
+    ...[1,-1,0.5,"0",false].map(active=>({...valid,active})),
+    {items:[chart,{...chart,name:"  BY DAY "}],active:1},
+    ...[{name:"Table "},{name:" "},{name:"a\nb"},{name:"a".repeat(65)},{kind:"Pie"},{field:"Ride day"},
+      {dimension:null},{dimension:" "},{field:""},{field:"x\0y"},{field:"x".repeat(16001)},{sql:"SELECT 1"}]
+      .map(change=>({items:[{...chart,...change}],active:null}))
+  ]){
+    cell.viz=viz;
+    assert.throws(check,/workspace/);
+  }
+  cell.viz=valid;
+  for (const type of ["text","python"]) {
+    cell.type=type;
+    assert.throws(check,/workspace/);
+  }
+  cell.type="sql";
+  w.drafts[0].viz=valid;
+  assert.throws(check,/workspace/);
 });
 
 test("reject invalid notebooks, selections and oversized sources before replacing a workspace",()=>{
