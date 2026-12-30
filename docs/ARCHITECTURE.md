@@ -392,6 +392,10 @@ The Ctrl/⌘+K dialog starts in the existing workspace and catalog scope. Code &
 
 Compute matches on demand in memory. Keep no index, search history or persistent preference. Exclude unnamed query drafts, working-only SQL, history, parameter values, files, result rows and outputs. Code itself may contain sensitive literals. Render fragments strictly as text, limit the visible list and tell users when to narrow their search.
 
+## Running selected cells
+
+Keep the explicit selection in memory by cell identity, outside the project and its history. The active cell still drives focus. Select nonadjacent headers or extend a range from command mode. Run selected freezes the chosen cells in document order and uses the existing batch runner. Bind parameters and review any Python cells in that subset before running anything. Skip notes and empty cells. Stop on the first error or interruption. Retrying a selection must never widen the set to intervening or subsequent cells. Changing notebooks or the cell structure clears the selection.
+
 ## Review notebook replacements
 
 Find searches the active notebook’s SQL, Python and note sources using the workspace matcher. Render at most 200 hits with line and cell context. Require a narrower search before bulk changes if there are more. Treat the replacement as literal text. Review individual occurrences or exclude whole cells. A preview is ephemeral and tied to exact cell identities, languages and source snapshots.

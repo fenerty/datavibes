@@ -1,3 +1,4 @@
+import {notebookSelection} from "./notebook-selection.js";
 import {findDialog} from "./notebook-find.js";
 import {formatInput,formatShortcut} from "./format-action.js";
 import { $, node, button, select, paint, modal, disclosure, picker, field, dialogSignal, action, dismiss, download } from "./ui.js";
@@ -108,6 +109,8 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
   const view=cell=>views.get(cell);
   const mac=/Mac|iPhone|iPad/.test(navigator.platform);
   const mod=mac?"⌘":"Ctrl";
+  const picks=notebookSelection({book:()=>book,view,focus,running:()=>running,mod,
+    execute:items=>run(items,{subset:true})});
   const setStatus=(ui,text,state="")=>{
     ui.status.textContent=text;
     ui.root.dataset.state=state;
@@ -173,6 +176,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
 
   function refresh() {
     inputs.show(book);
+    picks.update();
     $("nbParameters").inert=running;
     const full=book.cells.length>=maxNotebookCells;
     $("addSql").disabled=$("addText").disabled=running || full;
@@ -184,6 +188,8 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
     book.cells.forEach((cell,i)=>{
       const ui=view(cell);
       ui.ordinal.textContent=i+1;
+      ui.ordinal.disabled=running;
+      ui.ordinal.setAttribute("aria-label","Select cell "+(i+1));
       if (!ui.output.hidden) ui.output.firstChild.setAttribute("aria-label","Cell "+(i+1)+" results");
       ui.root.setAttribute("aria-label","Cell "+(i+1));
       ui.input.setAttribute("aria-label",languageName(cell)+" cell "+(i+1));
@@ -207,6 +213,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
       return;
     }
     feedback.replaceChildren();
+    picks.clear();
     const before=book.cells[at];
     book.cells.splice(at,0,cell);
     cells.insertBefore(createCell(cell),before?view(before).root:null);
@@ -220,6 +227,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
     const to=index(cell)+step;
     if (running || !book.cells[to]) return;
     feedback.replaceChildren();
+    picks.clear();
     const other=book.cells[to];
     book.cells[to-step]=other;
     book.cells[to]=cell;
@@ -232,6 +240,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
   }
 
   function remove(cell) {
+    picks.clear();
     python.edited(cell);
     const at=index(cell);
     results.clear(view(cell));
@@ -292,15 +301,15 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
     return run([cell],{portion:{source,start,line,label,selected}});
   }
 
-  async function run(selected,{advance=false,forceInsert=false,capture=false,portion}={}) {
+  async function run(selected,{advance=false,forceInsert=false,capture=false,portion,subset=false}={}) {
     if (running) return;
     invalidateUndo();
     const queue=selected.filter(cell=>cell.type!=="text" && cell.source.trim());
-    if (!queue.length && selected.length!==1) {
+    if (!queue.length && (subset || selected.length!==1)) {
       feedback.textContent="No code to run in this range.";
       return;
     }
-    const single=selected!==book.cells && selected.length===1;
+    const single=!subset && selected!==book.cells && selected.length===1;
     const origin=book;
     let cell=queue[0],failure;
     if (cell) {
@@ -404,12 +413,17 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
         body.scrollTop+=rect.top-body.getBoundingClientRect().top-Math.max(0,(body.clientHeight-rect.height)/2);
       };
       feedback.replaceChildren(button("Cell "+(index(cell)+1)+(failure.message==="Stopped."?" stopped":" failed"),reveal));
-      if (!portion) feedback.append(button("Run from here",()=>run(book.cells.slice(index(cell)))));
+      if (!portion) {
+        const retry=subset?button("Retry selected",()=>run(queue.slice(queue.indexOf(cell)),{subset:true})):
+          button("Run from here",()=>run(book.cells.slice(index(cell))));
+        retry.dataset.retry="";
+        feedback.append(retry);
+      }
       reveal();
       return;
     }
     if (!single && selected!==book.cells && document.activeElement===document.body && selected.length)
-      focus(selected[0],selected[0].type==="text");
+      focus(subset?queue[0]:selected[0],subset || selected[0].type==="text");
     if (single) {
       if (!advance) return focus(selected[0]);
       const at=index(selected[0])+1;
@@ -430,6 +444,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
     if (key==="enter" && (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) {
       e.preventDefault();
       if ((e.ctrlKey || e.metaKey) && e.shiftKey) return runText(cell);
+      if (command && picks.any() && (e.ctrlKey || e.metaKey) && !e.altKey) return picks.start();
       return run([cell],{advance:e.shiftKey || e.altKey,forceInsert:e.altKey});
     }
     if (!command && cell.type==="python" && key==="enter") {
@@ -442,11 +457,15 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
       }
       return;
     }
-    if (key==="escape") focus(cell,true);
+    if (command && key==="escape" && picks.any()) picks.clear();
+    else if (key==="escape") focus(cell,true);
+    else if (command && key===" " && !e.repeat) picks.toggle(cell);
+    else if (command && key==="h" && !e.altKey && !e.ctrlKey && !e.metaKey) $("nbHelp").click();
     else if (command && key==="enter") focus(cell);
     else if ((command || e.altKey) && ["arrowup","arrowdown"].includes(key)) {
       const step=key==="arrowup"?-1:1;
-      if (e.shiftKey) move(cell,step);
+      if (e.shiftKey && e.altKey) move(cell,step);
+      else if (e.shiftKey && command && book.cells[at+step]) picks.extend(book.cells[at+step]);
       else if (book.cells[at+step]) focus(book.cells[at+step],command);
     } else if (!e.ctrlKey && !e.metaKey && !e.altKey && command && ["a","b"].includes(key)) {
       insert(at+(key==="b"?1:0));
@@ -456,7 +475,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
 
   function createCell(cell) {
     const root=node("section",null,"nb-cell"), strip=node("div",null,"nb-strip");
-    const ordinal=node("span",null,"nb-number"), status=node("span",null,"nb-status");
+    const ordinal=button("",null,"nb-number"), status=node("span",null,"nb-status");
     const kind=select([["sql","SQL"],["python","Python"],["text","Text"]],cell.type);
     kind.setAttribute("aria-label","Cell type");
     const play=button("▶",()=>run([cell]),"nb-run");
@@ -575,7 +594,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
     };
     root.addEventListener("focusin",()=>selectCell(cell));
     root.onkeydown=e=>shortcut(e,cell);
-    strip.onclick=e=>{if (e.target===strip || e.target===ordinal) focus(cell,true);};
+    picks.bind(cell,{root,ordinal,strip});
     input.oninput=()=>{
       // A native history event in another control can reach a cell without
       // changing its text. Keep the reviewed edit undoable in that case.
@@ -628,6 +647,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
     resumeVisible();
   }
   function restore(savedBook) {
+    picks.clear();
     invalidateUndo();
     python.reset();
     remember();
@@ -801,8 +821,11 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
       ["Ctrl + Space","Complete SQL from the catalog"],[":name","Use a parameter across SQL cells"],
       [mod+" + Shift + F","Format SQL or a selection"],
       [mod+" + Shift + Enter","Run selected SQL or the current line"],
-      [mod+" + Enter","Run the current cell"],["Shift + Enter","Run and advance"],["Alt + Enter","Run and insert below"],
-      ["Esc / Enter","Select or edit a cell"],["Alt + ↑ / ↓","Go to the previous or next cell"],
+      [mod+" + Enter","Run the selection in command mode or the current cell in the editor"],
+      [mod+" + click","Add or remove cells outside the editor"],
+      ["Esc then Space","Toggle a cell with the keyboard"],["Shift + ↑ / ↓","Extend the selection in command mode"],
+      ["Esc then H","Show these shortcuts"],["Esc","Leave editing or clear the selection"],["Shift + Enter","Run and advance"],["Alt + Enter","Run and insert below"],
+      ["Enter","Edit the focused cell"],["Alt + ↑ / ↓","Go to the previous or next cell"],
       ["Alt + Shift + ↑ / ↓","Move the cell"],["Esc then A / B","Insert above or below"],[mod+" + S","Save the project"]
     ]) shortcuts.append(node("dt",keys),node("dd",description));
     modal("Notebook shortcuts",shortcuts,node("p","Use one SELECT or WITH query per SQL cell. Run all skips notes and empty cells. It stops on the first error."),

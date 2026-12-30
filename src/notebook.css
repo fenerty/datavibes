@@ -51,7 +51,23 @@
 .nb-cell:focus-visible {outline:2px solid var(--focus);outline-offset:2px}
 .nb-strip {padding:5px 7px;gap:5px;border-radius:7px 7px 0 0;position:relative}
 .nb-strip select {margin-left:auto;color:var(--ink);font-size:12px;font-weight:500}
-.nb-number {position:absolute;left:50%;transform:translateX(-50%);color:var(--quiet);font:12px var(--mono)}
+.nb-number {position:absolute;left:50%;transform:translateX(-50%);color:var(--quiet);font:12px var(--mono);
+ min-width:28px;height:28px;padding:0 6px;border:1px solid transparent;background:none;border-radius:5px}
+.nb-number:hover {color:var(--blue);background:var(--wash);border-color:var(--rule)}
+.nb-cell.picked {box-shadow:inset 3px 0 var(--blue);border-color:var(--blue)}
+.nb-cell.picked .nb-strip {background:var(--wash);margin-left:3px}
+.nb-number[aria-pressed=true] {background:var(--action);color:var(--on-action)}
+#nbSelection {display:flex;align-items:center;gap:8px;padding:5px var(--gutter-x);font-size:13px;
+ background:var(--wash);border-bottom:1px solid var(--rule)}
+#nbSelectionCount {margin-right:auto;font-weight:600}
+#nbSelection button {font-size:13px;padding:4px 9px;color:var(--blue)}
+#runSelected::before {content:"▶";font-size:11px;margin-right:7px}
+#nbSelection #clearCellSelection {font:18px/20px var(--ui);background:transparent;border:0;padding:4px 7px;color:var(--quiet)}
+#nbSelection #clearCellSelection:hover {background:var(--surface)}
+@media(max-width:520px) {
+ #nbSelection {gap:3px;padding-inline:8px}
+ #nbSelection button,#nbSelectionCount {font-size:12px}
+}
 .nb-status {font-size:12px;color:var(--quiet)}
 .nb-cell[data-state="done"] .nb-status {color:var(--teal)}
 .nb-cell[data-state="running"] .nb-status {color:var(--blue)}
@@ -76,6 +92,9 @@
 .pythonReview strong {display:block;margin:12px 0 4px}
 .nb-cell[data-type="python"] .nb-strip {min-height:36px}
 .nb-cell .nb-status {overflow-wrap:anywhere;min-width:0}
+@media(min-width:651px) {
+ .nb-status {max-width:calc(50% - 62px)}
+}
 .nb-cell .nb-strip select {flex:none}
 @media(max-width:760px) {
   .nb-head:has(#nbPython:not([hidden])) {flex-wrap:wrap}
@@ -131,7 +150,7 @@
  .nb-head {gap:3px;padding:8px}
  .nb-head>svg,#nbEngine {display:none}
  .nb-files .popList {right:auto;left:-45px}
- .nb-note button {left:32px}
+ .nb-note button {left:43px}
  #notebookName {font-size:15px}
  #nbCells {padding:12px 9px 0}
  .nb-number {position:static;transform:none;order:-1;padding:0 4px}

@@ -125,6 +125,27 @@ test("source import stays inert, a failed cell in a long outline can resume with
   await page.locator("#runAll:not(.stop)").waitFor();
   assert.deepEqual(await page.evaluate(()=>window.statements.slice(49)),
     ["SELECT 49 AS n","SELECT 50 AS n","SELECT 50 AS n","SELECT 3 AS n"]);
+
+  // Pick in reverse. Stop at 30, leave 31 untouched and retry only 30 and 32.
+  const start=await page.evaluate(()=>window.statements.length);
+  const sent=()=>page.evaluate(start=>window.statements.slice(start),start);
+  await editor.fill(entries[29].source);
+  for (const n of [32,30,28]) await cells.nth(n-1).getByRole("button",{name:"Select cell "+n,exact:true}).click();
+  await cells.nth(27).and(page.locator(":focus")).waitFor();
+  await page.keyboard.press("Control+Enter");
+  await problem.locator(".nb-error").waitFor();
+  assert.deepEqual(await sent(),["SELECT 28 AS n",entries[29].source]);
+  assert.equal(await cells.nth(30).getAttribute("data-state"),"done");
+  assert.match(await cells.nth(31).locator(".nb-status").innerText(),/not run|skipped/i);
+  await editor.fill("SELECT 30 AS n");
+  await page.locator("#nbFeedback").getByRole("button",{name:"Retry selected"}).click();
+  await page.locator("#runAll:not(.stop)").waitFor();
+  assert.deepEqual(await sent(),["SELECT 28 AS n",entries[29].source,"SELECT 30 AS n","SELECT 32 AS n"]);
+  await editor.press("Escape");
+  assert.equal(await page.locator(".nb-cell.picked").count(),3);
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator(".nb-cell.picked").count(),0);
+
   await menu("#nbExport");
   const [download]=await Promise.all([page.waitForEvent("download"),command("Download .ipynb")]);
   const text=fs.readFileSync(await download.path(),"utf8");
@@ -310,8 +331,12 @@ test("notebook keyboard execution, cancellation and retry stay in the current do
   await page.click("#notebook");
   assert.equal(await editor(0).inputValue(),"SELECT 44");
   await result(0,44);
+  await editor(0).press("Escape");
+  await page.keyboard.press("Shift+ArrowDown");
+  assert.equal(await page.locator(".nb-cell.picked").count(),2);
   await cellAction(sql.nth(1),"Delete cell");
   assert.equal(await sql.count(),1);
+  assert.equal(await page.locator(".nb-cell.picked").count(),0);
   await page.getByRole("button",{name:"Undo",exact:true}).click();
   assert.equal(await editor(1).inputValue(),"SELECT 32");
 

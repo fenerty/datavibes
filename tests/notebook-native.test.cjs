@@ -23,20 +23,21 @@ function observe(t,page){
   return {dialog,command,cell,fill,run,confirm,idle,wait};
 }
 
-test("the standalone editor imports Python as source and stops a mixed Run all before SQL",
+test("the standalone editor preflights mixed runs and allows a selection that skips Python",
   {timeout:90000},async t=>{
   const browser=await launch(true);
   t.after(()=>browser.close());
   const page=await browser.newPage({offline:true,serviceWorkers:"block"});
   await openHome(page);
-  const {command,dialog,cell}=observe(t,page);
+  const {command,dialog,cell,fill}=observe(t,page);
   await page.click("#newMenu:enabled");
   await page.click("#newNotebook");
   await page.click("#nbFile");
   await page.click("#nbImport");
   const data={nbformat:4,metadata:{language_info:{name:"python"}},cells:[
     {cell_type:"code",source:"%%sql\nSELECT 17"},
-    {cell_type:"code",source:"print(12345)",outputs:[{text:"STALE_RETURN"}]}
+    {cell_type:"code",source:"print(12345)",outputs:[{text:"STALE_RETURN"}]},
+    {cell_type:"code",source:"%%sql\nSELECT 23"}
   ]};
   await dialog.locator("input").setInputFiles({name:"Test.ipynb",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(data))});
   await command("Import");
@@ -47,8 +48,28 @@ test("the standalone editor imports Python as source and stops a mixed Run all b
   assert.equal(await page.locator(".nb-result td,.nb-stdout,#confirmPython").count(),0);
   assert.doesNotMatch(await page.locator("body").innerText(),/STALE_RETURN/);
   await page.keyboard.press("Escape");
+
+  await page.setViewportSize({width:390,height:844});
+  const pick=i=>cell(i).locator(".nb-number").click();
+  await pick(0);
+  await pick(1);
+  await page.click("#runSelected");
+  await dialog.getByRole("heading",{name:"Run Python locally"}).waitFor();
+  assert.equal(await page.locator(".nb-result td,.nb-stdout,#confirmPython").count(),0);
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator('.nb-number[aria-pressed="true"]').count(),2);
+  // Run cell still means just this SQL cell, even with Python selected.
   await cell(0).getByLabel("Run cell").click();
   await cell(0).getByRole("cell",{name:"17"}).waitFor();
+  await fill(0,"SELECT 19");
+  await pick(1);
+  await pick(2);
+  await page.click("#runSelected");
+  await cell(2).getByRole("cell",{name:"23"}).waitFor();
+  assert.equal(await cell(0).locator("td").innerText(),"19");
+  assert.ok(await dialog.isHidden());
+  await page.click("#clearCellSelection");
+  assert.equal(await page.locator('.nb-number[aria-pressed="true"]').count(),0);
 });
 
 const python=process.env.DV_TEST_PYTHON;

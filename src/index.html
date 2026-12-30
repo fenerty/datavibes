@@ -236,6 +236,11 @@
             <button id="runAll" class="primary">Run all</button>
           </div>
           <div id="nbParameters" class="parameter-bar" role="group" aria-label="Notebook parameters" hidden></div>
+          <div id="nbSelection" role="group" aria-label="Selected cells" hidden>
+            <span id="nbSelectionCount" role="status"></span>
+            <button id="runSelected" aria-keyshortcuts="Control+Enter Meta+Enter">Run selected</button>
+            <button id="clearCellSelection" title="Clear selection (Esc)" aria-label="Clear selection">×</button>
+          </div>
           <div id="nbFeedback" role="status"></div>
           <div class="nb-main">
             <div id="nbBody">
