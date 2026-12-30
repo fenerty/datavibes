@@ -236,8 +236,23 @@ test("Markdown retains source and inline charts retain only their settings", {ti
   await dialog.waitFor({state:"hidden"});
   await note.locator(".nb-note h3").waitFor();
   assert.equal(await page.locator(".nb-result :is(.bars,.previewLine,td)").count(),0);
+  // Track live observations, including detached strips that a DOM count misses.
+  await page.evaluate(()=>{
+    const watched=new Set(), proto=ResizeObserver.prototype;
+    const {observe,unobserve}=proto;
+    proto.observe=function(el,...rest){
+      if (el.matches(".nb-chart-tabs")) watched.add(el);
+      return observe.call(this,el,...rest);
+    };
+    proto.unobserve=function(el){
+      watched.delete(el);
+      return unobserve.call(this,el);
+    };
+    window.chartObservers=()=>watched.size;
+  });
   await page.click("#runAll");
   await tab("Adjusted").waitFor();
+  assert.equal(await page.evaluate(()=>window.chartObservers()),1);
   assert.deepEqual(await points(),["001 · 90","002 · 75","003 · 39"]);
   await tab("Actual").click();
   assert.deepEqual(await pane.locator(".bars b").allTextContents(),["30","25","13"]);
@@ -258,6 +273,10 @@ test("Markdown retains source and inline charts retain only their settings", {ti
   await tab("Adjusted").click();
   assert.ok(await pane.getByText(/Showing the table.*ride_id/).isVisible());
   assert.ok(await edit.isHidden());
+  assert.equal(await page.evaluate(()=>window.chartObservers()),1);
+  await page.click("#newMenu");
+  await page.click("#newNotebook");
+  assert.equal(await page.evaluate(()=>window.chartObservers()),0);
 });
 
 test("Run all stops at an error, marks skipped results and reopens only the source offline",

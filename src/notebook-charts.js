@@ -27,7 +27,6 @@ export function notebookCharts({fields,series,unique,saved,body,editable,commit,
   const edit=button("Edit visualization",()=>configure(true),"linkAction");
   bar.append(tabs,add,edit);
   resize??=new ResizeObserver(entries=>entries.forEach(({target})=>reveal(target)));
-  resize.observe(tabs);
 
   const usable=i=>unique(i) && fields[i]?.trim() && fields[i].length<=16000;
   const measures=usable(0)?series.filter(usable):[];
@@ -136,5 +135,6 @@ export function notebookCharts({fields,series,unique,saved,body,editable,commit,
     name.select();
   }
   draw();
-  return {bar,selected};
+  resize.observe(tabs);
+  return {bar,selected,dispose:()=>resize.unobserve(tabs)};
 }

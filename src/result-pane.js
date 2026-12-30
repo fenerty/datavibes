@@ -49,6 +49,7 @@ export function resultPane(data,owner,changed,options={}) {
   const unique=i=>fields.indexOf(fields[i])===fields.lastIndexOf(fields[i]);
   const saved=editable()?owner.viz:null;
   const tabs=options.saveChart?notebookCharts({fields,series,unique,saved,body,editable,commit:options.saveChart,render}):null;
+  if (tabs) options.onDispose(tabs.dispose);
   const restored=series.find(i=>saved?.field===fields[i] && unique(i));
   let sort=-1,dir=1,shown=rows,anchor,end;
   let measure=restored??series[0];

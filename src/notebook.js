@@ -25,6 +25,7 @@ function blank(type="sql") {
 function previews(changed,saveChart) {
   const sizes=new Map();
   function clear(ui) {
+    sizes.get(ui)?.dispose?.();
     sizes.delete(ui);
     ui.output.replaceChildren();
     ui.output.hidden=true;
@@ -47,10 +48,13 @@ function previews(changed,saveChart) {
     sizes.set(ui,size);
     ui.output.hidden=false;
     ui.output.append(resultPane(data,cell,changed,{saveChart:cell?viz=>saveChart(cell,viz):null,
-      previous:()=>ui.root.classList.contains("stale")}));
+      onDispose:fn=>{size.dispose=fn;},previous:()=>ui.root.classList.contains("stale")}));
     ui.output.firstChild.setAttribute("aria-label","Cell "+ui.ordinal.textContent+" results");
   }
-  return {clear,render,reset:()=>sizes.clear()};
+  function reset() {
+    for (const ui of sizes.keys()) clear(ui);
+  }
+  return {clear,render,reset};
 }
 
 export function createNotebook({runBatch,stop,saveView,rename,changed,historyPanel,getCatalog,checkpoint,validateChanges}) {
