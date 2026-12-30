@@ -52,9 +52,9 @@
 #editor.previous :is(#download,#nameResult,#queryPlan,#resultLineage,.fullHint,#lesson),
 #editor.previous :is(.chartControls button,.chartNotice,.previewExport),
 .nb-cell.stale :is(.chartControls button,.chartNotice button,.previewExport) {display:none}
-:is(#insertParameter,#formatSQL,#findSQL,#sqlHelp) {border:0;padding:0 3px;color:var(--blue);font-size:12px}
+:is(#insertParameter,#querySnippets,#formatSQL,#findSQL,#sqlHelp) {border:0;padding:0 3px;color:var(--blue);font-size:12px}
 #shortcut {margin-left:auto}
-.building :is(#insertParameter,#formatSQL,#findSQL,#sqlHelp,#queryParameters) {display:none}
+.building :is(#insertParameter,#querySnippets,#formatSQL,#findSQL,#sqlHelp,#queryParameters) {display:none}
 .parameter-bar {display:flex;flex-wrap:wrap;gap:9px 14px;max-height:min(27dvh,220px);overflow:auto;padding:3px 3px 10px;margin:0 -3px}
 .param-field {width:215px;max-width:100%}
 .param-field label {font-weight:600;display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;padding-bottom:2px;color:var(--ink)}

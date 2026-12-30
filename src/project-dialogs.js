@@ -22,6 +22,7 @@ function inventory(spec) {
     if (w.organizer?.folders.length) counts.push(count(w.organizer.folders.length,"folder"));
     if (saved) counts.push(count(saved,"saved query","saved queries"));
     if (w.drafts.length>saved) counts.push(count(w.drafts.length-saved,"SQL draft"));
+    if (w.snippets) counts.push(count(w.snippets.length,"SQL snippet"));
     if (w.notebook) {
       const books=[w.notebook,...(w.organizer?.notebooks || [])];
       if (books.length>1) counts.push(count(books.length,"notebook"));
@@ -107,6 +108,9 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
           note(spec.sample?"The cycling files reconnect automatically.":spec.inputs.some(t=>t.pattern)?
             "Includes filename patterns and matching rules. Reconnect the folder once on open. Any separate files still need individual selection.":spec.inputs.length?
             "Keep your files separately. Reconnect them or choose new exports next time.":"You can reopen this project without source files."),
+          ...(state.snippets.length?[note(spec.workspace?
+            "SQL snippets are included in plain text. Check them for private values.":
+            "SQL snippets are excluded from this copy.")]:[]),
           note(spec.workspace?
             "This plain-text file includes pipelines, dashboard layouts, saved tasks and SQL editor drafts. Names, filters, and edits may reveal private information. Source files, results, and temporary selections are excluded.":
             "Includes table names, column types, and view SQL in plain text. Excludes workspace folders, saved queries, notebooks, dashboards, controls, drafts, source files, and results."),

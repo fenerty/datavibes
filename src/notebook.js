@@ -1,3 +1,4 @@
+import {endSnippet,snippetSelected} from "./snippet-insert.js";
 import {notebookSelection} from "./notebook-selection.js";
 import {findDialog} from "./notebook-find.js";
 import {formatInput,formatShortcut} from "./format-action.js";
@@ -57,7 +58,7 @@ function previews(changed,saveChart) {
   return {clear,render,reset};
 }
 
-export function createNotebook({runBatch,stop,saveView,rename,changed,historyPanel,getCatalog,checkpoint,validateChanges}) {
+export function createNotebook({getSnippets,openSnippets,runBatch,stop,saveView,rename,changed,historyPanel,getCatalog,checkpoint,validateChanges}) {
   const name=$("notebookName"), all=$("runAll"), cells=$("nbCells"), feedback=$("nbFeedback");
   const views=new WeakMap(), results=previews(changed,(cell,viz)=>{
     validateChanges({...book,cells:book.cells.map(c=>c===cell?{...c,viz}:c)});
@@ -171,6 +172,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
       view(cell).step?.setAttribute("aria-current","true");
       changed();
     }
+    $("nbSnippets").hidden=cell.type!=="sql";
     view(cell).root.classList.add("active");
   }
 
@@ -192,6 +194,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
     python.update(running);
     const ready=book.cells.some(cell=>cell.type!=="text" && cell.source.trim());
     all.disabled=!running && !ready;
+    $("nbSnippets").hidden=current().type!=="sql";
     $("nbFile").disabled=running;
     all.title=running?"Stop execution":ready?"Run code cells in order":"Enter code to run this notebook";
     book.cells.forEach((cell,i)=>{
@@ -294,7 +297,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
     if (running || cell.type!=="sql") return;
     const input=view(cell).input;
     let {selectionStart:start,selectionEnd:end}=input;
-    const selected=start!==end;
+    const selected=start!==end && !snippetSelected(input);
     if (!selected) {
       start=input.value.slice(0,start).lastIndexOf("\n")+1;
       end=input.value.indexOf("\n",end);
@@ -524,7 +527,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
     input.autocomplete="off";
     input.autocapitalize="off";
     input.setAttribute("autocorrect","off");
-    attachCompletion(input,getCatalog);
+    attachCompletion(input,getCatalog,undefined,getSnippets);
     input.onscroll=()=>{
       syntax.scrollTop=lines.scrollTop=input.scrollTop;
       syntax.scrollLeft=input.scrollLeft;
@@ -628,7 +631,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
     offsets.set(book,body.scrollTop);
     for (const cell of book.cells) {
       const el=view(cell).input;
-      selections.set(cell,{selection:[el.selectionStart,el.selectionEnd,el.selectionDirection],
+      selections.set(cell,{selection:snippetSelected(el)?[el.selectionStart,el.selectionStart,"none"]:[el.selectionStart,el.selectionEnd,el.selectionDirection],
         left:el.scrollLeft,top:el.scrollTop});
     }
   }
@@ -756,6 +759,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
       else delete cell.viz;
       // Retire the native undo stack of each changed textarea so one
       // Ctrl+Z cannot replay only part of a multi-cell edit.
+      endSnippet(ui.input);
       ui.input.replaceWith(ui.input);
       ui.input.value=cell.source;
       markOld(ui);
@@ -799,6 +803,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
   $("addSql").onclick=()=>insert(book.cells.length);
   $("addText").onclick=()=>insert(book.cells.length,blank("text"));
   disclosure($("nbFile"),$("nbFileMenu"));
+  $("nbSnippets").onclick=()=>openSnippets(view(current()).input);
   $("nbExport").onclick=()=>{
     const filename=book.name.replace(/[^a-z0-9 _.-]/gi,"_")+".ipynb";
     modal("Export notebook",node("h3",filename,"projectName"),

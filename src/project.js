@@ -9,7 +9,7 @@ import { validatePattern } from "./folder-files.js";
 import { readAnnotations, validateAnnotations } from "./catalog-model.js";
 
 export const maxProjectBytes = 2_000_000;
-export const maxProjectVersion = 28;
+export const maxProjectVersion = 29;
 export const keyOf = t => t.layer + "." + t.name;
 export const quoted = name => '"' + name.replaceAll('"', '""') + '"';
 export const queryOf = t => "SELECT " + (t.columns.length > 150
@@ -70,7 +70,7 @@ export function recipe(project, catalog, workspace) {
   const saved=workspace?readWorkspace(workspace):null;
   const schemas=schemaNames(project);
   const boardVersion=dashboardVersion(saved?.boards,project.views);
-  const qualified=hasCellCharts(saved) || needsVersion27(schemas,saved) || boardVersion===26 || scopedQueries(saved) ||
+  const qualified=!!saved?.snippets || hasCellCharts(saved) || needsVersion27(schemas,saved) || boardVersion===26 || scopedQueries(saved) ||
     project.sources.some(s=>sourceLayer(s)!=="bronze");
   const tables=new Map(catalog.filter(t=>t.kind!=="view").map(t=>[keyOf(t),t]));
   const inputs = project.sources.map(s=>{
@@ -96,6 +96,7 @@ export function recipe(project, catalog, workspace) {
 function projectVersion(base,saved,boardVersion=dashboardVersion(saved?.boards,base.views)) {
   const {inputs,jobs,annotations=[]}=base;
   return Math.max(
+    saved?.snippets?29:0,
     hasCellCharts(saved)?28:0,
     needsVersion27(base.schemas,saved)?27:0,
     scopedQueries(saved)?25:0,
@@ -165,6 +166,8 @@ export function parseRecipe(text) {
     throw Error("Version 26 requires a workspace with a dashboard.");
   if (data.version===28 && !data.workspace?.notebook)
     throw Error("Version 28 requires a notebook with named charts.");
+  if ((data.version===29)!==(data.workspace?.snippets!==undefined))
+    throw Error("SQL snippets require a version 29 workspace. Earlier versions cannot include them.");
   const targets=registered?schemaNames(data):["silver","gold"];
   const w=data.workspace;
   if (data.version<22 && (data.version===21)!==aggregateLists(w))
@@ -266,7 +269,7 @@ export function parseRecipe(text) {
   if (data.version===14 && !("workspace" in data) && !hasJobs) return base;
   if (data.version===1 || (data.version===3 && !("workspace" in data))) return base;
   const workspace=readWorkspace(data.workspace);
-  if ((data.version===28)!==hasCellCharts(workspace))
+  if (data.version<29 && (data.version===28)!==hasCellCharts(workspace))
     throw Error("Named notebook charts require version 28. Earlier versions cannot include them.");
   if (data.version<28 && (data.version===27)!==needsVersion27(base.schemas,workspace))
     throw Error("Independent schemas and flexible pipelines require version 27.");

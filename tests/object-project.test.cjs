@@ -1,7 +1,9 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
 const {parseRecipe,projectDocument}=require("../src/project.js");
-const {readWorkspace,objectName,equalName}=require("../src/workspace.js");
+const {readWorkspace,readSnippets,objectName,equalName}=require("../src/workspace.js");
+const {versionItems}=require("../src/version-source.js");
+const {objectIdentity}=require("../src/identity.js");
 
 const empty={sources:[],views:[]};
 const draft={title:"New query",sql:"",original:""};
@@ -57,6 +59,54 @@ test("workspace folders, independent saved and edited SQL and all notebook sourc
   assert.equal(definitions.spec.version,1);
   assert.deepEqual(definitions.spec.views,project.views);
   assert.doesNotMatch(definitions.json,/Mileage|workspace|folder/);
+});
+
+const snippet={name:"Daily",description:"PRIVATE_TEMPLATE",source:"  SELECT ${1:column}, $1 FROM ${0:table}\n"};
+
+test("version 29 stores snippets only in the full project and keeps template text out of saved queries",()=>{
+  const source={name:"rides_a",format:"csv"};
+  const catalog=[{name:source.name,layer:"bronze",columns:[["ride","VARCHAR"]]}];
+  const demo={...empty,sources:[source],demo:true};
+  const viz={items:[{name:"Totals",kind:"Bar",dimension:"day",field:"miles"}],active:null};
+  const charts={...notebook,cells:[{type:"sql",source:"SELECT day, miles",viz}]};
+  const snippets=[snippet,{name:"_note",description:"",source:"-- <img> ${notCode()}\nWITH"}];
+  for (const project of [empty,{...empty,schemas:["default"]},demo]) {
+    const tables=project.demo?catalog:[];
+    const w={...blank,drafts:[query],selected:project.demo?"bronze.rides_a":"",
+      notebook:project.demo?charts:undefined,snippets};
+    const {json,spec}=projectDocument(project,tables,w);
+    assert.equal(spec.version,29);
+    assert.deepEqual(spec.schemas,project.schemas??["bronze","silver","gold"]);
+    if (project.demo) assert.equal(spec.inputs[0].layer,"bronze");
+    const saved=parseRecipe(json);
+    assert.deepEqual(saved,spec);
+    assert.deepEqual(saved.workspace.snippets,snippets);
+    assert.deepEqual(saved.workspace.drafts,[query]);
+    assert.doesNotMatch(JSON.stringify(versionItems(saved.workspace,objectIdentity())),/PRIVATE_TEMPLATE/);
+    assert.doesNotMatch(projectDocument(project,tables).json,/snippets|PRIVATE_TEMPLATE/);
+    const earlier=projectDocument(project,tables,{...w,snippets:undefined}).spec;
+    assert.equal(earlier.version,project.demo?28:project.schemas?27:10);
+    assert.throws(()=>parseRecipe(JSON.stringify({...earlier,workspace:spec.workspace})),/version 29/);
+    assert.throws(()=>parseRecipe(JSON.stringify({...spec,workspace:earlier.workspace})),/version 29/);
+    assert.throws(()=>parseRecipe(JSON.stringify({...spec,workspace:undefined})),/version 29/);
+  }
+});
+
+test("snippet triggers, body, description and item count are checked on import and before saving",()=>{
+  const limit={name:"s".repeat(63),source:"x".repeat(16000),description:"d".repeat(200)};
+  const full=Array.from({length:50},(_,i)=>i?{...snippet,name:"s"+i}:limit);
+  assert.deepEqual(readSnippets(full),full);
+  const {spec}=projectDocument(empty,[],{...blank,snippets:[snippet]});
+  const invalid=[null,{},[],[null],[...full,snippet],[snippet,{...snippet,name:"daily"}],
+    ...[{name:"bad trigger"},{name:"2"},{name:"x".repeat(64)},{name:null},{source:1},{source:"  \n"},
+      {source:"x".repeat(16001)},{source:"a\0b"},{description:"a".repeat(201)},{description:undefined},
+      {description:"\0"},{runOnOpen:true}].map(change=>[{...snippet,...change}])];
+  for (const snippets of invalid) {
+    assert.throws(()=>readSnippets(snippets));
+    assert.throws(()=>parseRecipe(JSON.stringify({...spec,workspace:{...blank,snippets}})));
+  }
+  const old={version:1,sample:false,inputs:[],views:[],workspace:{snippets:[snippet]}};
+  assert.throws(()=>parseRecipe(JSON.stringify(old)),/version 29/);
 });
 
 test("a workspace can be empty, and root saved queries are distinct from scratch drafts",()=>{
