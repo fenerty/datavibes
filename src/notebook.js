@@ -22,9 +22,10 @@ function blank(type="sql") {
 
 // Keep rendered previews separate from the portable source document. Bound
 // both DOM size and retained text across a long Run all, even on wide tables.
-function previews(changed) {
+function previews(changed,saveChart) {
   const sizes=new Map();
   function clear(ui) {
+    sizes.get(ui)?.dispose?.();
     sizes.delete(ui);
     ui.output.replaceChildren();
     ui.output.hidden=true;
@@ -46,15 +47,24 @@ function previews(changed) {
     }
     sizes.set(ui,size);
     ui.output.hidden=false;
-    ui.output.append(resultPane(data,cell,changed,{previous:()=>ui.root.classList.contains("stale")}));
+    ui.output.append(resultPane(data,cell,changed,{saveChart:cell?viz=>saveChart(cell,viz):null,
+      onDispose:fn=>{size.dispose=fn;},previous:()=>ui.root.classList.contains("stale")}));
     ui.output.firstChild.setAttribute("aria-label","Cell "+ui.ordinal.textContent+" results");
   }
-  return {clear,render,reset:()=>sizes.clear()};
+  function reset() {
+    for (const ui of sizes.keys()) clear(ui);
+  }
+  return {clear,render,reset};
 }
 
 export function createNotebook({runBatch,stop,saveView,rename,changed,historyPanel,getCatalog,checkpoint,validateChanges}) {
   const name=$("notebookName"), all=$("runAll"), cells=$("nbCells"), feedback=$("nbFeedback");
-  const views=new WeakMap(), results=previews(changed);
+  const views=new WeakMap(), results=previews(changed,(cell,viz)=>{
+    validateChanges({...book,cells:book.cells.map(c=>c===cell?{...c,viz}:c)});
+    if (viz) cell.viz=viz;
+    else delete cell.viz;
+    changed(true);
+  });
   const outline=$("nbIndex"), steps=$("nbSteps"), toggle=$("nbOutline");
   let book,running=false,undoButton;
   function invalidateUndo(){
@@ -600,7 +610,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
       if (cell.source===input.value) return;
       invalidateUndo();
       python.edited(cell);
-      delete cell.viz;
+      if (!cell.viz?.items) delete cell.viz;
       cell.source=input.value;
       markOld(ui);
       update();
@@ -726,7 +736,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
     for (const {cell,before,after,viz} of edits) {
       if (!book.cells.includes(cell) || cell.source!==(undo?after:before))
         throw Error("The notebook changed. Review the matches again.");
-      updates.set(cell,{...cell,source:undo?before:after,viz:undo?viz:undefined});
+      updates.set(cell,{...cell,source:undo?before:after,viz:undo?viz:cell.viz?.items?cell.viz:undefined});
     }
     const next=book.cells.map(cell=>updates.get(cell) || cell);
     // A batch can replace the entire set of parameters. The bounded cache

@@ -53,7 +53,9 @@ test("review and undo a cross-language edit without running a cell or copying pr
   await value.fill("70014");
   await editor(0).press("Control+Enter");
   await cell(0).locator("td",{hasText:"private_preview"}).waitFor();
-  await cell(0).getByRole("button",{name:"Bar",exact:true}).click();
+  await cell(0).getByRole("button",{name:"Add visualization"}).click();
+  await dialog.getByLabel("Visualization name").fill("Distance");
+  await button("Add").click();
   await cell(0).locator(".bars").waitFor();
   await page.click("#addText");
   await editor(1).fill(note);
@@ -84,6 +86,7 @@ test("review and undo a cross-language edit without running a cell or copying pr
   assert.deepEqual(await sources(),[sql.replace(":miles",":trip_miles"),"# trip_miles by route","print('trip_miles')",other]);
   assert.equal(await cell(1).locator(".nb-note h3").innerText(),"trip_miles by route");
   assert.equal(await cell(0).getAttribute("data-state"),"stale");
+  assert.equal(await cell(0).getByRole("tab",{selected:true}).innerText(),"Distance");
   assert.equal(await cell(3).getAttribute("data-state"),"done");
   assert.equal(await value.count(),0);
   assert.equal(await page.getByLabel("Value for trip_miles").inputValue(),"");
@@ -109,7 +112,9 @@ test("review and undo a cross-language edit without running a cell or copying pr
   const [file]=await Promise.all([page.waitForEvent("download"),button("Download project").click()]);
   const project=fs.readFileSync(await file.path(),"utf8");
   assert.doesNotMatch(project,/private_preview|70014|trip_miles/);
-  assert.deepEqual(JSON.parse(project).workspace.notebook.cells[0].viz,{kind:"Bar",field:"miles"});
+  assert.deepEqual(JSON.parse(project).workspace.notebook.cells[0].viz,{
+    items:[{name:"Distance",kind:"Bar",dimension:"route",field:"miles"}],active:0
+  });
   assert.deepEqual(await page.evaluate(async()=>[localStorage.length,sessionStorage.length,(await indexedDB.databases()).length]),[0,0,0]);
 });
 

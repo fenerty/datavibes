@@ -173,7 +173,8 @@ test("source import stays inert, a failed cell in a long outline can resume with
 test("Markdown retains source and inline charts retain only their settings", {timeout:90000},async t=>{
   const {page,dialog,command,create,editor,sql}=await workspace(t);
   await create("Distance");
-  await editor(0).fill("SELECT ride_id, miles::INTEGER AS miles FROM bronze.rides_a");
+  const query="SELECT ride_id, miles::INTEGER AS miles, 2 * miles::INTEGER AS adjusted FROM bronze.rides_a ORDER BY ride_id";
+  await editor(0).fill(query);
   await page.click("#addText");
   const note=page.locator('.nb-cell[data-type="text"]');
   const source="# Weekly miles\n1. Inspect IDs\n2. Compare totals";
@@ -184,13 +185,47 @@ test("Markdown retains source and inline charts retain only their settings", {ti
   await note.getByRole("button",{name:"Edit text"}).click();
   assert.equal(await note.locator("textarea").inputValue(),source);
   await page.click("#runAll");
-  await sql.first().getByRole("button",{name:"Bar",exact:true}).click();
-  await sql.first().locator(".bars").waitFor();
+  const pane=sql.first().locator(".nb-result");
+  const tab=name=>pane.getByRole("tab",{name,exact:true});
+  const add=pane.getByRole("button",{name:"Add visualization"});
+  const edit=pane.getByRole("button",{name:"Edit visualization"});
+  const points=()=>pane.locator(".previewLine circle title").allTextContents();
+  const items=[
+    {name:"Actual",kind:"Bar",dimension:"ride_id",field:"miles"},
+    {name:"Adjusted",kind:"Line",dimension:"ride_id",field:"adjusted"}
+  ];
+  for (const item of items) {
+    await add.click();
+    await dialog.getByLabel("Visualization name").fill(item.name);
+    await dialog.getByLabel("Visualization type").selectOption(item.kind);
+    await dialog.getByLabel("Chart measure").selectOption({label:item.field});
+    await command("Add");
+    assert.equal(await tab(item.name).getAttribute("aria-selected"),"true");
+  }
+  await pane.getByLabel("Search preview").fill("002");
+  assert.deepEqual(await points(),["002 · 50"]);
+  async function move(key,to) {
+    await pane.getByRole("tab",{selected:true}).press(key);
+    assert.equal(await tab(to).getAttribute("aria-selected"),"true");
+    assert.ok(await tab(to).evaluate(el=>el===document.activeElement));
+  }
+  await move("ArrowLeft","Actual");
+  assert.deepEqual(await pane.locator(".bars b").allTextContents(),["25"]);
+  await move("Home","Table");
+  assert.equal(await pane.locator("tbody tr").count(),1);
+  await move("ArrowRight","Actual");
+  await move("End","Adjusted");
+  // Switching a stale preview to Table must not replace the saved tab.
+  await editor(0).fill(query.replace("2 *","3 *"));
+  assert.ok(await edit.isHidden() && await add.isHidden());
+  await tab("Table").click();
+  assert.equal(await pane.locator("tbody tr").count(),1);
   await page.click("#saveProject");
   const [download]=await Promise.all([page.waitForEvent("download"),command("Download project")]);
   const buffer=fs.readFileSync(await download.path());
-  const cells=JSON.parse(buffer).workspace.notebook.cells;
-  assert.deepEqual(cells[0].viz,{kind:"Bar",field:"miles"});
+  const project=JSON.parse(buffer),cells=project.workspace.notebook.cells;
+  assert.equal(project.version,28);
+  assert.deepEqual(cells[0].viz,{items,active:1});
   assert.equal(cells[1].source,source);
   await openHome(page);
   await page.click("#project");
@@ -200,9 +235,48 @@ test("Markdown retains source and inline charts retain only their settings", {ti
   await command("Open without preview");
   await dialog.waitFor({state:"hidden"});
   await note.locator(".nb-note h3").waitFor();
-  assert.equal(await page.locator(".nb-result .bars").count(),0);
+  assert.equal(await page.locator(".nb-result :is(.bars,.previewLine,td)").count(),0);
+  // Track live observations, including detached strips that a DOM count misses.
+  await page.evaluate(()=>{
+    const watched=new Set(), proto=ResizeObserver.prototype;
+    const {observe,unobserve}=proto;
+    proto.observe=function(el,...rest){
+      if (el.matches(".nb-chart-tabs")) watched.add(el);
+      return observe.call(this,el,...rest);
+    };
+    proto.unobserve=function(el){
+      watched.delete(el);
+      return unobserve.call(this,el);
+    };
+    window.chartObservers=()=>watched.size;
+  });
   await page.click("#runAll");
-  await sql.first().locator(".bars").waitFor();
+  await tab("Adjusted").waitFor();
+  assert.equal(await page.evaluate(()=>window.chartObservers()),1);
+  assert.deepEqual(await points(),["001 · 90","002 · 75","003 · 39"]);
+  await tab("Actual").click();
+  assert.deepEqual(await pane.locator(".bars b").allTextContents(),["30","25","13"]);
+
+  // A different first column requires an explicit repair, even with the same measure.
+  await editor(0).fill(query.replace("ride_id,","weekday,"));
+  await editor(0).press("Control+Enter");
+  await pane.getByText(/Showing the table.*ride_id/).waitFor();
+  assert.equal(await pane.locator(".bars").count(),0);
+  await edit.click();
+  const measure=dialog.getByLabel("Chart measure");
+  assert.equal(await measure.inputValue(),"");
+  await measure.selectOption("1");
+  await command("Save");
+  await pane.locator(".bars").waitFor();
+  assert.match(await pane.locator(".bars").innerText(),/Mon/);
+  await editor(0).fill(query);
+  await tab("Adjusted").click();
+  assert.ok(await pane.getByText(/Showing the table.*ride_id/).isVisible());
+  assert.ok(await edit.isHidden());
+  assert.equal(await page.evaluate(()=>window.chartObservers()),1);
+  await page.click("#newMenu");
+  await page.click("#newNotebook");
+  assert.equal(await page.evaluate(()=>window.chartObservers()),0);
 });
 
 test("Run all stops at an error, marks skipped results and reopens only the source offline",

@@ -82,7 +82,12 @@ export function describeSource(item) {
   const {type,name,folder,source:s}=item;
   const title=type+" · "+(folder?folder+" / ":"")+name;
   const parameters=(s.originalParameters || s.parameters || []).map(p=>":"+p.name+" · "+p.type);
-  const chart=o=>o.viz?"\n"+o.viz.kind+" chart · "+o.viz.field+(o.viz.table?" · Table selected":""):"";
+  function chart({viz}) {
+    if (!viz) return "";
+    if (!viz.items) return "\n"+viz.kind+" chart · "+viz.field+(viz.table?" · Table selected":"");
+    return (viz.active===null?"\nTable selected":"")+viz.items.map(({name,kind,dimension,field},i)=>
+      "\n"+name+" · "+kind+" chart · "+field+" by "+dimension+(viz.active===i?" · Selected":"")).join("");
+  }
   const contents=type==="Notebook"?s.cells.map((c,i)=>"Cell "+(i+1)+" · "+c.type.toUpperCase()+"\n"+c.source+chart(c)).join("\n\n"):
     type==="Query"?s.original+chart(s):JSON.stringify(s,null,2);
   const scope=type==="Query" && s.originalQuerySchema?["Query schema · "+s.originalQuerySchema]:[];

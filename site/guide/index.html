@@ -702,7 +702,7 @@ FROM range(250) t(i) ORDER BY i</code></pre>
 FROM silver.rides
 WHERE dv_status = 'accepted'</code></pre>
             <figure>
-              <a href="images/notebook.png" target="_blank" rel="noopener"><img src="images/notebook.png" width="1460" height="1160" loading="lazy" alt="A formatted heading and list above three SQL cells. Each query shows its own result, 104, 78 and 91 miles."></a>
+              <a href="images/notebook.png" target="_blank" rel="noopener"><img src="images/notebook.png" width="1460" height="1310" loading="lazy" alt="A formatted heading and list above three SQL cells. Each query shows its own result, 104, 78 and 91 miles."></a>
               <figcaption>104 counts Thursday twice. 78 counts the 13-mile distance just once, losing Sunday’s separate ride. The Silver rule counts each ride ID once and returns 91.</figcaption>
             </figure>
           </div>
@@ -710,7 +710,7 @@ WHERE dv_status = 'accepted'</code></pre>
             <h3>Run only the cells you choose</h3>
             <p>Before <strong>Run all</strong>, click the numbers on cells <strong>4</strong> and <strong>2</strong>. Choose <strong>Run selected</strong>. They run from top to bottom, even when you pick them in reverse. The middle query stays idle.</p>
             <figure>
-              <a href="images/notebook-batch.png" target="_blank" rel="noopener"><img src="images/notebook-batch.png" width="1460" height="1160" loading="lazy" alt="Cells 2 and 4 selected with 104 and 91 miles. The query for cell 3 has no result."></a>
+              <a href="images/notebook-batch.png" target="_blank" rel="noopener"><img src="images/notebook-batch.png" width="1460" height="1310" loading="lazy" alt="Cells 2 and 4 selected with 104 and 91 miles. The query for cell 3 has no result."></a>
               <figcaption>Clear the selection with ×, then choose <strong>Run all</strong> to compare all three results. If selected code fails, fix it and choose <strong>Retry selected</strong> to finish only that group.</figcaption>
             </figure>
             <p>For keyboard selection, press <strong>Esc</strong> in a cell. Use the arrow keys to move, <strong>Space</strong> to toggle a cell or <strong>Shift+↑/↓</strong> for a range. Press <strong>Ctrl+Enter</strong> or <strong>⌘+Enter</strong> in command mode to run the selected cells. Inside an editor the same shortcut runs one cell.</p>
@@ -729,7 +729,7 @@ WHERE dv_status = 'accepted'</code></pre>
             <h3>Fix a cell and pick up where you left off</h3>
             <p>In the second SQL query, change <code>dv_value</code> to <code>distance</code> and choose <strong>Run all</strong> again. The failed cell points to the missing field. The last query still shows 91 from the previous run, marked <strong>Not run · stale</strong>.</p>
             <figure>
-              <a href="images/notebook-error.png" target="_blank" rel="noopener"><img src="images/notebook-error.png" width="1460" height="1160" loading="lazy" alt="The outline identifies the failed third cell. The editor selects the missing distance column and the fourth cell’s result is marked stale."></a>
+              <a href="images/notebook-error.png" target="_blank" rel="noopener"><img src="images/notebook-error.png" width="1460" height="1310" loading="lazy" alt="The outline identifies the failed third cell. The editor selects the missing distance column and the fourth cell’s result is marked stale."></a>
               <figcaption>Choose the list icon for <strong>Notebook outline</strong>. Jump to a heading or a failed cell. The link above the cells returns to the error.</figcaption>
             </figure>
             <p>Use <strong>Stop</strong> to interrupt an active run. Check each cell’s number and status before using its result. The outline can take you directly to an error in a long notebook.</p>
@@ -744,15 +744,17 @@ WHERE dv_status = 'accepted'</code></pre>
             <p>Use a cell’s <strong>⋯</strong> menu to insert, move or delete it. <strong>Save as view</strong> saves a separate definition in the schema you choose. Further edits to the cell stay in the notebook until you save the view again.</p>
           </div>
           <div class="step" id="notebook-chart">
-            <h3>See all five rides</h3>
-            <p>Add one more code cell. Run this query and choose <strong>Bar</strong> in its results. Both 13-mile rides should appear. Switch to <strong>Table</strong> to see the rows and keep the chart. A dot marks <strong>Bar</strong>. Select it again to see the chart. To clear its settings, choose <strong>Remove chart</strong> beside the measure.</p>
-            <pre><code>SELECT ride_id, dv_value::INTEGER AS miles
+            <h3>Compare rides and running totals</h3>
+            <p>Run this query in a new code cell. Choose <strong>+</strong> beside Table. Name the visualization <strong>Distance</strong>, keep <strong>Bar</strong> and <strong>miles</strong>, then choose <strong>Add</strong>.</p>
+            <pre><code>SELECT ride_id, dv_value::INTEGER AS miles,
+       SUM(dv_value) OVER (ORDER BY ride_id)::INTEGER AS running_miles
 FROM silver.rides
 WHERE dv_status = 'accepted'
 ORDER BY ride_id</code></pre>
+            <p>Choose <strong>+</strong> again. Name the second chart <strong>Running total</strong>. Choose <strong>Line</strong> and <strong>running_miles</strong>, then <strong>Add</strong>. The line ends at 91. Press <strong>←</strong> on the active tab to compare the individual rides.</p>
             <figure>
-              <a href="images/notebook-chart.png" target="_blank" rel="noopener"><img src="images/notebook-chart.png" width="1460" height="1160" loading="lazy" alt="A notebook bar chart with five accepted rides. Two different IDs each have 13 miles."></a>
-              <figcaption>Charts use the preview rows. For a larger dataset, group or aggregate in SQL before plotting. Only whole-cell runs save chart settings.</figcaption>
+              <a href="images/notebook-chart.png" target="_blank" rel="noopener"><img src="images/notebook-chart.png" width="1460" height="1310" loading="lazy" alt="Distance and Running total appear beside Table. The Distance chart includes both 13-mile rides."></a>
+              <figcaption>Switch tabs with ← and →. Use Home to return to Table. Filters and sorting apply to all three views of the preview. Use Edit visualization to rename, change the measure or remove a chart.</figcaption>
             </figure>
             <p>To move one notebook, use <strong>⋯ → Export notebook</strong> beside the name. Review SQL, Python and notes for private values first. In the same menu, <strong>Import notebook</strong> adds a new copy from an <code>.ipynb</code> file with SQL, Python and Markdown. You can also <a href="#import-notebook">import a Databricks SQL notebook</a>. Results, chart settings and parameter definitions stay out of this exchange. Nothing runs on import.</p>
             <aside>

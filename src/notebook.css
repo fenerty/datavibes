@@ -73,7 +73,6 @@
 .nb-cell[data-state="running"] .nb-status {color:var(--blue)}
 .nb-cell[data-state="failed"] .nb-status {color:var(--rust)}
 .nb-cell.stale .nb-status {color:var(--gold);font-weight:600}
-.nb-cell.stale .nb-result {opacity:.55}
 .nb-run {font-size:13px;padding-left:7px}
 .nb-cell.active .nb-run:enabled {background:var(--action);color:var(--on-action)}
 .nb-cell .nb-run:enabled:hover {background:var(--action-hover);color:var(--on-action)}
@@ -199,4 +198,20 @@
   .findRow button {display:block}
   .findRow small {display:block;margin-bottom:3px}
   #dialog:has(.nbFind) #actions {gap:6px;flex-wrap:wrap}
+}
+.nb-charts {display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--rule);margin-bottom:8px}
+.nb-chart-tabs {display:flex;gap:4px;overflow-x:auto;scrollbar-width:thin;position:relative;min-width:0}
+.nb-charts button {border:none;background:none;font-size:13px;color:var(--quiet);line-height:18px;padding:7px 9px;
+ white-space:nowrap;flex:none}
+.nb-chart-tabs button {max-width:min(220px,100%);overflow:hidden;text-overflow:ellipsis;border-radius:0;border-bottom:2px solid transparent}
+.nb-chart-tabs button[aria-selected=true] {color:var(--blue);border-color:var(--action);font-weight:600}
+.nb-charts button:hover {background:var(--hover);color:var(--ink)}
+.nb-charts button:focus-visible {outline-offset:-3px}
+.nb-charts .nb-add-chart {font-size:18px}
+.nb-charts .linkAction {margin-left:auto;color:var(--blue)}
+.nb-cell.stale .nb-charts :is(.linkAction,.nb-add-chart) {display:none}
+@media(max-width:550px) {
+ .nb-charts {flex-wrap:wrap}
+ .nb-chart-tabs {max-width:calc(100% - 38px)}
+ .nb-charts button {font-size:12px;padding:6px}
 }

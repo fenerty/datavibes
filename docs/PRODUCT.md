@@ -58,6 +58,8 @@ Import a notebook into the current Workspace folder or beside the open notebook.
 
 Let people edit and exchange Python source from any notebook without installing a runtime. Run Python only in a dedicated [opt-in local window](PYTHON-NOTEBOOKS.md) with the user's interpreter. Keep the familiar cell controls, explicit code review, session variables, a bounded typed SQL exchange and a deliberate way to keep the published table as Parquet. Project files carry code without results or authority. Never require Python for the SQL experience.
 
+Let people compare a table and named charts from one SQL cell. Keep the same preview rows, search, filters and sort when switching tabs. Keep definitions through reruns and saved projects. Never substitute a different field when a query changes.
+
 ## Pipeline builder
 
 A user can compare a step’s inputs and output, match two keys, combine two conditions and group by two fields. Let one saved Silver preparation feed several independently editable Gold summaries. Make replacing a shared step an explicit, reviewed choice. Keep an editable draft when the proposed update fails. Graph edges represent data inputs. Job edges control execution. Only show custom SQL dependencies the engine can verify.

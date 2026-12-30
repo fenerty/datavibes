@@ -50,7 +50,8 @@
 #editor .hint {justify-content:flex-start;gap:6px 18px;flex-wrap:wrap}
 #previousRun {font-weight:600;color:var(--ink);background:var(--wash);border-radius:4px;padding:3px 6px}
 #editor.previous :is(#download,#nameResult,#queryPlan,#resultLineage,.fullHint,#lesson),
-:is(#editor.previous,.nb-cell.stale) :is(.chartControls button,.chartNotice,.previewExport) {display:none}
+#editor.previous :is(.chartControls button,.chartNotice,.previewExport),
+.nb-cell.stale :is(.chartControls button,.chartNotice button,.previewExport) {display:none}
 :is(#insertParameter,#formatSQL,#findSQL,#sqlHelp) {border:0;padding:0 3px;color:var(--blue);font-size:12px}
 #shortcut {margin-left:auto}
 .building :is(#insertParameter,#formatSQL,#findSQL,#sqlHelp,#queryParameters) {display:none}
