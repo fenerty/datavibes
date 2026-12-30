@@ -1,6 +1,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const {readBoards, readExportSettings, validateBoards} = require("../src/dashboard-model.js");
+const {dashboardTables,dashboardInputs} = require("../src/dashboard-data.js");
+const {calculatedMeasures,readCalculations} = require("../src/dashboard-calculations.js");
 const {readWorkspace} = require("../src/workspace.js");
 const {recipe, parseRecipe} = require("../src/project.js");
 const {sourceFor, readArchive} = require("../src/version-source.js");
@@ -35,6 +37,74 @@ const boards = {active:1, items:[board,{name:"Empty",source,widgets:[],filters:[
 const workspace = {drafts:[{title:"Query",sql:"",original:""}], active:0, panel:"dashboard", selected:source,
   pipeline:null, others:[], chart:null, status:null, boards};
 const readProject = doc => parseRecipe(JSON.stringify(doc));
+
+const band={source,name:"band",kind:"dimension",column:"amount",threshold:"10.50",below:"Low",otherwise:"High"};
+const difference={source,name:"difference",kind:"measure",op:"difference",left:{column:"amount"},right:{column:"amount"}};
+
+test("v33 preserves calculations from an inactive dashboard over private SQL and catalog sources",()=>{
+  const edited=structuredClone(workspace);
+  const first=edited.boards.items[0];
+  const alias="dataset.totals";
+  first.datasets=[{name:"totals",sql:"SELECT amount FROM gold.sales WHERE amount >= :minimum",depends:[source],
+    columns:[["amount","DECIMAL(24,6)"]],parameters:[{name:"minimum",type:"number",initial:"1"}]}];
+  first.calculations=[{...band},{...band,source:alias},{...difference,source:alias}];
+  first.widgets[0]={...widget,source:alias,op:"calculated",measure:"difference",group:"band",
+    fixedFilter:{column:"band",value:"Low"}};
+  first.filters=[{source,column:"band",mappings:[{source:alias,column:"band"}]}];
+  validateBoards(edited.boards,catalog);
+  const items=dashboardTables(catalog,first);
+  const privateTable=items.find(t=>t.layer==="dataset");
+  const {caption}=require("../src/dashboard-presets.js");
+  assert.equal(caption({kind:"counter",op:"calculated",measure:"___"}),"___");
+  assert.deepEqual(calculatedMeasures(privateTable),[first.calculations[2]]);
+  assert.deepEqual(privateTable.columns,[["amount","DECIMAL(24,6)"],["band","VARCHAR"]]);
+  assert.equal(catalog[1].columns.length,2);
+  const saved=recipe(project,catalog,edited);
+  assert.equal(saved.version,33);
+  assert.deepEqual(readProject(saved).workspace,edited);
+  assert.throws(()=>readProject({...saved,version:32}),/calculations.*33/);
+  const plain=recipe(project,catalog,workspace);
+  assert.equal(plain.version,4);
+  const missing=structuredClone(saved);
+  missing.workspace.boards.items[0].widgets=[];
+  delete missing.workspace.boards.items[0].calculations;
+  assert.throws(()=>readProject(missing),/calculations.*33/);
+  first.calculations[0].below="Changed";
+  first.calculations[2].left.column="Changed";
+  assert.doesNotMatch(JSON.stringify(saved),/Changed/);
+  assert.doesNotMatch(JSON.stringify(recipe(project,catalog)),/calculations/);
+});
+
+test("reject malformed, cyclic, cross-source and excessive calculations before workspace installation",()=>{
+  const via=(name,measure)=>({...difference,name,left:{measure}});
+  const tooLarge=Array.from({length:16},(_,i)=>i===0?{...difference,name:"m0"}:
+    {...difference,name:"m"+i,left:{measure:"m"+(i-1)},right:{measure:"m"+(i-1)}});
+  assert.throws(()=>readCalculations(tooLarge),/16,000/);
+  assert.throws(()=>readCalculations([via("a","b"),via("b","a")]),/Circular/);
+  for(const list of [null,[],Array.from({length:17},(_,i)=>({...band,name:"b"+i})),[band,band],
+    [via("a","a")],[via("a","missing")],[via("a","band"),band],
+    [via("a","difference"),{...difference,source:"gold.customers"}],
+    ...[{name:"Order"},{name:"a".repeat(64)},{name:"☃"},{source:"private"},{column:""},{below:"High"},
+      {below:" "},{otherwise:"x".repeat(121)},{threshold:"1e3"},{threshold:"1".repeat(39)},{threshold:1},
+      {sql:"UNEXPECTED"}].map(change=>[{...band,...change}]),
+    ...[{op:"divide"},{left:{column:"amount",measure:"x"}},{right:{}},{left:"amount"}]
+      .map(change=>[{...difference,...change}])])
+    assert.throws(()=>readCalculations(list));
+});
+
+test("unused definitions require real numeric inputs and respect the column and measure namespaces",()=>{
+  const withItems=(calculations,changes={})=>({active:0,items:[{...board,calculations,...changes}]});
+  const invalid=[{...band,column:region},{...band,column:"missing"},{...band,name:"amount"},
+    {...band,source:"gold.absent"},{...band,source:"dataset.missing"},{...difference,left:{column:"removed"}}];
+  for(const item of invalid) assert.throws(()=>validateBoards(withItems([item]),catalog));
+  const conflict=[...catalog[1].columns,["BaNd","INTEGER"]];
+  assert.throws(()=>validateBoards(withItems([band]),[catalog[0],{...catalog[1],columns:conflict},catalog[2]]),/conflict/);
+  const calculated={...widget,measure:"difference",op:"calculated"};
+  for(const change of [{group:"difference"},{op:"sum"},{measure:"band"},{kind:"table"},{secondMeasure:"amount"}])
+    assert.throws(()=>validateBoards(withItems([difference,band],{widgets:[{...calculated,...change}]}),catalog));
+  const unused={...band,source:"silver.absent"};
+  assert.ok(dashboardInputs({...board,calculations:[unused]}).includes(unused.source));
+});
 
 test("save designs and the active dashboard without query results, filter values or choices", () => {
   const edited = structuredClone(workspace);

@@ -1,3 +1,4 @@
+import {editCalculations} from "./dashboard-calculation-editor.js";
 import {catalogKey,dashboardKey,dashboardLabel} from "./dashboard-source.js";
 import {relationKind} from "./schemas.js";
 import { $, action, button, dismiss, field, grid, modal, node, select, textbox } from "./ui.js";
@@ -305,7 +306,32 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
     dataPane.hidden=false;
     $("dashBody").hidden=true;
     renderHeader();
-    editDatasets(dataPane,current,state.catalog,{runBatch,stop,draftChanged,preferred:current.widgets[selected]?.source,apply(datasets,resetExport){
+    function calculations(applied,preferred){
+      // A brand new field cannot affect an existing approved chart.
+      function warning(previous){
+        if(!previous) return "";
+        const source=previous.source;
+        return current.exportSettings?.widgets.some(({index})=>current.widgets[index].source===source)
+          ? "This source is in a saved export. Clear its settings and review the results before sharing again." : "";
+      }
+      editCalculations(current,dashboardTables(state.catalog,current),(list,previous,item)=>{
+        const next={...current,calculations:list};
+        if(!list?.length) delete next.calculations;
+        const reset=warning(previous,item);
+        if(reset) delete next.exportSettings;
+        checkBoard(current,next);
+        if(reset) delete current.exportSettings;
+        if(next.calculations) current.calculations=list;
+        else delete current.calculations;
+        history.clear();
+        // Keep any dataset draft. Canvas and Done both refresh before display.
+        loaded=false;
+        changed(true);
+        dismiss();
+        applied(previous,item);
+      },warning,preferred);
+    }
+    editDatasets(dataPane,current,state.catalog,{runBatch,stop,draftChanged,calculations,preferred:current.widgets[selected]?.source,apply(datasets,resetExport){
       const next={...current,datasets};
       if(resetExport) delete next.exportSettings;
       if(!datasets.length) delete next.datasets;
@@ -630,8 +656,8 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
       }
       heading.append(badge);
     }
-    const calendar=!editing && dateAxis(w,table(w.source));
-    const drill=calendar && dates.controls(w,heading,()=>!!pending,label=>refresh({date:{index,label}}));
+    const calendar=dateAxis(w,table(w.source));
+    const drill=!editing && calendar && dates.controls(w,heading,()=>!!pending,label=>refresh({date:{index,label}}));
     heading.append(tool);
     card.append(heading);
     if (editing) {

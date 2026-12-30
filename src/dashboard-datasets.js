@@ -10,11 +10,15 @@ import {keyOf,queryOf} from "./project.js";
 // in this tab across trips to the canvas, never in a saved project.
 const drafts=new WeakMap();
 export const hasDatasetDraft=board=>drafts.has(board);
-export function editDatasets(container,board,tables,{runBatch,stop,apply,preferred,draftChanged}){
+export function editDatasets(container,board,tables,{runBatch,stop,apply,preferred,draftChanged,calculations}){
   const items=board.datasets || [];
   const nav=node("nav"),body=node("div",null,"dvQuery");
   container.replaceChildren(nav,body);
   nav.setAttribute("aria-label","Dashboard datasets");
+  nav.addEventListener("focusin",({target})=>{
+    if(nav.scrollWidth>nav.clientWidth && target.matches("button:focus-visible"))
+      target.scrollIntoView({block:"nearest",inline:"nearest"});
+  });
   const blank=()=>{
     const starter=tables.find(t=>keyOf(t)===catalogKey(board.source));
     let name="dataset_1";
@@ -51,6 +55,18 @@ export function editDatasets(container,board,tables,{runBatch,stop,apply,preferr
       b.title=item.name;
       b.setAttribute("aria-pressed",String(item===old));
       nav.append(b);
+    }
+    const manage=button("Calculations",()=>calculations(applied,old && datasetKey(old)),"dvCalculations");
+    const statusNote=node("div",null,"dvCalculationStatus");
+    statusNote.setAttribute("role","status");
+    nav.append(manage);
+    let syncUsage;
+    function applied(previous,item){
+      syncUsage?.();
+      manage.focus();
+      const action=!item?"removed":previous?"updated":"added";
+      const tip=!item?"":item.kind==="measure"?"On Canvas, choose Calculation → Custom measure.":"On Canvas, group or filter by this field.";
+      statusNote.textContent=(item || previous).name+" "+action+". "+tip;
     }
     const name=textbox(current.name);
     name.readOnly=!!old;
@@ -168,19 +184,23 @@ export function editDatasets(container,board,tables,{runBatch,stop,apply,preferr
     controls.append(run,halt,save,reset);
     if(old){
       const key=datasetKey(old);
-      const used=board.widgets.some(w=>w.source===key) || board.filters.some(f=>bindings(f).some(m=>m.source===key));
+      const used=()=>board.widgets.some(w=>w.source===key) || board.filters.some(f=>bindings(f).some(m=>m.source===key)) ||
+        board.calculations?.some(c=>c.source===key);
       const remove=button("Delete dataset",()=>{
         if(controls.dataset.running) return;
         modal("Delete "+old.name+"?",node("p","This removes the dataset from this dashboard. Source tables and views are unchanged."));
         action("Cancel",dismiss);
         action("Delete dataset",()=>{apply(items.filter(d=>d!==old),false);keepDraft(false);dismiss();},"remove");
       },"linkAction");
-      remove.disabled=used;
-      if(used) remove.title="Move or remove connected visualizations and filters first.";
+      syncUsage=()=>{
+        remove.disabled=!!used();
+        remove.title=remove.disabled?"Move or remove connected visualizations, filters and calculations first.":"";
+      };
+      syncUsage();
       controls.append(remove);
     }
     if(drafts.has(board)) edited();
-    body.replaceChildren(top,toolbar,sql,inputs.box,controls,status,preview);
+    body.replaceChildren(statusNote,top,toolbar,sql,inputs.box,controls,status,preview);
     (old?sql:name).focus({preventScroll:true});
   }
   render();

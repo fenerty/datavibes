@@ -2,6 +2,7 @@ const {test, before, after} = require("node:test");
 const assert = require("node:assert/strict");
 const duckdb = require("@duckdb/duckdb-wasm/blocking");
 const {dashboardSQL, numeric, optionsSQL} = require("../src/dashboard-sql.js");
+const {dashboardTables} = require("../src/dashboard-data.js");
 
 let connection, sales;
 const counter = {kind:"counter", op:"count", measure:null, group:null, sort:"value", limit:1};
@@ -51,6 +52,88 @@ test("numeric measures include unsigned and decimal scalars, excluding nested ty
   for (const type of ["VARCHAR", "DATE", "INTERVAL", "BOOLEAN", "INTEGER[]", "DECIMAL(18,2)[]",
     "INTEGER[3]", "STRUCT(x INTEGER)", "INTEGER EXTRA", "", null, 12])
     assert.equal(numeric(type), false, String(type));
+});
+
+test("calculated margins use paired sums at each chart and pivot grain",()=>{
+  const raw=view("margins",`SELECT * FROM (VALUES
+    ('A',10.00,0.00), ('A',90.00,81.00), ('A',NULL,99.00), ('A',200.00,NULL),
+    ('B',50.00,20.00), ('B',-50.00,-10.00), ('C',NULL,NULL)
+  ) t(region,sales,cost)`);
+  const source="gold.margins";
+  const calculations=[
+    {source,name:"margin",kind:"measure",op:"ratio",left:{measure:"profit"},right:{column:"sales"}},
+    {source,name:"profit",kind:"measure",op:"difference",left:{column:"sales"},right:{column:"cost"}},
+    {source,name:"size",kind:"dimension",column:"sales",threshold:"90",below:"Small",otherwise:"Large"}
+  ];
+  const [t]=dashboardTables([raw],{calculations});
+  const margin={...chart,op:"calculated",measure:"margin",group:"region",sort:"label"};
+  const query=(overrides={},filters=[])=>rows(dashboardSQL(t,{...margin,...overrides},filters));
+  // Averaging row margins would give .55. Missing sales and missing costs
+  // must each exclude the whole row, including from the denominator.
+  assert.deepEqual(query(),[["A","0.19"],["B",null],["C",null]]);
+  assert.deepEqual(query({kind:"line",measure:"profit"}),[["A","19.00"],["B","-10.00"],["C",null]]);
+  assert.deepEqual(query({kind:"counter",group:null}),[["0.09"]]);
+  assert.deepEqual(query({kind:"pivot",split:"size"}),[
+    ["A","Large","0.1"],["A","Small","1.0"],["A",null,null],["B","Small",null],["C",null,null]
+  ]);
+  assert.deepEqual(query({group:"size",fixedFilter:{column:"region",value:"A"}},[{column:"size",value:["Large",null]}]),
+    [["Large","0.1"],[null,null]]);
+  assert.deepEqual(rows(optionsSQL(t,"size",true,[[{column:"region",value:"B"}]])),[["Small"]]);
+  assert.deepEqual(rows(dashboardSQL(t,{...counter,op:"distinct",measure:"size"})),[["2"]]);
+  const wide=view("wide_margin","SELECT 9007199254740993::UHUGEINT sales, 9007199254740992::UHUGEINT cost");
+  const [exact]=dashboardTables([wide],{calculations:calculations.map(c=>({...c,source:"gold.wide_margin",
+    ...(c.kind==="dimension"?{threshold:"9007199254740993.1"}:{})}))});
+  assert.deepEqual(rows(dashboardSQL(exact,{...margin,group:"size",measure:"profit"})),[["Small","1"]]);
+  for(const invalid of [{kind:"table"},{kind:"scatter"},{secondMeasure:"cost"},{measure:"size"},{measure:"sales"}])
+    assert.throws(()=>dashboardSQL(t,{...margin,...invalid}),/calculated/);
+});
+
+test("dimensions quote values and fields, compare exact decimals and appear in sorted table rows",()=>{
+  const sql=`SELECT * FROM (VALUES
+    (9007199254740993.12), (NULL), (9007199254740993.11)
+  ) d("a""b")`;
+  const dataset={name:"exact",columns:columns(sql),sql};
+  const below="O'Brien; SELECT 1 --";
+  const dimension={source:"dataset.exact",name:"order",kind:"dimension",column:'a"b',
+    threshold:"9007199254740993.12",below,otherwise:"Upper"};
+  const [t]=dashboardTables([],{datasets:[dataset],calculations:[dimension]});
+  const details=dashboardSQL(t,{...table,group:"order",sort:"label"});
+  assert.deepEqual(columns(details),[...dataset.columns,["order","VARCHAR"]]);
+  assert.deepEqual(rows(details),[["9007199254740993.11",below],["9007199254740993.12","Upper"],[null,null]]);
+  assert.deepEqual(rows(optionsSQL(t,"order",true)),[[null],[below],["Upper"]]);
+  assert.deepEqual(rows(dashboardSQL(t,counter,[{column:"order",value:below}])),[["1"]]);
+  for(const change of [{threshold:"0); DROP TABLE t; --"},{column:"missing"},{source:"gold.exact"}])
+    assert.throws(()=>dashboardSQL({...t,calculations:[{...dimension,...change}]},table));
+});
+
+test("Jobs and linked exports recalculate a dashboard margin without sharing its inputs or formula",async()=>{
+  const {validateDashboard}=require("../src/job-runner.js");
+  const {buildSnapshot}=require("../src/export-queries.js");
+  const raw=view("orders",`SELECT * FROM (VALUES (10,2), (90,54)) AS t(private_sales,private_cost)`);
+  const source="gold.orders";
+  const layout={source,width:"half",color:"blue",title:"Private title"};
+  const board={source,name:"Orders",filters:[{source,column:"private_size"}],calculations:[
+    {source,name:"private_size",kind:"dimension",column:"private_sales",threshold:"49.5",below:"Small",otherwise:"Large"},
+    {source,name:"private_gain",kind:"measure",op:"difference",left:{column:"private_sales"},right:{column:"private_cost"}},
+    {source,name:"private_ratio",kind:"measure",op:"ratio",left:{measure:"private_gain"},right:{column:"private_sales"}}
+  ],widgets:[
+    {...chart,...layout,group:"private_size",measure:null,op:"count",sort:"label",limit:10},
+    {...counter,...layout,op:"calculated",measure:"private_ratio"}
+  ]};
+  const execute=sql=>({sql,rows:rows(sql),more:false});
+  const answers=[];
+  await validateDashboard(board,[raw],async({sql})=>answers.push(execute(sql)));
+  assert.deepEqual(answers.shift().rows,[["Large"],["Small"]]);
+  assert.deepEqual(answers[1].rows,[["0.44"]]);
+  const settings={title:"Report",widgets:[{index:0,title:"Sizes"},{index:1,title:"Margin"}],
+    driver:0,groups:["Small"],filters:[]};
+  const run=async queries=>new Map(queries.map(sql=>[sql,execute(sql)]));
+  const context={board,table:()=>dashboardTables([raw],board)[0]};
+  const snapshot=await buildSnapshot(context,settings,answers,run);
+  assert.deepEqual(snapshot.views[1][1].rows,[["0.8"]]);
+  assert.doesNotMatch(JSON.stringify(snapshot),/private|49\.5|gold\.orders|SELECT|NULLIF/i);
+  board.calculations[0].threshold="51";
+  await assert.rejects(buildSnapshot(context,settings,answers,run),/Reload/);
 });
 
 test("counters aggregate Gold rows and preserve empty results and decimals", () => {
@@ -187,6 +270,11 @@ test("tables preserve Gold data types, project up to 150 fields, and sort on a l
   assert.deepEqual(rows(sorted("label")).map(row => row[0]), ["0","1","2"]);
   assert.doesNotMatch(dashboardSQL(sales, table), /ORDER BY/i);
   assert.deepEqual(columns(dashboardSQL(sales, table)), sales.columns);
+  const [decorated]=dashboardTables([wide],{calculations:[{source:"gold.wide",kind:"dimension",
+    name:"band",column:"ordering",threshold:"2",below:"First",otherwise:"Last"}]});
+  const details=dashboardSQL(decorated,{...table,group:"band",sort:"label"});
+  assert.deepEqual(columns(details),[...wide.columns.slice(0,149),["band","VARCHAR"]]);
+  assert.deepEqual(rows(details).map(row=>row.at(-1)),["First","First","Last"]);
 });
 
 test("the same queries see new Gold records beyond preview and widget limits", () => {

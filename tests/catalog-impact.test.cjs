@@ -32,6 +32,29 @@ const boards = {items:[{
 }]};
 const impact = (table,column) => catalogImpact({catalog,annotations,boards},table,column);
 
+test("impact expands measures, threshold dimensions and filter scope without exposing formulas or values",()=>{
+  const source=rollup;
+  const dimension={source,name:"band",kind:"dimension",column:"sale",threshold:"100",
+    below:"PRIVATE_LOW",otherwise:"PRIVATE_HIGH"};
+  const calculations=[dimension,
+    {source,kind:"measure",name:"difference",op:"difference",left:{column:"gross"},right:{column:"tax"}},
+    {source,kind:"measure",name:"margin",op:"ratio",left:{measure:"difference"},right:{column:"net"}}];
+  const layout={name:"Calculated",source,calculations,
+    widgets:[
+      {source,title:"Ratio",kind:"counter",op:"calculated",measure:"margin",group:null},
+      {source,title:"Breakdown",kind:"pivot",op:"count",group:"gross",split:"band"},
+      {source,title:"Grouped",kind:"bar",op:"count",group:"band"},
+      {source,title:"Restricted",kind:"counter",op:"count",fixedFilter:{column:"band",value:"PRIVATE_LOW"}}
+    ],
+    filters:[{source,column:"band"}],
+    exportSettings:{widgets:[{index:2,title:"Public"}],filters:[{source,column:"band",value:"PRIVATE_LOW"}]}};
+  const uses=column=>catalogImpact({catalog,boards:{items:[layout]}},rollup,column).charts;
+  assert.deepEqual(uses("sale").map(c=>c.kind),["pivot","bar","counter","filter","exportFilter"]);
+  assert.deepEqual(uses("gross").map(c=>c.title),["Ratio","Breakdown"]);
+  for(const name of ["tax","net"]) assert.deepEqual(uses(name).map(c=>c.title),["Ratio"]);
+  assert.doesNotMatch(JSON.stringify([...uses("sale"),...uses("tax")]),/PRIVATE|difference|threshold/);
+});
+
 test("column impact and required export checks keep matching private and catalog dataset names distinct",()=>{
   const key="dataset.sales",direct="catalog:dataset.sales";
   const file={layer:"dataset",kind:"table",name:"sales",columns:columns("quantity"),depends:[]};

@@ -89,6 +89,36 @@ test("dashboard source versions and pins distinguish a catalog table from privat
   assert.throws(()=>workflowInputs(workflow,changed),/changed/);
 });
 
+test("dashboard versions, Git and job pins include the full calculation behind a measure",async()=>{
+  const identity=objectIdentity();
+  const table={layer:"gold",name:"sales",columns:[["amount","INTEGER"],["cost","INTEGER"]]};
+  const catalog=[table],source="dataset.recent";
+  const dataset={name:"recent",sql:"SELECT amount,cost FROM gold.sales",columns:table.columns,depends:["gold.sales"]};
+  const profit={source,kind:"measure",name:"profit",op:"difference",left:{column:"amount"},right:{column:"cost"}};
+  const margin={source,kind:"measure",name:"margin",op:"ratio",left:{measure:"profit"},right:{column:"amount"}};
+  const counter={...widget({...dataset,layer:"dataset"},"counter"),op:"calculated",measure:"margin"};
+  const board={name:"Margin",source:"gold.sales",datasets:[dataset],calculations:[profit,margin],
+    widgets:[counter],filters:[],exportSettings:{title:"PRIVATE",widgets:[{index:0,title:"PRIVATE"}],
+      driver:null,groups:[],filters:[]}};
+  const items=()=>versionItems({drafts:[],boards:{items:[board]}},identity);
+  const sources=items=>workflowSources({project:{},catalog,items});
+  const archive=JSON.stringify({format:"datavibes-source-v1",items:items()});
+  assert.doesNotMatch(archive,/PRIVATE|exportSettings/);
+  const saved=readArchive(archive);
+  assert.deepEqual(saved[0].source.calculations,board.calculations);
+  assert.deepEqual(dependencies(saved[0],catalog),["gold.sales"]);
+  const workflow=job([pinned((await sources(saved))[0])]);
+  assert.deepEqual(workflowInputs(workflow,await sources(items())),[]);
+  const path="datavibes/dashboards/"+saved[0].id+".json";
+  const before=gitFiles(saved);
+  assert.deepEqual(JSON.parse(before.get(path)).calculations,board.calculations);
+  profit.right.column="amount";
+  assert.equal(saved[0].source.calculations[0].right.column,"cost");
+  assert.deepEqual(gitChanges(before,gitFiles(items())).map(c=>c.path),[path]);
+  const changed=await sources(items());
+  assert.throws(()=>workflowInputs(workflow,changed),/changed/);
+});
+
 test("only bounded immutable references can be stored in task definitions",()=>{
   const valid=task("Read",{retries:2,delayMs:5000});
   assert.deepEqual(readWorkflow(job([valid])).tasks,[valid]);

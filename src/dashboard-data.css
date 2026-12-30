@@ -35,6 +35,9 @@
 .dvData nav {padding:16px 12px;border-right:1px solid var(--rule);display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:5px;min-width:0}
 .dvData nav strong {padding-inline:7px;text-align:left}
 .dvData nav button {text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:0}
+.dvCalculationStatus {font-size:13px;line-height:1.5;background:var(--wash);color:var(--blue);border-radius:5px;padding:7px 10px;overflow-wrap:anywhere}
+.dvCalculationStatus:empty {display:none}
+.dvData nav .dvCalculations {border-top:1px solid var(--rule);border-radius:0;margin-top:6px;font-weight:500;color:var(--blue)}
 .dvData nav button[aria-pressed=true] {background:var(--wash);color:var(--blue)}
 .dvQuery {min-width:0;padding:16px;display:flex;flex-direction:column;gap:14px}
 .dvQuery .field {flex:1;min-width:min(215px,100%)}
@@ -49,8 +52,9 @@
  .dvPickerButton {max-width:100%;min-width:0}
  .dashChoice:has(.dvPickerButton) {flex-basis:210px}
  #dialog:is(:has(.dvPicker),:has(.dashScope)) #actions {bottom:-14px}
- .dvData nav {flex-direction:row;overflow:auto;align-items:center;border:0;border-bottom:1px solid var(--rule);padding:8px}
+ #dashboard .dvData nav {flex-direction:row;overflow:auto;flex-wrap:nowrap;align-items:center;border:0;border-bottom:1px solid var(--rule);padding:8px}
  .dvData nav button {max-width:185px;flex:none}
+ .dvData nav .dvCalculations {order:-1;margin-top:0;border-top:0;border-right:1px solid var(--rule)}
  .dvQuery {padding:12px}
  .dvMode {order:3}
 }

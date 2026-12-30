@@ -1110,6 +1110,27 @@ FROM gold.accepted</code></pre>
             </figure>
             <p>For an unfinished job task, choose <strong>Return to task</strong> and then <strong>Save task</strong> or <strong>Add task</strong>. Download again or wait for the next save. File autosave, recovery and remembered workspaces all use the same applied definitions.</p>
           </div>
+          <div class="step" id="dashboard-calculations">
+            <h3>Compare tip rates on busy and quieter days</h3>
+            <p>Open a fresh <a href="#dashboard-data">Borough trips</a> project. Each row covers one borough on one day. Divide total tips by total fares. Each borough’s daily result contributes in proportion to its fares.</p>
+            <ol>
+              <li>Choose <strong>Edit → Data → Calculations</strong>. Name the measure <code>tip_rate</code> on <code>gold.trips</code>. Pick <strong>Ratio</strong>, then <strong>Sum of tips</strong> on the left and <strong>Sum of fare</strong> on the right. Choose <strong>Add</strong>.</li>
+            </ol>
+            <figure>
+              <a href="images/calculation-rate.png" target="_blank" rel="noopener"><img src="images/calculation-rate.png" width="581" height="464" loading="lazy" alt="The tip_rate measure divides the sum of tips by the sum of fares."></a>
+              <figcaption>The calculation uses rows where both numbers are present. An empty group or a zero denominator has no rate.</figcaption>
+            </figure>
+            <ol start="2">
+              <li>Choose <strong>Calculations → Add calculation</strong>. Name it <code>demand</code>. On the same source choose <strong>Dimension</strong>, column <code>trips</code>, threshold <strong>200</strong>. Enter <strong>Regular</strong> below the threshold and <strong>Busy</strong> at or above it. Choose <strong>Add</strong>.</li>
+              <li>Return to <strong>Canvas</strong>. Add a counter from <code>gold.trips</code>. Set <strong>Calculation</strong> to <strong>Custom measure</strong>, <strong>Field</strong> to <code>tip_rate</code> and <strong>Number format</strong> to <strong>Percent</strong>.</li>
+              <li>Add a bar chart with the same settings and group by <code>demand</code>. Choose <strong>Done</strong>. Select the Busy bar to check the counter against the chart. Select it again to return to all days.</li>
+            </ol>
+            <figure>
+              <a href="images/calculation-chart.png" target="_blank" rel="noopener"><img src="images/calculation-chart.png" width="1360" height="850" loading="lazy" alt="Tip rate counter and a bar chart comparing Regular at 16.33 percent to Busy at 14.13 percent."></a>
+              <figcaption>Overall, $7,413 in tips divided by $48,918 in fares gives 15.15%. Each bar repeats that calculation for its own group.</figcaption>
+            </figure>
+            <p>To change a formula, return to <strong>Edit → Data → Calculations</strong>. Its name and source stay fixed while in use. Save the project to keep your definitions. Editing an approved source can require a new export review.</p>
+          </div>
           <div class="step" id="dataset-parameters">
             <h3>Count trips on high-fare days</h3>
             <p>Start a fresh copy of <a href="#dashboard-data">Borough trips</a>. Each source row represents one borough on one day. To count trips only on days when that borough collected at least $2,000, apply the threshold <em>before</em> adding up trips. A filter on an already grouped result would answer a different question.</p>

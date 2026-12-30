@@ -122,9 +122,14 @@ test("CLI dashboards open offline and rebuild with linked defaults, private SQL 
     parameters:[{name:"minimum",type:"number",initial:"40"},
       {name:"period",type:"dateRange",initial:{min:"2026-03-01",max:"2026-03-31"}}]};
   const other={name:"Fare screen",source:board.source,datasets:[daily],
-    filters:[{...filter,mappings:[{source,column:"district"}],targets:[0,1,2]}],
+    calculations:[
+      {source,kind:"measure",name:"rate",op:"ratio",left:{column:"tips"},right:{column:"fare"}},
+      {source,kind:"dimension",name:"tier",column:"trips",threshold:"7",below:"Short",otherwise:"Long"}
+    ],
+    filters:[{...filter,mappings:[{source,column:"district"}],targets:[0,1,2,3]}],
     widgets:[{...board.widgets[0],source},{...board.widgets[2],source,title:"Eligible"},
-      {...board.widgets[2],source:board.source,title:"All trips"}]};
+      {...board.widgets[2],source:board.source,title:"All trips"},
+      {title:"Tip rate",source,kind:"counter",op:"calculated",measure:"rate",format:"percent"}]};
   manifest.dashboards.push(other);
   const rebuild=async()=>{
     write("datavibes.json",JSON.stringify(manifest));
@@ -134,10 +139,11 @@ test("CLI dashboards open offline and rebuild with linked defaults, private SQL 
   const saved=await rebuild();
   assert.doesNotMatch(saved,/rides\.csv|trips\.sql|Manhattan|dv-charts-|dataset:daily/);
   const bound=parseRecipe(saved);
-  assert.equal(bound.version,32);
+  assert.equal(bound.version,33);
   const layout=bound.workspace.boards.items[1];
   assert.deepEqual(layout.datasets[0].depends,["gold.trips"]);
   assert.deepEqual(layout.datasets[0].columns[1],["pickup_date","DATE"]);
+  assert.deepEqual(layout.calculations.map(c=>c.source),["dataset.daily","dataset.daily"]);
   assert.equal(layout.widgets[0].secondMeasure,"tips");
   assert.equal(layout.filters[0].mappings[0].source,"dataset.daily");
   const browser=await chromium.launch({headless:true,chromiumSandbox:true,executablePath:process.env.DV_BROWSER||undefined});
@@ -169,14 +175,25 @@ test("CLI dashboards open offline and rebuild with linked defaults, private SQL 
     return dashboard.locator(".dashNumber").allTextContents();
   };
   await page.locator("#dashHead select").selectOption({label:other.name});
-  assert.deepEqual(await totals(),["12","15"]);
+  assert.deepEqual(await totals(),["12","15","15.71%"]);
   await page.click("#dashEdit");
   const command=name=>dashboard.getByRole("button",{name,exact:true}).click();
   await command("Data");
+  await page.setViewportSize({width:320,height:720});
+  const nav=dashboard.getByRole("navigation",{name:"Dashboard datasets"});
+  assert.equal(await nav.evaluate(el=>getComputedStyle(el).overflowX),"auto");
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  await command("Calculations");
+  await click("Add calculation");
+  assert.equal(await dialog.getByLabel("Data source").inputValue(),"dataset.daily");
+  await click("Cancel");
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({state:"hidden"});
+  await page.setViewportSize({width:1280,height:720});
   await dashboard.getByLabel("Value for minimum").fill("75");
   await command("Run preview");
   await command("Apply changes");
-  assert.deepEqual(await totals(),["7","15"]);
+  assert.deepEqual(await totals(),["7","15","13.33%"]);
   await page.keyboard.press("Control+s");
   const [download]=await Promise.all([page.waitForEvent("download"),click("Download project")]);
   const edited=parseRecipe(fs.readFileSync(await download.path(),"utf8")).workspace.boards.items[1];

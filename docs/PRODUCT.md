@@ -96,6 +96,8 @@ Let a person start a dashboard directly from a local file table or saved view, r
 
 Keep date exploration local to the current dashboard. Let people drill a date chart from years to months to days and return one level at a time. Preserve their other controls and the original date axis. Offer the selector in the chart heading for keyboard and touch access. Keep the saved dashboard and its reviewed export independent of the exploration.
 
+Let an author compare a rate across groups without rewriting the dataset query. Define a ratio or difference once, display its formula and recompute it for each filtered group. Use a numeric threshold to group and filter by a named category. Keep definitions local to the dashboard. Require a fresh review before sharing results after an affected definition changes.
+
 Let a dashboard author bind a typed input inside the dataset query before aggregation. Use the SQL editor’s insertion and validation controls. Require a preview and an explicit apply for plain-text defaults. Allow a session-only override on the canvas with a visible return to those defaults. Keep Jobs on the applied definition. Require a clean, up-to-date dashboard before sharing.
 
 Let an agent define these datasets, typed defaults and mapped filters in source. Bind against the project and reject invalid results before writing a new build. Browser edits remain independent until the author updates that source.
