@@ -1,4 +1,4 @@
-// Chapter 11 starts with a fresh copy of the synthetic cycling project.
+// Start the workspace exercise with a fresh copy of the synthetic cycling project.
 const assert=require("node:assert/strict");
 
 async function captureObjects({page,shot,open,history=true}) {

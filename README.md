@@ -50,7 +50,7 @@ On a saved Gold summary, **Reuse result in memory** lets pipeline previews and c
 
 A $12 sale with two refunds appears twice in a regular join. A second $6 sale with no refund appears once in a left join. Summing those three rows would give $30. The join notice measures all source rows, including those beyond the preview, and shows how many matched more than once.
 
-To keep one row per left record, choose **Sum before join** in Source and select the refund amount. The right side contributes its total per key, match count and invalid amount count. A missing or invalid amount makes that group's total NULL. No match gives NULL and zero matches. The two sales now add up to $18. Duplicate keys on the left can still repeat the right-side sum. Check the intended row meaning on both sides. [Try both examples without writing SQL](https://datavibes.apf.fyi/guide/#pipeline).
+To keep one row per left record, choose **Sum before join** in Source and select the refund amount. The right side contributes its total per key, match count and invalid amount count. A missing or invalid amount makes that group's total NULL. No match gives NULL and zero matches. The two sales now add up to $18. Duplicate keys on the left can still repeat the right-side sum. Check the intended row meaning on both sides. [Try the sales and refunds example without writing SQL](https://datavibes.apf.fyi/guide/#join-sales).
 
 ## Return to your workspace
 

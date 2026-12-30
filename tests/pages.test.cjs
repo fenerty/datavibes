@@ -141,7 +141,18 @@ test("the project page has working local assets, keyboard demo, and distribution
   assert.equal(await link("landing page sample"),root+"#cycling");
   assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"),"https://datavibes.apf.fyi/guide/");
   const chapters = await page.locator(".chapters section").evaluateAll(sections=>sections.map(s=>s.id));
-  assert.deepEqual(chapters,["build","explore","share","refresh","cli","catalog","evals","training","jobs","notebook","objects","resume","editor","pipeline","nyc-taxi"]);
+  assert.deepEqual(chapters,[
+    "build","share","pipeline","transform","objects","resume","editor","notebook",
+    "catalog","dashboards","refresh","jobs","nyc-taxi","cli","native","evals","training"
+  ]);
+  assert.equal(await page.locator("nav a").count(),chapters.length);
+  const ids=await page.locator("[id]").evaluateAll(nodes=>nodes.map(n=>n.id));
+  assert.equal(new Set(ids).size,ids.length,"Guide links need unique targets");
+  // Bookmarks from earlier editions and links in shared projects must survive a reorder.
+  for(const [anchor,chapter] of Object.entries({
+    explore:"build",protect:"resume","ride-files":"pipeline","dashboard-pages":"dashboards",
+    "reader-files":"refresh","job-designer":"jobs","native-python":"native","local-job":"native"
+  })) assert.equal(await page.locator("#"+anchor).evaluate(n=>n.closest("section").id),chapter);
   for (const [i,chapter] of chapters.entries()) {
     const nav = page.locator("nav a").nth(i);
     const number = String(i+1).padStart(2,"0");
