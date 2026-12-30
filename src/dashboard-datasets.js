@@ -15,6 +15,10 @@ export function editDatasets(container,board,tables,{runBatch,stop,apply,preferr
   const nav=node("nav"),body=node("div",null,"dvQuery");
   container.replaceChildren(nav,body);
   nav.setAttribute("aria-label","Dashboard datasets");
+  nav.addEventListener("focusin",({target})=>{
+    if(nav.scrollWidth>nav.clientWidth && target.matches("button:focus-visible"))
+      target.scrollIntoView({block:"nearest",inline:"nearest"});
+  });
   const blank=()=>{
     const starter=tables.find(t=>keyOf(t)===catalogKey(board.source));
     let name="dataset_1";

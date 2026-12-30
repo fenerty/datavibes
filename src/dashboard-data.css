@@ -52,7 +52,7 @@
  .dvPickerButton {max-width:100%;min-width:0}
  .dashChoice:has(.dvPickerButton) {flex-basis:210px}
  #dialog:is(:has(.dvPicker),:has(.dashScope)) #actions {bottom:-14px}
- .dvData nav {flex-direction:row;overflow:auto;align-items:center;border:0;border-bottom:1px solid var(--rule);padding:8px}
+ #dashboard .dvData nav {flex-direction:row;overflow:auto;flex-wrap:nowrap;align-items:center;border:0;border-bottom:1px solid var(--rule);padding:8px}
  .dvData nav button {max-width:185px;flex:none}
  .dvData nav .dvCalculations {order:-1;margin-top:0;border-top:0;border-right:1px solid var(--rule)}
  .dvQuery {padding:12px}

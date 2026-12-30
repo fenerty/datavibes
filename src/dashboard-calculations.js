@@ -118,8 +118,13 @@ function expressions(items,columns,numeric){
       throw Error("Calculation “"+name+"” needs numeric column “"+input+"”.");
     if(item.kind==="dimension"){
       const value=field(item.column),type=validateValue("number",item.threshold);
-      dimensions.set(name,bounded("(CASE WHEN "+value+" IS NULL THEN NULL WHEN "+value+
-        " < CAST("+literal(item.threshold)+" AS "+type+") THEN "+literal(item.below)+
+      const bound="CAST("+literal(item.threshold)+" AS "+type+")";
+      // A BIGNUM cannot compare directly with a decimal. For an integer x,
+      // x < threshold is equivalent to x < ceil(threshold), including negatives.
+      const condition=/^(U?HUGEINT|BIGNUM)$/i.test(columns?.get(item.column))
+        ? value+"::BIGNUM < CAST(ceil("+bound+") AS HUGEINT)" : value+" < "+bound;
+      dimensions.set(name,bounded("(CASE WHEN "+value+" IS NULL THEN NULL WHEN "+condition+
+        " THEN "+literal(item.below)+
         " ELSE "+literal(item.otherwise)+" END)"));
       continue;
     }
@@ -128,7 +133,11 @@ function expressions(items,columns,numeric){
     const mask=bounded(fields.map(input=>field(input)+" IS NOT NULL").join(" AND "));
     const compiled=new Map();
     function term(part){
-      if(part.column) return bounded("sum("+field(part.column)+") FILTER (WHERE "+mask+")");
+      if(part.column){
+        // DuckDB sums UHUGEINT as DOUBLE, losing units above 2^53.
+        const cast=/^UHUGEINT$/i.test(columns?.get(part.column))?"::BIGNUM":"";
+        return bounded("sum("+field(part.column)+cast+") FILTER (WHERE "+mask+")");
+      }
       if(!compiled.has(part.measure)){
         const {op,left,right}=names.get(part.measure);
         const a=term(left),b=term(right);

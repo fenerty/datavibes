@@ -54,6 +54,8 @@ test("v33 preserves calculations from an inactive dashboard over private SQL and
   validateBoards(edited.boards,catalog);
   const items=dashboardTables(catalog,first);
   const privateTable=items.find(t=>t.layer==="dataset");
+  const {caption}=require("../src/dashboard-presets.js");
+  assert.equal(caption({kind:"counter",op:"calculated",measure:"___"}),"___");
   assert.deepEqual(calculatedMeasures(privateTable),[first.calculations[2]]);
   assert.deepEqual(privateTable.columns,[["amount","DECIMAL(24,6)"],["band","VARCHAR"]]);
   assert.equal(catalog[1].columns.length,2);

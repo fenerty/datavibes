@@ -80,6 +80,10 @@ test("calculated margins use paired sums at each chart and pivot grain",()=>{
     [["Large","0.1"],[null,null]]);
   assert.deepEqual(rows(optionsSQL(t,"size",true,[[{column:"region",value:"B"}]])),[["Small"]]);
   assert.deepEqual(rows(dashboardSQL(t,{...counter,op:"distinct",measure:"size"})),[["2"]]);
+  const wide=view("wide_margin","SELECT 9007199254740993::UHUGEINT sales, 9007199254740992::UHUGEINT cost");
+  const [exact]=dashboardTables([wide],{calculations:calculations.map(c=>({...c,source:"gold.wide_margin",
+    ...(c.kind==="dimension"?{threshold:"9007199254740993.1"}:{})}))});
+  assert.deepEqual(rows(dashboardSQL(exact,{...margin,group:"size",measure:"profit"})),[["Small","1"]]);
   for(const invalid of [{kind:"table"},{kind:"scatter"},{secondMeasure:"cost"},{measure:"size"},{measure:"sales"}])
     assert.throws(()=>dashboardSQL(t,{...margin,...invalid}),/calculated/);
 });
