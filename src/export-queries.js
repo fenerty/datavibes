@@ -1,7 +1,7 @@
 import { dashboardSQL } from "./dashboard-sql.js";
 import {shareable} from "./dashboard-model.js";
 import {contains,valueMode} from "./dashboard-choices.js";
-import {bindings} from "./dashboard-data.js";
+import {bindings,dashboardRead,datasetFor} from "./dashboard-data.js";
 import { makeSnapshot, projectWidget } from "./share-model.js";
 
 export function scopeFor(board,selected,values) {
@@ -60,6 +60,10 @@ export function fixedFilters(board,widgets) {
   });
 }
 
+export function parameterizedWidgets(board,widgets) {
+  return widgets.map(w=>w.index).filter(i=>datasetFor(board,board.widgets[i].source)?.parameters?.length);
+}
+
 // A fixed driver can still display values outside the current selection.
 // Intersecting two different exact values on one field would falsely show
 // zero for every affected metric. Never silently replace the saved value.
@@ -71,8 +75,11 @@ export function conflicts(board,driver,targets,widgets,filters,value) {
 }
 
 function query(table,widget,filters,index) {
-  return dashboardSQL(table(widget.source),widget,filters.filter(f=>applies(f,widget,index)));
+  const source=table(widget.source);
+  return dashboardRead(source,dashboardSQL(source,widget,filters.filter(f=>applies(f,widget,index))));
 }
+
+const requestFields=plan=>typeof plan==="string"?{sql:plan}:plan;
 
 // Only regenerate the selected widgets. Editing the selection also needs
 // the other available charts, under the same restrictions.
@@ -87,12 +94,14 @@ export async function savedAnswers({board,table},settings,editing,run) {
     }
   });
   const answers=await run(plans.filter(Boolean));
-  return plans.map(sql=>sql?{...answers.get(sql),sql}:null);
+  return plans.map(plan=>plan?{...answers.get(plan),...requestFields(plan)}:null);
 }
 
 export function projected({board,table},index,answer,title,filters) {
   const widget=board.widgets[index];
-  if (query(table,widget,filters,index)!==answer?.sql) throw Error("Reload the dashboard before sharing it.");
+  const {sql,parameters}=requestFields(query(table,widget,filters,index));
+  if (sql!==answer?.sql || JSON.stringify(parameters)!==JSON.stringify(answer.parameters))
+    throw Error("Reload the dashboard before sharing it.");
   return projectWidget(widget,answer,title);
 }
 
@@ -100,8 +109,9 @@ export function projected({board,table},index,answer,title,filters) {
 // with the same text (e.g. a UNION of 42 and "42") can be beyond the
 // chart's display limit. Require exactly one native match for each key.
 function groupCheck(table,{source,column,value},scope=[]) {
-  return dashboardSQL(table(source),{source,kind:"bar",op:"count",measure:null,group:column,sort:"value",limit:1},
-    scope.concat({source,column,value}));
+  const t=table(source);
+  const widget={source,kind:"bar",op:"count",measure:null,group:column,sort:"value",limit:1};
+  return dashboardRead(t,dashboardSQL(t,widget,scope.concat({source,column,value})));
 }
 
 export async function buildSnapshot(context,settings,answers,run) {
@@ -109,10 +119,11 @@ export async function buildSnapshot(context,settings,answers,run) {
   const {title,widgets,groups,filters,driverTargets}=settings;
   const base=widgets.map(({index,title})=>projected(context,index,answers[index],title,filters));
   const restrictions=filters.concat(fixedFilters(board,widgets));
+  const parameterized=parameterizedWidgets(board,widgets);
   // Only disclose display hints about scope, never the targets, field names,
   // private page names or query predicates.
-  if (restrictions.some(f=>f.targets)) widgets.forEach(({index},i)=>{
-    base[i].filtered=restrictions.some(f=>applies(f,board.widgets[index],index));
+  if (parameterized.length || restrictions.some(f=>f.targets)) widgets.forEach(({index},i)=>{
+    base[i].filtered=parameterized.includes(index) || restrictions.some(f=>applies(f,board.widgets[index],index));
   });
   if (driverTargets) widgets.forEach(({index},i)=>{
     base[i].linked=driverTargets.includes(index);
@@ -148,15 +159,16 @@ export async function buildSnapshot(context,settings,answers,run) {
   }
   if (checks.length) {
     const results=await run([...checks,...plans.flat().filter(Boolean)]);
-    for (const sql of checks) {
-      const result=results.get(sql);
+    for (const check of checks) {
+      const result=results.get(check);
       if (result?.error || result?.more!==false || result.rows?.length!==1)
         throw Error("A filter or linked group no longer has one exact match. Check the filters and groups before sharing.");
     }
     for (const plan of plans) {
-      views.push(plan.map((sql,i)=>sql===null?base[i]:
-        {...base[i],...projectWidget(board.widgets[widgets[i].index],results.get(sql),base[i].title)}));
+      views.push(plan.map((request,i)=>request===null?base[i]:
+        {...base[i],...projectWidget(board.widgets[widgets[i].index],results.get(request),base[i].title)}));
     }
   }
-  return makeSnapshot({title,created:new Date().toISOString(),filtered:restrictions.length>0,driver,choices,views});
+  const filtered=restrictions.length>0 || parameterized.length>0;
+  return makeSnapshot({title,created:new Date().toISOString(),filtered,driver,choices,views});
 }

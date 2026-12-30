@@ -11,7 +11,7 @@ const size=n=>Math.ceil(n/1024).toLocaleString()+" KiB";
 const count=n=>n===1?"1 version":n+" versions";
 const byId=items=>new Map(items.map(x=>[x.id,x]));
 const retention="Up to 25 versions or 10 MiB per history. Older unpinned versions, including deleted items, expire first.";
-const privacy="Includes saved queries, notebooks and dashboard designs. SQL, names and notes may contain private values. No query drafts, results, source files or export settings.";
+const privacy="Includes saved queries, notebooks and dashboard designs. SQL, names, notes and dashboard defaults may contain private values. No query drafts, results, source files or export settings.";
 
 export function versionHistory({state,snapshot,identity,objects,changed,runBatch}){
   let connection;

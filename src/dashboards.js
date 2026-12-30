@@ -15,7 +15,8 @@ import {resizeGrip} from "./dashboard-resize.js";
 import {pageStrip} from "./dashboard-pages.js";
 import {qualityScope} from "./catalog-impact.js";
 import {renderExtra} from "./dashboard-extra.js";
-import {bindDatasets,bindings,dashboardTables,inputsOf} from "./dashboard-data.js";
+import {dashboardParameters} from "./dashboard-parameters.js";
+import {bindDatasets,bindings,dashboardTables,dashboardRead,inputsOf} from "./dashboard-data.js";
 import {activeChip,advancedPicker,applyBar,choiceText,scopeText,widgetFilter} from "./dashboard-controls.js";
 import {contains,filterChanges,readChoice} from "./dashboard-choices.js";
 import {editDatasets,hasDatasetDraft} from "./dashboard-datasets.js";
@@ -51,7 +52,9 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
     $("dashBody").hidden=false;
   }
   const board=()=>state.boards?.items[state.boards.active];
-  const catalog=()=>dashboardTables(state.catalog,board());
+  const parameters=dashboardParameters();
+  const effective=current=>current?.datasets?{...current,datasets:current.datasets.map(parameters.effective)}:current;
+  const catalog=()=>dashboardTables(state.catalog,effective(board()));
   const table=key=>catalog().find(t=>keyOf(t)===key);
   const control=ref=>board().filters.find(f=>bindings(f).some(b=>matches(b,ref)));
   const defaults=current=>current?.filters.flatMap(f=>f.initial===undefined?[]:[{source:f.source,column:f.column,value:f.initial}]) || [];
@@ -356,11 +359,13 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
         board:current,results,values:selections(),table,queryBatch,stop,storeExport,saveProject,qualityIssues,openQuality
       }));
       share.id="dashExport";
-      share.disabled=!loaded || !!pending;
+      share.disabled=!loaded || !!pending || !!parameters.active(current) || hasDatasetDraft(current);
       if (current.exportSettings) {
         share.className="hasExport";
         share.title="Review saved export · "+current.exportSettings.title;
       }
+      if(parameters.active(current)) share.title="Reset temporary parameters to export.";
+      else if(hasDatasetDraft(current)) share.title="Apply or discard dataset edits to export.";
       tools.append(button("New dashboard",()=>create(catalogKey(current.source)),"dashAdd"),share);
     }
     tools.append(toggle);
@@ -485,6 +490,27 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
   function renderFilters() {
     const current=board();
     filters.replaceChildren(...current.filters.map((f,i)=>filterChoice(f,results[i])));
+    const inputs=current.datasets?.filter(d=>d.parameters) || [];
+    for(const d of inputs){
+      const choice=parameters.control(d,inputs.length>1,()=>refresh({parameter:d.name}));
+      const pick=choice.querySelector("button");
+      pick.dataset.parameter=d.name;
+      if(pending){
+        pick.disabled=true;
+        pick.title="Apply or cancel field filters first.";
+      }
+      filters.append(choice);
+    }
+    if(parameters.active(current)){
+      const reset=button("Reset parameters",()=>{
+        parameters.reset(current);
+        refresh({parameter:inputs[0].name});
+      },"linkAction");
+      reset.disabled=!!pending;
+      const note=node("div",null,"dashRow dashScopeNote");
+      note.append(node("span","Temporary values · Reset to export"),reset);
+      filters.append(note);
+    }
     const authored=defaults(current),draft=draftValues();
     if(staged() && (current.filters.length || values.length || pending)){
       const bar=applyBar(filterChanges(values,draft),()=>{
@@ -555,10 +581,12 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
       grid(result.fields,result.rows,result.types));
     if (w.fixedFilter || usedFilters(index).length)
       content.append(info("Edit SQL copies the selected filter values into a draft. Saved projects include drafts."));
+    if(result.parameters) content.append(info("Edit SQL copies parameter names and types. Enter values in the editor."));
     modal(w.title,content);
     if (sql) action("Edit SQL",()=>{
       dismiss();
-      openQuery({title:w.title,sql,target:inputsOf(board(),w.source)[0],layer:"gold"});
+      const definitions=result.parameters?.map(({name,type})=>({name,type}));
+      openQuery({title:w.title,sql,target:inputsOf(board(),w.source)[0],layer:"gold",parameters:definitions},false,!!definitions);
     },"accent");
   }
   function tile(w,index) {
@@ -773,7 +801,7 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
       filterWidget:()=>{
         const index=selected,item=widgets[index],source=table(item.source);
         widgetFilter(item,source,async column=>{
-          const sql=optionsSQL(source,column,true);
+          const sql=dashboardRead(source,optionsSQL(source,column,true));
           return (await queryBatch([sql])).get(sql);
         },exportChangeNote(current,index),fixed=>{
           const prior=item.fixedFilter;
@@ -824,7 +852,7 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
     panel.querySelector(".layoutActions")?.after(historyButtons(true));
     syncHistory();
   }
-  async function refresh({setting,filter,reveal,pageFocus,mark,reset,removed}={}) {
+  async function refresh({setting,parameter,filter,reveal,pageFocus,mark,reset,removed}={}) {
     history.clear();
     const token=++generation;
     loaded=false;
@@ -838,16 +866,19 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
         if(!item.kind){
           let related=false;
           const options=bindings(item).map(f=>{
+            const source=table(f.source);
             const scopes=choiceScopes(current,item,f,applied);
             if(scopes.length) related=true;
-            return optionsSQL(table(f.source),f.column,true,scopes);
+            return dashboardRead(source,optionsSQL(source,f.column,true,scopes));
           });
           jobs.push(...options);
           return {options,related};
         }
-        const sql=dashboardSQL(table(item.source),item,usedFilters(i-current.filters.length));
-        jobs.push(sql);
-        return {sql};
+        const source=table(item.source);
+        const sql=dashboardSQL(source,item,usedFilters(i-current.filters.length));
+        const request=dashboardRead(source,sql);
+        jobs.push(request);
+        return {request};
       } catch(e) {return {error:e.message};}
     });
     plots.clear();
@@ -862,13 +893,17 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
     status.focus({preventScroll:true});
     try {
       if(current.datasets?.length){
-        await runBatch((_,closed,worker)=>bindDatasets({items:[current]},msg=>worker.request(msg)),"Checking dashboard datasets…");
+        await runBatch((_,closed,worker)=>bindDatasets({items:[effective(current)]},msg=>worker.request(msg)),"Checking dashboard datasets…");
         if(generation!==token) return;
       }
       const data=await queryBatch(jobs);
       if (generation!==token) return;
       results=plans.map(item=>{
-        if(!item.options) return {...item,...data.get(item.sql)};
+        if(!item.options){
+          const {request}=item;
+          if(!request) return item;
+          return {...(typeof request==="string"?{sql:request}:request),...data.get(request)};
+        }
         const answers=item.options.map(sql=>data.get(sql));
         const error=answers.find(a=>a.error);
         if(error) return error;
@@ -910,6 +945,7 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
     if (!status.hidden) return status.querySelector("button").focus();
     if (setting) panel.querySelector('[data-setting="'+setting+'"]')?.focus({preventScroll:true});
     if (mark?.keyboard && plots.focus(card(mark.index)?.querySelector(".dashPlot"),mark.value)) return;
+    if (parameter) filters.querySelector('[data-parameter="'+parameter+'"]')?.focus();
     if (filter || reset) focusFilter(filter,!!mark && !mark.keyboard);
     if (removed) (card(selected)?.querySelector(".tileEdit") || head.querySelector(".dashAdd")).focus();
     if (reveal) focusInspector();

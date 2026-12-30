@@ -97,7 +97,9 @@ test("dashboard dataset uses include uncharted sources and match pinned jobs by 
   await withSession({sources:[],views},async({catalog,request})=>{
     const dataset=async sql=>({name:"daily",...await request({op:"dashboardDataset",sql})});
     const sales=await dataset("SELECT net AS amount, region AS district FROM gold.sales WHERE code='PRIVATE_LITERAL'");
-    const costs=await dataset("SELECT fee AS charge FROM gold.costs");
+    const costs={name:"daily",parameters:[{name:"min_fee",type:"number",initial:"4.8913"}],
+      ...await request({op:"dashboardDataset",sql:"SELECT fee AS charge FROM gold.costs WHERE fee >= :min_fee",
+        parameters:[{name:"min_fee",type:"number",value:"4.8913"}]})};
     const source="gold.zones";
     const active={name:"Summary",source,datasets:[sales],
       widgets:[widget(catalog.find(t=>t.name==="zones"),"counter"),
@@ -124,6 +126,10 @@ test("dashboard dataset uses include uncharted sources and match pinned jobs by 
       ["gold.costs",undefined,inactive,"Table reference"]
     ]){
       const {found,tasks,unresolved}=await impact(table,column);
+      if(board===inactive) {
+        assert.deepEqual(found[0].parameters,[{name:"min_fee",type:"number"}]);
+        assert.doesNotMatch(JSON.stringify(found),/4\.8913/);
+      }
       assert.deepEqual(found.map(d=>[d.kind,d.target,d.role]),[["dataset",identity.id(board),role]]);
       assert.deepEqual(tasks.map(d=>[d.task.target,d.role]),[[identity.id(board),"Dataset reference"]]);
       assert.deepEqual(unresolved.map(d=>d.task?.name),["Stale"]);
@@ -135,7 +141,7 @@ test("dashboard dataset uses include uncharted sources and match pinned jobs by 
     assert.ok(partial.unresolved.some(d=>d.kind==="dataset" && d.target===identity.id(inactive)));
     assert.equal(partial.tasks.length,0);
     // If the parser cannot bind a reference, saved inputs are only a hint.
-    inactive.datasets=[{...costs,sql:"SELECT fee FROM gold.missing"}];
+    inactive.datasets=[{...costs,sql:"SELECT fee FROM gold.missing WHERE fee >= :min_fee"}];
     const broken=await impact("gold.costs","fee");
     assert.ok(broken.unresolved.some(d=>d.kind==="dataset" && d.target===identity.id(inactive)));
     assert.deepEqual(broken.found.map(d=>d.role),["Possible row impact"]);

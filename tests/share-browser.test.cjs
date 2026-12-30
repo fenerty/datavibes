@@ -28,14 +28,22 @@ const csv = [headers, ...records].map(row => row.map(quote).join(",")).join("\n"
 // them. Neither widget indices nor filter-option results identify public data.
 const base = {source, kind:"counter", title:"PRIVATE_COUNTER", measure:"private_amount", group:null,
   op:"sum", sort:"value", limit:10, width:"third", color:"teal"};
-const design = {source, name:"PRIVATE_BOARD", filters:[{source,column:"private_scope"}], widgets:[
+// The two charts intentionally compile to identical SQL. Their bound values
+// must stay separate, and only the first chart is approved for sharing.
+const datasets = ["PRIVATE_SELECTED","PRIVATE_OPTION"].map((initial,i)=>({
+  name:"private_data"+i,sql:"SELECT private_region, private_amount FROM gold.private_sales WHERE private_scope=:private_period",
+  parameters:[{name:"private_period",type:"text",initial}],depends:[source],
+  columns:[["private_region","VARCHAR"],["private_amount","DECIMAL(16,4)"]]
+}));
+const design = {source, name:"PRIVATE_BOARD", datasets, filters:[{source,column:"private_scope"}], widgets:[
   {...base, kind:"table", title:"PRIVATE_DETAILS", op:"count", measure:null},
   {...base, fixedFilter:{column:"private_note", value:["PRIVATE_RAW_A","PRIVATE_RAW_B","PRIVATE_RAW_C","PRIVATE_RAW_D"]}},
   {...base, kind:"line", title:"PRIVATE_OMIT", group:"private_note"},
-  {...base, kind:"bar", title:chartTitle, group:"private_region", limit:2, width:"full", color:"blue"}
+  ...datasets.map((d,i)=>({...base, kind:"bar", source:"dataset."+d.name, title:i?"PRIVATE_SECOND":chartTitle,
+    group:"private_region", limit:2, width:"full", color:"blue"}))
 ]};
 const project = {
-  version:31, name:"PRIVATE_PROJECT", sample:false, schemas:["bronze","silver","gold"],
+  version:32, name:"PRIVATE_PROJECT", sample:false, schemas:["bronze","silver","gold"],
   inputs:[{layer:"bronze", name:"private_upload", format:"csv", columns:headers.map(name => [name,"VARCHAR"])}],
   views:[{name:"private_sales", layer:"gold", sql:
     "SELECT private_scope, private_region, private_amount::DECIMAL(16,4) AS private_amount, private_note " +
@@ -83,21 +91,26 @@ async function exportSnapshot(browser, file, unexpected) {
   await page.locator("#dashboard .dashNumber").filter({hasText:/^20\.08$/}).waitFor();
   assert.equal(await page.locator("#dashboard tbody tr").count(), 4);
   assert.ok((await page.locator("#dashboard tbody").innerText()).includes("PRIVATE_RAW_A"));
+  await page.locator('#dashboard [data-widget="4"] .plotPoint').first().waitFor();
+  assert.equal(await page.locator('#dashboard [data-widget="3"] .plotPoint').count(),2);
+  assert.equal(await page.locator('#dashboard [data-widget="4"] .plotPoint').count(),1);
 
   await page.locator("#dashExport").click();
   await dialog.getByRole("heading", {name:"Export dashboard", exact:true}).waitFor();
   await dialog.getByLabel("Dashboard title").fill(title);
   const choices = dialog.locator(".shareChoice");
-  assert.equal(await choices.count(), 3);
+  assert.equal(await choices.count(), 4);
   for (const choice of await choices.all()) assert.ok(await choice.getByRole("checkbox").isChecked());
   await choices.nth(0).getByRole("textbox").fill("Published total");
   await choices.nth(1).getByRole("checkbox").uncheck();
+  await choices.nth(3).getByRole("checkbox").uncheck();
   assert.equal(await choices.nth(2).getByRole("textbox").inputValue(), chartTitle);
   await command("Review export");
   await dialog.getByRole("button", {name:"Download HTML", exact:true}).waitFor();
   assert.equal(await dialog.locator("details[open]").count(), 1);
   const review = await dialog.innerText();
   assert.match(review,/Widget filter · Published total · private_note = PRIVATE_RAW_A/);
+  assert.ok(review.includes("Saved dataset parameters · "+chartTitle));
   for (const text of [title, "Published total", chartTitle, label, "South", "20.0800", "13.4000", "5.6789"])
     assert.ok(review.includes(text), "Missing from review: " + text);
   assert.equal(await dialog.locator("#broken-label, #broken-title").count(), 0);

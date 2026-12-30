@@ -209,7 +209,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
       const {text,insertions}=qualifyTables(source,offsets,references,querySchema);
       return validate(text,{...options,querySchema:undefined},{input,insertions});
     }
-    return {sql, depends:[...depends], root, values, source, qualified:input};
+    return {sql, statement, depends:[...depends], root, values, source, qualified:input};
   }
 
   function queryWithValues(sql, values, source) {
@@ -825,13 +825,13 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     }
   }
 
-  function dashboardQuery(sql) {
-    try { return run({sql}, true); }
+  function dashboardQuery({sql,parameters}) {
+    try { return run({sql,parameters}, true); }
     catch (error) {
       // A different dashboard table may have used memory this query needs,
       // even during binding. Retry once with the whole budget and live SQL.
       if (!gold.clear()) throw error;
-      return run({sql},"live");
+      return run({sql,parameters},"live");
     }
   }
 
@@ -913,17 +913,20 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
       } else if (status === "ready" && data.op === "sessionView") {
         postMessage(sessionView(data));
       } else if (status === "ready" && data.op === "dashboardDataset") {
-        const {sql,allColumns,depends,from}=inspect(data.sql,150,{dashboardDataset:true,explainMissing:true});
+        const {statement,allColumns,depends,from,values,source}=inspect(data.sql,150,
+          {dashboardDataset:true,explainMissing:true,parameters:data.parameters});
         requireDashboardSources(depends);
         // Only Add to dashboard requests a full scan. Rebinding a saved
         // dataset on open or refresh still checks just the definition.
         if (data.checkRows===true) {
-          try { scanValues(from); }
+          try { scanValues(from,values,source); }
           catch { throw Error("Could not validate all dataset rows. Check conversions and expressions beyond the preview."); }
         }
-        postMessage({sql,columns:allColumns,depends});
+        // Keep named markers in the reusable source. Positional parameters
+        // and their casts belong only to this particular prepared statement.
+        postMessage({sql:statement,columns:allColumns,depends});
       } else if (status === "ready" && data.op === "dashboard") {
-        postMessage(dashboardQuery(data.sql));
+        postMessage(dashboardQuery(data));
       } else if (status === "ready" && data.op === "scan" && typeof data.key === "string") {
         scanViews(data.key);
         postMessage({scanned:true});

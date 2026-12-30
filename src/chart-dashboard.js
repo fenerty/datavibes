@@ -30,7 +30,7 @@ export function addChart(state,{draft,result,kind,measure,current,runBatch,hasSe
   if(result.batch || result.selection || result.partial)
     return unavailable("Run one full saved query. Selected SQL and multi-statement results are temporary.");
   if(result.parameters?.length)
-    return unavailable("Dashboard datasets cannot use query parameters. Save and run a query without parameters.");
+    return unavailable("Add to dashboard cannot copy query parameters. Use Edit → Data on the dashboard to set defaults for this SQL.");
   const sources=result.depends.map(key=>state.catalog.find(t=>keyOf(t)===key));
   if(!sources.length || sources.some(t=>!t))
     return unavailable("Use a project table or saved view. Session views are temporary and cannot supply a dashboard.");

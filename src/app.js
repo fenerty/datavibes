@@ -603,20 +603,29 @@ async function runBatch(task,message) {
 const liveDashboards = new WeakSet();
 function queryBatch(queries) {
   return runBatch(async (request,closed,active)=>{
-    const answers=new Map();
-    for (const sql of new Set(queries)) {
-      try {
-        answers.set(sql,liveDashboards.has(state.project)
-          ? {...await request(sql),materialization:{mode:"live"}}
-          : await active.request({op:"dashboard",sql}));
-      }
-      catch (e) {
-        if (closed()) {
-          liveDashboards.add(state.project);
-          throw e;
+    // Identical SQL can read different data in two datasets. Group by the
+    // complete bindings for this batch only, returning each caller's own key.
+    const answers=new Map(), groups=new Map();
+    for (const plan of queries) {
+      const {sql,parameters}=typeof plan==="string"?{sql:plan}:plan;
+      const key=JSON.stringify(parameters);
+      if (!groups.has(key)) groups.set(key,new Map());
+      const group=groups.get(key);
+      if (!group.has(sql)) {
+        try {
+          group.set(sql,liveDashboards.has(state.project)
+            ? {...await request(sql,parameters),materialization:{mode:"live"}}
+            : await active.request({op:"dashboard",sql,parameters}));
         }
-        answers.set(sql,{error:e.message});
+        catch (e) {
+          if (closed()) {
+            liveDashboards.add(state.project);
+            throw e;
+          }
+          group.set(sql,{error:e.message});
+        }
       }
+      answers.set(plan,group.get(sql));
     }
     return answers;
   },"Updating dashboard…");

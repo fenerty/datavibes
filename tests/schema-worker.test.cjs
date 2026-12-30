@@ -353,13 +353,32 @@ test("dashboard reuse keeps qualified file and view identities, scope, and volat
   assert.deepEqual(meta.columns,[["id","VARCHAR"],["reason","VARCHAR"]]);
   assert.deepEqual((await request({op:"dashboardDataset",sql:"SELECT * FROM dataset.orders"})).depends,["dataset.orders"]);
   await assert.rejects(request({op:"dashboardDataset",sql:"SELECT * FROM sales.not_here"}),/sales\.not_here is not in the catalog/);
+  const legacy="SELECT {'key' :id} AS keyed FROM sales.orders";
+  assert.equal((await request({op:"dashboardDataset",sql:legacy})).sql,legacy);
+  const dataset="SELECT sum(price)::INTEGER AS total FROM sales.orders /* café 🚲 :ignored */ "+
+    "WHERE price >= :minimum AND :span.min <= :span.max AND :label <> ':label'";
+  const parameters=[{name:"minimum",type:"number",value:"30"},
+    {name:"span",type:"dateRange",value:{min:"2024-02-28",max:"2024-02-29"}},
+    {name:"label",type:"text",value:"O'Brien'; SELECT * FROM session.x; --"}];
+  const inspected=await request({op:"dashboardDataset",sql:dataset+"; -- trailing",parameters,checkRows:true});
+  assert.deepEqual(inspected,{sql:dataset,columns:[["total","INTEGER"]],depends:["sales.orders"]});
+  const query={op:"dashboard",sql:"SELECT sum(g.total)::INTEGER FROM ("+inspected.sql+") AS g",parameters};
+  assert.deepEqual((await request(query)).rows,[[40]]);
+  parameters[0].value="10";
+  assert.deepEqual((await request(query)).rows,[[65]]);
+  await assert.rejects(request({op:"dashboardDataset",checkRows:true,sql:"SELECT :label::INT FROM sales.orders",
+    parameters:[parameters[2]]}),/validate all dataset rows/);
   await request({op:"sessionView",sql,name:"pending"});
   await assert.rejects(request({op:"dashboardDataset",sql:"SELECT * FROM session.pending"}),/Dashboard datasets cannot use session/);
   for (const op of ["dashboard","dashboardDataset"]) {
     for (const ref of ["session.pending","python.result","temp.main.dv_gold_0","read_csv('private.csv')","orders"])
       await assert.rejects(request({op,sql:"SELECT * FROM "+ref,interactive:true,querySchema:"sales"}),/session|python|catalog|disabled/i);
     await assert.rejects(request({op,sql:"SELECT count(*) FROM range(10)"}),/catalog table or saved view/);
-    await assert.rejects(request({op,sql:"SELECT :id FROM sales.orders",parameters:[{name:"id",type:"text",value:"test"}]}));
+    await assert.rejects(request({op,sql:dataset}));
+    await assert.rejects(request({op,sql:dataset,parameters:parameters.slice(0,2)}),/:label/);
+    await assert.rejects(request({op,sql:dataset,parameters:[...parameters,parameters[0]]}),/distinct/);
+    await assert.rejects(request({op,sql:dataset,parameters:[{...parameters[0],value:"10 OR true"},...parameters.slice(1)]}),/number/);
+    await assert.rejects(request({op,sql:"SELECT :label,$1 FROM sales.orders",parameters:[parameters[2]]}),/parameters/);
     await assert.rejects(request({op,sql:"SELECT $1 FROM sales.orders"}),/parameters/);
   }
 });

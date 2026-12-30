@@ -1,4 +1,4 @@
-import {node,field,select,modal,action,dismiss,textbox} from "./ui.js";
+import {$,node,field,select,modal,action,dismiss,textbox} from "./ui.js";
 import {parameterKinds,markers,validateValue,validName} from "./parameters.js";
 import {insertText} from "./dom.js";
 
@@ -47,7 +47,7 @@ export function dateRangeInputs(name) {
 
 // Draft and notebook objects only receive names and types. Current values
 // belong to a particular open document and never enter project snapshots.
-export function parameterBar(root,changed) {
+export function parameterBar(root,changed,{initial,fixedTypes=false}={}) {
   const sessions=new WeakMap(), cache=new WeakMap(), removed=new WeakMap();
   let owner,values,definitions,fields=new Map();
 
@@ -80,7 +80,7 @@ export function parameterBar(root,changed) {
           (definitions[i].type==="dateRange")===names.get(name))) return;
 
     owner=document;
-    if (!sessions.has(owner)) sessions.set(owner,new Map());
+    if (!sessions.has(owner)) sessions.set(owner,new Map(initial?.map(p=>[p.name,p])));
     values=sessions.get(owner);
     const previous=owner.parameters;
     // Native undo and cell undo restore SQL alone. Remember only the last
@@ -109,6 +109,7 @@ export function parameterBar(root,changed) {
       const range=type==="dateRange"?dateRangeInputs(name):null;
       const input=range?.start || node("input");
       const kind=range?null:select(types,type);
+      if (kind && fixedTypes) kind.disabled=true;
       kind?.setAttribute("aria-label","Type for "+name);
       const currentType=()=>kind?.value??type;
       const id=(root.id || "historyParameters")+"-value-"+fields.size;
@@ -180,16 +181,17 @@ export function parameterBar(root,changed) {
     });
   }
 
-  function insert(editor) {
+  function insert(editor,{savedDefault=false}={}) {
     const start=editor.selectionStart,end=editor.selectionEnd;
     const name=textbox("parameter"), type=select(addTypes,"text");
     const help=node("p");
     modal("Add parameter",field("Name",name),field("Type",type),
-      help);
+      help,...(savedDefault?[node("p","Applying the dataset saves the default in plain text in the project.")]:[]));
     type.onchange=()=>{
       help.textContent=type.value==="dateRange"
         ?"Place the cursor after BETWEEN to insert the .min and .max dates. For a full calendar day, cast timestamp columns to DATE."
-        :"Insert a named value at the cursor. Reuse the same name to apply one value in several places. Values stay in this tab.";
+        :"Insert a named value at the cursor. Reuse the same name to apply one value in several places."+
+          (savedDefault?"":" Values stay in this tab.");
     };
     action("Cancel",dismiss);
     const submit=action("Add parameter",()=>{
@@ -217,6 +219,7 @@ export function parameterBar(root,changed) {
       }
     },"accent");
     name.oninput=()=>{
+      $("error").hidden=true;
       const existing=fields.get(name.value.trim());
       type.disabled=!!existing;
       if (existing) type.value=existing.currentType();
@@ -253,5 +256,6 @@ export function parameterBar(root,changed) {
       definition(name,names.get(name),document.parameters,removed.get(document)));
     return list.length?list:undefined;
   }
-  return {show,bind,insert,forget,preview};
+  const inputs=()=>Array.from(fields,([name,f])=>({name,type:f.currentType(),value:f.read()}));
+  return {show,bind,insert,forget,preview,inputs};
 }

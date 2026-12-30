@@ -6,7 +6,7 @@ import {choiceLabel} from "./dashboard-choices.js";
 import { readExportSettings } from "./dashboard-model.js";
 import { serializeSnapshot } from "./share-model.js";
 import { exact, groups, valueTable, viewName } from "./share-display.js";
-import { differentLinks, fixedFilters, sameScope, scopeFor } from "./export-queries.js";
+import { differentLinks, fixedFilters, parameterizedWidgets, sameScope, scopeFor } from "./export-queries.js";
 
 export const note=text=>node("p",text,"shareNote");
 
@@ -27,13 +27,15 @@ export function scopeNote({board,values},settings) {
   const scope=node("div",null,"shareScope");
   const {filters,widgets}=settings;
   const fixed=fixedFilters(board,widgets);
+  const parameterized=parameterizedWidgets(board,widgets);
   const different=!sameScope(filters,scopeFor(board,widgets,values)) || differentLinks(board,widgets,settings);
-  scope.append(node("strong",filters.length || fixed.length?"Filters used for this export":"All rows · No export filters"));
+  scope.append(node("strong",filters.length || fixed.length || parameterized.length?"Filters used for this export":"All rows · No export filters"));
   const titles=targets=>widgets.filter(w=>targets.includes(w.index))
     .map(w=>reviewTitle(board,widgets,w)).join(", ");
   for (const f of filters) scope.append(node("div",dashboardLabel(f.source)+" · "+f.column+" = "+choiceLabel(f.value,category)+
     (f.targets?" · Applies only to "+titles(f.targets):"")));
   for (const f of fixed) scope.append(node("div","Widget filter · "+titles(f.targets)+" · "+f.column+" = "+choiceLabel(f.value,category)));
+  if (parameterized.length) scope.append(node("div","Saved dataset parameters · "+titles(parameterized)));
   if (settings.driverTargets)
     scope.append(node("div","Linked groups update only "+titles(settings.driverTargets)+"."));
   else if (different && settings.driver!=null)

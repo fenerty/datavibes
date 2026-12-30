@@ -9,7 +9,7 @@ import { validatePattern } from "./folder-files.js";
 import { readAnnotations, validateAnnotations } from "./catalog-model.js";
 
 export const maxProjectBytes = 2_000_000;
-export const maxProjectVersion = 31;
+export const maxProjectVersion = 32;
 export const keyOf = t => t.layer + "." + t.name;
 export const quoted = name => '"' + name.replaceAll('"', '""') + '"';
 export const queryOf = t => "SELECT " + (t.columns.length > 150
@@ -37,6 +37,7 @@ const needsVersion27=(schemas,w)=>(schemas!==undefined && !hasLegacySchemas(sche
 
 function dashboardVersion(boards,views) {
   if (!boards) return 0;
+  if (boards.items.some(b=>b.datasets?.some(d=>d.parameters))) return 32;
   if (boards.items.some(b=>b.widgets.some(w=>w.fixedFilter))) return 31;
   // A file table in gold is also new. Check the saved definitions rather
   // than inferring the source kind from its schema name.
@@ -174,6 +175,8 @@ export function parseRecipe(text) {
     throw Error("Version 30 requires a workspace with a Date range parameter.");
   if (data.version===31 && !data.workspace?.boards)
     throw Error("Version 31 requires a dashboard with a fixed widget filter.");
+  if (data.version===32 && !data.workspace?.boards)
+    throw Error("Version 32 requires a dashboard with dataset parameters.");
   const targets=registered?schemaNames(data):["silver","gold"];
   const w=data.workspace;
   if (data.version<22 && (data.version===21)!==aggregateLists(w))
@@ -303,6 +306,8 @@ export function parseRecipe(text) {
   if (data.version<17 && (data.version===16)!==hasPython(workspace)) throw Error("Python cells require project version 16.");
   if (data.version<16 && (data.version===15)!==enhanced(workspace)) throw Error("Chart views and object IDs require version 15.");
   const dashboardFormat=dashboardVersion(workspace.boards,views);
+  if ((data.version===32)!==(dashboardFormat===32))
+    throw Error("Dashboard dataset parameters require version 32. Earlier versions cannot include them.");
   if ((data.version===31)!==(dashboardFormat===31))
     throw Error("Fixed widget filters require version 31. Earlier versions cannot include them.");
   if (data.version===26 && dashboardFormat!==26)

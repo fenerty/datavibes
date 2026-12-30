@@ -76,7 +76,8 @@ function edit(context,answers,values,saved) {
   const scopeBox=node("div");
   const pages=new Map();
   const split=board.pages?.length>1;
-  const scoped=values.some(f=>f.targets) || board.widgets.some(w=>w.fixedFilter && shareable(w));
+  const scoped=values.some(f=>f.targets) || board.widgets.some(w=>w.fixedFilter && shareable(w)) ||
+    board.datasets?.some(d=>d.parameters);
   if (saved) form.append(scopeBox);
   else form.append(node("p","Share an offline copy of the current results. The file excludes detail tables, SQL, and your lakehouse."));
   form.append(field("Dashboard title",title),node("h3","Included visualizations"),
