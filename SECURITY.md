@@ -30,6 +30,8 @@ For a fixed version, download `datavibes.html` from a [tagged release](https://g
 
 ## What a project copy includes
 
+Full workspace files include calculated column names, referenced fields and numeric constants, even in unfinished pipeline drafts. Saved SQL can also contain these values. Omitting an input from the projected columns does not remove it from the calculation or its SQL.
+
 A download, file autosave, browser recovery copy or remembered workspace may contain private SQL editor drafts, including literal values. Pending dashboard dataset and Jobs task forms stay in memory. Only the last applied definition is copied. **Only in this tab** lists affected editors. Returning to a draft neither applies it nor runs the draft SQL. A crash can still lose these edits.
 
 ## Remembered workspaces

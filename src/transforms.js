@@ -128,7 +128,21 @@ export function readAggregates(items) {
   });
 }
 
-function aggregateSQL(table,columns,groups,items,filter,grouped) {
+// A generated formula already has a numeric type, possibly with a scale
+// beyond six places. Re-parsing it as decimal text would drop valid values.
+// Leave every other measure on its original SQL and validation path.
+function summaryNumber(name,type,formulaFields) {
+  if (Array.isArray(formulaFields) && formulaFields.includes(name)) {
+    const field=quote(name);
+    if (/^(?:FLOAT|REAL|DOUBLE)$/i.test(type)) return "CASE WHEN isfinite("+field+") THEN "+field+" END";
+    if (/^UHUGEINT$/i.test(type)) return field+"::BIGNUM";
+    if (/^(?:U?(?:TINYINT|SMALLINT|INTEGER|BIGINT)|HUGEINT|BIGNUM|DECIMAL(?:\(\d+,\s*\d+\))?)$/i.test(type))
+      return field;
+  }
+  return decimal(name,type);
+}
+
+function aggregateSQL(table,columns,groups,items,filter,grouped,formulaFields) {
   const names=new Set(groups.map(g=>g.name.toLowerCase()));
   function label(name,aggregateIndex) {
     const key=name.toLowerCase();
@@ -161,7 +175,7 @@ function aggregateSQL(table,columns,groups,items,filter,grouped) {
     const key=(numeric?"number:":"raw:")+measure;
     if (!fields.has(key)) {
       const field="dv_measure_"+(fields.size+1);
-      const expr=numeric?decimal(measure,columns.get(measure)):quote(measure);
+      const expr=numeric?summaryNumber(measure,columns.get(measure),formulaFields):quote(measure);
       inputs.push(expr+" AS "+field);
       fields.set(key,field);
     }
@@ -209,7 +223,7 @@ export function goldSQL(table, settings = {}) {
   const reserved = new Set(["total", "average", "minimum", "maximum", "row_count", "valid_count", "invalid_count"]);
   const groups = group ? [{expr:groupExpr, name:group, alias:"dv_group"}] : [];
   if (group2) groups.push({expr:quote(group2), name:group2, alias:"dv_group_2"});
-  if (aggregates!==undefined) return aggregateSQL(table,columns,groups,aggregates,filter,grouped);
+  if (aggregates!==undefined) return aggregateSQL(table,columns,groups,aggregates,filter,grouped,settings.formulaFields);
   // Preserve an actual "group_value" field in either position when the
   // other field collides with an aggregate alias such as "total".
   const taken=new Set(groups.map(g=>g.name.toLowerCase()));
@@ -238,7 +252,7 @@ FROM ${relation(table)}${filter}${grouped}`;
   }[operation];
   return `WITH measured AS (
   SELECT
-    ${groups.map(g=>g.expr+" AS "+g.alias+",\n    ").join("")}${decimal(measure, columns.get(measure))} AS dv_amount
+    ${groups.map(g=>g.expr+" AS "+g.alias+",\n    ").join("")}${summaryNumber(measure, columns.get(measure),settings.formulaFields)} AS dv_amount
   FROM ${relation(table)}${filter}
 )
 SELECT

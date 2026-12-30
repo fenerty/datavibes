@@ -4,6 +4,7 @@ import {committed} from "./pipeline-branches.js";
 import { keyOf, queryOf, examples, demoQueries } from "./project.js";
 import { sourceStep, prepareStep, summaryStep, generate } from "./pipeline-controls.js";
 import { blankPattern, markers, readAggregates, relation } from "./transforms.js";
+import { readFormulas } from "./pipeline-formulas.js";
 
 function check(condition) {
   if (!condition) throw Error("The saved pipeline no longer matches its tables or columns. Check the project file.");
@@ -86,6 +87,7 @@ export async function rebind(saved,project,catalog,session,demo) {
       check(column.name===prepare.columns[i].name);
       Object.assign(prepare.columns[i],column);
     }
+    if (clean.formulas!==undefined) prepare.formulas=readFormulas(clean.formulas);
     check(prepare.columns.some(c=>c.name===clean.filter.name));
     if (clean.filter2) {
       check(prepare.columns.some(c=>c.name===clean.filter2.name));
@@ -112,7 +114,7 @@ export async function rebind(saved,project,catalog,session,demo) {
       check(!aggregate.checked || markers.every(has));
       const measure=checking && !prepare.custom?dedup.measure:null;
       check(!measure || aggregate.checked);
-      const summary=summaryStep(table,{},measure);
+      const summary=summaryStep(table,{},measure,prepare.custom?undefined:prepare.formulas);
       if (aggregate.group2) summary.group2=aggregate.group2;
       const {operation,group,period,checked}=aggregate;
       Object.assign(summary,{group,period,checked});

@@ -2,6 +2,7 @@ const {test, before, after} = require("node:test");
 const assert = require("node:assert/strict");
 const duckdb = require("@duckdb/duckdb-wasm/blocking");
 const {sourceSQL, prepareSQL, summarySQL} = require("../src/pipeline-sql.js");
+const {readFormulas} = require("../src/pipeline-formulas.js");
 
 let connection;
 before(async () => {
@@ -66,6 +67,89 @@ test("append checks originals before projecting and keeps a source for every row
   const east = records(filtered);
   assert.equal(east.length, 4);
   assert.equal(east.find(r => r.id === "002").dv_status, "accepted");
+  const marked=prepareSQL(sql,columns(sql),{provenance:true,dedup:{key:"id",measure:"amount"},
+    formulas:[{as:"net",left:"amount",op:"subtract",right:{number:"2.50"}}]});
+  assert.deepEqual(columns(marked).map(([name])=>name),
+    ["id","amount","branch","dv_input","net","dv_source","dv_row","dv_value","dv_status"]);
+  assert.deepEqual(records(marked).map(r=>r.dv_status),rows.map(r=>r.dv_status));
+  assert.equal(records(marked).find(r=>r.dv_status==="accepted").net,"10.000000");
+});
+
+test("Prepare formulas follow original columns across a rename and use excluded operands before summarizing",()=>{
+  const sql=`SELECT * FROM (VALUES
+    ('001','2','3.25','99'), ('002','1.5','8.00','80'), ('003','0','4.25','40'),
+    ('004',NULL,'5','0'), ('005','5','bad','1'), ('006','3','0.0000001','9')
+  ) t(id,qty,"unit""price",other)`;
+  const fields=columns(sql);
+  const product={as:'line "total"',left:"qty",op:"multiply",right:{column:'unit"price'}};
+  const settings={columns:[{name:"id"},{name:"qty",type:"integer",as:"units"},
+    {name:"other",as:"qty"},{name:'unit"price',keep:false}],formulas:[product,
+      {as:"rate",left:'unit"price',op:"divide",right:{column:"qty"}}]};
+  const detail=prepareSQL(sql,fields,settings);
+  const lines=view("formula_lines",detail,"silver");
+  assert.deepEqual(records(detail+" ORDER BY id").map(r=>[r.id,r.units,r.qty,r[product.as],r.rate]),[
+    ["001","2","99","6.500000","1.625"],["002",null,"80",null,null],["003","0","40","0.000000",null],
+    ["004",null,"0",null,null],["005","5","1",null,null],["006","3","9",null,null]
+  ]);
+  assert.deepEqual(records(summarySQL(lines,{operation:"sum",measure:product.as})),
+    [{total:"6.500000",valid_count:"2",invalid_count:"4"}]);
+  settings.columns[1].keep=false;
+  settings.filter={name:"qty",op:"gte",value:"2"};
+  assert.deepEqual(records(prepareSQL(sql,fields,settings)+" ORDER BY id").map(r=>r[product.as]),["6.500000",null,null]);
+  const amounts="SELECT 50000 qty, 50000 price, 9007199254740993.25 amount";
+  assert.deepEqual(records(prepareSQL(amounts,columns(amounts),{columns:[],formulas:[
+    {...product,as:"cost",right:{column:"price"}},
+    {as:"exact",left:"amount",op:"add",right:{number:"-.01"}},
+    {as:"empty",left:"amount",op:"divide",right:{number:"0"}}
+  ]})),[{cost:"2500000000",exact:"9007199254740993.240000",empty:null}]);
+});
+
+test("single and multiple summaries retain native precision only for generated numeric formulas",()=>{
+  const sql=`SELECT * FROM (VALUES ('0.000001','0.000001',1),('0.000001',NULL,0),
+    ('999999999999999999','999999999999999999',NULL)) t(qty,price,unit)`;
+  const detail=prepareSQL(sql,columns(sql),{formulas:[
+    {as:" cost ",left:"qty",op:"multiply",right:{column:"price"}},
+    {as:"third",left:"unit",op:"divide",right:{number:"3"}}
+  ]});
+  const table=view("precise",detail,"silver");
+  const formulaFields=["cost","third"];
+  const single={operation:"sum",measure:"cost"};
+  assert.deepEqual(records(summarySQL(table,{...single,formulaFields})),
+    [{total:"0.000000000001",valid_count:"1",invalid_count:"2"}]);
+  assert.deepEqual(records(summarySQL(table,{formulaFields,aggregates:[
+    {operation:"sum",measure:"cost",as:"amount"},{operation:"sum",measure:"third",as:"part"}
+  ]})),[{amount:"0.000000000001",part:"0.3333333333333333",amount_invalid_count:"2",part_invalid_count:"1"}]);
+  const original={operation:"sum",measure:"price"};
+  assert.equal(summarySQL(table,{...original,formulaFields:["price"]}),summarySQL(table,original));
+  const wide="SELECT 340282366920938463463374607431768211455::UHUGEINT n";
+  assert.deepEqual(records(prepareSQL(wide,columns(wide),{columns:[],
+    formulas:[{as:"more",left:"n",op:"add",right:{number:"1"}}]})),[{more:null}]);
+  const doubles="SELECT * FROM (VALUES (1e200,1e200),(-1e200,1e200),('NaN'::DOUBLE,1),(3.5,2)) t(n,m)";
+  assert.deepEqual(records(prepareSQL(doubles,columns(doubles),{columns:[],
+    formulas:[{as:"scaled",left:"n",op:"multiply",right:{column:"m"}}]})).map(r=>r.scaled),[null,null,null,"7.0"]);
+});
+
+test("formula drafts preserve incomplete text while generated SQL rejects ambiguous names and invalid inputs",()=>{
+  const item={as:"net",op:"add",left:"amount",right:{number:"1"}};
+  const draft={...item,as:"",right:{number:"-"}};
+  const [copy]=readFormulas([draft]);
+  assert.deepEqual(copy,draft);
+  assert.notEqual(copy.right,draft.right);
+  const empty={...item,left:"",right:{column:""}};
+  assert.deepEqual(readFormulas([empty]),[empty]);
+  for(const items of [[],Array(9).fill(item),[{...item,extra:0}],[{...item,op:"constructor"}],
+    [{...item,op:"add || 1"}],[{...item,right:{column:"amount",number:"0"}}],
+    [{...item,as:"a".repeat(65)}],[{...item,right:{number:"1".repeat(41)}}]])
+    assert.throws(()=>readFormulas(items));
+  const source=[["amount","DECIMAL(24,6)"],["day","DATE"]];
+  const query=(formulas,edits={})=>prepareSQL("SELECT * FROM bronze.orders",source,{formulas,...edits});
+  for(const [edit,field] of [[{as:"  "},"as"],[{as:"aMOUNT"},"as"],[{as:" NET "},"as"],
+    [{left:""},"left"],[{right:{column:""}},"right"],
+    [{left:"renamed"},"left"],[{right:{column:"net"}},"right"],[{right:{column:"day"}},"right"],
+    ...["","-","0.1234567","1e2","9999999999999999999","0'); SELECT 1 --"].map(number=>[{right:{number}},"number"])])
+    assert.throws(()=>query([item,{...item,as:"second",...edit}]),{formulaIndex:1,formulaField:field});
+  assert.throws(()=>query([{...item,as:"DV_STATUS"}],{dedup:{key:"day",measure:"amount"}}),{formulaField:"as"});
+  assert.throws(()=>query([item],{columns:[{name:"amount",type:"date",keep:false}]}),{formulaField:"left"});
 });
 
 test("joins retain multiple matches, unmatched rows, and both sides of name collisions", () => {

@@ -1,3 +1,4 @@
+import {formulaControls} from "./pipeline-formula-controls.js";
 import { $, button, field, node, select, textbox } from "./ui.js";
 import { keyOf } from "./project.js";
 import { markers, maxAggregates, maxAggregateAlias } from "./transforms.js";
@@ -178,7 +179,12 @@ function projection(s,change) {
 }
 
 function prepare(box,s,change) {
-  box.append(projection(s,change));
+  let refresh;
+  box.append(projection(s,redraw=>{
+    if(!redraw) refresh();
+    change(redraw);
+  }));
+  refresh=formulaControls(box,s,change);
   box.append(check("Filter rows",s.filtering,on=>{s.filtering=on;change(true);}));
   if (s.filtering) {
     const fields=s.columns.map(c=>option(c.name));
@@ -197,13 +203,13 @@ function prepare(box,s,change) {
         delete s.filter2;
         delete s.logic;
         change(true);
-        box.querySelector(".stepLink")?.focus();
+        box.querySelector(".addCondition")?.focus();
       },"stepLink"));
     } else box.append(button("+ Add condition",()=>{
       s.filter2={name:s.filter.name,op:"eq",value:""};
       s.logic="and";
       change(true);
-    },"stepLink"));
+    },"stepLink addCondition"));
     box.append(hint("Uses the original values before other changes. Text matches are case-sensitive."));
   }
   if (s.originals.length<2) {
@@ -220,9 +226,11 @@ function prepare(box,s,change) {
   }
 }
 
-export function summaryStep(table,stats,checkedMeasure) {
+export function summaryStep(table,stats,checkedMeasure,formulas) {
   const checked = !!checkedMeasure;
-  return {table,operation:checked?"sum":"count",measure:checked?"dv_value":table.columns[0][0],
+  const formulaFields=formulas?.map(f=>f.as.trim());
+  const initial=formulaFields?.length===1?formulaFields[0]:table.columns[0][0];
+  return {table,formulaFields,operation:checked?"sum":"count",measure:checked?"dv_value":initial,
     group:"",period:"none",stats,checked,checkedMeasure};
 }
 
@@ -344,7 +352,7 @@ export function describeStep(index,s) {
     modes.find(([k])=>k===s.mode)[1]+(s.leftKey2?" · 2 keys":"");
   if (index===1) {
     if (s.checking) return "Check "+s.dedup.key+" · "+s.dedup.measure;
-    return (s.filtering?(s.filter2?"2 conditions · ":"Filtered · "):"")+s.columns.filter(c=>c.keep).length+" columns";
+    return (s.filtering?(s.filter2?"2 conditions · ":"Filtered · "):"")+(s.columns.filter(c=>c.keep).length+(s.formulas?.length || 0))+" columns";
   }
   if (s.aggregates) {
     const n=s.aggregates.length;
@@ -366,7 +374,7 @@ export function generate(index,s) {
   if (index===0) return sourceSQL(sourceInputs(s),s);
   if (index===1) {
     const columns=s.columns.map(c=>[c.name,c.originalType]);
-    const controls={columns:s.columns,filter:s.filtering?s.filter:null,dedup:s.checking?s.dedup:null,provenance:s.provenance};
+    const controls={columns:s.columns,formulas:s.formulas,filter:s.filtering?s.filter:null,dedup:s.checking?s.dedup:null,provenance:s.provenance};
     if (s.filtering && s.filter2) Object.assign(controls,{filter2:s.filter2,logic:s.logic});
     const sql=prepareSQL(s.sqlInput,columns,controls);
     // Old generated steps must still bind to their exact saved Silver SQL.

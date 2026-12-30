@@ -53,15 +53,15 @@
   .input-details {max-height:none}
 }
 
-#settings .aggregateRow {position:relative;border:0;border-top:1px solid var(--rule);padding:6px 0 4px;margin:3px 0;min-width:0}
-#settings .aggregateRow legend {font-weight:600;padding:0 7px 0 0;font-size:13px}
-#settings .aggregateRow .field {margin-bottom:8px;font-size:12px}
-#settings .aggregateRow .field :is(input,select) {font-size:13px}
-#settings .aggregateRow .field:only-child {grid-column:1/-1}
-#settings .removeAggregate {position:absolute;right:0;top:-23px;color:var(--blue);font-size:12px;border:none;padding:3px 4px}
-#settings .addAggregate {margin:0 0 10px}
-#settings .aggregateRow [aria-invalid=true] {border-color:var(--rust)}
-#settings .aggregateRow .warning {font-size:12px;margin:-4px 0 8px}
+#settings :is(.aggregateRow,.formulaRow) {position:relative;border:0;border-top:1px solid var(--rule);padding:6px 0 4px;margin:3px 0;min-width:0}
+#settings :is(.aggregateRow,.formulaRow) legend {font-weight:600;padding:0 7px 0 0;font-size:13px}
+#settings :is(.aggregateRow,.formulaRow) .field {margin-bottom:8px;font-size:12px}
+#settings :is(.aggregateRow,.formulaRow) .field :is(input,select) {font-size:13px}
+#settings :is(.aggregateRow,.formulaRow) .field:only-child {grid-column:1/-1}
+#settings :is(.removeAggregate,.removeFormula) {position:absolute;right:0;top:-23px;color:var(--blue);font-size:12px;border:none;padding:3px 4px}
+#settings :is(.addAggregate,.addFormula) {margin:0 0 10px}
+#settings :is(.aggregateRow,.formulaRow) [aria-invalid=true] {border-color:var(--rust)}
+#settings :is(.aggregateRow,.formulaRow) .warning {font-size:12px;margin:-4px 0 8px}
 #steps.flexible button span {color:var(--quiet)}
 #steps.flexible button:not(.complete) span::before {background:var(--quiet)}
 #steps.flexible [aria-current] span {color:var(--blue)}
@@ -71,3 +71,7 @@
 #outputName details {margin-bottom:10px}
 #outputName summary {color:var(--blue);cursor:pointer;padding:4px 0 8px}
 #outputName details button {width:100%}
+#settings .formulaExpression {margin:0 0 8px;padding:7px 10px;border-radius:4px;background:var(--wash);font:12px/18px var(--mono);overflow-wrap:anywhere}
+#settings .formulaRow {margin-top:12px}
+#settings .formulaRow .warning {margin-top:4px}
+#settings .addFormula {margin-top:4px}
