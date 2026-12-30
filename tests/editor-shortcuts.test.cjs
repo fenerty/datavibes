@@ -70,8 +70,8 @@ test("SQL shortcut help preserves the selection and respects Escape in completio
   assert.ok(await dialog.isHidden());
 });
 
-test("tab navigation moves focus without opening a query until Enter, and Escape returns to SQL",async t=>{
-  const {page,editor,key,selection,draft}=await workspace(t);
+test("tab navigation waits for Enter and snippet insertion edits the active query without running it",async t=>{
+  const {page,editor,dialog,key,selection,draft}=await workspace(t);
   const example=await editor.inputValue();
   assert.ok(await page.locator("#openTabs").isHidden());
   await editor.press("Escape");
@@ -102,6 +102,62 @@ test("tab navigation moves focus without opening a query until Enter, and Escape
   await key("Enter");
   assert.equal(await editor.inputValue(),"SELECT 11");
   assert.ok(await editor.evaluate(el=>el===document.activeElement));
+
+  const command=name=>dialog.getByRole("button",{name,exact:true}).click();
+  const selected=()=>editor.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd));
+  await key("Control+End");
+  await key("Shift+ArrowLeft");
+  await key("Shift+ArrowLeft");
+  await page.click("#querySnippets");
+  await command("Create snippet");
+  const source=dialog.getByLabel("Snippet",{exact:true});
+  assert.equal(await source.inputValue(),"11");
+  await dialog.getByLabel("Replace",{exact:true}).fill("quick_sum");
+  await dialog.getByLabel("Description",{exact:true}).fill("<img> Add two values");
+  await source.fill("${2:1} + ${1:2} AS ${0:total} -- ${literal}");
+  await command("Create");
+  assert.match(await dialog.innerText(),/<img> Add two values/);
+  assert.equal(await dialog.locator("img").count(),0);
+  assert.equal(await editor.inputValue(),"SELECT 11");
+  await command("Edit");
+  await source.fill("unsaved");
+  await command("Delete");
+  await command("Cancel");
+  assert.equal(await source.inputValue(),"unsaved");
+  await command("Cancel");
+  await command("Insert");
+  assert.ok(await dialog.isHidden());
+  const expanded="SELECT 1 + 2 AS total -- ${literal}";
+  assert.equal(await editor.inputValue(),expanded);
+  assert.equal(await selected(),"2");
+  assert.equal(await page.innerText("#run"),"Run");
+  await key("Control+z");
+  assert.equal(await editor.inputValue(),"SELECT 11");
+
+  await editor.fill("SELECT ");
+  await page.keyboard.type("quick_sum");
+  await key("Control+Space");
+  const list=page.getByRole("listbox",{name:"SQL suggestions"});
+  await list.getByRole("option",{name:/quick_sum/}).click();
+  assert.equal(await editor.inputValue(),expanded);
+  await page.keyboard.type("200");
+  await key("Tab");
+  assert.equal(await selected(),"1");
+  await key("Tab");
+  assert.equal(await selected(),"total");
+  await key("Shift+Tab");
+  assert.equal(await selected(),"1");
+  await page.keyboard.type("cou");
+  await key("Control+Space");
+  await list.waitFor();
+  await key("Escape");
+  assert.ok(await list.isHidden());
+  await key("Control+Space");
+  await key("Tab");
+  assert.ok(await list.isHidden());
+  assert.equal(await editor.inputValue(),"SELECT COUNT() + 200 AS total -- ${literal}");
+  await key("Tab");
+  assert.equal(await selected(),"total");
   await page.click("#historyNav");
   assert.equal(await page.locator("#historyList .history-link").count(),0);
 });

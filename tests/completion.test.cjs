@@ -1,6 +1,7 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
 const {suggestions}=require("../src/completion.js");
+const {expandSnippet}=require("../src/snippet-insert.js");
 
 const rides={layer:"silver",name:"rides",columns:[["id","VARCHAR"],["ride date","DATE"],['route "id"',"VARCHAR"]]};
 const totals={layer:"gold",name:"totals",columns:[["id","VARCHAR"],["amount","DECIMAL(12,2)"]]};
@@ -8,6 +9,23 @@ function complete(before,after="",manual=false,catalog=[rides,totals]) {
   return suggestions(before+after,before.length,catalog,manual)?.items || [];
 }
 const insertions=items=>items.map(i=>i.insert);
+
+test("snippet defaults have independent UTF-16 ranges, including empty and repeated stops",()=>{
+  assert.deepEqual(expandSnippet("🚲${2:km}/${1:id}${1} = ${0:100}"),{
+    text:"🚲km/id = 100",
+    slots:[{number:2,start:2,end:4},{number:1,start:5,end:7},
+      {number:1,start:7,end:7},{number:0,start:10,end:13}]
+  });
+  assert.deepEqual(expandSnippet("${0}${1}"),{
+    text:"",slots:[{number:0,start:0,end:0},{number:1,start:0,end:0}]
+  });
+});
+
+test("only numeric braces expand and SQL text stays literal",()=>{
+  const literal="$1, :id, ${name}, ${1+2}, ${-3}, ${1:${2:x}}, ${9007199254740993}, ${4:open";
+  assert.deepEqual(expandSnippet(literal),{text:literal,slots:[]});
+  assert.equal(expandSnippet("SELECT ${10:'$&'}::TEXT, ${2::name}").text,"SELECT '$&'::TEXT, :name");
+});
 
 test("SQL completion offers local layers and fields including aliases to the right of the caret",()=>{
   assert.deepEqual(insertions(complete("SELECT * FROM ")),['silver."rides"','gold."totals"']);

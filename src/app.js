@@ -1,3 +1,5 @@
+import {querySnippets} from "./query-snippets.js";
+import {endSnippet,snippetSelected} from "./snippet-insert.js";
 import {sqlFind} from "./sql-find.js";
 import {queryPreviews} from "./query-previews.js";
 import {formatInput,formatShortcut} from "./format-action.js";
@@ -9,7 +11,7 @@ import { createSaving } from "./saving.js";
 import { recentWorkspaces } from "./recent.js";
 import { manifestKey } from "./connections.js";
 import { workspaceObjects } from "./objects.js";
-import { maxDrafts } from "./workspace.js";
+import { maxDrafts,readSnippets } from "./workspace.js";
 import { createNotebook } from "./notebook.js";
 import { Session } from "./engine.js";
 import { createQueryPlan } from "./query-plan.js";
@@ -42,11 +44,12 @@ import { validateBoards } from "./dashboard-model.js";
 import { bindDatasets } from "./dashboard-data.js";
 
 const blank = () => ({sources:[],views:[],schemas:["default"],demo:false});
-const state = {project:blank(),quality:[],catalog:[],selected:"",version:"",drafts:[],active:0};
+const state = {project:blank(),quality:[],catalog:[],selected:"",version:"",drafts:[],snippets:[],active:0};
 const identity=objectIdentity();
 const editor = $("sql");
 let editorDocument;
 function showSQL(owner,text) {
+  endSnippet(editor);
   finder.close();
   if (owner!==editorDocument || editor.value!==text) {
     // Chromium can keep native Undo across .value assignments, including
@@ -159,7 +162,16 @@ function rememberFailure(error) {
   output.failure=error.message;
 }
 const sessionTables=()=>engine && !engine.closed?engine.views || []:[];
-const dismissCompletion=attachCompletion(editor,()=>state.catalog.concat(sessionTables()),()=>builder.active?undefined:activeSchema());
+function openSnippets(input) {
+  querySnippets(state.snippets,next=>{
+    const items=next.length?readSnippets(next):[];
+    projectDocument(state.project,state.catalog,{...snapshot(),snippets:items.length?items:undefined});
+    state.snippets=items;
+    saving.changed(true);
+    return items;
+  },input);
+}
+const dismissCompletion=attachCompletion(editor,()=>state.catalog.concat(sessionTables()),()=>builder.active?undefined:activeSchema(),()=>builder.active?[]:state.snippets);
 const finder=sqlFind(editor,({start,end})=>{
   editor.setSelectionRange(start,end);
   diagnostic={draft:state.drafts[state.active],start,end};
@@ -178,7 +190,7 @@ const historyPanel=queryHistory({
   editor:()=>showPanel("editor"),
   profile:(sql,parameters,querySchema)=>{profiler.open();execute("profile",sql,undefined,{parameters,querySchema});}
 });
-const notebook=createNotebook({runBatch,stop:()=>job?.close(),saveView:form.saveView,historyPanel,getCatalog:()=>state.catalog.concat(sessionTables()),
+const notebook=createNotebook({getSnippets:()=>state.snippets,openSnippets,runBatch,stop:()=>job?.close(),saveView:form.saveView,historyPanel,getCatalog:()=>state.catalog.concat(sessionTables()),
   validateChanges:notebook=>projectDocument(state.project,state.catalog,{...snapshot(),notebook}),
   checkpoint,
   rename:(book,name)=>objects.renameBook(book,name),changed:saving.changed});
@@ -217,7 +229,7 @@ const versions=versionHistory({state,snapshot,identity,objects,changed:saving.ch
 $("nbVersions").onclick=()=>openVersions("Notebook",notebook.snapshot());
 const recent=recentWorkspaces(state,{objects,saving,form,snapshot,install,query:newQuery});
 function highlighted(draft) {
-  return diagnostic && diagnostic.draft===draft &&
+  return snippetSelected(editor) || diagnostic && diagnostic.draft===draft &&
     diagnostic.start===editor.selectionStart && diagnostic.end===editor.selectionEnd;
 }
 function rememberPosition() {
@@ -254,6 +266,7 @@ function snapshot() {
   return identity.stamp({...builder.snapshot(),boards:state.boards,panel:builder.active?"pipeline":panel==="history"?"editor":panel==="profile"?"columns":
     (panel==="dashboard" && !state.boards || panel==="columns" && !current())?"editor":panel,
     selected:state.selected,drafts:state.drafts,active:state.active,notebook:notebook.snapshot(),organizer:objects.snapshot(),bookmarks:objects.bookmarks(),
+    ...(state.snippets.length?{snippets:state.snippets}:{}),
     chart:series?result.fields[Number(series.value)]:null,status:previous()?null:result?.status??null});
 }
 
@@ -292,7 +305,7 @@ function busy(active, message) {
   }
   $("tree").inert=$("catalogKind").disabled=$("content").inert=active;
   $("statementTabs").inert=$("results").inert=$("nameResult").disabled=active;
-  $("queryParameters").inert=$("queryHistory").inert=$("insertParameter").disabled=$("formatSQL").disabled=active;
+  $("queryParameters").inert=$("queryHistory").inert=$("querySnippets").disabled=$("insertParameter").disabled=$("formatSQL").disabled=active;
   $("sqlHelp").disabled=$("findSQL").disabled=active;
   if (active) {dismissCompletion();finder.close();}
   $("homePanel").inert=$("openTabs").inert=$("objectBrowser").inert=active;
@@ -481,6 +494,7 @@ async function install(project,{
       inputs.show(null);
       const firstImport=imported && state.project.demo && saving.recovering;
       saving.disconnect();
+      state.snippets=workspace?.snippets ?? [];
       jobs.reset();
       if (firstImport) recovery=true;
     }
@@ -1058,7 +1072,7 @@ function reset(restart=true) {
   clearDownloads();
   versions.reset();
   identity.reset();
-  Object.assign(state,{project:blank(),quality:[],lastFullSQL:null,qualityRun:null,catalog:[],selected:"",version:"",drafts:[],active:0,tutorial:null});
+  Object.assign(state,{project:blank(),quality:[],lastFullSQL:null,qualityRun:null,catalog:[],selected:"",version:"",drafts:[],snippets:[],active:0,tutorial:null});
   $("catalogKind").value=$("find").value = "";
   showSQL(null,"");
   $("notice").textContent = $("details").textContent = "";
@@ -1168,6 +1182,7 @@ function runEditor(once=false) {
 editor.addEventListener("focus",()=>{retryCaret=undefined;});
 for (const event of ["select","selectionchange","keyup","pointerup","focus"])
   editor.addEventListener(event,updateRunLabel);
+$("querySnippets").onclick=()=>openSnippets(editor);
 $("insertParameter").onclick=()=>inputs.insert(editor);
 $("queryParameters").onkeydown=async e=>{
   if (!e.isComposing && e.key==="Enter" && e.target.matches("input") && !job) {

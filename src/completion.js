@@ -1,3 +1,4 @@
+import {insertSnippet,isSnippetActive} from "./snippet-insert.js";
 import {relationKind,schemaSQL} from "./schemas.js";
 import {node,insertText,textPoint} from "./dom.js";
 import {keyOf,quoted} from "./project.js";
@@ -152,7 +153,7 @@ function sources(tokens,catalog,caret,querySchema) {
   return active;
 }
 
-export function suggestions(sql,caret,catalog,manual=true,querySchema) {
+export function suggestions(sql,caret,catalog,manual=true,querySchema,snippets=[]) {
   const ctx=context(sql,caret);
   if (!ctx) return null;
   const {tokens,start,end,qualifier,tables,qualify,prefix}=ctx;
@@ -191,7 +192,17 @@ export function suggestions(sql,caret,catalog,manual=true,querySchema) {
     for (const name of keywords) if (matches(name)) add("keyword",name,"Keyword",name);
     for (const name of functions) if (matches(name)) add("function",name,"Function",name+"()");
   }
-  if (!manual && items.some(item=>lower(item.label)===prefix)) return null;
+  const exact=items.some(item=>lower(item.label)===prefix);
+  if (!manual && exact) return null;
+  if (!qualifier && (prefix || manual)) {
+    const templates=snippets.filter(s=>matches(s.name)).map(s=>({
+      kind:"snippet",label:s.name,info:s.description?"Snippet · "+s.description:"Snippet",insert:s.source
+    }));
+    // Do not shadow an exact field or keyword, or unrelated completions
+    // when Ctrl+Space is pressed on a blank line.
+    if (prefix && !exact) items.unshift(...templates);
+    else items.push(...templates);
+  }
   return {start,end,items:items.slice(0,40)};
 }
 
@@ -213,7 +224,7 @@ function position(input,list) {
 }
 
 let nextId=0;
-export function attachCompletion(input,getCatalog,getQuerySchema=()=>undefined) {
+export function attachCompletion(input,getCatalog,getQuerySchema=()=>undefined,getSnippets=()=>[]) {
   const id="sql-complete-"+(++nextId);
   let list,menu,index,events;
   input.setAttribute("aria-autocomplete","list");
@@ -241,15 +252,17 @@ export function attachCompletion(input,getCatalog,getQuerySchema=()=>undefined) 
     const {start,end,items}=menu;
     const {kind,insert:text}=items[i];
     dismiss();
+    if (kind==="snippet") return insertSnippet(input,start,end,text);
     if (input.maxLength>0 && input.value.length-(end-start)+text.length>input.maxLength) return;
     insertText(input,start,end,text);
     if (kind==="function") input.setSelectionRange(start+text.length-1,start+text.length-1);
   }
   function show(manual) {
     dismiss();
+    if (!manual && isSnippetActive(input)) return;
     if (input.readOnly || input.disabled || input.selectionStart!==input.selectionEnd ||
         document.activeElement!==input || input.closest('.nb-cell:not([data-type="sql"])')) return;
-    const result=suggestions(input.value,input.selectionStart,getCatalog(),manual,getQuerySchema());
+    const result=suggestions(input.value,input.selectionStart,getCatalog(),manual,getQuerySchema(),getSnippets());
     if (!result?.items.length) return;
     menu=result;
     list=node("div",null,"sql-complete");
@@ -319,6 +332,6 @@ export function attachCompletion(input,getCatalog,getQuerySchema=()=>undefined) 
     else if (e.key==="ArrowUp") select(index-1);
     else if (e.key==="Escape") dismiss();
     else insert(index);
-  });
+  },{capture:true}); // An explicit completion owns Tab and Escape before snippet navigation.
   return dismiss;
 }

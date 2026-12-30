@@ -96,6 +96,12 @@ An optional `querySchema` belongs to one editor draft. Its saved baseline is `or
 
 Pass the schema explicitly to the worker. Resolve bare relations against known objects in that schema only, with ordinary CTE shadowing. Keep qualified references unchanged. Use validated parsed references and preserve parameters. Do not change a connection's search path. Freeze qualified SQL for reusable views and chart copies, and reject ambiguous or unsupported references without retrying under another schema. Project metadata, previews and history never grant access to additional data.
 
+## Query snippets
+
+Store up to 50 named SQL templates on the full workspace. Use version 29 only for a nonempty snippets list. Validate a short unique completion trigger, description and plain-text body before any import or mutation. Never attach a template to a worker request, a saved statement or an input binding. Let users preview, insert and edit the resulting SQL. Nothing in a template can run on open or insertion.
+
+Use the existing completion list and native editor undo for one insertion. Support numeric insertion points such as `${1:column}` with `${0}` last. Select defaults in numeric order, keep Tab navigation local to the current expansion and discard it when the user leaves or changes context. Do not evaluate template expressions. Store no expansion state or additional history.
+
 ## SQL editing, parameters and history
 
 Each SQL tab has a temporary next-run preview limit (50, 200 or 1,000 rows, default 200). Keep it outside project files, view definitions, editor text and parameters. Apply it independently to selections, active statements and each batch statement. The worker checks one extra row, retains the existing width and text limits, and reduces larger previews to at most 30,000 displayed cells. Report the actual returned count and whether more rows exist. No count query runs to decorate a preview.

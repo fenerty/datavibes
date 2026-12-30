@@ -44,6 +44,7 @@ export const maxCellCharts=6;
 export const maxNotebooks=12;
 export const maxFolders=100;
 export const maxDrafts=1024;
+export const maxSnippets=50;
 export const maxOtherPipelines=100;
 
 export function objectName(value) {
@@ -291,6 +292,23 @@ function readPipeline(value) {
     ...(pipeline.graph===undefined?{}:{graph:flag(pipeline.graph)})};
 }
 
+// These are editor templates. Keep their text intact and never interpret it here.
+export function readSnippets(items) {
+  if (!Array.isArray(items) || !items.length || items.length>maxSnippets)
+    throw Error("Include 1 to "+maxSnippets+" SQL snippets.");
+  const names=new Set();
+  return Array.from(items,item=>{
+    requireValue(Object.keys(record(item)).every(key=>["name","description","source"].includes(key)));
+    const {name,description,source}=item;
+    if (!validName(name))
+      throw Error("Start a snippet name with a letter or underscore. Use up to 63 letters, numbers and underscores.");
+    if (names.has(name.toLowerCase())) throw Error("Use a unique name for each SQL snippet.");
+    names.add(name.toLowerCase());
+    if (!text(source).trim()) throw Error("Enter the SQL snippet text.");
+    return {name,description:text(description,200),source};
+  });
+}
+
 export function readWorkspace(input) {
   const w=record(input);
   const drafts=list(w.drafts,maxDrafts,1).map(readDraft);
@@ -304,6 +322,7 @@ export function readWorkspace(input) {
   requireValue(panel!=="notebook" || notebook);
   const organizer=readOrganizer(w.organizer,{panel,drafts,notebook,boards});
   const result={drafts,active:position(w.active,drafts.length),selected:text(w.selected,127),panel,pipeline,others,
+    ...(w.snippets!==undefined?{snippets:readSnippets(w.snippets)}:{}),
     ...(boards?{boards}:{}),
     ...(notebook?{notebook}:{}),
     ...(organizer?{organizer}:{}),

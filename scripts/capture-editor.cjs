@@ -320,6 +320,26 @@ ORDER BY ride_id`;
   await pane.getByLabel("Search preview").fill("7");
   assert.deepEqual(await pane.locator("tbody td:first-child").allTextContents(),["7","17","27","37","47"]);
   await shot("editor-limit");
+
+  await open("home");
+  await page.click("#homeQuery");
+  await sql.fill("SELECT * FROM (VALUES (12), (24), (18)) AS rides(miles)");
+  await sql.evaluate(el=>{el.focus();el.setSelectionRange(7,8);});
+  await page.click("#querySnippets");
+  await command("Create snippet");
+  await dialog.getByLabel("Replace",{exact:true}).fill("ride_total");
+  await dialog.getByLabel("Description",{exact:true}).fill("Add up one numeric column");
+  await dialog.getByLabel("Snippet",{exact:true}).fill("SUM(${1:miles}) AS ${2:total}");
+  await command("Create");
+  await shot("editor-snippets",dialog);
+  await command("Insert");
+  const stop=()=>sql.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd));
+  assert.equal(await stop(),"miles");
+  await sql.press("Tab");
+  assert.equal(await stop(),"total");
+  await sql.press("Control+Enter");
+  await results.first().waitFor();
+  assert.equal(await results.first().innerText(),"54");
 }
 
 module.exports={captureEditor};

@@ -672,6 +672,18 @@ ORDER BY ride_id</code></pre>
               <figcaption>Edit the widget in the inspector or open Data to edit its SQL independently. Return to Canvas and choose Done. For an existing dashboard, link filters to the new dataset and review any changes to a saved export separately.</figcaption>
             </figure>
           </div>
+          <div class="step" id="snippets">
+            <h3>Reuse part of a query</h3>
+            <p>In a new SQL query, paste these three rides and select the <code>*</code>.</p>
+            <pre><code>SELECT * FROM (VALUES (12), (24), (18)) AS rides(miles)</code></pre>
+            <p>Choose <strong>Snippets → Create snippet</strong>. Enter <code>ride_total</code> in <strong>Replace</strong> and “Add up one numeric column” in <strong>Description</strong>. Replace the selected star in <strong>Snippet</strong> with this template, then choose <strong>Create</strong>.</p>
+            <pre><code>SUM(${1:miles}) AS ${2:total}</code></pre>
+            <figure>
+              <a href="images/editor-snippets.png" target="_blank" rel="noopener"><img src="images/editor-snippets.png" width="581" height="330" loading="lazy" alt="Query snippets shows ride_total, its description and the SQL preview above Insert."></a>
+              <figcaption>Creating a snippet leaves the query alone. Choose <strong>Insert</strong> to replace the star and select <code>miles</code>. Press <strong>Tab</strong> to reach <code>total</code>. Keep both defaults and press <strong>Ctrl+Enter</strong> to get <strong>54</strong>.</figcaption>
+            </figure>
+            <p>Next time, type <code>ride_total</code> in a query or SQL notebook cell and press <strong>Ctrl+Space</strong>. Accept with Enter. Use <strong>Shift+Tab</strong> to go back or Escape to finish editing. Save the full project to keep your snippets. Anyone you give that file can read them.</p>
+          </div>
           <div class="step">
             <h3 id="preview-limit">Choose what to download</h3>
             <p>Save your work. In a fresh workspace, choose <strong>SQL query</strong> on Home. Paste these 250 orders across ten stores.</p>
