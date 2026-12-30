@@ -32,11 +32,15 @@ function readRule(rule, column) {
   if (typeof type !== "string" || !(column === undefined ? type === "nonempty" : Object.hasOwn(columnRules,type)))
     throw Error("Choose an expectation for this table or column.");
   const parameters = columnRules[type] ?? [];
-  fields(rule, ["type", "blockExport", ...parameters], "expectation");
+  fields(rule, ["type", "blockExport", "blockRefresh", ...parameters], "expectation");
   const result = {type};
   if (Object.hasOwn(rule,"blockExport")) {
     if (typeof rule.blockExport !== "boolean") throw Error("Invalid dashboard export requirement.");
     if (rule.blockExport) result.blockExport = true;
+  }
+  if (Object.hasOwn(rule,"blockRefresh")) {
+    if (typeof rule.blockRefresh !== "boolean") throw Error("Invalid refresh requirement.");
+    if (rule.blockRefresh) result.blockRefresh = true;
   }
   if (type === "range") {
     const {min,max} = rule;

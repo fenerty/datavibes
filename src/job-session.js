@@ -3,6 +3,7 @@ import {planTasks,planRepair} from "./job-repair.js";
 import {executeTasks} from "./job-runner.js";
 import {viewOrder} from "./view-order.js";
 import {keyOf} from "./project.js";
+import {sameSelection} from "./refresh-snapshot.js";
 
 // These labels link history for presentation only. Authorization to reuse
 // validation always requires the exact in-memory run object below.
@@ -14,6 +15,12 @@ export function originalId(row) {
 
 export function inputs(project) {
   return project.sources.flatMap(s=>s.files || [s.file]);
+}
+
+// Enabling a refresh requirement can wrap the original selection in an
+// immutable copy. Still verify the bytes and task definitions before reuse.
+export function sameInputs(files,previous) {
+  return files.length===previous.length && files.every((file,i)=>sameSelection(file,previous[i]));
 }
 
 // Read the existing snapshot only. Never reopen a picker, walk a directory
@@ -56,7 +63,7 @@ export function jobSession(state,{runBatch,local,refresh}) {
       if (!origin || !old.runs.includes(origin) || !old.runs.includes(selected) ||
           (origin!==selected && !prior.attempts?.has(selected))) return unavailable(expired);
       if (!prior.baseline) return unavailable(prior.reason);
-      if (files.length!==prior.files.length || files.some((f,i)=>f!==prior.files[i])) return unavailable(changed);
+      if (!sameInputs(files,prior.files)) return unavailable(changed);
     } else reset();
 
     let attempt,outcome,issue,hash,stopped;

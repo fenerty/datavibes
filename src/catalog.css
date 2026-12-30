@@ -132,6 +132,25 @@
 .catalogFlow .node:last-child {margin-bottom:0}
 .catalogFlow > div+div::before {top:42px}
 .catalogForm {overflow-wrap:anywhere}
+#refreshStatus:not([hidden]) {display:flex;align-items:center;gap:6px;padding:7px 12px;margin-bottom:6px;
+ background:color-mix(in srgb,var(--rust) 6%,var(--surface));border:1px solid color-mix(in srgb,var(--rust) 30%,var(--rule));border-radius:6px;font-size:13px}
+#refreshStatus div {flex:1;overflow-wrap:anywhere;min-width:0}
+#refreshStatus strong {color:var(--rust);margin-right:10px}
+#refreshStatus button {font-size:13px;padding:4px 9px;color:var(--blue)}
+#refreshStatus:has(+ .at-home) {display:none}
+@media(max-width:620px) {
+ #refreshStatus:not([hidden]) {flex-wrap:wrap}
+ #refreshStatus div {flex-basis:100%}
+ #refreshStatus strong {display:block}
+}
+.refreshIssue {font-size:14px;overflow-wrap:anywhere;padding:12px 14px;margin:8px 0 12px;
+ border:1px solid var(--edge);border-radius:6px;background:var(--surface)}
+.refreshIssue strong {color:var(--rust)}
+.shareScope .refreshWarning {display:block;color:var(--rust);margin-top:6px;overflow-wrap:anywhere}
+.refreshCheck {display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 14px;justify-content:space-between;padding:10px 0;border-top:1px solid var(--rule)}
+.refreshCheck code {font:13px var(--mono)}
+.refreshCheck .catalogText {font-size:13px;margin-top:4px}
+.refreshKept {border-top:1px solid var(--rule);padding-top:9px;color:var(--quiet);font-size:13px;line-height:1.6}
 .catalogForm code {font:13px var(--mono);color:var(--quiet)}
 .catalogForm textarea {display:block;width:100%;resize:vertical;min-height:74px;padding:8px 10px;margin-top:5px;
   background:var(--surface);border:1px solid var(--edge);border-radius:4px;color:var(--ink);font:14px/21px var(--ui)}

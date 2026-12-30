@@ -1,6 +1,7 @@
 import {inputFormat, inputExtensions, formatLabel} from "./input-options.js";
 import { $, action, button, dialogSignal, modal, node, picker, problem } from "./ui.js";
 import { folderPicker, listFiles } from "./folder-picker.js";
+import { sameSelection } from "./refresh-snapshot.js";
 import { sourceKey, sourceLayer } from "./schemas.js";
 
 // A path under a shared domain cannot isolate IndexedDB or file capabilities.
@@ -31,8 +32,8 @@ export function bindings(project,links) {
   for (const source of project.sources) {
     if (source.pattern) continue;
     const link=byTable.get(sourceKey(source));
-    if (link && link.file===source.file) files.push({layer:source.layer,name:source.name,
-      handle:link.handle,size:link.file.size,lastModified:link.file.lastModified});
+    if (link && sameSelection(source.file,link.file)) files.push({layer:source.layer,name:source.name,
+      handle:link.handle,size:source.file.size,lastModified:source.file.lastModified});
   }
   if (!folder && !files.length) return null;
   return {folder,files,...(folder?{fingerprint:project.folder.fingerprint}:{})};
@@ -80,7 +81,7 @@ export function connectionSettings(project,existing) {
     if (source.pattern) continue;
     const {layer,name,file,format}=source, key=sourceKey(source);
     const old=linked.get(key);
-    const entry={layer,name,file,handle:old?.file===file?old?.handle:undefined};
+    const entry={layer,name,file,handle:sameSelection(file,old?.file)?old.handle:undefined};
     files.push(entry);
     const row=node("div",null,"link-source");
     const link=button(entry.handle?"Linked":"Link file",async()=>{

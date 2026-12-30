@@ -172,6 +172,8 @@ For example, `{"type":"range","min":"0","max":"99.99"}` allows values from 0 thr
 
 ### Four rules for a sales project
 
+Use `{"type":"unique","blockRefresh":true}` to require uniqueness on browser file and folder refreshes. This opt-in rule requires project version 36 and applies independently of `blockExport`. Browser refresh checks stage up to 256 MiB of standalone files in total. CLI quality, validation, build and Parquet export continue to require passing checks regardless of these browser options.
+
 Each example is one object inside a column annotation's `expectations` array. Run `quality DIR --show-sql` to inspect how it works. [See the complete High Street manifest](../cli/examples/high-street/datavibes.json).
 
 | Target column | Expectation |

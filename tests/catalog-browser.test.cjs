@@ -319,6 +319,15 @@ test("a late column stays visible in a bounded wide sample on a small screen",
   assert.deepEqual(unexpected,[]);
 });
 
+test("a required file check preserves the report until the replacement passes", {timeout:90000}, async t=>{
+  const page=await testPage(t);
+  const errors=[];
+  page.on("pageerror",e=>errors.push(e.message));
+  const {captureGate}=require("../scripts/capture-gate.cjs");
+  await captureGate({page,open:()=>openHome(page),shot:async()=>{}});
+  assert.deepEqual(errors,[]);
+});
+
 test("the catalog guide exposes a duplicate and confirms a genuine Gold repair offline",
   {timeout:120000}, async t=>{
   const {page,unexpected}=await workspace(t);

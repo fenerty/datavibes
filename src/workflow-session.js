@@ -4,7 +4,7 @@ import {versionItems} from "./version-source.js";
 import {readWorkflows,workflowSources} from "./workflow-model.js";
 import {executeWorkflow,workflowRepair} from "./workflow-runner.js";
 import {startRun,addRun} from "./job-model.js";
-import {inputs,fingerprint} from "./job-session.js";
+import {inputs,sameInputs,fingerprint} from "./job-session.js";
 
 const expired="Run this job again. Repair needs a failed full run with verified files in this session.";
 
@@ -40,7 +40,7 @@ export function workflowSession(state,{snapshot,identity,runBatch,changed}){
     if(record){
       const plan=repair(workflow,record);
       if(!plan.eligible) throw Error(plan.reason);
-      if(previous.files.length!==files.length || files.some((f,i)=>f!==previous.files[i])) throw Error(expired);
+      if(!sameInputs(files,previous.files)) throw Error(expired);
     }
     const attempt=startRun("sql",workflow.name,"Workspace");
     let started=false,interrupted=false,hash,outcome;

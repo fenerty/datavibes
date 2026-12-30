@@ -228,6 +228,16 @@ Result panes own a transient list of typed predicates on column positions. Combi
 
 Guided previews count the full query separately from the bounded sample. The counts describe the output after filters. A status filter changes the preview only. Show that scope and keep it separate from the saved SQL. Repeated scans can differ for volatile queries or changing files. A failed scan must leave the editor available and block advancing with stale data.
 
+## Quality-gated refresh
+
+An expectation can opt into `blockRefresh: true` independently of dashboard export. Use project version 36 when present. Older projects remain advisory on refresh. Preserve the CLI's existing requirement that every expectation pass validation, build and export. Job checks and manually run checks still report every failed rule.
+
+Check the complete candidate project on **Apply refresh** for standalone replacements and before accepting a folder refresh, including a move from a single file to a folder. Gate on the current project's required expectations, including both sides of relationships, before replacing the active worker or resetting reports. Any failed requirement rejects the entire update. A fresh open or reconnect establishes a new baseline and remains available to inspect broken inputs. An open without execution must never initiate quality queries.
+
+A disk-backed File can stop serving reads after a write to its path. On first opt-in, rebind the live worker and its temporary views to copies of the accepted standalone inputs before saving the rule. Reuse protected copies on subsequent installs and copy newly selected files before validation. Limit standalone inputs to 256 MiB per snapshot, with transient working memory for copying and checking a replacement. Folder inputs already use immutable snapshots. Preserve selection identity only for an internal copy of the same file. Job repair still checks content and task definitions.
+
+Separate the last applied data from the most recent rejected attempt. Retain only in-session timing, rule identities and counts for the rejection. Do not attach candidate rows or failed candidate results to the active catalog, dashboard checks, saved project or recovery data. Retry from newly selected inputs or a new folder scan. Keep the file allowlist and explicit storage consent unchanged.
+
 ## Local catalog
 
 ### Schema registry and object identity

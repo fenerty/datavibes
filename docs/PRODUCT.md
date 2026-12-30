@@ -160,6 +160,8 @@ Keep one optional export setup per dashboard in the full project. The author sho
 
 Let a person describe a valid record, a relationship between tables, and how a total should reconcile from the Quality tab or a manifest. Keep these expectations with the project. Explain the check in plain language and show its SQL. A failed expectation should help the author locate records needing attention.
 
+Keep browser refresh advisory unless the author marks an expectation **Block data refresh**. Before applying replacement files or folder updates, evaluate the whole project. A required failure keeps current tables, views, open work and dashboards usable. Label the last applied data, explain the failed rule and counts and offer a retry. A successful retry clears the warning for the updated inputs. Dashboard export has its own policy. A fresh open lets the author investigate bad data.
+
 Give agents and instructors a separate local CLI exercise. Start with a working project, choose an output, and specify what should happen if a row repeats, its values change, or an equally priced second sale arrives. Grade the results across all rows. Accept different correct SQL implementations. Report the exact case and condition that failed. Keep exercise inputs and grading instructions out of browser downloads. Editable tests support practice. Independent grading also requires trusted cases and isolation controlled by the evaluator.
 
 ## Assign and grade an exercise

@@ -35,15 +35,15 @@ test("catalog contracts are bounded data with exact targets and no executable pa
   assert.throws(()=>qualitySQL(valid,{type:"range",min:"1 --"},t));
 });
 
-test("only explicitly required expectations block export and their quality SQL stays unchanged", () => {
-  for (const entry of annotations) {
+test("export and refresh requirements are independent and leave the quality SQL unchanged", () => {
+  for (const entry of annotations) for(const key of ["blockExport","blockRefresh"]) {
     const [rule] = entry.expectations;
-    const withPolicy = blockExport => ({...entry,expectations:[{...rule,blockExport}]});
+    const withPolicy = flag => ({...entry,expectations:[{...rule,[key]:flag}]});
     assert.deepEqual(readAnnotations([withPolicy(false)]),[entry]);
     assert.deepEqual(validateAnnotations([withPolicy(true)],[t]),[withPolicy(true)]);
-    assert.equal(qualitySQL(entry,{...rule,blockExport:true},t),qualitySQL(entry,rule,t));
+    assert.equal(qualitySQL(entry,{...rule,[key]:true},t),qualitySQL(entry,rule,t));
     for (const invalid of [0,1,null,"false",{},[]])
-      assert.throws(()=>readAnnotations([withPolicy(invalid)]),/export requirement/);
+      assert.throws(()=>readAnnotations([withPolicy(invalid)]),key==="blockExport"?/export requirement/:/refresh requirement/);
   }
   const required = {table,expectations:[{type:"nonempty",blockExport:true}]};
   const project = {sources:[{name:t.name,format:"parquet"}],views:[],annotations:[required,annotations[1]]};
@@ -51,6 +51,27 @@ test("only explicitly required expectations block export and their quality SQL s
   assert.equal(spec.version,14);
   assert.deepEqual(parseRecipe(JSON.stringify(spec)).annotations,project.annotations);
   assert.throws(()=>parseRecipe(JSON.stringify({...spec,version:13})),/14/);
+});
+
+test("required refresh checks survive v36 definition and workspace saves alongside other policies", () => {
+  const columns=[["code","VARCHAR"]];
+  const catalog=[{...t,columns}];
+  const workspace={drafts:[{title:"Checks",sql:"",original:""}],active:0,selected:table,panel:"quality",
+    chart:null,pipeline:null,others:[]};
+  for (const format of ["csv","jsonl"]) for (const w of [undefined,workspace]) {
+    const required={table,column:"code",expectations:[
+      {type:"unique",blockRefresh:true,blockExport:true},{type:"not_blank",blockRefresh:true},{type:"not_null"}]};
+    const project={sources:[{name:t.name,format}],views:[],annotations:[required]};
+    const spec=recipe(project,catalog,w);
+    assert.equal(spec.version,36);
+    assert.equal(spec.inputs[0].layer,"bronze");
+    assert.deepEqual(parseRecipe(JSON.stringify(spec)).annotations,[required]);
+    const advisory={...required,expectations:[{type:"unique",blockRefresh:false,blockExport:true}]};
+    assert.throws(()=>parseRecipe(JSON.stringify({...spec,annotations:[advisory]})),/refresh.*36/);
+    const older=recipe({...project,annotations:[advisory]},catalog,w);
+    assert.equal(older.version,format==="csv"?14:35);
+    assert.throws(()=>parseRecipe(JSON.stringify({...older,annotations:[required]})),/refresh.*36/);
+  }
 });
 
 test("version 6 preserves annotated definitions, folders and workspaces, with no recorded check results", () => {
@@ -190,10 +211,10 @@ test("generated checks and failed-row queries agree on quoted labels, orphans, a
     ];
     const table = "gold.totals", source = "silver.detail";
     const rules = [
-      {table:source,column:'key."id',expectations:[{type:"relationship",source:table,sourceColumn:"group_key"}]},
+      {table:source,column:'key."id',expectations:[{type:"relationship",source:table,sourceColumn:"group_key",blockRefresh:true}]},
       {table,column:'odd"label',expectations:[{type:"accepted_values",values:["paid","O'Brien","' OR 1=1 --"]}]},
       {table,column:"net",expectations:[{type:"balance",totalColumn:"gross",subtract:"expected"}]},
-      {table,column:"expected",expectations:[{type:"reconcile",key:"group_key",source,sourceKey:'key."id',measure:"sum"}]}
+      {table,column:"expected",expectations:[{type:"reconcile",key:"group_key",source,sourceKey:'key."id',measure:"sum",blockRefresh:true}]}
     ];
     const bad = [["missing"],["003","005"],["002","005","006","007"],["003","004","006","009",null]];
     await withSession({sources:[],views}, async ({catalog,request})=>{

@@ -117,16 +117,21 @@ test("agents can read column origins, apply a rule beyond the preview, diagnose 
   original.inputs.push({name:"lookup",file:"data/lookup.csv"});
   write("datavibes.json", original);
   const target = ["--table","bronze.lookup","--column","id"];
-  write("note.json", {description:"Lookup key", tags:["id"], expectations:[{type:"unique"}]});
+  // A passed refresh requirement must never excuse another failed CLI check.
+  const expectations=[{type:"unique"},{type:"not_null",blockRefresh:true}];
+  write("note.json", {description:"Lookup key", tags:["id"], expectations});
   const edited = await run(["annotate",dir,...target,"--file","note.json"]);
   assert.equal(edited.annotation.column, "id");
+  assert.deepEqual(edited.annotation.expectations,expectations);
   const failed = spawnSync(process.execPath, [path.resolve(__dirname, "../cli/datavibes.cjs"),
     "quality",dir,"--table","bronze.lookup","--json","--show-sql"], {encoding:"utf8", timeout:90000});
   assert.equal(failed.status,1,failed.stderr);
   const report = JSON.parse(failed.stdout);
   assert.equal(report.ok,false);
-  assert.equal(report.quality.length,1);
-  const [{sql, exceptionsSql, ...counts}] = report.quality;
+  assert.equal(report.quality.length,2);
+  const [{sql, exceptionsSql, ...counts},required] = report.quality;
+  assert.equal(required.blockRefresh,true);
+  assert.equal(required.passed,true);
   assert.deepEqual(counts,{table:"bronze.lookup",column:"id",type:"unique",failed:2,total:202,passed:false});
   assert.match(sql,/count\(\*\)/);
   assert.deepEqual((await run(["query",dir,"--sql",exceptionsSql])).rows,[["200"],["200"]]);

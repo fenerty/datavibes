@@ -9,7 +9,7 @@ import { validatePattern } from "./folder-files.js";
 import { readAnnotations, validateAnnotations } from "./catalog-model.js";
 
 export const maxProjectBytes = 2_000_000;
-export const maxProjectVersion = 35;
+export const maxProjectVersion = 36;
 export const keyOf = t => t.layer + "." + t.name;
 export const quoted = name => '"' + name.replaceAll('"', '""') + '"';
 export const queryOf = t => "SELECT " + (t.columns.length > 150
@@ -52,6 +52,7 @@ function dashboardVersion(boards,views) {
 }
 
 function catalogVersion(annotations) {
+  if (annotations.some(a=>a.expectations?.some(r=>r.blockRefresh))) return 36;
   if (annotations.some(a=>a.expectations?.some(r=>r.blockExport))) return 14;
   const added = ["accepted_values","relationship","balance","reconcile"];
   return annotations.some(a => a.expectations?.some(rule => added.includes(rule.type))) ? 7 : 6;
@@ -75,8 +76,9 @@ function pipelineOptions({inputs,views},workspace){
 export function recipe(project, catalog, workspace) {
   const saved=workspace?readWorkspace(workspace):null;
   const schemas=schemaNames(project);
+  const annotations=validateAnnotations(project.annotations,catalog);
   const boardVersion=dashboardVersion(saved?.boards,project.views);
-  const qualified=jsonLines(project.sources) || calculatedColumns(saved) || !!saved?.snippets ||
+  const qualified=catalogVersion(annotations)===36 || jsonLines(project.sources) || calculatedColumns(saved) || !!saved?.snippets ||
     hasParameters(saved,"dateRange") || hasCellCharts(saved) ||
     needsVersion27(schemas,saved) || boardVersion>=26 || scopedQueries(saved) ||
     project.sources.some(s=>sourceLayer(s)!=="bronze");
@@ -92,7 +94,6 @@ export function recipe(project, catalog, workspace) {
   const base={sample:!!project.demo, inputs,
     views:project.views.map(({layer,name,sql,reuse})=>({layer,name,sql,...(reuse?{reuse:true}:{})}))};
   if (qualified || project.schemas!==undefined) base.schemas=[...schemas];
-  const annotations=validateAnnotations(project.annotations,catalog);
   if (annotations.length) base.annotations=annotations;
   if (saved && (project.jobs || saved.panel==="jobs"))
     base.jobs=readJobs(project.jobs || {runs:[],checks:[]});
@@ -189,7 +190,7 @@ export function parseRecipe(text) {
     throw Error("Version 33 requires a dashboard with calculations.");
   const targets=registered?schemaNames(data):["silver","gold"];
   const w=data.workspace;
-  if ((data.version===35)!==jsonLines(data.inputs))
+  if (data.version<36 && (data.version===35)!==jsonLines(data.inputs))
     throw Error("JSON Lines inputs require version 35. Earlier versions cannot include them.");
   if (data.version<35 && (data.version===34)!==calculatedColumns(w))
     throw Error("Pipeline formulas require version 34. Earlier versions cannot include them.");
@@ -268,12 +269,15 @@ export function parseRecipe(text) {
     throw Error("Project version 22 requires an extended Run if condition. Earlier versions cannot include one.");
   if (data.version>=6) {
     const annotations=readAnnotations(data.annotations);
-    if (data.version<15 && (data.version===14)!==(catalogVersion(annotations)===14))
+    const required=catalogVersion(annotations);
+    if ((data.version===36)!==(required===36))
+      throw Error("Required refresh checks need version 36. Earlier versions cannot include them.");
+    if (data.version<15 && (data.version===14)!==(required===14))
       throw Error("Required dashboard export checks need version 14.");
     if (data.version<8 && !annotations.length && data.workspace?.panel!=="quality")
       throw Error("Expected catalog settings.");
-    if (data.version<8 && data.version !== catalogVersion(annotations))
-      throw Error("These catalog settings require project version " + catalogVersion(annotations) + ".");
+    if (data.version<8 && data.version !== required)
+      throw Error("These catalog settings require project version " + required + ".");
     if (annotations.some(a=>!seen.has(a.table) || a.expectations?.some(r=>r.source && !seen.has(r.source))))
       throw Error("A table referenced by the catalog is missing from this project.");
     if (annotations.length) base.annotations=annotations;

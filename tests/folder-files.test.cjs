@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const {validatePattern, matchFiles, scanFiles} = require("../src/folder-files.js");
+const {protectInputs,sameSelection} = require("../src/refresh-snapshot.js");
 
 const rides = {name:"rides", format:"csv", pattern:"rides*.csv", recordKey:"ride ID"};
 const routes = {name:"routes", format:"parquet", pattern:"*.parquet", recordKey:null};
@@ -154,4 +155,41 @@ test("read failure, size change and cancellation discard the candidate and stop 
   await assert.rejects(pending, {name:"AbortError"});
   await assert.rejects(scanFiles([second], [rides], [], controller.signal), {name:"AbortError"});
   assert.equal(reads, 0);
+});
+
+test("only required refresh checks snapshot individual files and retain their exact link identities",async()=>{
+  const original=file("rides.csv");
+  const folder={...routes,files:[file("routes.parquet")]};
+  const base={sources:[{file:original},folder],annotations:[{expectations:[{blockExport:true}]}]};
+  assert.equal(await protectInputs(base),base);
+  const optedIn={...base,annotations:[{expectations:[{blockRefresh:true}]}]};
+  const project=await protectInputs(optedIn);
+  const copy=project.sources[0].file;
+  assert.notEqual(copy,original);
+  assert.equal(await copy.text(),await original.text());
+  assert.equal(copy.lastModified,original.lastModified);
+  assert.equal(project.sources[1],folder);
+  assert.equal(await protectInputs(project),project);
+  assert.equal(optedIn.sources[0].file,original);
+  assert.ok(sameSelection(copy,original));
+  const replacement=await protectInputs({...project,sources:[{file:file("rides.csv")}]});
+  assert.ok(!sameSelection(replacement.sources[0].file,original));
+  assert.ok(!sameSelection(replacement.sources[0].file,copy));
+});
+
+test("required refresh checks bound the whole selection and abandon unreadable or cancelled files",async()=>{
+  const annotations=[{expectations:[{blockRefresh:true}]}];
+  const controller=new AbortController();
+  let reads=0;
+  const read=(...files)=>protectInputs({annotations,sources:files.map(file=>({file}))},controller.signal);
+  const first={name:"week.csv",size:10,arrayBuffer(){throw Error("PRIVATE");}};
+  const last={...first,arrayBuffer(){reads++;}};
+  await assert.rejects(read(last,{size:256*1024*1024}),/256 MiB/);
+  await assert.rejects(read(first,last),e=>e.message.includes("week.csv") && !e.message.includes("PRIVATE"));
+  await assert.rejects(read({...first,arrayBuffer:async()=>new ArrayBuffer(9)},last),/week\.csv/);
+  const pending=read({...first,arrayBuffer:()=>new Promise(()=>{})},last);
+  controller.abort();
+  await assert.rejects(pending,{name:"AbortError"});
+  await assert.rejects(read(last),{name:"AbortError"});
+  assert.equal(reads,0);
 });

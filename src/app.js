@@ -14,6 +14,8 @@ import { workspaceObjects } from "./objects.js";
 import { maxDrafts,readSnippets } from "./workspace.js";
 import { createNotebook } from "./notebook.js";
 import { Session } from "./engine.js";
+import {protectInputs} from "./refresh-snapshot.js";
+import {refreshQuality} from "./refresh-quality.js";
 import { createQueryPlan } from "./query-plan.js";
 import { attachCompletion } from "./completion.js";
 import { parameterBar } from "./parameter-bar.js";
@@ -196,6 +198,7 @@ const notebook=createNotebook({getSnippets:()=>state.snippets,openSnippets,runBa
   checkpoint,
   rename:(book,name)=>objects.renameBook(book,name),changed:saving.changed});
 const openQuality=(key,column,rule)=>explorer.start(key,"quality",column,rule);
+const refreshState=refreshQuality(state,form,openQuality);
 const boards=dashboards(state,{install,runBatch,updateTabs:()=>objects.updateTabs(),queryBatch,openQuery,openQuality,show:deferred=>showPanel("dashboard",deferred),changed:saving.changed,draftChanged:saving.draftChanged,
   checkpoint,beforeDelete:(type,item)=>versions.beforeDelete(type,item),openVersions,
   destination:()=>objects.destination(),stop:()=>job?.close(),importFiles:form.importFiles,saveProject:form.saveProject,snapshot});
@@ -304,6 +307,7 @@ function busy(active, message) {
     $("notice").hidden = true;
     $("notice").textContent = "";
   }
+  $("refreshStatus").inert=active;
   $("tree").inert=$("catalogKind").disabled=$("content").inert=active;
   $("statementTabs").inert=$("results").inert=$("nameResult").disabled=active;
   $("queryParameters").inert=$("queryHistory").inert=$("querySnippets").disabled=$("insertParameter").disabled=$("formatSQL").disabled=active;
@@ -416,7 +420,7 @@ function showResult(data,sql,status,presentation) {
 // catalog. Only the winning worker is kept after all definitions bind.
 async function install(project,{
   replace=false,focus,validate,expected,reviewHeaders=false,imported=false,initialFolders,
-  guidedSave=false,workspace,preview=true,folderPlan,fileRefresh=false,recovery,
+  guidedSave=false,workspace,preview=true,folderPlan,fileRefresh,recovery,
   fromCell=false,fromJob=false,createJob=false,definition,remembered,pipelineEdit
 }={}) {
   if (job) return;
@@ -444,8 +448,9 @@ async function install(project,{
   }
   try {
     if (folderPlan) project=await snapshotFolder(project,folderPlan,AbortSignal.any([scan.signal,dialogSignal()]));
+    project=await protectInputs(project,scan.signal);
     const fingerprint=folderPlan?await manifestKey(project.sources):null;
-    const {catalog,version,folderStats=[]} = await candidate.start(project,expected,!!folderPlan || fileRefresh,reviewHeaders,!!folderPlan);
+    const {catalog,version,folderStats=[]} = await candidate.start(project,expected,!!folderPlan || !!fileRefresh,reviewHeaders,!!folderPlan);
     // A valid preview can hide a malformed row near the end of a file.
     // Validate every new standalone input before retiring the live session.
     // Folder snapshots are already read in full by the folder loader.
@@ -455,11 +460,25 @@ async function install(project,{
     const annotations=validateAnnotations(project.annotations,catalog);
     const quality=preview && (expected || folderPlan || fileRefresh) ?
       await runQuality(annotations,catalog,msg=>candidate.request(msg)) : [];
+    const sameProject=replace && (folderPlan || fileRefresh) && workspace && !expected;
+    const targets=fileRefresh?.targets ?? (sameProject ? project.sources.filter(s=>s.pattern &&
+      state.project.sources.some(old=>sourceKey(old)===sourceKey(s))).map(sourceKey) : []);
+    const sources=project.sources.map(s=>({...s,columns:catalog.find(t=>keyOf(t)===sourceKey(s)).columns,
+      ...(s.pattern?{stats:folderStats.find(t=>sourceKey(t)===sourceKey(s))}:{})}));
+    const failed=quality.filter(rule=>rule.blockRefresh && !rule.passed);
+    if(targets.length && failed.length){
+      if(job!==candidate || scan.signal.aborted) return;
+      progress?.remove();
+      candidate.close();
+      const route=fileRefresh?"files":folderPlan.editKeys?"manage":"folder";
+      const issue=refreshState.reject(targets,route,failed);
+      if(fileRefresh) fileRefresh.blocked(issue);
+      else await reviewFolder({...project,sources},folderPlan,quality,catalog,workspace?.boards,issue);
+      return;
+    }
     validateBoards(replace?workspace?.boards:state.boards,catalog);
     await bindDatasets(replace?workspace?.boards:state.boards,msg=>candidate.request(msg));
     if (workspace) restored=await resumeProject(workspace,project,catalog,candidate,preview);
-    const sources=project.sources.map(s=>({...s,columns:catalog.find(t=>keyOf(t)===sourceKey(s)).columns,
-      ...(s.pattern?{stats:folderStats.find(t=>sourceKey(t)===sourceKey(s))}:{})}));
     if (folderPlan && (fingerprint!==folderPlan.approved || folderStats.some(s=>s.additions?.length))) {
       progress.remove();
       if (job!==candidate || !await reviewFolder({...project,sources},folderPlan,quality,catalog,replace?workspace?.boards:state.boards)) return;
@@ -481,7 +500,6 @@ async function install(project,{
     if (job!==candidate) return;
     // A file or folder refresh rebinds this same project. Opening a different one
     // must never redirect its edits into the former project's file.
-    const sameProject=replace && (folderPlan || fileRefresh) && workspace && !expected;
     const previousTabs=sameProject?objects.session():null;
     // Preserve document identity for in-memory parameters. Rebind the
     // pipeline and discard old results, without serializing input values.
@@ -521,6 +539,7 @@ async function install(project,{
     state.quality = quality;
     state.qualityRun=quality.length?"Project checks":null;
     state.project = {...project,annotations,sources,folder:sources.some(s=>s.pattern)?project.folder:null};
+    refreshState.accepted(sources,replace && !sameProject,targets);
     if (fingerprint) state.project.folder.fingerprint=fingerprint;
     explorer.reset();
     state.catalog = catalog;
@@ -937,7 +956,39 @@ function showPanel(name,deferred=false,column,rule) {
   });
 }
 
-function saveAnnotation(next) {
+// Rebind the active worker when the first gate is enabled. A disk-backed
+// File can become unreadable as soon as its original path is overwritten.
+async function protectCurrentInputs(annotations){
+  if(job) throw Error("Finish the running query first.");
+  const original=state.project;
+  if(!original.sources.some(source=>!source.pattern)) return;
+  const candidate=new Session(), scan=new AbortController();
+  job=candidate;
+  busy(true,"Protecting current data…");
+  const progress=node("p","Keeping a copy of the current inputs in this tab…");
+  progress.setAttribute("role","status");
+  progress.append(" ",button("Stop",()=>{scan.abort(Error("Stopped."));candidate.close();}));
+  $("actions").before(progress);
+  try {
+    const next=await protectInputs({...original,annotations},scan.signal);
+    if(next.sources===original.sources) return;
+    await candidate.start(next);
+    for(const definition of engine?.closed?[]:engine?.sessionDefinitions??[]){
+      const {view}=await candidate.request({op:"sessionView",...definition});
+      (candidate.views??=[]).push(view);
+      (candidate.sessionDefinitions??=[]).push(definition);
+    }
+    if(job!==candidate || original!==state.project || candidate.closed) throw Error("Stopped.");
+    engine?.close();
+    engine=candidate;
+    original.sources=next.sources;
+  } finally {
+    progress.remove();
+    if(engine!==candidate) candidate.close();
+    if(job===candidate){job=null;busy(false);}
+  }
+}
+async function saveAnnotation(next) {
   const previous=state.project.annotations;
   // A metadata edit must not reorder the quality tasks in a repair plan.
   const index=previous.findIndex(a=>a.table===next.table && a.column===next.column);
@@ -945,9 +996,13 @@ function saveAnnotation(next) {
   updated[index<0?updated.length:index]=next;
   const annotations=validateAnnotations(updated,state.catalog);
   const size = data=>new Blob([JSON.stringify(data,null,2)]).size;
-  if (size(annotations)>size(previous) &&
+  // First opt-in can add schema and layer fields even when a rule shrinks.
+  const protect=next.expectations?.some(r=>r.blockRefresh) &&
+    !previous.some(a=>a.expectations?.some(r=>r.blockRefresh));
+  if ((protect || size(annotations)>size(previous)) &&
       size(recipe({...state.project,annotations},state.catalog))>maxProjectBytes)
     throw Error("These catalog edits would exceed the 2 MB project limit. Shorten descriptions or remove tags.");
+  if(protect) await protectCurrentInputs(annotations);
   const rules=list=>list.find(a=>a.table===next.table && a.column===next.column)?.expectations;
   if (JSON.stringify(rules(previous))!==JSON.stringify(rules(annotations)))
     state.quality=state.quality.filter(q=>q.table!==next.table);
@@ -1059,6 +1114,7 @@ function queryTable() {
 }
 
 function reset(restart=true) {
+  refreshState.reset();
   explorer.reset();
   saving.disconnect({clear:restart});
   historyPanel.reset();
@@ -1247,6 +1303,7 @@ $("nameResult").onclick=()=>{
       const {view}=await worker.request({op:"sessionView",name:name.value.trim(),sql,querySchema:result.querySchema});
       if (closed()) return;
       (worker.views??=[]).push(view);
+      (worker.sessionDefinitions??=[]).push({name:view.name,sql,querySchema:result.querySchema});
       dismiss();
       $("context").textContent="Created session."+view.name+" · Available in this session only";
     },"Creating session view…");

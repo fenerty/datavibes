@@ -4,6 +4,7 @@ const {planTasks,planRepair}=require("../src/job-repair.js");
 const {executeTasks}=require("../src/job-runner.js");
 const {startRun}=require("../src/job-model.js");
 const {jobSession,originalId,checkEdges}=require("../src/job-session.js");
+const {protectInputs}=require("../src/refresh-snapshot.js");
 const {widget}=require("../src/dashboard-presets.js");
 
 function workspace() {
@@ -364,6 +365,12 @@ test("a new file object, changed bytes under the same identity or a reset disall
   assert.equal(state.project.jobs.runs.length,1);
   delete file.slice;
   assert.equal((await session.perform(original,true)).eligible,true);
+  // Enabling a gate protects the same bytes but changes a passing rule.
+  state.project.annotations[0].expectations[0].blockRefresh=true;
+  state.project=await protectInputs(state.project);
+  const review=await session.perform(original,true);
+  assert.ok(review.reuse.includes("sql:bronze.orders"));
+  assert.ok(review.rerun.includes("quality:gold.stock"));
   session.reset();
   assert.equal((await session.perform(original,true)).eligible,false);
 });

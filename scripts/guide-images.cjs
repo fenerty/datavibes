@@ -36,6 +36,7 @@ module.exports = {
   folder: ["import", "folder", "refresh", "reopen"],
   cli: ["cli-open", "cli-lineage", "cli-edit","cli-dataset"],
   schemas: ["schema-save","schema-view","schema-replace","schema-files"],
+  gate: ["quality-gate","refresh-blocked","refresh-kept"],
   catalog: ["catalog-overview", "catalog-profile", "catalog-lineage", "catalog-quality", "catalog-impact", "catalog-warning", "catalog-repaired"],
   evals: ["eval-dashboard", "eval-reconcile", "eval-failed", "eval-receipts"],
   training: ["training-start", "training-open", "training-save", "training-parcel", "training-daylight"]
