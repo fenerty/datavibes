@@ -1,7 +1,7 @@
 const assert=require("node:assert/strict");
 const {readFile}=require("node:fs/promises");
 
-// Chapter 13 keeps the ride list and the total together in a new query.
+// The SQL editor exercise keeps the ride list and the total together in a new query.
 async function captureEditor({page,open,shot}) {
   await page.setViewportSize({width:1360,height:630});
   await open();

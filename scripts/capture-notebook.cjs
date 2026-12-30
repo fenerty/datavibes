@@ -1,4 +1,4 @@
-// Synthetic cycling tables only. Exercise the same keys and queries as chapter 10.
+// Synthetic cycling tables only. Follow the keys and queries in the notebook exercise.
 const assert=require("node:assert/strict");
 
 async function captureNotebook({page,shot,open}) {

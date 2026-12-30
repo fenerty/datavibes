@@ -1,0 +1,57 @@
+const assert=require("node:assert/strict");
+const {practiceFiles}=require("./capture-folder.cjs");
+
+async function captureImporting({page,shot,open}) {
+  await page.setViewportSize({width:1360,height:940});
+  await open("home");
+  await page.click("#import");
+  const dialog=page.locator("#dialog");
+  const files=["rides-01.csv","rides-02.csv"].map(name=>({
+    name,mimeType:"text/csv",buffer:Buffer.from(practiceFiles[name])
+  }));
+  await dialog.locator("input[type=file]").setInputFiles(files);
+  await dialog.locator(".import-preview .grid").waitFor();
+  assert.equal(await dialog.locator(".destinationSchema").first().inputValue(),"default");
+  await dialog.getByRole("button",{name:"Import tables"}).click();
+
+  const ready=()=>page.locator("#next:enabled").waitFor();
+  const rows=page.locator("#results tbody tr");
+  const setting=name=>page.locator("#settings").getByLabel(name);
+  await ready();
+  assert.equal(await rows.count(),3);
+  await shot("home-two-files");
+  await page.click("#appendAll");
+  await ready();
+  assert.equal(await rows.count(),6);
+
+  // Show the next action and all six status rows together.
+  await page.setViewportSize({width:1360,height:1140});
+  await page.click("#next");
+  await ready();
+  await page.locator("#outputName input").fill("checked_rides");
+  await setting("Check repeats").check();
+  await setting("Record key").selectOption("ride_id");
+  await setting("Numeric measure").selectOption("miles");
+  await page.click("#run");
+  await ready();
+  const status=page.locator("#statuses");
+  await status.getByText("5 accepted",{exact:true}).waitFor();
+  await status.getByText("1 repeat",{exact:true}).waitFor();
+  await page.click("#next");
+  await page.locator("#finish",{hasText:"checked_rides"}).waitFor();
+  await page.evaluate(()=>scrollTo(0,0));
+  await shot("home-checked");
+
+  await page.setViewportSize({width:1360,height:940});
+  await page.click("#next");
+  await ready();
+  assert.equal(await setting("Calculation").inputValue(),"sum");
+  assert.equal(await setting("Measure").inputValue(),"dv_value");
+  await page.locator("#outputName input").fill("weekly_total");
+  await page.click("#next");
+  await page.locator("#finish",{hasText:"weekly_total"}).waitFor();
+  await page.locator("#answer",{hasText:"91 miles"}).waitFor();
+  await shot("home-total");
+}
+
+module.exports={captureImporting};

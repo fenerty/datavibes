@@ -2,7 +2,7 @@ const assert=require("node:assert/strict");
 const {captureObjects}=require("./capture-objects.cjs");
 
 async function captureResume({page,shot,open}) {
-  // Finish chapter 11 with the saved 91-mile version of Short rides.
+  // Resume from the workspace exercise's saved 91-mile version of Short rides.
   await captureObjects({page,open,shot:async()=>{},history:false});
   const dialog=page.locator("#dialog");
   const command=name=>dialog.getByRole("button",{name,exact:true}).click();

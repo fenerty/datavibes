@@ -1,6 +1,7 @@
 // Explicit list of synthetic captures that may ship on Pages.
 module.exports = {
   home: ["home"],
+  importing: ["home-two-files","home-checked","home-total"],
   taxi: ["taxi-files","taxi-night","taxi-audit","taxi-notebook"],
   branches: ["pipeline-pairs","pipeline-conditions","pipeline-dimensions","pipeline-branches","pipeline-compare","pipeline-path"],
   parsing: ["import-options","folder-fields"],
@@ -15,9 +16,11 @@ module.exports = {
   objects: ["workspace-objects","workspace-search","query-saving","compare-query","version-history"],
   git: ["git-changes"],
   notebook: ["notebook","notebook-find","notebook-error","notebook-selection","notebook-chart"],
+  inputs: ["shared-input"],
   python: ["notebook-python"],
   impact: ["catalog-uses"],
   workflows: ["jobs-design","jobs-matrix"],
+  repair: ["repair-failed","repair-plan"],
   jobs: ["jobs-python","jobs-dbt","jobs-failure","jobs-repair","jobs-compare","jobs-confirm","jobs-result","jobs-python-plan","jobs-dbt-replay"],
   workspace: ["workspace", "prepare", "gold", "dashboard", "edit", "export", "project"],
   cycling: ["cycling-snapshot"],

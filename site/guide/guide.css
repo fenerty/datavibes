@@ -58,20 +58,32 @@ nav {position:sticky; top:32px}
 @media (min-width:1091px) {
   nav {max-height:calc(100dvh - 48px); overflow:auto}
 }
-nav p.kicker {margin:0 0 14px 12px; color:var(--quiet)}
-nav a {gap:13px; color:var(--body); padding:10px 12px; border-radius:5px; font-size:15px}
+nav p.kicker:not(:first-child) {margin-top:18px}
+nav p.kicker {margin:0 0 6px 12px; color:var(--quiet)}
+nav a {gap:13px; color:var(--body); padding:7px 12px; border-radius:5px; font-size:15px}
 nav span {color:var(--teal)}
-nav a:hover,body:has(#build:target) a[href="#build"],body:has(#explore:target) a[href="#explore"],
-body:has(#cli:target) a[href="#cli"],body:has(#catalog:target) a[href="#catalog"],body:has(#evals:target) a[href="#evals"],
-body:has(#training:target) a[href="#training"],body:has(#jobs:target) a[href="#jobs"],
-body:has(#notebook:target) a[href="#notebook"],body:has(#objects:target) a[href="#objects"],
-body:has(#resume:target) a[href="#resume"],body:has(#editor:target) a[href="#editor"],
-body:has(#pipeline:target) a[href="#pipeline"],body:has(#nyc-taxi:target) a[href="#nyc-taxi"],
-body:has(#share:target) a[href="#share"],body:has(#refresh:target) a[href="#refresh"] {
+nav a:hover,
+body:has(#build:target, #build :target) nav a[href="#build"],
+body:has(#share:target, #share :target) nav a[href="#share"],
+body:has(#pipeline:target, #pipeline :target) nav a[href="#pipeline"],
+body:has(#transform:target, #transform :target) nav a[href="#transform"],
+body:has(#objects:target, #objects :target) nav a[href="#objects"],
+body:has(#resume:target, #resume :target) nav a[href="#resume"],
+body:has(#editor:target, #editor :target) nav a[href="#editor"],
+body:has(#notebook:target, #notebook :target) nav a[href="#notebook"],
+body:has(#catalog:target, #catalog :target) nav a[href="#catalog"],
+body:has(#dashboards:target, #dashboards :target) nav a[href="#dashboards"],
+body:has(#refresh:target, #refresh :target) nav a[href="#refresh"],
+body:has(#jobs:target, #jobs :target) nav a[href="#jobs"],
+body:has(#nyc-taxi:target, #nyc-taxi :target) nav a[href="#nyc-taxi"],
+body:has(#cli:target, #cli :target) nav a[href="#cli"],
+body:has(#native:target, #native :target) nav a[href="#native"],
+body:has(#evals:target, #evals :target) nav a[href="#evals"],
+body:has(#training:target, #training :target) nav a[href="#training"] {
   background:var(--fog); color:var(--action)
 }
 nav p:last-child {margin:20px 12px; padding-top:18px; border-top:1px solid var(--line); color:var(--quiet); font-size:14px}
-section,nav,h3[id] {scroll-margin-top:30px}
+section,nav,h3[id],.step[id],aside[id],p[id] {scroll-margin-top:30px}
 section+section {border-top:1px solid var(--line); margin-top:60px; padding-top:56px}
 h2 {gap:15px; font-size:clamp(27px,2.6vw,38px); margin-bottom:14px}
 h2 span {padding:6px 9px; border-radius:6px; background:var(--tint); color:var(--teal); letter-spacing:0; font-size:16px}
@@ -89,7 +101,7 @@ ol {padding-left:1.35em}
 li {padding-left:4px}
 li::marker {color:var(--teal); font-weight:650}
 .split {display:grid; grid-template-columns:minmax(0,.86fr) minmax(0,1.14fr); gap:5%; align-items:center}
-#resume .split,#pipeline .split {margin-block:26px}
+#resume .split,#refresh .step:not(.split) .split,#pipeline .split {margin-block:26px}
 .split h2 {display:block}
 .split h2 span {display:block; width:fit-content; margin-bottom:14px}
 figure {margin:22px auto 0; max-width:100%}
@@ -106,7 +118,9 @@ aside p {margin-top:8px}
 .samples a {margin-top:10px}
 footer {padding:24px 0 42px; border-top:1px solid var(--line)}
 footer span {margin-right:auto}
+.up {display:none}
 @media(max-width:1090px) {
+  .up {display:block; margin-top:24px; font-size:15px}
   .layout {grid-template-columns:1fr; gap:32px; margin-top:24px}
   nav {position:static; display:flex; flex-wrap:wrap; gap:2px}
   nav p {display:none}
@@ -137,7 +151,7 @@ footer span {margin-right:auto}
   .score {padding:18px}
   nav {display:grid}
   nav a {padding:8px; gap:12px}
-  nav p.kicker {display:block; margin:0 8px 6px}
+  nav p.kicker {display:block; margin:0 8px 4px}
   aside {padding:14px}
   pre {white-space:normal}
   #objects pre,#editor pre {white-space:pre-wrap}
@@ -148,6 +162,7 @@ footer span {margin-right:auto}
   footer {display:grid; gap:9px}
 }
 @media print {
+  .up {display:none}
   @page {
     size:A4; margin:16mm;
     @bottom-left {content:"datavibes   /   Visual guide"; font:9pt "DM Sans",sans-serif; color:#516879}
@@ -173,8 +188,12 @@ footer span {margin-right:auto}
   #training .step[id] figure img {max-height:108mm}
   #cli pre,#training .step[id] pre {padding:10px}
   .samples a {display:none}
-  .samples::after {content:"Download the files from datavibes.apf.fyi/guide/#refresh"; display:block; margin-top:6px}
+  .samples::after {content:"Revised file at datavibes.apf.fyi/guide/#changed-header"; display:block; margin-top:6px}
   #nyc-taxi .samples::after {content:"Get the two NYC Open Data links at datavibes.apf.fyi/guide/#nyc-taxi"}
-  #pipeline .samples::after {content:"Download the files from datavibes.apf.fyi/guide/#pipeline"}
+  #ride-files::after {content:"Practice files at datavibes.apf.fyi/guide/#ride-files"}
+  #dashboard-pages .samples::after {content:"Starter at datavibes.apf.fyi/guide/#dashboard-pages"}
+  #transform .samples::after {content:"Practice files at datavibes.apf.fyi/guide/#join-sales"}
+  #transform #branch-files::after {content:"Practice files at datavibes.apf.fyi/guide/#branch-files"}
+  #reader-files::after {content:"Practice files at datavibes.apf.fyi/guide/#reader-files"}
   figcaption {font-size:10pt}
 }
