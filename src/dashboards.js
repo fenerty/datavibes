@@ -9,7 +9,7 @@ import { keyOf, maxProjectBytes, recipe } from "./project.js";
 import { exportDashboard } from "./share-dialog.js";
 import { exportChangeNote, remapExport } from "./export-bindings.js";
 
-import {activeFilters,clonePage,matches,onPage,pageOf,remapControls} from "./dashboard-layout.js";
+import {activeFilters,choiceScopes,clonePage,matches,onPage,pageOf,remapControls} from "./dashboard-layout.js";
 import {layoutHistory} from "./dashboard-history.js";
 import {resizeGrip} from "./dashboard-resize.js";
 import {pageStrip} from "./dashboard-pages.js";
@@ -420,7 +420,7 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
   function filterChoice(def,answer) {
     const old=draftValues().find(f=>matches(f,def));
     const choices=answer?.rows?.map(([value])=>value) || [];
-    const missing=old && def.mode!=="range" && answer?.rows && !answer.more &&
+    const outside=old && def.mode!=="range" && answer?.rows &&
       (def.mode==="multi"?old.value:[old.value]).some(v=>!choices.includes(v));
     if (!def.mode && old && !choices.includes(old.value)) choices.unshift(old.value);
     const pick=def.mode?advancedPicker(board(),def,old,answer,editing,value=>setFilter(def,value)):select([["","All"],...choices.map((v,i)=>[i,category(v)])],
@@ -442,11 +442,16 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
     const title=(multi?dashboardLabel(def.source)+" · ":"")+labelOf(def.column)+(used?"":" (unused)");
     pick.disabled=!used;
     wrap.append(field(title,pick));
-    wrap.title=scopeText(board(),def)+(answer?.more?" · First 200 choices":"");
+    const context=answer?.related?" · Choices reflect other applied filters":"";
+    wrap.title=scopeText(board(),def)+context+(answer?.more?" · First 200 choices":"");
     pick.setAttribute("aria-description",wrap.title);
-    if(missing){
-      const warning=node("small",def.mode?"Some values missing":"Value missing","dvMissing");
-      warning.title="Selection retained. Choose a replacement or clear this filter.";
+    const empty=answer?.related && answer.rows?.length===0;
+    if(outside || empty){
+      const label=!outside?"No matching values":answer.more?"Outside suggestions":answer.related?
+        (def.mode?"Some choices don’t match":"No match with filters"):def.mode?"Some values missing":"Value missing";
+      const warning=node("small",label,"dvMissing");
+      warning.title=(outside?"Selection retained. ":"")+(answer.more?"Only the first 200 choices are shown.":
+        answer.related?"Check the other applied filters or clear this selection.":"Choose a replacement or clear this filter.");
       pick.setAttribute("aria-description",wrap.title+". "+warning.title);
       wrap.append(warning);
     }
@@ -457,7 +462,7 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
       const n=def.targets.length;
       const scope=node("small",n+(n===1?" widget":" widgets"),"dashScoped");
       scope.title="Applies to "+def.targets.map(i=>board().widgets[i].title).join(", ");
-      pick.setAttribute("aria-description",scope.title+(missing?". Selection retained. Choose a replacement or clear this filter.":""));
+      scope.title+=context;
       wrap.firstChild.before(scope);
       wrap.classList.add("scoped");
     }else if(def.mappings){
@@ -826,13 +831,19 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
     const current=board();
     if (!onPage(current).includes(selected)) selected=onPage(current)[0] ?? -1;
     const jobs=[];
+    const applied=selections();
     const plans=[...current.filters,...current.widgets].map((item,i)=>{
       if(item.kind==="text" || item.mode==="range") return {};
       try {
         if(!item.kind){
-          const options=bindings(item).map(f=>optionsSQL(table(f.source),f.column,true));
+          let related=false;
+          const options=bindings(item).map(f=>{
+            const scopes=choiceScopes(current,item,f,applied);
+            if(scopes.length) related=true;
+            return optionsSQL(table(f.source),f.column,true,scopes);
+          });
           jobs.push(...options);
-          return {options};
+          return {options,related};
         }
         const sql=dashboardSQL(table(item.source),item,usedFilters(i-current.filters.length));
         jobs.push(sql);
@@ -865,7 +876,7 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
         const missing=choices.delete(null);
         const rows=[...choices].slice(0,200).map(v=>[v]);
         if(missing) rows.push([null]);
-        return {rows,more:choices.size>200 || answers.some(a=>a.more)};
+        return {rows,related:item.related,more:choices.size>200 || answers.some(a=>a.more)};
       });
       loaded=true;
       status.hidden=true;

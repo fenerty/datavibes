@@ -39,7 +39,7 @@ test("manual filters keep staged, applied, authored and shared totals separate a
     assert.equal(await page.locator("#dashboard:not([aria-busy]) .dashNumber").getAttribute("title"),String(value));
   };
   const train="Train,Brooklyn,5\nTrain,Queens,7\nTrain,Bronx,11\n";
-  const bus="PRIVATE_BUS,Brooklyn,17\nPRIVATE_BUS,Queens,23\nPRIVATE_BUS,Bronx,29\n";
+  const bus="PRIVATE_BUS,Brooklyn,17\nPRIVATE_BUS,Queens,23\nPRIVATE_BUS,Bronx,29\nPRIVATE_BUS,Staten Island,0\n";
   const link=rows=>dialog.getByLabel(/bronze\.rides/).setInputFiles({name:"rides.csv",
     mimeType:"text/csv",buffer:Buffer.from("service,borough,trips\n"+rows)});
   async function open(buffer){
@@ -93,6 +93,7 @@ test("manual filters keep staged, applied, authored and shared totals separate a
   });
   await service.selectOption({label:"PRIVATE_BUS"});
   await controls.locator(".dvPickerButton").click();
+  assert.equal(await dialog.getByLabel("Staten Island",{exact:true}).count(),0);
   await dialog.getByLabel("Queens",{exact:true}).uncheck();
   await command("Done");
   await total(12);
@@ -100,6 +101,9 @@ test("manual filters keep staged, applied, authored and shared totals separate a
   await filter("Apply");
   await total(17);
   assert.equal(await refreshes(),1);
+  await controls.locator(".dvPickerButton").click();
+  assert.ok(await dialog.getByLabel("Staten Island",{exact:true}).isVisible());
+  await command("Cancel");
   // Regeneration uses the reviewed Train selection even while the dashboard shows bus trips.
   await page.click("#dashExport");
   const html=(await download("Download HTML")).toString();
@@ -113,7 +117,17 @@ test("manual filters keep staged, applied, authored and shared totals separate a
   await total(92);
   await filter("Reset to defaults");
   await total(92);
-  await filter("Apply");
+  // Stop in the same task before the worker can answer. Failed dependent
+  // pickers have no rows and must not be mistaken for empty choice lists.
+  await controls.getByRole("button",{name:"Apply",exact:true}).evaluate(apply=>{
+    apply.click();
+    document.querySelector("#dashStatus button").click();
+  });
+  await page.locator("#dashStatus").getByRole("button",{name:"Retry"}).waitFor();
+  assert.equal(await controls.getByText("Data unavailable",{exact:true}).count(),2);
+  assert.equal(await controls.locator(".dvMissing").count(),0);
+  assert.match(await page.locator("#dashGrid").innerText(),/Data unavailable/);
+  await page.locator("#dashStatus button").click();
   await total(12);
 
   // Train disappears. Dropping that restriction would silently include bus trips.
@@ -123,7 +137,10 @@ test("manual filters keep staged, applied, authored and shared totals separate a
   await command("Review files");
   await command("Apply refresh");
   await total("No value");
-  assert.ok(await controls.getByText("Value missing",{exact:true}).isVisible());
+  assert.ok(await controls.getByText("No match with filters",{exact:true}).isVisible());
+  await controls.locator(".dvPickerButton").click();
+  assert.equal(await dialog.getByRole("checkbox",{name:"Queens",exact:true}).getAttribute("aria-description"),"No match");
+  await command("Cancel");
   await filter("Clear all");
   await filter("Apply");
   await total(69);

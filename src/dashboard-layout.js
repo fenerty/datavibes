@@ -19,6 +19,22 @@ export function activeFilters(board,values) {
   });
 }
 
+// Match the rows available to at least one target. Two widgets can have
+// different constraints, even on one table. The picker must not filter itself.
+export function choiceScopes(board,control,field,applied){
+  const others=applied.filter(f=>f.source===field.source && f.column!==field.column);
+  if(!others.length) return [];
+  const scopes=[];
+  for(const [index,w] of board.widgets.entries()){
+    if(w.kind==="text" || w.source!==field.source || control.targets && !control.targets.includes(index)) continue;
+    const filters=others.filter(f=>!f.targets || f.targets.includes(index));
+    if(!filters.length) return [];
+    if(!scopes.some(list=>list.length===filters.length && list.every((f,i)=>f===filters[i])))
+      scopes.push(filters);
+  }
+  return scopes;
+}
+
 // Indexes are a file format, not identities. Dropping the final target
 // removes the scoped control and the choice, never its restriction alone.
 export function remapControls(board,next,values) {

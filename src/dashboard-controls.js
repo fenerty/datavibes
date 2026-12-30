@@ -70,7 +70,8 @@ function choiceFields(box,mode,value,answer){
     read=()=>({from:from.value,to:to.value});
   } else {
     const chosen=new Set(value || []);
-    const choices=new Set([...chosen,...(answer?.rows || []).map(([v])=>v)]);
+    const suggestions=new Set((answer?.rows || []).map(([v])=>v));
+    const choices=new Set([...chosen,...suggestions]);
     const list=node("div",null,"dvValues"),search=textbox(""),count=node("span");
     search.type="search";
     search.maxLength=4096;
@@ -92,6 +93,12 @@ function choiceFields(box,mode,value,answer){
           count.textContent=chosen.size+" selected · Choose up to 32";
         };
         label.append(input,node("span",category(v)));
+        if(answer?.rows && !suggestions.has(v)){
+          const hint=node("small",answer.more?"Outside suggestions":"No match");
+          hint.setAttribute("aria-hidden","true");
+          input.setAttribute("aria-description",hint.textContent);
+          label.append(hint);
+        }
         list.append(label);
       }
       if(!list.childElementCount) list.append(node("p","No matching values."));
@@ -185,6 +192,7 @@ export function widgetFilter(item,table,load,warning,apply){
 export function advancedPicker(board,def,old,answer,editing,apply){
   const open=()=>{
     const box=node("div",null,"dvPicker");
+    if(answer?.related) box.append(node("small","Choices reflect other applied filters. Your selections stay available until you clear them."));
     const read=choiceFields(box,def.mode,old?.value,answer);
     box.append(scopeDetails(board,def));
     const remember=node("input");
