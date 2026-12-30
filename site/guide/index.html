@@ -1112,7 +1112,7 @@ FROM gold.accepted</code></pre>
           </div>
           <div class="step" id="dashboard-calculations">
             <h3>Compare tip rates on busy and quieter days</h3>
-            <p>Open a fresh <a href="#dashboard-data">Borough trips</a> project. Each row covers one borough on one day. Divide total tips by total fares so that a quiet day does not count as much as a busy one.</p>
+            <p>Open a fresh <a href="#dashboard-data">Borough trips</a> project. Each row covers one borough on one day. Divide total tips by total fares. Each borough’s daily result contributes in proportion to its fares.</p>
             <ol>
               <li>Choose <strong>Edit → Data → Calculations</strong>. Name the measure <code>tip_rate</code> on <code>gold.trips</code>. Pick <strong>Ratio</strong>, then <strong>Sum of tips</strong> on the left and <strong>Sum of fare</strong> on the right. Choose <strong>Add</strong>.</li>
             </ol>

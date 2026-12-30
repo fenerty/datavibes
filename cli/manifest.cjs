@@ -35,12 +35,16 @@ function dashboardSource(key,schemas,datasets) {
   return dashboardKey({layer,name});
 }
 
-function board({name, source, filters = [], widgets, pages, page, applyMode, datasets}, schemas) {
+function board({name, source, filters = [], widgets, pages, page, applyMode, datasets, calculations}, schemas) {
   if (datasets !== undefined) for (const dataset of list(datasets, 8, "dashboard datasets", 1)) {
     shape(dataset, ["name","sql","parameters"], "dataset");
     if (dataset.parameters !== undefined)
       for (const param of list(dataset.parameters, 32, "dataset parameters", 1))
         shape(param, ["name","type","initial"], "dataset parameter");
+  }
+  if (calculations !== undefined) for (const c of list(calculations, 16, "dashboard calculations", 1)) {
+    shape(c, ["source","kind","name","column","threshold","below","otherwise","op","left","right"], "calculation");
+    c.source=dashboardSource(c.source,schemas,datasets);
   }
   const design = list(widgets, 16, "widgets", 1).map(w => {
     shape(w, ["title","source","kind","measure","group","op","sort","limit","width","color","page",
@@ -91,7 +95,7 @@ function board({name, source, filters = [], widgets, pages, page, applyMode, dat
   }
   for (const item of [...design,...dropdowns,...dropdowns.flatMap(f=>f.mappings || [])])
     item.source=dashboardSource(item.source,schemas,datasets);
-  return {name, source:dashboardSource(source,schemas), widgets:design, filters:dropdowns, pages, page, applyMode, datasets};
+  return {name, source:dashboardSource(source,schemas), widgets:design, filters:dropdowns, pages, page, applyMode, datasets, calculations};
 }
 
 function source(dir) {
@@ -152,7 +156,7 @@ function read(dir, text = source(dir), {allowEmpty=false,generatedInputs=[],bare
     return {name, sql:files.sql(dir, item.file)};
   });
   const items = list(dashboards, 12, "dashboards").map(item => {
-    shape(item, ["name","source","filters","widgets","pages","page","applyMode","datasets"], "dashboard");
+    shape(item, ["name","source","filters","widgets","pages","page","applyMode","datasets","calculations"], "dashboard");
     unique("dashboard:" + projectName(item.name));
     return board(item,schemas);
   });

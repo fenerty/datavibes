@@ -235,7 +235,7 @@ The following smaller manifest works with the files from the rides exercise.
 | `title`, `kind` | Required title and one of `counter`, `line`, `bar`, `table`, `pivot`, `scatter`, `text`. |
 | `page` | Optional zero-based page index when the dashboard declares `pages`. Defaults to 0. |
 | `source` | Catalog relation such as `sales.orders` or dashboard dataset such as `dataset:daily`. Defaults to the dashboard's catalog source. |
-| `op`, `measure` | Choose `count` for rows, `distinct` with a column, or `sum`, `avg`, `min`, `max` with a numeric column. Omit both for tables and text. Scatter uses a numeric Y `measure` without an `op`. |
+| `op`, `measure` | Choose `count` for rows, `distinct` with a column, or `sum`, `avg`, `min`, `max` with a numeric column. For a named measure use `calculated` and its name. Omit both for tables and text. Scatter uses a numeric Y `measure` without an `op`. |
 | `group`, `split` | Group bars and lines by `group`. Pivot rows use `group` and columns use a different field named by `split`. Scatter requires a numeric X `group` distinct from Y. Tables may use `group` for sorting. |
 | `secondMeasure`, `format` | Bars and lines can compare two numeric measures on one scale with `sum`, `avg`, `min` or `max`. Use `usd`, `eur`, `gbp` or `percent` for displayed values (scatter Y only). A ratio of 1 displays as 100%. |
 | `text` | Required for a text widget. Up to 2,000 plain characters, independent of data and filters. |
@@ -276,6 +276,33 @@ Declare up to eight datasets per dashboard. Give each a unique lowercase identif
 Provide one inline `SELECT` or `WITH` query per dataset, up to 12,000 characters. Reference qualified project tables and views. The CLI derives columns and dependencies, and checks every projected value during validation and build, even for unused datasets. Leave `file`, `columns`, `depends` and results out of the declaration.
 
 Omit `parameters` for plain SQL. Otherwise supply one default per named marker, up to 32 names. Use strings for `text`, `number` and `date` (YYYY-MM-DD). For `BETWEEN :period.min AND :period.max`, use `{"name":"period","type":"dateRange","initial":{"min":"2026-03-01","max":"2026-03-31"}}`. Defaults apply before grouping. Keep SQL and defaults private. They are saved in plain text. The CLI manifest remains version 1. Parameterized datasets require browser project version 32.
+
+### Dashboard calculations
+
+To compare miles by ride length in the original rides starter, replace one dashboard in the manifest with this object. Short rides total 36 miles and long rides total 55. After building, use **Edit → Data → Calculations** to adjust the threshold.
+
+```json
+{
+  "name":"Distance by length",
+  "source":"gold.ride_log",
+  "calculations":[
+    {"source":"gold.ride_log","kind":"dimension","name":"length_group","column":"miles","threshold":"15","below":"Short","otherwise":"Long"}
+  ],
+  "widgets":[
+    {"title":"Miles by ride length","kind":"bar","group":"length_group","op":"sum","measure":"miles"}
+  ]
+}
+```
+
+A measure can divide or subtract sums. For a source with numeric `tips` and `fare`, the [visual exercise](https://datavibes.apf.fyi/guide/#dashboard-calculations) uses this definition.
+
+```json
+{"source":"gold.trips","kind":"measure","name":"tip_rate","op":"ratio","left":{"column":"tips"},"right":{"column":"fare"}}
+```
+
+Use `"op":"calculated","measure":"tip_rate","format":"percent"` on a counter, bar, line or pivot from the same source. Omit the format for an unscaled value. Combine measures by using `{"measure":"tip_rate"}` as an operand. Choose `ratio` or `difference`. Every sum in a calculation uses rows with all its required inputs present. A missing total or division by zero yields NULL. Missing dimension inputs stay NULL.
+
+Use up to 16 named definitions per dashboard. Use the same lowercase naming rules as datasets. Each definition belongs to one source, including private sources such as `dataset:daily`. Avoid cycles and column name collisions. A dashboard using calculations requires browser project version 33. The CLI manifest stays at version 1.
 
 ### Dashboard pages and scoped filters
 

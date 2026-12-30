@@ -16,6 +16,14 @@ async function captureCalendar({page,open,shot}){
     const names=await points.evaluateAll(nodes=>nodes.map(p=>p.getAttribute("aria-label").split(". ")[0]));
     assert.deepEqual(names,labels);
   }
+  // Editing hides the drill controls, but the narrower plot still needs
+  // unambiguous timestamp labels across the year boundary.
+  await board.getByRole("button",{name:"Edit",exact:true}).click();
+  assert.ok(await level.isHidden());
+  const ticks=points.locator("text:not(.barValue)");
+  await ticks.first().waitFor();
+  assert.match(await ticks.first().evaluate(el=>el.firstChild.textContent),/^2023-12-30 12:00:00$/);
+  await board.getByRole("button",{name:"Done",exact:true}).click();
   await borough.selectOption({label:"Brooklyn"});
   await level.selectOption("year");
   await check(280,["2023 · 80","2024 · 200"]);

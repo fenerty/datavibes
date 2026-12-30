@@ -10,6 +10,8 @@ On first dashboard use the worker may evaluate every column of a small file tabl
 
 Review CSV conversions and field exclusions before applying them. Converting IDs can remove leading zeros. Folder exclusions affect repeat detection across files. Names of excluded fields and conversion settings are saved in the project. They do not grant file access. Even a preview or a saved branch update may scan all records to detect bad values.
 
+Dashboard calculation names, thresholds, labels and operands are private definitions saved with projects, versions and Git changes. A reviewed HTML report includes the displayed titles, groups and values you approve. Inspect category labels before sharing.
+
 CLI manifests can contain private dataset SQL and parameter defaults in plain text. Review these before running a project or sharing source. The build derives the dataset schema and dependencies from local inputs.
 
 Dashboard datasets use the same local read-only SQL checks as saved views. Project files, history and Git changes can include applied dataset SQL, notes, filter defaults and applied dataset parameter defaults in plain text. Never use secrets as defaults. Preview rows and transient dashboard selections stay out. Keep this material private. Offline HTML exports include selected aggregate results and linked views. Review every group and title, including small groups that could identify a person. Filtering is not access control.

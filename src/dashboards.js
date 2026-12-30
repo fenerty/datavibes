@@ -656,8 +656,8 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
       }
       heading.append(badge);
     }
-    const calendar=!editing && dateAxis(w,table(w.source));
-    const drill=calendar && dates.controls(w,heading,()=>!!pending,label=>refresh({date:{index,label}}));
+    const calendar=dateAxis(w,table(w.source));
+    const drill=!editing && calendar && dates.controls(w,heading,()=>!!pending,label=>refresh({date:{index,label}}));
     heading.append(tool);
     card.append(heading);
     if (editing) {
