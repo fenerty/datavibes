@@ -54,6 +54,8 @@ Create a named notebook from New or Workspace. Return to the active one via Note
 
 Run All Above excludes the current cell. Run All Below includes it. Let a person try selected SQL or the current line without advancing, changing the cell’s saved chart or executing any other code. Identify partial results and reserve Run from here for a failed whole cell.
 
+Import a notebook into the current Workspace folder or beside the open notebook. Keep Jupyter source support and recognize Databricks SQL source with its notebook header, command separators and wrapped Markdown. Open editable cells with no results. Reject unsupported directives before creating a copy. Never run imported cells automatically.
+
 Let people edit and exchange Python source from any notebook without installing a runtime. Run Python only in a dedicated [opt-in local window](PYTHON-NOTEBOOKS.md) with the user's interpreter. Keep the familiar cell controls, explicit code review, session variables, a bounded typed SQL exchange and a deliberate way to keep the published table as Parquet. Project files carry code without results or authority. Never require Python for the SQL experience.
 
 ## Pipeline builder

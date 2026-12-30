@@ -12,12 +12,17 @@ export function validName(name) {
 // UTF-16 half-open offsets, including the delimiters. Unfinished text is a
 // normal editor state. Do not offer parameters or completions inside it.
 export function sqlRanges(sql) {
-  const ranges = [];
+  return [...scanSQLRanges(sql)];
+}
+
+// Source notebooks can be much longer than one SQL statement. Stream the
+// spans to the importer and keep its quoting rules out of DuckDB queries.
+export function* scanSQLRanges(sql, {databricks=false}={}) {
   for (let i = 0; i < sql.length;) {
     const start = i, c = sql[i++];
     if (c === "-" && sql[i] === "-") {
       while (i < sql.length && sql[i] !== "\n" && sql[i] !== "\r") i++;
-      ranges.push({start, end:i, kind:"comment", closed:i < sql.length});
+      yield {start, end:i, kind:"comment", closed:i < sql.length};
     } else if (c === "/" && sql[i] === "*") {
       let depth = 1;
       i++;
@@ -26,29 +31,30 @@ export function sqlRanges(sql) {
         else if (sql.startsWith("*/", i)) { depth--; i += 2; }
         else i++;
       }
-      ranges.push({start, end:i, kind:"comment", closed:!depth});
-    } else if (c === "'" || c === '"') {
+      yield {start, end:i, kind:"comment", closed:!depth};
+    } else if (c === "'" || c === '"' || (databricks && c === "`")) {
       const escape = c === "'" && /[eE]/.test(sql[start-1] || "") && !word.test(sql[start-2] || "");
+      const raw = databricks && /[rR]/.test(sql[start-1] || "") && !word.test(sql[start-2] || "");
+      const backslash = escape || (databricks && !raw && c !== "`");
       let closed = false;
       while (i < sql.length) {
         const next = sql[i++];
-        if (escape && next === "\\" && i < sql.length) i++;
+        if (backslash && next === "\\" && i < sql.length) i++;
         else if (next === c) {
           if (sql[i] === c) i++;
           else { closed = true; break; }
         }
       }
-      ranges.push({start:escape ? start-1 : start, end:i, kind:c === '"' ? "identifier" : "string", closed});
+      yield {start:escape ? start-1 : start, end:i, kind:c === "'" ? "string" : "identifier", closed};
     } else if (c === "$" && !word.test(sql[start-1] || "")) {
       dollarTag.lastIndex = start;
       const tag = dollarTag.exec(sql)?.[0];
       if (!tag) continue;
       const close = sql.indexOf(tag, start + tag.length);
       i = close < 0 ? sql.length : close + tag.length;
-      ranges.push({start, end:i, kind:"string", closed:close >= 0});
+      yield {start, end:i, kind:"string", closed:close >= 0};
     }
   }
-  return ranges;
 }
 
 export function markers(sql) {

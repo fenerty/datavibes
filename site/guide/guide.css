@@ -154,7 +154,7 @@ footer span {margin-right:auto}
   nav p.kicker {display:block; margin:0 8px 4px}
   aside {padding:14px}
   pre {white-space:normal}
-  #objects pre,#editor pre {white-space:pre-wrap}
+  #objects pre,#editor pre,#notebook pre {white-space:pre-wrap}
   pre code {display:block}
   pre code+code {margin-top:10px}
   h2 {gap:10px}

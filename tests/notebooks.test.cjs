@@ -65,8 +65,7 @@ test("a manual copy needs a new download after editing cell structure, not when 
 
 test("source import stays inert, a failed cell in a long outline can resume without running earlier SQL",
   {timeout:120000},async t=>{
-  const {page,dialog,command,create,cellAction}=await workspace(t);
-  await create("Review");
+  const {page,dialog,command,cellAction}=await workspace(t);
   const entries=Array.from({length:50},(_,i)=>({cell_type:"code",source:"SELECT "+(i+1)+" AS n",
     outputs:[{data:"PRIVATE_OUTPUT"}]}));
   entries[0]={cell_type:"markdown",source:"# <img src=x>\n- First\n- Second"};
@@ -81,6 +80,21 @@ test("source import stays inert, a failed cell in a long outline can resume with
       return send.call(this,message,...args);
     };
   });
+  await page.click("#workspaceNav");
+  await page.click("#createObject");
+  await page.locator("#objectKinds").getByRole("button",{name:"Import notebook"}).click();
+  const upload=async sql=>{
+    await dialog.locator('input[type=file]').setInputFiles({name:"Review.sql",mimeType:"text/plain",
+      buffer:Buffer.from("-- Databricks notebook source\n"+sql)});
+    await command("Import");
+  };
+  await upload("-- MAGIC %run ./setup");
+  await dialog.locator("#error").waitFor();
+  assert.equal(await page.locator("#notebookPanel").isHidden(),true);
+  await upload("SELECT 'one\n-- COMMAND ----------\ntwo' AS label");
+  await dialog.waitFor({state:"hidden"});
+  assert.equal(await page.inputValue("#notebookName"),"Review");
+  assert.equal(await page.locator(".nb-cell textarea").inputValue(),"SELECT 'one\n-- COMMAND ----------\ntwo' AS label");
   await menu("#nbImport");
   const importCells=async language=>{
     await dialog.locator("input").setInputFiles({name:"Review.ipynb",mimeType:"application/json",

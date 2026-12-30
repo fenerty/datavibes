@@ -1,20 +1,27 @@
 import {maxNotebookCells,notebookName} from "./workspace.js";
 import {maxProjectBytes} from "./project.js";
+import {sqlNotebookCells} from "./notebook-sql.js";
 
-// A deliberately small nbformat 4 subset. No kernel, display objects,
-// commands, outputs, attachments, IDs or vendor metadata cross the boundary.
 function size(text) {
   if (new Blob([text]).size>maxProjectBytes) throw Error("Choose a notebook up to 2 MB.");
   return text;
 }
 export function readNotebookSource(text,filename) {
   size(text);
+  const cells=/\.sql$/i.test(filename)?sqlNotebookCells(text):jupyterCells(text);
+  const name=notebookName(filename.replace(/\.(ipynb|sql)$/i,"").slice(0,80) || "Imported notebook");
+  return {name,cells,active:0};
+}
+
+// A deliberately small nbformat 4 subset. No kernel, display objects,
+// commands, outputs, attachments, IDs or vendor metadata cross the boundary.
+function jupyterCells(text) {
   let doc;
   try { doc=JSON.parse(text); } catch { throw Error("Choose a notebook in .ipynb format."); }
   if (doc?.nbformat!==4 || !Array.isArray(doc.cells) || !doc.cells.length || doc.cells.length>maxNotebookCells)
     throw Error("Choose a version 4 notebook with 1 to "+maxNotebookCells+" cells.");
   const language=doc.metadata?.language_info?.name ?? doc.metadata?.kernelspec?.language;
-  const cells=doc.cells.map((item,i)=>{
+  return doc.cells.map((item,i)=>{
     const code=item?.cell_type==="code";
     if (!code && item?.cell_type!=="markdown")
       throw Error("Cell "+(i+1)+" is unsupported. Use SQL, Python or Markdown cells.");
@@ -31,7 +38,6 @@ export function readNotebookSource(text,filename) {
       throw Error("Cell "+(i+1)+" needs a SQL or Python notebook or an explicit language line.");
     return {type,source:magic?source.slice(magic[0].length):source};
   });
-  return {name:notebookName(filename.replace(/\.ipynb$/i,"").slice(0,80) || "Imported notebook"),cells,active:0};
 }
 
 export function writeNotebookSource(book) {

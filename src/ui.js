@@ -192,7 +192,9 @@ export function disclosure(trigger,list) {
     trigger.setAttribute("aria-expanded","true");
     const body=host.closest("#nbBody, #objectBrowser");
     if (body) {
-      const bounds=body.getBoundingClientRect(), at=trigger.getBoundingClientRect();
+      // The Create menu can use the free space beyond a short folder list.
+      const bounds=trigger.id==="createObject"?{top:0,bottom:innerHeight}:body.getBoundingClientRect();
+      const at=trigger.getBoundingClientRect();
       const above=at.top-Math.max(0,bounds.top)-8;
       const below=Math.min(innerHeight,bounds.bottom)-at.bottom-8;
       list.classList.toggle("above",below<list.scrollHeight && above>below);

@@ -69,3 +69,47 @@ test("invalid cells or a different kernel fail before adding any document",()=>{
   assert.throws(()=>readNotebookSource("x".repeat(2000001),"Big.ipynb"),/2 MB/);
   assert.throws(()=>write(Array(70).fill({type:"text",source:"✨".repeat(16000)})),/2 MB/);
 });
+
+const header="-- Databricks notebook source\n",command="-- COMMAND ----------";
+const sqlBook=(...cells)=>readNotebookSource(header+cells.join("\n\n"+command+"\n\n"),"Review.sql");
+test("Databricks SQL and Markdown cells stay editable through .ipynb exchange",()=>{
+  const text=header+"-- MAGIC %md\n-- MAGIC # What's counted?\n-- MAGIC\n-- MAGIC   <img>\n"+
+    command+"\t\n-- MAGIC   %sql\n-- MAGIC SELECT :amount\n"+command+"\nSELECT '003'\n";
+  const book=readNotebookSource("\uFEFF"+text.replaceAll("\n","\r\n"),"Review.SQL");
+  assert.deepEqual(book,{name:"Review",active:0,cells:[
+    {type:"text",source:"# What's counted?\n\n  <img>"},
+    {type:"sql",source:"SELECT :amount"},
+    {type:"sql",source:"SELECT '003'"}
+  ]});
+  assert.deepEqual(read(JSON.parse(writeNotebookSource(book))),book);
+  assert.deepEqual(sqlBook("-- MAGIC %md Title","","-- MAGIC %sql SELECT 1").cells,[
+    {type:"text",source:"Title"},{type:"sql",source:""},{type:"sql",source:"SELECT 1"}
+  ]);
+});
+
+test("only standalone command comments outside SQL delimit notebook cells",()=>{
+  const literal="\n"+command+"\n-- MAGIC %python\n%run\n";
+  for (const source of [
+    "SELECT 'can''t"+literal+"'","SELECT 'it\\'s"+literal+"'",
+    'SELECT "double""quote'+literal+'"',"SELECT `field``name"+literal+"`",
+    "SELECT $tag$"+literal+"$tag$","SELECT 1 /* /* inner */"+literal+"*/",
+    "SELECT r'path\\'","SELECT 2 "+command,command+" note","-- COMMAND ---------"
+  ]) {
+    const wrapped="-- MAGIC %sql\n-- MAGIC "+source.replaceAll("\n","\n-- MAGIC ");
+    assert.deepEqual(sqlBook(source,wrapped,"SELECT 3").cells.map(c=>c.source),[source,source,"SELECT 3"]);
+  }
+});
+
+test("SQL notebook import rejects mixed or unsupported magic and oversized source before adding a document",()=>{
+  assert.throws(()=>readNotebookSource("SELECT 1","Query.sql"),/SQL editor/);
+  for (const source of ["-- MAGIC %python\n-- MAGIC print(1)","-- MAGIC %run","-- MAGIC %md-sandbox",
+    "--  MAGIC %sh","%sql\nSELECT 1","\t%%python","-- comment\n\u00a0%fs",
+    "-- MAGIC %sql\nSELECT 1","SELECT 1\n-- MAGIC %md","-- MAGIC %sql\n-- MAGIC %python"])
+    assert.throws(()=>sqlBook("SELECT 1",source),/Cell 2.*\.ipynb/);
+  for (const source of ["SELECT 'open","SELECT 1 /*"]) assert.throws(()=>sqlBook(source,"SELECT 2"),/Close/);
+  assert.throws(()=>sqlBook("x\0y"),/null bytes/);
+  assert.throws(()=>sqlBook("x".repeat(2000000)),/2 MB/);
+  assert.throws(()=>sqlBook(...Array(101).fill("SELECT 1")),/100 cells/);
+  assert.throws(()=>sqlBook("x".repeat(16001)),/16,000/);
+  assert.equal(sqlBook("-- MAGIC %md "+"x".repeat(16000)).cells[0].source.length,16000);
+});
