@@ -1,3 +1,4 @@
+import {formulaErrors} from "./pipeline-formula-controls.js";
 import {relationKind,schemaNames} from "./schemas.js";
 import {committed,copyParent,siblings,pipelineGraph,stepPreview,inputChoices} from "./pipeline-branches.js";
 import { action, modal, dismiss, $, button, field, node, paint, problem, select, textbox } from "./ui.js";
@@ -288,7 +289,7 @@ export function pipeline(state,{returnToPanel,execute,install,runBatch,dropResul
       steps.splice(0,steps.length,...copy);
     }
     const p=steps[1];
-    steps.push(summaryStep(catalog(keyOf(p.saved)),{},p.checking && !p.custom?p.dedup.measure:null));
+    steps.push(summaryStep(catalog(keyOf(p.saved)),{},p.checking && !p.custom?p.dedup.measure:null,p.custom?undefined:p.formulas));
     if(p.layer) steps[2].layer=p.layer;
     graph=true;
     display(2);
@@ -472,6 +473,15 @@ export function pipeline(state,{returnToPanel,execute,install,runBatch,dropResul
     if (editor.value!==s.sql || error) changed();
     else {update();inputs();}
     if (s.aggregates) markAggregateError(error);
+    if (s.formulas) {
+      // A newly added row prompts for inputs before showing validation errors.
+      const f=s.formulas[error?.formulaIndex];
+      const waiting=f && ((error.formulaField==="left" && !f.left) ||
+        (error.formulaField==="right" && !f.right.column) ||
+        (error.formulaField==="number" && !f.right.number.trim()));
+      formulaErrors($("settings"),waiting?null:error);
+      if(waiting) return;
+    }
     if (error) {
       expand(true);
       if($("previousRun").hidden) dropResult("Complete the settings or write SQL to preview these rows.");
@@ -480,6 +490,7 @@ export function pipeline(state,{returnToPanel,execute,install,runBatch,dropResul
   }
   function edit() {
     if (step().aggregates) markAggregateError();
+    if (step().formulas) formulaErrors($("settings"));
     step().custom=true;
     changed();
   }
@@ -555,7 +566,7 @@ export function pipeline(state,{returnToPanel,execute,install,runBatch,dropResul
       }else output.append(field(i===1?"Silver view name":"Gold view name",name));
     }
     renderControls(i,s,generateSQL);
-    if (s.sql===undefined) generateSQL();
+    if (s.sql===undefined || (s.formulas && !s.sql && !s.custom)) generateSQL();
     else {
       showSQL(s,s.sql);
       editor.scrollTop=editor.scrollLeft=0;
@@ -671,7 +682,7 @@ export function pipeline(state,{returnToPanel,execute,install,runBatch,dropResul
     }
     if (index===1) {
       if(!steps[2]){
-        steps[2]=summaryStep(catalog(keyOf(s.saved)),preview.stats,s.checking && !s.custom?s.dedup.measure:null);
+        steps[2]=summaryStep(catalog(keyOf(s.saved)),preview.stats,s.checking && !s.custom?s.dedup.measure:null,s.custom?undefined:s.formulas);
         if(s.layer) steps[2].layer=s.layer;
       }
       display(2);

@@ -2,6 +2,7 @@ import {isRelationName,isSchemaName} from "./schemas.js";
 import { readBoards } from "./dashboard-model.js";
 import { validName } from "./parameters.js";
 import { readAggregates } from "./transforms.js";
+import { readFormulas } from "./pipeline-formulas.js";
 
 // Only plain project fields cross the file boundary. Never spread objects
 // from disk into a live step, a draft, or a worker message.
@@ -226,6 +227,7 @@ function readFilter(value) {
 function readStep(value,i) {
   const s=record(value);
   requireValue(i===2 || s.aggregates===undefined);
+  requireValue(i===1 || s.formulas===undefined);
   const step={customSql:s.customSql===null?null:text(s.customSql)};
   const flexible=s.layer!==undefined;
   if (flexible) {
@@ -263,6 +265,14 @@ function readStep(value,i) {
         keep:flag(c.keep)};
     });
     const d=record(s.dedup);
+    if (s.formulas!==undefined) {
+      step.formulas=readFormulas(s.formulas);
+      // Bind to the same original fields even when an output borrows
+      // another column's name or the input isn't projected.
+      const names=new Set(["",...columns.map(c=>c.name)]); // Empty means no selection yet.
+      requireValue(step.formulas.every(({left,right})=>names.has(left) &&
+        (right.column===undefined || names.has(right.column))));
+    }
     if (s.filter2!==undefined || s.logic!==undefined) {
       step.filter2=readFilter(s.filter2);
       step.logic=choice(s.logic,["and","or"]);
@@ -365,6 +375,7 @@ export function snapshotPipeline({steps,index,expanded,graph}) {
       mode:s.mode,leftKey:s.leftKey,rightKey:s.rightKey,
       ...(s.leftKey2!==undefined?{leftKey2:s.leftKey2,rightKey2:s.rightKey2}:{}),...(s.rightSum?{rightSum:s.rightSum}:{})};
     if (i===1) return {...step,columns:s.columns.map(({name,as,type,keep})=>({name,as,type,keep})),
+      ...(s.formulas!==undefined?{formulas:readFormulas(s.formulas)}:{}),
       selected:s.selected,expanded:!!s.expanded,filtering:s.filtering,checking:s.checking,
       filter:{name:s.filter.name,op:s.filter.op,value:s.filter.value},
       ...(s.filter2?{logic:s.logic,filter2:readFilter(s.filter2)}:{}),

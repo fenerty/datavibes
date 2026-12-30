@@ -1,6 +1,7 @@
 // Pure SQL generators. The local worker validates the complete statement,
 // including any manually edited source query, before it can run or be saved.
 import { blankPattern, checkedSQL, columnMap, decimal, goldSQL, markers, quote, relation, schema } from "./transforms.js";
+import { formulaError, formulaOperators, readFormulas } from "./pipeline-formulas.js";
 
 function literal(value) {
   if (typeof value !== "string" || value.includes("\0")) throw Error("Enter a filter value.");
@@ -114,6 +115,8 @@ export function sourceSQL(tables, options = {}) {
   }
 }
 
+const plainDecimal=/^[+-]?(?:0*[0-9]{1,18}(?:\.[0-9]{0,6}0*)?|\.[0-9]{1,6}0*)$/;
+
 function predicate(filter, source, legacyBlank) {
   const {name, op, value} = filter;
   if (!source.has(name)) throw Error("Choose a source column to filter.");
@@ -127,7 +130,7 @@ function predicate(filter, source, legacyBlank) {
   if (op === "eq" || op === "neq") return `${text} ${op === "eq" ? "=" : "<>"} ${target}`;
   if (op === "contains") return `contains(${text}, ${target})`;
   if (!["gt", "gte", "lt", "lte"].includes(op)) throw Error("Choose a filter comparison.");
-  if (!/^[+-]?(?:0*[0-9]{1,18}(?:\.[0-9]{0,6}0*)?|\.[0-9]{1,6}0*)$/.test(raw.trim()))
+  if (!plainDecimal.test(raw.trim()))
     throw Error("Filter by a plain decimal with up to 18 whole and six fractional digits.");
   const operator = {gt:">", gte:">=", lt:"<", lte:"<="}[op];
   return `${decimal(name, source.get(name))} ${operator} CAST(${target} AS DECIMAL(24,6))`;
@@ -149,8 +152,62 @@ function convert(name, type, originalType) {
   }
 }
 
-function projection(columns, source, checked) {
-  if (columns === undefined) return "*";
+// Use the original input identity even when the column is renamed, hidden
+// or another output takes its name. Never resolve a reference by position.
+function formulaSQL({as,left,op,right}, i, columns, source, names) {
+  const alias=as.trim();
+  if(!alias || /[\x00-\x1f\x7f]/.test(alias))
+    throw formulaError(i,"as","Enter a name for calculated column "+(i+1)+".");
+  if(names.has(alias.toLowerCase()))
+    throw formulaError(i,"as","Choose a different name. “"+alias+"” is already an output column.");
+  names.add(alias.toLowerCase());
+  let floating=false;
+  function operand(name,field){
+    if(!name) throw formulaError(i,field,field==="left"?"Choose the first column.":"Choose a second column.");
+    if(!source.has(name)) throw formulaError(i,field,"Choose an existing source column for “"+alias+"”.");
+    const original=source.get(name);
+    const type=columns.find(c=>c.name===name)?.type ?? "keep";
+    // Widen integers before arithmetic. Price × quantity can exceed the
+    // input type even when both integer inputs are well within their range.
+    if(type==="integer") return "("+convert(name,type,original)+")::HUGEINT";
+    if(type==="keep"){
+      if(/^(?:U?(?:TINYINT|SMALLINT|INTEGER|BIGINT|HUGEINT)|BIGNUM)$/i.test(original))
+        return quote(name)+"::HUGEINT";
+      if(/^DECIMAL(?:\(\d+,\s*\d+\))?$/i.test(original)) return quote(name);
+      if(/^(?:FLOAT|REAL|DOUBLE)$/i.test(original)){
+        floating=true;
+        return "CASE WHEN isfinite("+quote(name)+") THEN "+quote(name)+"::DOUBLE END";
+      }
+    }
+    if(["number","trim","text"].includes(type) || (type==="keep" && original==="VARCHAR"))
+      return decimal(name,original);
+    throw formulaError(i,field,"Choose a numeric column or numeric text instead of “"+name+"”.");
+  }
+  const a=operand(left,"left");
+  let b;
+  if(Object.hasOwn(right,"number")){
+    const raw=right.number.trim();
+    if(!plainDecimal.test(raw))
+      throw formulaError(i,"number","Enter a plain decimal with up to 18 whole and six fractional digits.");
+    b="CAST("+literal(raw)+" AS DECIMAL(24,6))";
+  }else b=operand(right.column,"right");
+  if(op==="divide") b="NULLIF("+b+", 0)";
+  // A single overflowing row must not abort the preview or a saved view.
+  const operator=formulaOperators[op];
+  const expression=a.includes("\n") || b.includes("\n")
+    ? "\n    "+a+"\n    "+operator+" "+b+"\n  "
+    : a+" "+operator+" "+b;
+  const result="TRY("+expression+")";
+  // DuckDB returns signed infinity instead of throwing on double overflow.
+  const finite=floating?"NULLIF(NULLIF("+result+", 'Infinity'::DOUBLE), '-Infinity'::DOUBLE)":result;
+  return finite+" AS "+quote(alias);
+}
+
+function projection(columns, source, checked, formulas) {
+  if (columns === undefined) {
+    if (formulas===undefined) return "*";
+    columns=Array.from(source.keys(),name=>({name}));
+  }
   if (!Array.isArray(columns)) throw Error("Choose columns to keep.");
   const selected = [], seen = new Set(), names = new Set(checked ? markers : []);
   for (const column of columns) {
@@ -166,9 +223,17 @@ function projection(columns, source, checked) {
     const expr = convert(name, type, source.get(name));
     selected.push(type === "keep" && name === as ? expr : expr + " AS " + quote(as));
   }
+  if (selected.length === source.size && [...source.keys()].every((name, i) => selected[i] === quote(name))) {
+    if (formulas===undefined) return "*";
+    // The repeat check's final SELECT also sees internal working fields.
+    if (!checked) selected.splice(0,selected.length,"*");
+  }
+  if(formulas!==undefined){
+    const items=readFormulas(formulas);
+    if(names.size+items.length>1024) throw Error("Keep up to 1,024 output columns including calculations and repeat checks.");
+    for(const [i,item] of items.entries()) selected.push(formulaSQL(item,i,columns,source,names));
+  }
   if (!selected.length) throw Error("Keep at least one source column.");
-  if (selected.length === source.size && [...source.keys()].every((name, i) => selected[i] === quote(name)))
-    return "*";
   return selected.join(",\n  ");
 }
 
@@ -177,7 +242,7 @@ function projection(columns, source, checked) {
  * rows before projecting, renaming, or changing types. Set provenance only
  * when the caller still has the unchanged result of the generated append.
  */
-export function prepareSQL(sourceSql, sourceColumns, {columns, filter = null, filter2, logic, dedup = null, provenance = false,
+export function prepareSQL(sourceSql, sourceColumns, {columns, formulas, filter = null, filter2, logic, dedup = null, provenance = false,
   legacyBlank = false} = {}) {
   const source = columnMap(sourceColumns);
   if (typeof sourceSql !== "string" || !sourceSql.trim() || sourceSql.includes("\0"))
@@ -198,7 +263,7 @@ export function prepareSQL(sourceSql, sourceColumns, {columns, filter = null, fi
   const from = `FROM (
 ${nested}
 ${pad}) AS source_rows${where ? "\n" + pad + where : ""}`;
-  const select = projection(columns, source, dedup !== null);
+  const select = projection(columns, source, dedup !== null, formulas);
   if (dedup === null) return `SELECT
   ${select}
 ${from}`;

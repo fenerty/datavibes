@@ -62,6 +62,16 @@ The pipeline builder shares the editor, worker, catalog, and project format. Sou
 
 Editing SQL takes ownership of that step until the user explicitly returns to the controls. Invalidate previews on every query change. Do not infer control settings by parsing arbitrary SQL.
 
+### Calculated columns in Prepare
+
+A Prepare step can append up to eight named row formulas. Each combines a source column with a second source column or a decimal constant using multiplication, addition, subtraction or division. Bind each column by its original name, independently of its output alias and position. Apply the numeric conversions selected in Columns & types. Read plain numeric text using the existing decimal conversion. Keep the original row for a missing or invalid operand or a zero divisor and return NULL for that value.
+
+Generate a single projection after the original filters and repeat checks. Retain only the selected source columns and the named calculations. An excluded input remains available to a formula. Disallow name collisions and references between formulas. Quote field names, validate constants and use only supported operations. Custom SQL still owns its step until the author returns to the controls.
+
+Summarize uses the native numeric type of calculated fields in a generated Prepare step. Reconstruct those names from its controls when opening or branching a pipeline. This avoids converting a fractional result such as one third back to a six-place text input. All other measures keep their original SQL.
+
+Full projects with formula controls use version 34. Keep the same model for active and parked paths, including incomplete edits. Verify references on reopen and never silently substitute a field. Keep view-only downloads and projects without formulas on their existing version paths.
+
 ### File and pipeline review
 
 When a standalone input fails schema validation during project or remembered workspace review, the browser may request the column names and types from that failed binding. Display the existing replacement controls inline only when a compatible mapping is possible. Discard choices on file change and require another explicit open. Retry the full staged installation against the original schema, including existing view and dashboard checks. Folder snapshots still require consistent headers. Never mutate the incoming project or retain failed candidate data.

@@ -224,7 +224,7 @@
         <section id="transform">
           <div class="step">
             <h2><span>04</span> Shape and join data</h2>
-            <p class="lead">One of two sales has two refunds. What happens to the sales total when you join the two files? Try the shop example or jump to <a href="#detail-view">filtering rows</a> or <a href="#pipeline-branches">building two reports</a>.</p>
+            <p class="lead">One of two sales has two refunds. What happens to the sales total when you join the two files? Try the shop example or jump to <a href="#calculated-columns">calculated columns</a>, <a href="#detail-view">filtering rows</a> or <a href="#pipeline-branches">building two reports</a>.</p>
             <p id="join-sales">The shop and two-store exercises use the optional <strong>Medallion starter</strong>. Start each from a fresh Cycling example to match the pictures. Your own projects can use other schemas.</p>
             <h3>Spot a join that inflates a total</h3>
             <aside class="samples">
@@ -267,6 +267,30 @@
             </figure>
             <p>Both invalid counts should be zero. Missing or unreadable numbers are excluded from the calculation and included in that measure’s invalid count. Choose <strong>Save Gold</strong>.</p>
             <p><a href="#share">Save the workspace</a> to keep the join settings and both views for your next refresh.</p>
+          </div>
+          <div class="step" id="calculated-columns">
+            <h3>Calculate a total for each order line</h3>
+            <p>How much did the shop sell after returns? Each row has a quantity and unit price. Multiply them before adding up the lines. A negative quantity is a return.</p>
+            <aside class="samples">
+              <strong>Practice file</strong>
+              <a download="order_lines.csv" href="data:text/csv;charset=utf-8,order_id%2Cquantity%2Cunit_price%0A001%2C3%2C12.50%0A002%2C2%2C9.25%0A003%2C0%2C4.75%0A004%2C1%2C%0A005%2C%3F%2C8.50%0A006%2C-1%2C6.00%0A">order_lines.csv ↓</a>
+            </aside>
+            <ol>
+              <li>Start in an empty workspace. Choose <strong>Import files</strong>, select the CSV and choose <strong>Import tables</strong>. Leave the columns as text to keep IDs such as <code>001</code>.</li>
+              <li>Choose <strong>Prepare data</strong>. Name the view <code>priced_lines</code>. Choose <strong>+ Add calculated column</strong> and enter <code>line_total</code>.</li>
+              <li>Choose <code>quantity</code> for <strong>First column</strong>, keep <strong>× Multiply</strong> and select <code>unit_price</code> for <strong>Second column</strong>. Choose <strong>Run</strong>.</li>
+            </ol>
+            <figure>
+              <a href="images/formula-lines.png" target="_blank" rel="noopener"><img src="images/formula-lines.png" width="1360" height="950" loading="lazy" alt="Prepare multiplies quantity by unit_price and previews six order lines with a line_total column, including a zero, two missing results and a return."></a>
+              <figcaption>Order 003 contributes $0. Orders 004 and 005 give NULL because the price is missing or the quantity is unreadable. Order 006 subtracts $6.</figcaption>
+            </figure>
+            <p>In <strong>Columns &amp; types</strong>, select <code>unit_price</code> and rename its output to <code>price_each</code>. Close the section. The formula shows the new name and its original input. The previous preview stays visible until you choose <strong>Run</strong>. The six amounts should be unchanged.</p>
+            <p>Choose <strong>Save view → Summarize</strong>. Set <strong>Calculation</strong> to <strong>Sum</strong>, check that <strong>Measure</strong> is <code>line_total</code>, name the view <code>order_total</code> and choose <strong>Run</strong>.</p>
+            <figure>
+              <a href="images/formula-total.png" target="_blank" rel="noopener"><img src="images/formula-total.png" width="1360" height="950" loading="lazy" alt="Summarize adds four valid line totals to 50 and reports two invalid lines."></a>
+              <figcaption>$37.50 + $18.50 + $0 − $6 = $50. Review the two skipped lines before treating this as a complete sales figure.</figcaption>
+            </figure>
+            <p>Choose <strong>Save view</strong>, then save the full project. Reopen it with the same CSV and select <strong>Prepare</strong> to edit the formula. To use a fixed value, change <strong>Right side</strong> to <strong>Number</strong>. An input can still be used when omitted from the output.</p>
           </div>
           <div class="step" id="detail-view">
             <h3>Save a filtered view without a summary</h3>

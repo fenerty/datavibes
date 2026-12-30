@@ -38,7 +38,8 @@ test("saved SQL traces projected values across aliases, joins, CTEs and grouped 
       WHERE s.id IS NOT NULL`},
     {layer:"silver", name:"joined", sql:joined},
     {layer:"silver", name:"checked", sql:prepareSQL(appended,[...columns,["dv_input","VARCHAR"]],
-      {dedup:{key:"id", measure:"Amount"}, provenance:true})},
+      {dedup:{key:"id", measure:"Amount"}, provenance:true,
+        formulas:[{as:"net",left:"Amount",op:"multiply",right:{number:"0.9"}}]})},
     {layer:"gold", name:"weekly", sql:summarySQL({layer:"silver",name:"checked",
       columns:[["dv_value","DECIMAL(24,6)"],["store.name","VARCHAR"]]},
       {operation:"sum",measure:"dv_value",group:"store.name"})},
@@ -70,6 +71,7 @@ test("saved SQL traces projected values across aliases, joins, CTEs and grouped 
     ]);
     const checked = trace("checked");
     assert.deepEqual(checked[1], origins("bronze.sales.Amount","bronze.refunds.Amount"));
+    assert.deepEqual(checked[4], checked[1]);
     assert.deepEqual(checked.at(-2), checked[1]);
     assert.deepEqual(checked.at(-1), origins("bronze.sales.id","bronze.refunds.id","bronze.sales.Amount",
       "bronze.refunds.Amount","bronze.sales.store.name","bronze.refunds.store.name"));

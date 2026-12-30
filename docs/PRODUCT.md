@@ -66,6 +66,8 @@ Let people compare a table and named charts from one SQL cell. Keep the same pre
 
 ## Pipeline builder
 
+Let a person calculate a new field from two columns or one column and a fixed number in Prepare. Show the row expression, generated SQL and last preview together. Follow column identity through renames, require a unique output name and leave missing amounts distinguishable from zero. Summarize the new field, save both views and return to the formula after reopening.
+
 A user can compare a step’s inputs and output, match two keys, combine two conditions and group by two fields. Let one saved Silver preparation feed several independently editable Gold summaries. Make replacing a shared step an explicit, reviewed choice. Keep an editable draft when the proposed update fails. Graph edges represent data inputs. Job edges control execution. Only show custom SQL dependencies the engine can verify.
 
 Default CSV fields to text. Offer explicit separators, numeric types and date formats. Explain the effect of excluding new folder fields on downstream results and repeat detection. Never silently discard an unexpected field. Keep named reuse local and opt-in. A saved project can request a fresh build of an eligible Gold result and must never carry its cached rows.

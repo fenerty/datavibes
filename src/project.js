@@ -9,7 +9,7 @@ import { validatePattern } from "./folder-files.js";
 import { readAnnotations, validateAnnotations } from "./catalog-model.js";
 
 export const maxProjectBytes = 2_000_000;
-export const maxProjectVersion = 33;
+export const maxProjectVersion = 34;
 export const keyOf = t => t.layer + "." + t.name;
 export const quoted = name => '"' + name.replaceAll('"', '""') + '"';
 export const queryOf = t => "SELECT " + (t.columns.length > 150
@@ -60,6 +60,8 @@ function catalogVersion(annotations) {
 const groupedJoin=w=>!!(w && [w.pipeline,...w.others].some(p=>p?.steps[0].rightSum));
 const hasAggregates=p=>p?.steps?.[2]?.aggregates!==undefined;
 const aggregateLists=w=>hasAggregates(w?.pipeline) || (Array.isArray(w?.others) && w.others.some(hasAggregates));
+const hasFormulas=p=>p?.steps?.[1]?.formulas!==undefined;
+const calculatedColumns=w=>hasFormulas(w?.pipeline) || (Array.isArray(w?.others) && w.others.some(hasFormulas));
 const extendedConditions=jobs=>!!jobs?.workflows?.some(job=>
   job.tasks.some(task=>!["success","done","failed"].includes(task.condition)));
 
@@ -73,7 +75,8 @@ export function recipe(project, catalog, workspace) {
   const saved=workspace?readWorkspace(workspace):null;
   const schemas=schemaNames(project);
   const boardVersion=dashboardVersion(saved?.boards,project.views);
-  const qualified=!!saved?.snippets || hasParameters(saved,"dateRange") || hasCellCharts(saved) || needsVersion27(schemas,saved) || boardVersion>=26 || scopedQueries(saved) ||
+  const qualified=calculatedColumns(saved) || !!saved?.snippets || hasParameters(saved,"dateRange") || hasCellCharts(saved) ||
+    needsVersion27(schemas,saved) || boardVersion>=26 || scopedQueries(saved) ||
     project.sources.some(s=>sourceLayer(s)!=="bronze");
   const tables=new Map(catalog.filter(t=>t.kind!=="view").map(t=>[keyOf(t),t]));
   const inputs = project.sources.map(s=>{
@@ -99,6 +102,7 @@ export function recipe(project, catalog, workspace) {
 function projectVersion(base,saved,boardVersion=dashboardVersion(saved?.boards,base.views)) {
   const {inputs,jobs,annotations=[]}=base;
   return Math.max(
+    calculatedColumns(saved)?34:0,
     hasParameters(saved,"dateRange")?30:0,
     saved?.snippets?29:0,
     hasCellCharts(saved)?28:0,
@@ -182,6 +186,8 @@ export function parseRecipe(text) {
     throw Error("Version 33 requires a dashboard with calculations.");
   const targets=registered?schemaNames(data):["silver","gold"];
   const w=data.workspace;
+  if ((data.version===34)!==calculatedColumns(w))
+    throw Error("Pipeline formulas require version 34. Earlier versions cannot include them.");
   if (data.version<22 && (data.version===21)!==aggregateLists(w))
     throw Error("Project version 21 requires a list of summary calculations. Earlier versions cannot include one.");
   const placed=items=>Array.isArray(items) && items.some(item=>item?.folder!==undefined);
@@ -309,11 +315,11 @@ export function parseRecipe(text) {
   if (data.version<17 && (data.version===16)!==hasPython(workspace)) throw Error("Python cells require project version 16.");
   if (data.version<16 && (data.version===15)!==enhanced(workspace)) throw Error("Chart views and object IDs require version 15.");
   const dashboardFormat=dashboardVersion(workspace.boards,views);
-  if ((data.version===33)!==(dashboardFormat===33))
+  if (data.version<34 && (data.version===33)!==(dashboardFormat===33))
     throw Error("Dashboard calculations require version 33. Earlier versions cannot include them.");
-  if ((data.version===32)!==(dashboardFormat===32))
+  if (data.version<34 && (data.version===32)!==(dashboardFormat===32))
     throw Error("Dashboard dataset parameters require version 32. Earlier versions cannot include them.");
-  if ((data.version===31)!==(dashboardFormat===31))
+  if (data.version<34 && (data.version===31)!==(dashboardFormat===31))
     throw Error("Fixed widget filters require version 31. Earlier versions cannot include them.");
   if (data.version===26 && dashboardFormat!==26)
     throw Error("Version 26 requires a dashboard using a file table or a view outside gold.");

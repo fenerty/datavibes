@@ -56,6 +56,56 @@ test("active or parked flexible paths upgrade full saves only, keeping demo, das
   }
 });
 
+test("v34 keeps Prepare formulas on active and parked paths, even with custom SQL and dashboard settings",()=>{
+  const file={...table,layer:"bronze",columns:[["qty","INTEGER"],["price","VARCHAR"]]};
+  const selected=keyOf(file);
+  const sales={sources:[{name:file.name,format:"csv"}],views:[]};
+  const first={...source,first:file};
+  const prepare={name:"lines",selected:0,columns:[
+    {name:"qty",as:"units",type:"keep",keep:true},{name:"price",as:"cost",type:"number",keep:false}],
+    filter:{name:"qty",op:"eq",value:""},filtering:false,checking:false,dedup:{},
+    formulas:[{as:"gross",left:"qty",op:"multiply",right:{column:"price"}},
+      {as:"",left:"qty",op:"divide",right:{number:"-"}}]};
+  const pipeline=path(first,prepare);
+  prepare.formulas[0].right.column="changed";
+  assert.equal(pipeline.steps[1].formulas[0].right.column,"price");
+  const active={...workspace,selected,pipeline};
+  const {spec}=projectDocument(sales,[file],active);
+  assert.equal(spec.version,34);
+  assert.equal(spec.inputs[0].layer,"bronze");
+  assert.equal(projectDocument(sales,[file]).spec.version,1);
+  assert.deepEqual(read(spec).workspace,active);
+  const sourceOnly=path(first);
+  assert.throws(()=>read({...spec,workspace:{...active,pipeline:sourceOnly}}),/formulas.*34/);
+  for(const change of [
+    steps=>{steps[0].formulas=steps[1].formulas;},
+    steps=>{steps[1].formulas[0].left="units";},
+    steps=>{steps[1].formulas[0].right.column="cost";}
+  ]){
+    const copy=structuredClone(spec);
+    change(copy.workspace.pipeline.steps);
+    assert.throws(()=>read(copy),/Invalid workspace/);
+  }
+  const draft=structuredClone(pipeline);
+  draft.steps[1].customSql="SELECT ";
+  draft.steps[1].formulas.push({as:"next",left:"",op:"multiply",right:{column:""}});
+  const board={name:"Sales",source:selected,filters:[],widgets:[]};
+  for(const [version,settings] of [
+    [31,{widgets:[{source:selected,title:"Lines",kind:"counter",measure:null,group:null,op:"count",sort:"value",
+      limit:10,width:"half",color:"blue",fixedFilter:{column:"qty",value:"1"}}]}],
+    [32,{datasets:[{name:"busy",sql:"SELECT qty FROM bronze.orders WHERE qty >= :min_qty",
+      columns:[file.columns[0]],depends:[selected],parameters:[{name:"min_qty",type:"number",initial:"1"}]}]}],
+    [33,{calculations:[{source:selected,name:"size",kind:"dimension",column:"qty",threshold:"2",below:"One",otherwise:"Many"}]}]
+  ]){
+    const w={...active,pipeline:sourceOnly,others:[draft],boards:{active:0,items:[{...board,...settings}]}};
+    const doc=projectDocument(sales,[file],w).spec;
+    assert.equal(doc.version,34);
+    assert.deepEqual(read(doc).workspace,w);
+    assert.throws(()=>read({...doc,version}),/formulas.*34/);
+    assert.equal(projectDocument(sales,[file],{...w,others:[]}).spec.version,version);
+  }
+});
+
 test("all three steps preserve qualified view links, unfinished edits and only authored SQL",()=>{
   const layer="s".repeat(63),name="t".repeat(63);
   const view={layer,name,sql:'SELECT * FROM "default".orders'};
