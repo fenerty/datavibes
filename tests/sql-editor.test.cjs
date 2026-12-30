@@ -301,7 +301,8 @@ test("history finds exact statements across a query's first save without storing
   await page.click("#run");
   await result(["PRIVATE_FIRST"]);
   await page.click("#saveQuery");
-  await dialog.getByLabel("Name",{exact:true}).fill("Saved comparison");
+  // The saved query and notebook cell will share a label, but not an origin.
+  await dialog.getByLabel("Name",{exact:true}).fill("Saved comparison · Cell 1");
   await cmd("Save");
   await value("token").fill("PRIVATE_SECOND");
   await page.click("#run");
@@ -333,6 +334,44 @@ test("history finds exact statements across a query's first save without storing
   await details.getByRole("button",{name:"Show all 2 runs"}).click();
   await page.getByRole("button",{name:"Remove same SQL filter"}).click();
   assert.equal(await runs.count(),3);
+
+  await page.click("#notebook");
+  await page.fill("#notebookName","Saved comparison");
+  await page.press("#notebookName","Enter");
+  await page.locator(".nb-cell textarea").fill(sql);
+  await page.locator("#nbParameters input").fill("PRIVATE_THIRD");
+  await page.click("#runAll");
+  await page.locator(".nb-result td",{hasText:"PRIVATE_THIRD"}).waitFor();
+  await page.click("#historyNav");
+  const origin=page.locator("#historyOrigin"),duration=page.locator("#historyDuration");
+  const millis=page.locator("#historyMillis"),statements=()=>runs.locator(".history-link").allTextContents();
+  const showAll=details.getByRole("button",{name:"Show all 3 runs"});
+  await runs.first().click();
+  await showAll.click();
+  await origin.selectOption("editor");
+  assert.deepEqual(await statements(),[sql,sql]);
+  await origin.selectOption("notebook");
+  assert.deepEqual(await statements(),[sql]);
+  assert.match(await runs.innerText(),/Notebook/);
+  // Compare against the actual integer duration, even on a 0 ms run.
+  const label=await runs.getByRole("cell",{name:/^[\d,.\s]+ ms$/}).innerText();
+  const ms=Number(label.replace(/\D/g,""));
+  await duration.selectOption("1000");
+  assert.equal(await runs.count(),ms>1000?1:0);
+  await duration.selectOption("over");
+  await millis.fill(String(ms));
+  assert.equal(await runs.count(),0);
+  await duration.selectOption("atMost");
+  await millis.fill(String(ms));
+  assert.deepEqual(await statements(),[sql]);
+  await runs.click();
+  assert.doesNotMatch(await details.innerText(),/PRIVATE_/);
+  await showAll.click();
+  assert.equal(await origin.inputValue(),"");
+  assert.equal(await duration.inputValue(),"");
+  assert.deepEqual(await statements(),[sql,sql,sql]);
+  await page.click("#resetHistoryFilters");
+  assert.deepEqual(await statements(),[sql,sql+"2",sql,sql]);
 });
 
 test("a query saves separate working and original types, never browser values, errors or history",

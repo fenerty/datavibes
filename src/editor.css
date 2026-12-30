@@ -95,7 +95,13 @@
 .history-line :is(h2,h3) {margin-right:auto}
 #historyBody {display:flex;gap:16px;align-items:start}
 #historyMain {flex:1;container:runs / inline-size}
-.history-filters {margin-bottom:12px}
+.history-filters {margin:12px 0}
+.history-filters select,#historyMillis {font-size:13px;padding:5px 7px;height:32px}
+.history-duration {display:inline-flex;gap:6px;align-items:center;min-width:0}
+#historyDuration {min-width:0;flex:auto}
+#historyLimit {flex:none;display:flex;align-items:center;gap:5px;font-size:13px}
+#historyMillis {width:95px}
+#historyMillis[aria-invalid=true] {border-color:var(--rust)}
 .history-filters .search {margin:0;width:290px;max-width:100%;flex:0 1 290px}
 .history-filters #historyCount {margin-left:auto}
 #historySame {background:var(--wash);color:var(--blue);border-color:var(--action)}
@@ -146,7 +152,9 @@
  #historyList :is(th,td) {padding-inline:6px}
  #historyList :is(th,td):nth-child(2) {width:84px}
  #historyList :is(th,td):nth-child(4) {width:75px}
- .history-filters .search {flex:auto}
+ .history-filters .search {flex:1 1 100%}
+ .history-filters select {flex:1 1 40%;min-width:0}
+ .history-duration {flex:1 1 100%}
 }
 @media(max-width:1020px) {
  #queryHistory {grid-column:1/-1;padding:12px}
