@@ -69,3 +69,9 @@
 .dvParameter {display:block;width:235px;min-width:0;max-width:100%}
 .dvParameter span {display:block;overflow-wrap:anywhere;font-size:13px;font-weight:600}
 .dvParameter button {text-align:left;overflow:hidden;text-overflow:ellipsis}
+.dashHeading:has(.dvTime) {flex-wrap:wrap}
+.dashHeading:has(.dvTime) h3 {min-width:min(110px,100%)}
+.dashHeading .dvTime {padding:3px 4px;font-size:12px;max-width:100%}
+.dashHeading .dvUp {font-size:12px;color:var(--blue)}
+.dvPeriods {flex-basis:100%;font-size:13px;color:var(--quiet)}
+.dvPeriods .dvPeriod {padding:5px 8px;max-width:100%;text-align:left;overflow-wrap:anywhere;background:var(--wash);color:var(--blue)}

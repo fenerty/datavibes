@@ -27,6 +27,7 @@ module.exports = {
   cycling: ["cycling-snapshot"],
   reports: ["report-pages","report-clone","report-scope","report-filtered","report-gold","report-refresh"],
   datasets: ["report-dataset","pending-edits","report-fields","report-mapped","report-pending","widget-filter","report-choices"],
+  calendar: ["calendar-years","calendar-days"],
   visuals: ["report-visuals"],
   protection: ["saving-settings", "recovery-review"],
   folder: ["import", "folder", "refresh", "reopen"],

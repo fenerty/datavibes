@@ -256,6 +256,12 @@ Use the applied selections to plan one distinct-value query per field binding. F
 
 Apply mode keeps suggestions on the last committed filters while edits are pending. Preserve unavailable selections until the viewer removes or replaces them. Never substitute another value, change a saved default, or use truncated suggestions to validate a public snapshot. No dependency graph or result cache is persisted.
 
+### Explore calendar levels
+
+A reader can group a date axis by calendar year, month or day without editing a shared visualization. Keep the original axis as the default. Store the current level and parent periods in memory per widget. Apply a drill immediately to that source, respecting any scope on the date field and intersecting it with existing selections. The date picker stays independent. Resolve staged field changes before drilling. Returning up one level removes only the most recent period.
+
+Use the same worker query and aggregate expressions at each level. Group the entire matching source before limiting the display. Derive calendar bounds without local timezone conversion. Restrict this to date and timezone-free timestamp axes. Inspection shows the actual grouped query. Opening that SQL in a draft explicitly copies the period. Reset the view before editing the design or reviewing a shared report so an exploratory path never changes a saved approval, a job, or the exported detail.
+
 ## Local dashboards
 
 ### Session-local Gold tables
