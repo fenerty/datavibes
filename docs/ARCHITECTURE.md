@@ -122,6 +122,8 @@ For a single SQL result, keep the visualization definition separate from the act
 
 Use project version 28 only when a notebook contains a named visualization list. Store `viz.items` as an ordered list of one to six `{name,kind,dimension,field}` objects and `viz.active` as a zero-based chart index or null for Table. Recognize the earlier single chart in place. Keep project validation, snapshots and opt-in history aligned. Continue to omit results and visualization metadata from notebook source exchange.
 
+Record the source type at the editor or notebook execution boundary. Filter the bounded in-memory run list by that type, status and elapsed milliseconds, using the same whole number displayed on the run. A custom "over" threshold is strict. "At most" includes equality. Combine these constraints with search and Same SQL. Reset all filters on history clear or workspace replacement. No new persistence or worker requests.
+
 Match repeat runs by the exact submitted SQL across source names, selections and notebook cells. Keep the name recorded at execution time. The same-SQL filter compares text alone and never captures bindings. It replaces the other filters on activation and clears when its last matching entry leaves the session.
 
 Keep the existing plain text editor and the worker's single read-only statement policy. Offer keyboard completion from the current catalog and SQL vocabulary. An explicit selection in the SQL editor runs only the selected text. Keep the complete document intact. Pipeline steps, view definitions and automatic previews have separate execution paths.

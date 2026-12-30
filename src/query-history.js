@@ -5,6 +5,8 @@ const limit=100;
 const states=["Finished","Failed","Stopped"];
 const timestamp=new Intl.DateTimeFormat(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit",second:"2-digit"});
 const count=entry=>entry.rows==null?"—":entry.rows+(entry.more?"+":"");
+const label=entry=>entry.sourceType==="notebook"?"Notebook":"SQL editor";
+const sourceLabel=e=>label(e)+" · "+e.source;
 const duration=entry=>entry.ms.toLocaleString()+" ms";
 
 // Keep only the submitted text and small diagnostics. Don't retain a result,
@@ -13,11 +15,17 @@ export function queryHistory({open,profile,editor}) {
   const list=$("historyList"), detail=$("historyDetail"), search=$("historyFind");
   const filter=$("historyFilter"), clear=$("clearHistory"), entries=[];
   const same=$("historySame");
+  const sourceType=$("historyOrigin"),elapsed=$("historyDuration"),millis=$("historyMillis");
+  const resetFilters=$("resetHistoryFilters");
+  const narrowed=()=>filter.value || search.value || sourceType.value || elapsed.value;
   let origin,statement;
   function clearFilters() {
     statement=undefined;
     same.hidden=true;
-    filter.value=search.value="";
+    filter.value=search.value=sourceType.value=elapsed.value="";
+    millis.value=millis.defaultValue;
+    $("historyLimit").hidden=resetFilters.hidden=true;
+    millis.removeAttribute("aria-invalid");
   }
   function reset() {
     entries.length=0;
@@ -28,7 +36,7 @@ export function queryHistory({open,profile,editor}) {
     detail.replaceChildren();
     $("historyCount").textContent="";
   }
-  function start(sql,source,parameters,selection=false,scope,querySchema) {
+  function start(sql,source,parameters,{selection=false,scope,querySchema,sourceType="editor"}) {
     const time=Date.now(),clock=performance.now();
     const types=parameters?.map(({name,type})=>({name,type}));
     return (data,error)=>{
@@ -38,7 +46,7 @@ export function queryHistory({open,profile,editor}) {
       const message=types?.length && status==="Failed" ?
         "Open the statement in the editor and re-enter the parameters to inspect the error. Error details may contain values." :
         error?.message.slice(0,2000);
-      entries.unshift({sql,source,time,ms,types,selection,scope,querySchema,status,rows:data?.rows.length,more:data?.more,error:message});
+      entries.unshift({sql,source,sourceType,time,ms,types,selection,scope,querySchema,status,rows:data?.rows.length,more:data?.more,error:message});
       if (entries.length>limit) entries.pop();
       if (statement!==undefined && !entries.some(e=>e.sql===statement)) clearFilters();
     };
@@ -94,7 +102,7 @@ export function queryHistory({open,profile,editor}) {
       return value;
     };
     pair("Status",entry.status);
-    pair("Source",entry.source);
+    pair("Source",sourceLabel(entry));
     if(entry.querySchema)pair("Schema",entry.querySchema);
     pair("Start time",new Date(entry.time).toLocaleString());
     pair("Duration",duration(entry));
@@ -106,7 +114,7 @@ export function queryHistory({open,profile,editor}) {
     const repeats=entries.filter(e=>e.sql===entry.sql);
     if (repeats.length>1) {
       const position=pair("Same SQL","Run "+(repeats.length-repeats.indexOf(entry))+" of "+repeats.length);
-      if (statement===undefined || filter.value || search.value) {
+      if (statement===undefined || narrowed()) {
         position.append(button("Show all "+repeats.length+" runs",()=>{
           clearFilters();
           statement=entry.sql;
@@ -130,23 +138,31 @@ export function queryHistory({open,profile,editor}) {
   function show() {
     const value=search.value.trim().toLowerCase();
     same.hidden=statement===undefined;
-    const matches=entries.filter(e=>(statement===undefined || e.sql===statement) &&
+    resetFilters.hidden=same.hidden && !narrowed();
+    const custom=elapsed.value==="over" || elapsed.value==="atMost";
+    $("historyLimit").hidden=!custom;
+    const threshold=custom?millis.valueAsNumber:Number(elapsed.value);
+    const invalid=custom && (!millis.validity.valid || !Number.isSafeInteger(threshold));
+    millis.setAttribute("aria-invalid",String(invalid));
+    const matches=invalid?[]:entries.filter(e=>(statement===undefined || e.sql===statement) &&
       (!filter.value || e.status===filter.value) &&
-      (!value || e.sql.toLowerCase().includes(value) || e.source.toLowerCase().includes(value) || e.querySchema?.includes(value)));
+      (!sourceType.value || e.sourceType===sourceType.value) &&
+      (!elapsed.value || (elapsed.value==="atMost"?e.ms<=threshold:e.ms>threshold)) &&
+      (!value || e.sql.toLowerCase().includes(value) || sourceLabel(e).toLowerCase().includes(value) || e.querySchema?.includes(value)));
     clear.disabled=!entries.length;
     list.replaceChildren();
     detail.hidden=true;
     detail.replaceChildren();
     origin=null;
+    if (invalid) {
+      $("historyCount").textContent="Enter whole milliseconds, 0 or more.";
+      return;
+    }
     $("historyCount").textContent=matches.length+(matches.length===1?" query":" queries");
     if (!matches.length) {
       const empty=node("div",null,"history-empty");
       if (entries.length) {
-        empty.append(node("h3","No matching queries"),button("Clear filters",()=>{
-          clearFilters();
-          show();
-          search.focus();
-        }));
+        empty.append(node("h3","No matching queries"),node("p","Change or clear the filters to see more runs."));
       } else empty.append(node("h3","No queries yet"),node("p","Run a query in the SQL editor or a notebook to see its SQL, timing and status here."),
         button("Open SQL editor",editor,"accent"));
       list.append(empty);
@@ -159,7 +175,7 @@ export function queryHistory({open,profile,editor}) {
       const row=body.insertRow(),sql=row.insertCell();
       const link=button(entry.sql,()=>inspect(entry,link),"history-link");
       link.setAttribute("aria-controls","historyDetail");
-      sql.append(link,node("small",entry.source+(entry.scope?" · "+entry.scope:entry.selection?" · Selection":"")));
+      sql.append(link,node("small",sourceLabel(entry)+(entry.scope?" · "+entry.scope:entry.selection?" · Selection":"")));
       if(entry.querySchema)sql.append(node("small","Schema "+entry.querySchema,"historySchema"));
       const status=node("span",entry.status,"query-state");
       status.dataset.status=entry.status;
@@ -174,7 +190,14 @@ export function queryHistory({open,profile,editor}) {
     list.append(table);
   }
   filter.replaceChildren(new Option("All statuses",""),...states.map(name=>new Option(name,name)));
-  search.oninput=filter.onchange=show;
+  search.oninput=filter.onchange=sourceType.onchange=millis.oninput=show;
+  elapsed.onchange=show;
+  millis.onfocus=()=>millis.select();
+  resetFilters.onclick=()=>{
+    clearFilters();
+    show();
+    search.focus();
+  };
   same.onclick=()=>{
     statement=undefined;
     show();

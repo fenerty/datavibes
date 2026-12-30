@@ -150,7 +150,24 @@
                 <input id="historyFind" type="search" placeholder="Search SQL or source" aria-label="Search SQL or source" autocomplete="off" spellcheck="false">
               </div>
               <select id="historyFilter" aria-label="Filter by status"></select>
+              <select id="historyOrigin" aria-label="Filter by source">
+                <option value="">All sources</option>
+                <option value="editor">SQL editor</option>
+                <option value="notebook">Notebook</option>
+              </select>
+              <div class="history-duration">
+                <select id="historyDuration" aria-label="Filter by duration">
+                  <option value="">Any duration</option>
+                  <option value="1000">Over 1 second</option>
+                  <option value="5000">Over 5 seconds</option>
+                  <option value="30000">Over 30 seconds</option>
+                  <option value="over">Over…</option>
+                  <option value="atMost">At most…</option>
+                </select>
+                <label id="historyLimit" hidden><input id="historyMillis" type="number" min="0" step="1" value="1000" required inputmode="numeric" aria-label="Duration in milliseconds" autocomplete="off"> ms</label>
+              </div>
               <button id="historySame" hidden aria-label="Remove same SQL filter">Same SQL ×</button>
+              <button id="resetHistoryFilters" class="linkAction" hidden>Clear filters</button>
               <span id="historyCount" role="status"></span>
             </div>
             <div id="historyList"></div>

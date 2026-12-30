@@ -367,7 +367,7 @@ export function createNotebook({runBatch,stop,saveView,rename,changed,historyPan
             const parameters=bindings.get(cell);
             const statement=portion ?? cell;
             const record=historyPanel.start(statement.source,book.name+" · Cell "+(index(cell)+1),parameters,
-              !!portion,portion?.label);
+              {sourceType:"notebook",selection:!!portion,scope:portion?.label});
             let data;
             // A conversion error can quote a value from python.result.
             // Keep the diagnostic in the cell, outside query history.

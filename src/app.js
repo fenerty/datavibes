@@ -653,7 +653,7 @@ async function execute(op="run",sql=editor.value,status,{parameters,record,selec
         invalidInput=input;
         retryCaret=caret;
       });
-      record=historyPanel.start(sql,state.drafts[state.active].title,parameters,false,scope,querySchema);
+      record=historyPanel.start(sql,state.drafts[state.active].title,parameters,{scope,querySchema});
     } else if (interactive && op==="run" && record && sql.includes(";")) {
       const batch=await active.request({op:"statements",sql,querySchema,interactive:true});
       if (batch.statements.length>1) {
@@ -727,7 +727,7 @@ async function runStatements(statements,active,bindings,selection,querySchema) {
   const title=state.drafts[state.active].title;
   for (const {sql,start,names} of statements) {
     const parameters=names.length?bindings?.filter(p=>names.includes(p.name)):undefined;
-    const finish=historyPanel.start(sql,title,parameters,selection,undefined,querySchema);
+    const finish=historyPanel.start(sql,title,parameters,{selection,querySchema});
     try {
       const data=await active.request({op:"run",sql,parameters,interactive:true,querySchema,rowLimit:rowLimit()});
       if (job!==active) return;
@@ -1161,7 +1161,7 @@ function runEditor(once=false) {
     if (!keepPreview("Previous run · Check parameters")) dropResult("Check the parameter values and run again.");
     return problem(error);
   }
-  const record=historyPanel.start(sql,state.drafts[state.active].title,parameters,!!selection,undefined,activeSchema());
+  const record=historyPanel.start(sql,state.drafts[state.active].title,parameters,{selection:!!selection,querySchema:activeSchema()});
   return execute("run",sql,undefined,{parameters,record,selection:!!selection});
 }
 // Keep a one-off scope while correcting a parameter, until returning to SQL.
