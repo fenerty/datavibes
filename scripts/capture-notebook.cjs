@@ -20,6 +20,16 @@ async function captureNotebook({page,shot,open}) {
     await page.click("#addSql");
     await sql.nth(i).locator("textarea").fill(query);
   }
+  // Choose in reverse order. The unselected query must stay idle.
+  await sql.nth(2).locator(".nb-number").click();
+  await sql.nth(0).locator(".nb-number").click();
+  await page.click("#runSelected");
+  await sql.nth(2).locator("td").waitFor();
+  assert.deepEqual(await sql.locator("td").allTextContents(),["104","91"]);
+  assert.equal(await sql.nth(1).locator(".nb-status").innerText(),"");
+  await page.locator("#nbBody").evaluate(body=>body.scrollTop=0);
+  await shot("notebook-batch");
+  await page.click("#clearCellSelection");
   await page.click("#runAll");
   await page.locator('.nb-cell[data-state="done"]').nth(2).waitFor();
   await page.locator(".nb-note h3").waitFor();
