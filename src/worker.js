@@ -2,7 +2,8 @@ import { runTrial } from "./eval-trial.js";
 import { createColumnTracer, sqlReferences } from "./column-lineage.js";
 import { parameterPlaceholders, prepareParameters, validName } from "./parameters.js";
 import { engineError, locate, preflight, qualifyTables, statementAt } from "./interactive-sql.js";
-import { inputOptions } from "./input-options.js";
+import { formatLabel, inputOptions } from "./input-options.js";
+import { jsonLinesReader } from "./json-lines.js";
 import { isRelationName, isSchemaName, schemaNames, sourceKey, sourceLayer } from "./schemas.js";
 import { viewOrder } from "./view-order.js";
 import { readRenames } from "./field-map.js";
@@ -286,7 +287,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     function checkedKey(input) {
       if (!input || !registered.includes(sourceLayer(input)) || typeof input.name!=="string" ||
           !isRelationName(sourceKey(input))) throw Error("Choose an existing project schema and a valid table name.");
-      if (!["csv","parquet"].includes(input.format)) throw Error("Select a CSV or Parquet file.");
+      if (!formatLabel(input.format)) throw Error("Select a CSV, Parquet or JSON Lines file.");
       return sourceKey(input);
     }
     const keys=new Set();
@@ -432,17 +433,36 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
 
   function registerInputs(sources, schemas) {
     const paths = [];
+    const jsonLines=jsonLinesReader(catalogWidth);
     const readers = sources.map(source => {
       const {format,file,files,csv}=source;
       const key=sourceKey(source);
       const batch = files === undefined ? [file] : files;
       if (!Array.isArray(batch) || !batch.length) throw Error("No files selected for " + key + ".");
       return batch.map(input => {
-        if (!(input instanceof File)) throw Error("Select a CSV or Parquet file.");
-        if (!input.size) throw Error("A selected file for " + key + " is empty.");
+        if (!(input instanceof File)) throw Error("Select a CSV, Parquet or JSON Lines file.");
         const path = "input_" + paths.length + "." + format;
         paths.push(path);
-        db.registerFileHandle(path, input, duckdb.DuckDBDataProtocol.BROWSER_FILEREADER, true);
+        let records;
+        if (format==="jsonl") {
+          try { records=jsonLines(input); }
+          catch (error) {
+            // Point the import review to the right selection even when two
+            // files have the same name. Never parse the diagnostic text.
+            error.invalidSource=key;
+            throw error;
+          }
+        }
+        if (!input.size) throw Error("A selected file for " + key + " is empty.");
+        db.registerFileHandle(path, records?.file ?? input, duckdb.DuckDBDataProtocol.BROWSER_FILEREADER, true);
+        if (records) {
+          // Only generated field IDs reach the JSON reader. No inference,
+          // source paths or user-supplied SQL. Restore labels by projection.
+          const columns=records.fields.map(({id})=>id+":'VARCHAR'").join(",");
+          const projection=records.fields.map(({name,id})=>id+" AS "+quote(name)).join(",");
+          return {sql:"(SELECT "+projection+" FROM read_json('"+path+"', format='newline_delimited', " +
+            "auto_detect=false, records=true, maximum_object_size=4194304, columns={"+columns+"}))"};
+        }
         if (format === "parquet") return {sql:"read_parquet('" + path + "', hive_partitioning=false)"};
         const {dialect,multi} = csvDialect(input, key, files !== undefined, csv);
         return {sql:"read_csv('" + path + "', header=true, all_varchar=true, parallel=false, strict_mode=true" +
@@ -495,6 +515,8 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
             ". Check the CSV header, separator, field counts, quotes, and line endings.");
         if (format === "parquet" && /^(Invalid Input|Conversion|IO) Error/i.test(error.message))
           throw Error("Could not read " + files[i].name + " for " + table + ". Check the Parquet file.");
+        if (format === "jsonl" && /^(Invalid Input|Conversion|IO) Error/i.test(error.message))
+          throw Error("Could not read " + files[i].name + " for " + table + ". Check the JSON Lines file.");
         throw Error(error.message + " Check " + files[i].name + ".");
       }
     }
@@ -599,6 +621,8 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
               ". Check the CSV header, separators, quoting, column count, and consistent line endings.");
           if (source.format === "parquet" && /^(Invalid Input|Conversion|IO) Error/i.test(error.message))
             throw Error("Cannot parse " + sourceKey(source) + ". Check the Parquet file.");
+          if (source.format === "jsonl" && /^(Invalid Input|Conversion|IO) Error/i.test(error.message))
+            throw Error("Cannot parse " + sourceKey(source) + ". Check the JSON Lines file.");
           throw error;
         }
       }
@@ -954,6 +978,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
         failure.error="LINE "+err.location.line+" · "+failure.error;
       }
       if (data?.op==="start" && data.reviewHeaders && err.mismatch) failure.mismatch=err.mismatch;
+      if (data?.op==="start" && err.invalidSource) failure.invalidSource=err.invalidSource;
       postMessage(failure);
     }
   };

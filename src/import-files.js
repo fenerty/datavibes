@@ -1,3 +1,4 @@
+import {inputAccept,inputFormat} from "./input-options.js";
 import {sourceKey,sourceLayer} from "./schemas.js";
 import {destinations,replacementProject} from "./destinations.js";
 import { $, action, button, dialogSignal, dismiss, field, grid, modal, node, picker, select as choose, textbox } from "./ui.js";
@@ -5,8 +6,9 @@ import { Session } from "./engine.js";
 import { queryOf, suggest, validateName } from "./project.js";
 
 function formatOf(file) {
-  const format=file.name.split(".").pop().toLowerCase();
-  if (!["csv","parquet"].includes(format)) throw Error("Use an uncompressed CSV or Parquet file.");
+  const format=inputFormat(file.name);
+  if (!format) throw Error("Cannot import "+file.name+". Choose a CSV, JSON Lines (.jsonl or .ndjson) or Parquet file."+
+    (/\.json$/i.test(file.name)?" For a saved workspace, use Open project.":""));
   return format;
 }
 
@@ -77,7 +79,7 @@ function csvControls(box,item,reload){
 
 // Only the selected file is read. A preview has no access to the workspace
 // catalog, and no worker or cached rows survive a change of selection.
-function filePreview(root,validityChanged) {
+function filePreview(root,validityChanged,replace) {
   const bar=node("div",null,"import-tabs");
   const caption=node("span");
   caption.setAttribute("role","status");
@@ -91,7 +93,8 @@ function filePreview(root,validityChanged) {
     settings.setAttribute("aria-expanded",String(!box.hidden));
   });
   bar.append(sample,schema,settings,caption);
-  root.append(bar,box,output);
+  const hint=node("small","JSON Lines · Fields load as text. Missing values are NULL. Nested objects and arrays stay as JSON.","jsonHint");
+  root.append(bar,box,hint,output);
   let current,session,columns,rows,warning,fields;
   let showSchema=false;
 
@@ -117,7 +120,20 @@ function filePreview(root,validityChanged) {
       const status=node("div",warning || "Reading file…",warning?"warning":"");
       status.setAttribute("role","status");
       output.replaceChildren(status);
-      if(warning) status.scrollIntoView({block:"nearest"});
+      if(warning) {
+        const item=current;
+        if(inputFormat(item.file.name)==="jsonl" || !inputFormat(item.file.name)){
+          const swap=node("label","Replace file","import-choose");
+          const input=picker(inputAccept);
+          input.onchange=()=>{
+            const file=input.files[0];
+            if(file && swap.isConnected && current===item) replace(item,file);
+          };
+          swap.append(input);
+          output.append(swap);
+        }
+        status.scrollIntoView({block:"nearest"});
+      }
     }
   }
 
@@ -129,16 +145,19 @@ function filePreview(root,validityChanged) {
     fields=null;
     output.replaceChildren();
     caption.textContent="";
+    hint.hidden=true;
   }
   dialogSignal().addEventListener("abort",clear,{once:true});
 
-  async function select(item,reload=false) {
-    if (current===item && !warning && !reload) return;
+  async function select(item,reload=false,failure) {
+    if (current===item && !reload && !failure && (!warning || item.invalid)) return;
     if (!reload) {
       current?.pick.setAttribute("aria-pressed","false");
       clear();
       current=item;
-      settings.hidden=!/\.csv$/i.test(item.file.name);
+      const format=inputFormat(item.file.name);
+      hint.hidden=format!=="jsonl";
+      settings.hidden=format!=="csv";
       box.hidden=settings.hidden || !item.expanded;
       settings.setAttribute("aria-expanded",String(!box.hidden));
       if(!settings.hidden) fields=csvControls(box,item,()=>select(item,true));
@@ -152,6 +171,7 @@ function filePreview(root,validityChanged) {
     show(showSchema);
     let reader;
     try {
+      if (failure) throw failure;
       const file=item.file,format=formatOf(file);
       const name=item.name,layer=item.schema.value;
       session=reader=new Session();
@@ -171,13 +191,14 @@ function filePreview(root,validityChanged) {
       reader?.close();
       if (!reader || session===reader) {
         session=null;
-        // A bad explicit conversion must not be hidden by previewing a
-        // different file. Leave ordinary preview failures retryable.
-        item.invalid=!!warning && !!options(item).csv;
+        // A known invalid selection stays marked when previewing another file.
+        const format=inputFormat(item.file.name);
+        item.invalid=!!warning && (!!options(item).csv || format==="jsonl" || !format);
         item.pick.classList.toggle("invalidFile",item.invalid);
         item.pick.title=item.invalid?warning:"Preview "+item.file.name;
         validityChanged();
         show(showSchema);
+        if(failure) output.querySelector("input")?.focus();
       }
     }
   }
@@ -229,8 +250,8 @@ export function importDialog(state,{install,saving,organizer},folder,initial=[])
     }
   }
   const form=node("div",null,"local-import");
-  const fileInput=picker(".csv,.parquet",true);
-  const choose=node("label","Choose CSV or Parquet files","import-choose");
+  const fileInput=picker(inputAccept,true);
+  const choose=node("label","Choose files","import-choose");
   choose.append(fileInput);
   const controls=node("div",null,"import-controls");
   const folderButton=button(base().folder?"Manage folder":"Choose folder",()=>folder(false,choice?.input.checked,replacing));
@@ -243,8 +264,8 @@ export function importDialog(state,{install,saving,organizer},folder,initial=[])
   const summary=node("p");
   const preview=node("div",null,"import-preview");
   details.append(header,list,destination.editor,summary,preview);
-  const help=node("p","Each file creates a read-only table. CSV needs a header and loads as text. Choose a folder for monthly refreshes.");
-  const drop=node("div","Drop CSV or Parquet files here","import-drop");
+  const help=node("p","CSV needs a header. JSON Lines (.jsonl or .ndjson) needs one object per line. Choose a folder for monthly refreshes.");
+  const drop=node("div","Drop CSV, JSON Lines or Parquet files here","import-drop");
   if (!replacing && state.project.sources.length) {
     const scope=node("fieldset",null,"importScope");
     scope.append(node("legend","Destination"));
@@ -294,8 +315,19 @@ export function importDialog(state,{install,saving,organizer},folder,initial=[])
   const viewer=filePreview(preview,()=>{
     submit.disabled=rows.some(item=>item.invalid);
     const invalid=rows.find(item=>item.invalid);
-    if(invalid) submit.title="Review CSV options for "+invalid.file.name+".";
+    if(invalid) submit.title="Review "+invalid.file.name+".";
     else submit.removeAttribute("title");
+  },(item,file)=>{
+    // Repair one file without losing sibling settings, aliases or the destination.
+    viewer.clear();
+    $("error").hidden=true;
+    item.file=file;
+    item.name=suggest(file.name,new Set());
+    item.columns=null;
+    labelFiles();
+    suggestNames();
+    item.pick.focus();
+    viewer.select(item);
   });
   let rows=[];
   function schemaPicker(item,index) {
@@ -310,21 +342,29 @@ export function importDialog(state,{install,saving,organizer},folder,initial=[])
     schema.setAttribute("aria-label","Destination schema for "+item.file.name+" ("+index+")");
     return schema;
   }
+  function labelFiles(){
+    summary.hidden=rows.length===1 && inputFormat(rows[0].file.name)==="jsonl";
+    const counts=new Map();
+    for(const {file} of rows) counts.set(file.name,(counts.get(file.name)||0)+1);
+    for(const [i,item] of rows.entries()){
+      const name=item.file.name;
+      item.pick.textContent=counts.get(name)>1?name+" ("+(i+1)+")":name;
+      for(const schema of [item.schema,item.alternate])
+        schema?.setAttribute("aria-label","Destination schema for "+name+" ("+(i+1)+")");
+    }
+  }
   function load(files) {
     viewer.clear();
     $("error").hidden=true;
     destination.reset();
     rows=[];
     list.replaceChildren();
-    const counts=new Map();
-    for(const file of files) counts.set(file.name,(counts.get(file.name)||0)+1);
     for (const file of files) {
       const name=suggest(file.name,new Set());
       const input=textbox(name);
       const index=rows.length+1;
       const row=node("div",null,"import-files-row");
-      const label=counts.get(file.name)>1?file.name+" ("+index+")":file.name;
-      const pick=button(label,()=>viewer.select(item));
+      const pick=button(file.name,()=>viewer.select(item));
       pick.title="Preview "+file.name;
       pick.setAttribute("aria-pressed","false");
       const item={file,name,input,pick,delimiter:"",types:new Map()};
@@ -335,6 +375,7 @@ export function importDialog(state,{install,saving,organizer},folder,initial=[])
       list.append(row);
       rows.push(item);
     }
+    labelFiles();
     suggestNames();
     submit.removeAttribute("title");
     submit.disabled=details.hidden=!rows.length;
@@ -357,6 +398,12 @@ export function importDialog(state,{install,saving,organizer},folder,initial=[])
   };
   action("Cancel",dismiss);
   const submit=action("Import tables",async()=>{
+    const unsupported=rows.find(item=>!inputFormat(item.file.name));
+    if(unsupported){
+      await viewer.select(unsupported);
+      preview.querySelector("input[type=file]")?.focus();
+      return;
+    }
     const used=new Set([...base().sources,...base().views].map(sourceKey));
     const added=rows.map(item=>{
       const {file,input}=item;
@@ -373,12 +420,17 @@ export function importDialog(state,{install,saving,organizer},folder,initial=[])
       used.add(key);
       return {layer,name,file,format:formatOf(file),...options(item)};
     });
-    const resume=viewer.pause();
+    let resume=viewer.pause();
     try {
       await install({...base(),...destination.registry(base(),added),sources:[...base().sources,...added]},{
         replace:replacing,imported:true,focus:sourceKey(added[0]),
         initialFolders:choice?.input.checked?choice.tree:undefined
       });
+    } catch (error) {
+      const index=added.findIndex(source=>sourceKey(source)===error.invalidSource);
+      if(index<0 || !form.isConnected) throw error;
+      resume=null;
+      await viewer.select(rows[index],false,error);
     } finally {
       if (form.isConnected) resume?.();
     }

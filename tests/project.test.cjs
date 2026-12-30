@@ -38,6 +38,27 @@ test("version 1 stays readable and excludes all workspace edits",()=>{
   assert.doesNotMatch(JSON.stringify(old),/EXCLUDED|SELECT/);
 });
 
+test("JSON Lines uses a text-only v35 contract for both definitions and full projects",()=>{
+  const source={...project.sources[0],format:"jsonl",pattern:"orders-*.ndjson",recordKey:"id",
+    ignoredColumns:[["notes","VARCHAR"]]};
+  const mixed={...project,sources:[source,project.sources[1]]};
+  for (const settings of [workspace,null]) {
+    const spec=recipe(mixed,[a,b],settings);
+    assert.equal(spec.version,35);
+    assert.equal(spec.inputs[0].layer,"bronze");
+    const json=JSON.stringify(spec);
+    assert.doesNotMatch(json,/EXCLUDED/);
+    assert.deepEqual(parseRecipe(json),spec);
+    assert.throws(()=>parseRecipe(JSON.stringify({...spec,version:34})),/JSON Lines.*35/);
+    for(const change of [{format:"csv"},{format:"ndjson"},{csv:{delimiter:","}},
+      {columns:[["id","INTEGER"]]},{columns:[["id","VARCHAR"],["ID","VARCHAR"]]},
+      {columns:[["id\n","VARCHAR"]]},{ignoredColumns:[["notes","DATE"]]}]){
+      const inputs=[{...spec.inputs[0],...change},spec.inputs[1]];
+      assert.throws(()=>parseRecipe(JSON.stringify({...spec,inputs})));
+    }
+  }
+});
+
 test("folder projects keep rules alongside standalone files, never folder access or manifests",()=>{
   const folder={...project,folder:{handle:"EXCLUDED_HANDLE",name:"EXCLUDED_DIR"},
     sources:[{name:"orders",format:"csv",pattern:"orders-*.csv",recordKey:"id",files:["EXCLUDED"],

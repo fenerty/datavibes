@@ -146,7 +146,7 @@ function target(dir, file) {
   return dest;
 }
 
-// Only the explicit CSV and Parquet inputs can change between runs.
+// Only the explicitly listed data inputs can change between runs.
 // Check their combined size at launch without reading records. Recheck
 // before each copy and reject a source changed during the copy.
 function stageInputs(root, paths, dir) {
@@ -213,7 +213,7 @@ function prepareJob(directory) {
     if (inputs.has(file)) throw Error("Do not list generated outputs as source data.");
     reserve(file);
   }
-  for (const file of inputs) reserve(safe(file,/\.(csv|parquet)$/i));
+  for (const file of inputs) reserve(safe(file,/\.(csv|parquet|jsonl|ndjson)$/i));
   stageInputs(root,inputs);
 
   function stage() {

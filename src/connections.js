@@ -1,3 +1,4 @@
+import {inputFormat, inputExtensions, formatLabel} from "./input-options.js";
 import { $, action, button, dialogSignal, modal, node, picker, problem } from "./ui.js";
 import { folderPicker, listFiles } from "./folder-picker.js";
 import { sourceKey, sourceLayer } from "./schemas.js";
@@ -38,10 +39,10 @@ export function bindings(project,links) {
 }
 async function pickFile(format) {
   const [handle]=await window.showOpenFilePicker({multiple:false,types:[{
-    description:format.toUpperCase(),accept:{"application/octet-stream":["."+format]}
+    description:formatLabel(format),accept:{"application/octet-stream":inputExtensions(format).split(",")}
   }]});
   const file=await handle.getFile();
-  if (!file.size || !file.name.toLowerCase().endsWith("."+format)) throw Error("Choose a nonempty "+format.toUpperCase()+" file.");
+  if (!file.size || inputFormat(file.name)!==format) throw Error("Choose a nonempty "+formatLabel(format)+" file.");
   return {handle,file};
 }
 function failure(error) {
@@ -141,7 +142,7 @@ export async function inspectConnections(spec,connections,signal) {
         signal.throwIfAborted();
         row.file=await link.handle.getFile();
         row.changed=row.file.size!==link.size || row.file.lastModified!==link.lastModified;
-        if (!row.file.size || !row.file.name.toLowerCase().endsWith("."+input.format)) row.file=null;
+        if (!row.file.size || inputFormat(row.file.name)!==input.format) row.file=null;
       } else row.prompt=true;
     } catch { row.file=null; }
     signal.throwIfAborted();
@@ -195,15 +196,15 @@ export function repairConnections(spec,selection,open,back,message) {
     const group=node("div",null,"link-source");
     const label=node("span");
     const render=()=>label.textContent=sourceKey(row.input)+" · "+(row.file?
-      (row.changed?"File changed · ":"")+row.file.name:"Choose a "+format.toUpperCase()+" file");
+      (row.changed?"File changed · ":"")+row.file.name:"Choose a "+formatLabel(format)+" file");
     const set=(file,handle)=>{
       if (signal.aborted) return;
       row.review?.fields.remove();
       row.review=undefined;
-      if (!file?.size || !file.name.toLowerCase().endsWith("."+format)) {
+      if (!file?.size || inputFormat(file.name)!==format) {
         row.file=null;
         render();
-        return problem(Error("Choose a nonempty "+format.toUpperCase()+" file."));
+        return problem(Error("Choose a nonempty "+formatLabel(format)+" file."));
       }
       row.file=file;
       row.handle=handle;
@@ -236,7 +237,7 @@ export function repairConnections(spec,selection,open,back,message) {
       if (await row.handle.requestPermission(read)!=="granted") throw Error("Access was declined. Choose a file to continue.");
       return {file:await row.handle.getFile(),handle:row.handle};
     }));
-    const once=picker("."+format);
+    const once=picker(inputExtensions(format));
     once.onchange=()=>{if (once.files[0]) set(once.files[0],null);};
     group.append(label);
     if (row.prompt) group.append(grant);

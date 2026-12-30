@@ -46,7 +46,8 @@ test("strict command and manifest contracts reject invalid or ambiguous work bef
     [{dashboards:[{...manifest.dashboards[0], filters:["ride_day","ride_day"]}]}, /Duplicate/],
     [{dashboards:[{...manifest.dashboards[0], filters:[{source:"gold.other",column:"x"}]}]}, /target/],
     [{dashboards:[{...manifest.dashboards[0], widgets:[{kind:"counter",title:"x"}]}]}, /op/],
-    [{inputs:[{name:"locations",file:"users.xlsx"}]}, /CSV or Parquet/]
+    [{inputs:[{name:"locations",file:"users.xlsx"}]}, /CSV, Parquet or JSON Lines/],
+    [{inputs:[{name:"orders",file:"datavibes.json"}]}, /JSON Lines/]
   ]) {
     save(change);
     await assert.rejects(run(["build", dir]), message);
@@ -105,8 +106,18 @@ test("CLI checks and dashboard validation precede publishing and preserve the pr
 });
 
 test("a generated project reopens offline, edited Gold updates charts and survives save", {timeout:120000}, async t => {
-  const {dir,file} = fixture(t);
+  const {dir,file,write,read,save,manifest} = fixture(t);
+  const events='{"code":"001","meta":{"note":"PRIVATE_EVENT"}}\n{"code":2,"fee":3.50}\n';
+  write("data/events.NDJSON",events);
+  write("data/update.jsonl",events);
+  save({inputs:[...manifest.inputs,{name:"events",file:"data/events.NDJSON"}]});
   const report = await run(["build", dir]);
+  const json=read("ride-lab.datavibes.json");
+  assert.doesNotMatch(json,/PRIVATE_EVENT|events\.NDJSON/);
+  const spec=parseRecipe(json);
+  assert.equal(spec.version,35);
+  assert.deepEqual(spec.inputs[1],{layer:"bronze",name:"events",format:"jsonl",
+    columns:[["code","VARCHAR"],["meta","VARCHAR"],["fee","VARCHAR"]]});
   const browser = await chromium.launch({headless:true,chromiumSandbox:true,executablePath:process.env.DV_BROWSER || undefined});
   t.after(() => browser.close());
   const page = await browser.newPage({offline:true, serviceWorkers:"block",acceptDownloads:true});
@@ -127,6 +138,7 @@ test("a generated project reopens offline, edited Gold updates charts and surviv
     await dialog.locator("input").setInputFiles(project);
     await command("Review project");
     await dialog.locator('input[accept=".csv"]').setInputFiles(file("data/rides.csv"));
+    await dialog.locator('input[accept=".jsonl,.ndjson"]').setInputFiles(file("data/update.jsonl"));
     assert.doesNotMatch(await dialog.innerText(),/0 pipelines/);
     await command("Open and run");
     await dialog.waitFor({state:"hidden"});

@@ -42,6 +42,7 @@ export class Session {
         const error=Error(data.error);
         if (data.location) error.location=data.location;
         if (data.mismatch) error.mismatch=data.mismatch;
+        if (data.invalidSource) error.invalidSource=data.invalidSource;
         reject(error);
       };
       this.pending = finish;

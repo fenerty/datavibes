@@ -1,3 +1,4 @@
+import {inputFormat, inputExtensions} from "./input-options.js";
 import { isSchemaName, sourceKey, sourceLayer } from "./schemas.js";
 
 // Check the entire selection before opening any files. Copies count toward
@@ -8,17 +9,17 @@ const maxEntries = 10000;
 const maxRules = 32;
 
 export function validatePattern(pattern, format) {
-  if (!["csv","parquet"].includes(format)) throw Error("Choose CSV or Parquet.");
+  if (!["csv","jsonl","parquet"].includes(format)) throw Error("Choose CSV, JSON Lines or Parquet.");
   if (typeof pattern !== "string" || !pattern || pattern.length > 255 || pattern.trim() !== pattern ||
-      /[\\/:?"<>|\u0000-\u001f\u007f]/.test(pattern) || !pattern.toLowerCase().endsWith("."+format))
-    throw Error("Enter a filename ending in ."+format+" with up to 255 characters. Use * for variable text and leave out folder paths.");
+      /[\\/:?"<>|\u0000-\u001f\u007f]/.test(pattern) || inputFormat(pattern)!==format)
+    throw Error("Enter a filename ending in "+inputExtensions(format).replace(",", " or ")+" with up to 255 characters. Use * for variable text and leave out folder paths.");
   if (ignored(pattern))
     throw Error("Choose a visible input file. Hidden files, temporary files, and result.parquet exports are skipped.");
   return pattern;
 }
 
 function ignored(name) {
-  return /^[.~]/.test(name) || /\.(tmp|temp|part|partial|crdownload)\.(csv|parquet)$/i.test(name) ||
+  return /^[.~]/.test(name) || /\.(tmp|temp|part|partial|crdownload)\.(csv|jsonl|ndjson|parquet)$/i.test(name) ||
     /^result( \(\d+\))?\.parquet$/i.test(name);
 }
 

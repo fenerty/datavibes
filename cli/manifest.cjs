@@ -1,4 +1,5 @@
 const {validateName, recipe, parseRecipe, queryOf, keyOf, maxProjectBytes} = require("../src/project.js");
+const {inputFormat} = require("../src/input-options.js");
 const {isRelationName, schemaNames, sourceKey} = require("../src/schemas.js");
 const {projectName} = require("../src/workspace.js");
 const {readBoardDeclarations, readBoards, validateBoards} = require("../src/dashboard-model.js");
@@ -132,8 +133,8 @@ function read(dir, text = source(dir), {allowEmpty=false,generatedInputs=[],bare
     if (!schemas.includes(layer)) throw Error("Name each input schema.name using a declared schema.");
     const identity=layer==="bronze"?{name}:{layer,name};
     unique(sourceKey(identity));
-    const format = typeof item.file === "string" && /\.(csv|parquet)$/i.exec(item.file)?.[1].toLowerCase();
-    if (!format) throw Error("Map each input to a CSV or Parquet file.");
+    const format = inputFormat(item.file);
+    if (!format) throw Error("Map each input to a CSV, Parquet or JSON Lines (.jsonl or .ndjson) file.");
     return {...identity,format,path:files.input(dir, item.file, Number.MAX_SAFE_INTEGER)};
   });
   // Native steps may refresh an input or create one. Reserve the approved

@@ -1,5 +1,7 @@
 # Personal inputs and outputs. Never publish working data or local recipes.
 *.csv
+*.jsonl
+*.ndjson
 *.tsv
 *.parquet
 *.duckdb*

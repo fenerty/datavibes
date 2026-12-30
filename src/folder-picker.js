@@ -1,4 +1,5 @@
 import { $, button, dialogSignal, node, picker, problem } from "./ui.js";
+import {inputFormat} from "./input-options.js";
 import { matchFiles } from "./folder-files.js";
 import { sourceKey } from "./schemas.js";
 
@@ -10,7 +11,7 @@ export async function listFiles(handle, signal) {
   for await (const entry of handle.values()) {
     signal.throwIfAborted();
     if (++entries>10000) throw Error("Choose a folder with at most 10,000 entries.");
-    if (entry.kind==="file" && /\.(csv|parquet)$/i.test(entry.name) && !/^[.~]/.test(entry.name))
+    if (entry.kind==="file" && inputFormat(entry.name) && !/^[.~]/.test(entry.name))
       files.push(await entry.getFile());
   }
   return files;
@@ -40,7 +41,7 @@ export function folderPicker(onPick) {
     $("error").scrollIntoView({block:"center"});
   }
   function set(files,binding) {
-    if (!files.some(f=>/\.(csv|parquet)$/i.test(f.name))) throw Error("Choose a folder with CSV or Parquet files at the top level.");
+    if (!files.some(f=>inputFormat(f.name))) throw Error("Choose a folder with CSV, JSON Lines or Parquet files at the top level.");
     selection={files,binding};
     choose.textContent="Change folder";
     status.textContent=binding.name;

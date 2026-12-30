@@ -3,6 +3,7 @@ module.exports = {
   calculations: ["calculation-rate","calculation-chart"],
   threshold: ["dataset-default","dataset-parameter"],
   home: ["home"],
+  jsonl: ["jsonl-repair","jsonl-preview"],
   importing: ["home-two-files","home-checked","home-total"],
   taxi: ["taxi-files","taxi-night","taxi-audit","taxi-notebook"],
   branches: ["pipeline-pairs","pipeline-conditions","pipeline-dimensions","pipeline-branches","pipeline-compare","pipeline-path"],

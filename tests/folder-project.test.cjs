@@ -13,7 +13,7 @@ test("switch an existing table to a folder, reopen multiple rules once and prese
   const write=(name,content)=>fs.writeFileSync(path.join(dir,name),content);
   const jan="id,amount\n001,5\n001,5\n002,15\n";
   write("orders-01.csv",jan);
-  write("stores-01.csv","code,store\n01,Shop\n");
+  write("stores-01.ndjson",'{"code":"01","store":"Shop"}\n');
   fs.mkdirSync(path.join(dir,"archive"));
   write("archive/orders-old.csv","id,amount\n999,900\n");
 
@@ -77,7 +77,8 @@ test("switch an existing table to a folder, reopen multiple rules once and prese
   await field("Table name").last().fill("stores");
   await field("Filename pattern").last().fill("*.csv");
   assert.match(await dialog.innerText(),/matches both/);
-  await field("Filename pattern").last().fill("stores-*.csv");
+  await field("Filename pattern").last().fill("stores-*.ndjson");
+  assert.ok(await field("CSV separator").last().isHidden());
   await command("Review files");
   await dialog.locator(".folderReview").waitFor();
   assert.match(await dialog.innerText(),/3 kept/);
@@ -94,6 +95,8 @@ test("switch an existing table to a folder, reopen multiple rules once and prese
   const json=fs.readFileSync(await download.path(),"utf8");
   assert.doesNotMatch(json,/dv-fixtures|orders-01|stores-01|archive|manifest/);
   assert.equal(JSON.parse(json).inputs[0].recordKey,"id");
+  assert.equal(JSON.parse(json).inputs[1].format,"jsonl");
+  write("stores-02.ndjson",'{"store":"Shop","code":"01"}\n{"store":"Home","code":"02"}\n');
 
   write("orders-02.csv","amount,id\n15,002\n20,003\n");
   await openHome(page);
@@ -122,10 +125,10 @@ test("switch an existing table to a folder, reopen multiple rules once and prese
   await ready();
   await click("#newMenu");
   await click("#newQuery");
-  await page.locator("#sql").fill("SELECT count(*), sum(amount::INTEGER) FROM bronze.orders");
+  await page.locator("#sql").fill("SELECT count(*), sum(amount::INTEGER), (SELECT count(*) FROM bronze.stores) FROM bronze.orders");
   await click("#run");
   await ready();
-  assert.deepEqual(await page.locator("#results tbody td").allTextContents(),["3","40"]);
+  assert.deepEqual(await page.locator("#results tbody td").allTextContents(),["3","40","2"]);
 
   // Refresh the folder twice with the notebook in front. A preview from
   // the previous month must never survive or trigger an automatic rerun.

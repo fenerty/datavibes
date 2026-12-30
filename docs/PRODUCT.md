@@ -64,6 +64,10 @@ Let people edit and exchange Python source from any notebook without installing 
 
 Let people compare a table and named charts from one SQL cell. Keep the same preview rows, search, filters and sort when switching tabs. Keep definitions through reruns and saved projects. Never substitute a different field when a query changes.
 
+## File review
+
+Let someone inspect an export one file at a time and fix a bad record without restarting a batch. Keep JSON Lines in the same [file review](https://docs.databricks.com/aws/en/ingestion/create-or-modify-table) workflow as CSV and Parquet. Start with [one object per line](https://docs.databricks.com/aws/en/query/formats/json). Keep every value as text until the user chooses a conversion, so changing samples cannot change an identifier. Expose the missing field as NULL and point to the physical line for a bad record without displaying its contents.
+
 ## Pipeline builder
 
 Let a person calculate a new field from two columns or one column and a fixed number in Prepare. Show the row expression, generated SQL and last preview together. Follow column identity through renames, require a unique output name and leave missing amounts distinguishable from zero. Summarize the new field, save both views and return to the formula after reopening.

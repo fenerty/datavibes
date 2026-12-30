@@ -1,3 +1,4 @@
+import {inputAccept} from "./input-options.js";
 import {$,action,button,dismiss,modal,node,picker,problem} from "./ui.js";
 import {addRun,readHistory} from "./job-model.js";
 import {parseRecipe} from "./project.js";
@@ -133,7 +134,7 @@ export function localRun(host,{install,lock,unlock}) {
     }
   }
   function reviewResult() {
-    const input=picker(".csv,.parquet",true);
+    const input=picker(inputAccept,true);
     input.id="jobSources";
     input.hidden=true;
     modal("Open job result?",node("h3",name,"projectName"),

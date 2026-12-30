@@ -161,6 +161,32 @@ test("a standalone default schema supports an empty workspace, its first file an
   await assert.rejects(start({schemas:[],sources:[]}),/schemas/);
 });
 
+test("JSON Lines preserves lexical values and sparse rows under the worker lock, including folder overlap",async t=>{
+  const start=await runner(t);
+  const text='\ufeff{"id":"001","10":92233720368547758081,"2":1.20e+7,"a\\"b":false,"__proto__":""}\r\n'+
+    '{"id":"002","a\\"b":"\\u0000A\\t🚲","later":[1, {"key":true}]}\n{}\n{"id":"003","later":null}';
+  const orders={...input,format:"jsonl",text};
+  const parts=['{"id":"001","payload":{"x":1}}\n{"id":"002","payload":null}\n',
+    '{"payload":{"x":1},"id":"001"}\n{"id":"002","payload":null}'];
+  const folder={name:"events",format:"jsonl",parts,recordKey:"id"};
+  const {catalog,request,folderStats}=await start({sources:[orders,folder]});
+  const columns=["id","10","2",'a"b',"__proto__","later"].map(name=>[name,"VARCHAR"]);
+  assert.deepEqual(catalog[0].columns,columns);
+  assert.deepEqual((await request({op:"run",sql:"SELECT * FROM bronze.orders ORDER BY id NULLS LAST"})).rows,[
+    ["001","92233720368547758081","1.20e+7","false","",null],
+    ["002",null,null,"\0A\t🚲",null,'[1, {"key":true}]'],
+    ["003",null,null,null,null,null],[null,null,null,null,null,null]
+  ]);
+  assert.deepEqual(folderStats,[{name:"events",raw:4,kept:2}]);
+  assert.deepEqual((await request({op:"run",sql:"SELECT * FROM bronze.events ORDER BY id"})).rows,
+    [["001",'{"x":1}'],["002",null]]);
+  await assert.rejects(request({op:"run",sql:"SELECT * FROM read_json('input_0.jsonl')"}),/disabled|catalog/i);
+  await assert.rejects(start({sources:[{...folder,parts:[parts[0],parts[1].replace('"x":1','"x": 1')]}]}),
+    /Conflicting records/);
+  await assert.rejects(start({sources:[{...orders,text:'{"id":1}\n'.repeat(201)+'{"id":"PRIVATE",}'}]}),
+    error=>/orders0\.jsonl at line 202\b/.test(error.message) && !error.message.includes("PRIVATE"));
+});
+
 test("an independent registry binds folder snapshots and views without a default or compatibility schema",async t=>{
   const start=await runner(t);
   const schemas=["sales","select"];

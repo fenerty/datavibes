@@ -1,3 +1,4 @@
+import {inputFormat} from "./input-options.js";
 import {sourceKey,sourceLayer} from "./schemas.js";
 import {destinations,replacementProject} from "./destinations.js";
 import { $, action, button, field, modal, node, problem, select, textbox } from "./ui.js";
@@ -8,12 +9,13 @@ import { readWorkspace } from "./workspace.js";
 import { folderChoice,separators } from "./import-files.js";
 
 function defaultRule(files,used) {
-  const first=files.find(f=>/^[^.~].*\.csv$/i.test(f.name)) || files.find(f=>/\.parquet$/i.test(f.name));
-  const format=first?.name.toLowerCase().endsWith(".parquet")?"parquet":"csv";
+  const first=files.find(f=>/^[^.~].*\.csv$/i.test(f.name)) ||
+    files.find(f=>!(/^[.~]/.test(f.name)) && inputFormat(f.name));
+  const suffix=first?.name.split(".").pop().toLowerCase() || "csv";
   const stem=first?.name.replace(/\.[^.]+$/,"") || "records";
   const prefix=stem.match(/^(.+?[-_ ])\d/)?.[1] || "";
-  return {name:suggest((prefix.replace(/[-_ ]$/,"") || stem)+"."+format,used),
-    pattern:prefix+"*."+format,recordKey:null};
+  return {name:suggest((prefix.replace(/[-_ ]$/,"") || stem)+"."+suffix,used),
+    pattern:prefix+"*."+suffix,recordKey:null};
 }
 
 // A table can move from one local file to a folder without changing any SQL.
@@ -44,8 +46,8 @@ function ruleRow(rule,fixed,singles,destination,onChange,remove) {
   delimiter.onchange=onChange;
   box.append(csv);
   function showFormat(){
-    const format=(fixed?rule.format:selected()?.format);
-    csv.hidden=format?format!=="csv":/\.parquet$/i.test(pattern.value.trim());
+    const format=(fixed?rule.format:selected()?.format) || inputFormat(pattern.value.trim());
+    csv.hidden=!!format && format!=="csv";
   }
   function setKey({columns,recordKey,csv:settings}) {
     delimiter.value=settings?.delimiter || ",";
@@ -76,7 +78,7 @@ function ruleRow(rule,fixed,singles,destination,onChange,remove) {
     if (!replacing && singles.some(s=>sourceKey(s)===qualified))
       throw Error("Choose Replace "+qualified+" under Destination to switch this table to a folder.");
     const value=pattern.value.trim();
-    const format=(fixed?rule.format:replacing?.format) || (/\.parquet$/i.test(value)?"parquet":"csv");
+    const format=(fixed?rule.format:replacing?.format) || inputFormat(value);
     const origin=fixed?rule:replacing;
     const options={};
     if(format==="csv"){
@@ -132,7 +134,7 @@ export function folderDialog(state,{install,snapshot,saving,organizer},refresh,k
     catch(e) { matches.append(node("p",e.message,"warning")); }
   }
   const form=node("div",null,"folderForm");
-  form.append(node("p","Keep monthly CSV or Parquet exports together. Only files directly in this folder are included."),picker.root);
+  form.append(node("p","Keep monthly CSV, JSON Lines or Parquet exports together. Only files directly in this folder are included."),picker.root);
   if (state.project.demo) form.append(node("p","Connecting replaces the cycling example. Save any changes first."+saving.importNotice()));
   else if(replace) form.append(node("p","Save your work first. Connecting this folder closes the current project and disconnects autosave.","loss"));
   const choice=folderChoice(form,state.project,organizer,keep);
