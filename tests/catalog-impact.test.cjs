@@ -119,4 +119,10 @@ test("detail tables read the first 150 columns and an additional sort field",()=
   assert.equal(hits("c149"),1);
   assert.equal(hits("c150"),0);
   assert.equal(hits("c151"),1);
+  const fixedFilter={column:"c150",value:"PRIVATE"};
+  layout.items[0].widgets[0].fixedFilter=fixedFilter;
+  layout.items[0].widgets.push({kind:"counter",op:"count",title:"Rows",source:rollup,fixedFilter});
+  const filtered=catalogImpact({catalog:wide,boards:layout},rollup,"c150");
+  assert.deepEqual(filtered.charts.map(c=>c.kind),["table","counter"]);
+  assert.doesNotMatch(JSON.stringify(filtered),/PRIVATE/);
 });

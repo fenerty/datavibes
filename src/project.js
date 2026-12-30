@@ -9,7 +9,7 @@ import { validatePattern } from "./folder-files.js";
 import { readAnnotations, validateAnnotations } from "./catalog-model.js";
 
 export const maxProjectBytes = 2_000_000;
-export const maxProjectVersion = 30;
+export const maxProjectVersion = 31;
 export const keyOf = t => t.layer + "." + t.name;
 export const quoted = name => '"' + name.replaceAll('"', '""') + '"';
 export const queryOf = t => "SELECT " + (t.columns.length > 150
@@ -37,6 +37,7 @@ const needsVersion27=(schemas,w)=>(schemas!==undefined && !hasLegacySchemas(sche
 
 function dashboardVersion(boards,views) {
   if (!boards) return 0;
+  if (boards.items.some(b=>b.widgets.some(w=>w.fixedFilter))) return 31;
   // A file table in gold is also new. Check the saved definitions rather
   // than inferring the source kind from its schema name.
   const legacy=new Set(views.filter(v=>v.layer==="gold").map(keyOf));
@@ -70,7 +71,7 @@ export function recipe(project, catalog, workspace) {
   const saved=workspace?readWorkspace(workspace):null;
   const schemas=schemaNames(project);
   const boardVersion=dashboardVersion(saved?.boards,project.views);
-  const qualified=!!saved?.snippets || hasParameters(saved,"dateRange") || hasCellCharts(saved) || needsVersion27(schemas,saved) || boardVersion===26 || scopedQueries(saved) ||
+  const qualified=!!saved?.snippets || hasParameters(saved,"dateRange") || hasCellCharts(saved) || needsVersion27(schemas,saved) || boardVersion>=26 || scopedQueries(saved) ||
     project.sources.some(s=>sourceLayer(s)!=="bronze");
   const tables=new Map(catalog.filter(t=>t.kind!=="view").map(t=>[keyOf(t),t]));
   const inputs = project.sources.map(s=>{
@@ -171,6 +172,8 @@ export function parseRecipe(text) {
     throw Error("SQL snippets require a version 29 workspace. Earlier versions cannot include them.");
   if (data.version===30 && !data.workspace)
     throw Error("Version 30 requires a workspace with a Date range parameter.");
+  if (data.version===31 && !data.workspace?.boards)
+    throw Error("Version 31 requires a dashboard with a fixed widget filter.");
   const targets=registered?schemaNames(data):["silver","gold"];
   const w=data.workspace;
   if (data.version<22 && (data.version===21)!==aggregateLists(w))
@@ -272,7 +275,7 @@ export function parseRecipe(text) {
   if (data.version===14 && !("workspace" in data) && !hasJobs) return base;
   if (data.version===1 || (data.version===3 && !("workspace" in data))) return base;
   const workspace=readWorkspace(data.workspace);
-  if ((data.version===30)!==hasParameters(workspace,"dateRange"))
+  if (data.version<31 && (data.version===30)!==hasParameters(workspace,"dateRange"))
     throw Error("Date range parameters require version 30. Earlier versions cannot include them.");
   if (data.version<29 && (data.version===28)!==hasCellCharts(workspace))
     throw Error("Named notebook charts require version 28. Earlier versions cannot include them.");
@@ -300,6 +303,8 @@ export function parseRecipe(text) {
   if (data.version<17 && (data.version===16)!==hasPython(workspace)) throw Error("Python cells require project version 16.");
   if (data.version<16 && (data.version===15)!==enhanced(workspace)) throw Error("Chart views and object IDs require version 15.");
   const dashboardFormat=dashboardVersion(workspace.boards,views);
+  if ((data.version===31)!==(dashboardFormat===31))
+    throw Error("Fixed widget filters require version 31. Earlier versions cannot include them.");
   if (data.version===26 && dashboardFormat!==26)
     throw Error("Version 26 requires a dashboard using a file table or a view outside gold.");
   if (data.version<21 && (data.version===20)!==(dashboardFormat===20)) throw Error("Project version 20 requires a dashboard with manual filtering. Earlier versions cannot include one.");

@@ -1,7 +1,7 @@
 import {dashboardLabel} from "./dashboard-source.js";
-import {action,button,dismiss,field,modal,node,textbox} from "./ui.js";
+import {$,action,button,dismiss,field,modal,node,select,textbox} from "./ui.js";
 import {category} from "./dashboard-chart.js";
-import {choiceLabel,readChoice} from "./dashboard-choices.js";
+import {choiceLabel,readChoice,dateField,valueMode} from "./dashboard-choices.js";
 import {bindings} from "./dashboard-data.js";
 import {pageNames,pageOf} from "./dashboard-layout.js";
 import {labelOf} from "./dashboard-presets.js";
@@ -49,60 +49,143 @@ export function activeChip(board,def,value,clear){
   return chip;
 }
 
+function pickerErrors(box){
+  $("actions").prepend($("error"));
+  box.oninput=()=>{
+    $("error").hidden=true;
+    box.querySelector("[aria-invalid]")?.removeAttribute("aria-invalid");
+  };
+}
+
+function choiceFields(box,mode,value,answer){
+  let read;
+  if(mode==="range"){
+    const from=node("input"),to=node("input");
+    from.type=to.type="date";
+    from.value=value?.from || "";
+    to.value=value?.to || "";
+    const pair=node("div",null,"dashRow dvDatePair");
+    pair.append(field("Start date",from),field("End date",to));
+    box.append(pair,node("small","Includes both dates and all times on the end date."));
+    read=()=>({from:from.value,to:to.value});
+  } else {
+    const chosen=new Set(value || []);
+    const choices=new Set([...chosen,...(answer?.rows || []).map(([v])=>v)]);
+    const list=node("div",null,"dvValues"),search=textbox(""),count=node("span");
+    search.type="search";
+    search.maxLength=4096;
+    search.placeholder="Search values";
+    search.setAttribute("aria-label","Search values");
+    count.setAttribute("role","status");
+    function render(){
+      count.textContent=chosen.size+" selected · Choose up to 32";
+      list.replaceChildren();
+      for(const v of choices){
+        if(!category(v).toLowerCase().includes(search.value.toLowerCase())) continue;
+        const label=node("label"),input=node("input");
+        input.type="checkbox";input.checked=chosen.has(v);
+        input.onchange=()=>{
+          if(input.checked && chosen.size===32){
+            input.checked=false;count.textContent="Choose up to 32 values.";return;
+          }
+          if(input.checked) chosen.add(v);else chosen.delete(v);
+          count.textContent=chosen.size+" selected · Choose up to 32";
+        };
+        label.append(input,node("span",category(v)));
+        list.append(label);
+      }
+      if(!list.childElementCount) list.append(node("p","No matching values."));
+    }
+    search.oninput=render;
+    box.append(search,list,count);
+    if(answer?.more) box.append(node("small","First 200 choices shown. Search for an exact value to add it."),
+      button("Add exact value",()=>{
+        if(!search.value || chosen.size===32) return;
+        choices.add(search.value);chosen.add(search.value);render();
+        list.querySelector("input:checked")?.scrollIntoView({block:"nearest"});
+      },"linkAction"));
+    render();
+    read=()=>[...chosen];
+  }
+  return ()=>{
+    const raw=read();
+    try{return readChoice(raw,mode);}
+    catch(error){
+      const inputs=box.querySelectorAll("input");
+      const invalid=inputs[mode==="range" && raw.from?1:0];
+      invalid.setAttribute("aria-invalid","true");
+      invalid.focus();
+      throw error;
+    }
+  };
+}
+
+// A widget restriction is part of its saved definition, independent of the
+// interactive filter strip. Read values once per selected field, on demand.
+export function widgetFilter(item,table,load,warning,apply){
+  const saved=item.fixedFilter;
+  const fieldName=select([["","Choose a field"],...table.columns.map(([key])=>[key,key])],saved?.column || "");
+  const mode=select([["multi","Values"],["range","Date range"]],valueMode(saved?.value)==="range"?"range":"multi");
+  const method=field("Filter type",mode);
+  const body=node("div",null,"dvPicker");
+  const scope=node("p","Only "+item.title+" is filtered. Shared filters still apply to this visualization when it is in their scope. Reset keeps this filter.");
+  modal("Widget filter",scope,field("Filter field",fieldName),method,body,
+    node("p","The full project saves filter values in plain text."),...(warning?[node("p",warning,"warning")]:[]));
+  pickerErrors(body);
+  let read;
+  if(saved) action("Remove filter",()=>apply(null),"remove");
+  action("Cancel",dismiss);
+  const commit=action("Apply",()=>{
+    if(!read) return;
+    const value=read();
+    apply({column:fieldName.value,value:Array.isArray(value) && value.length===1?value[0]:value});
+  },"accent");
+  async function show(event){
+    $("error").hidden=true;
+    const origin=event?.target===mode?mode:fieldName;
+    const name=fieldName.value;
+    const kind=table.columns.find(([key])=>key===name)?.[1];
+    method.hidden=!dateField(kind);
+    if(method.hidden) mode.value="multi";
+    read=null;
+    commit.disabled=true;
+    body.replaceChildren();
+    if(!name) return;
+    const old=saved?.column===name?saved.value:undefined;
+    let answer;
+    if(mode.value==="multi"){
+      const loading=node("span","Loading values…");
+      loading.setAttribute("role","status");
+      body.append(loading);
+      try{
+        answer=await load(name);
+        if(answer.error) throw Error(answer.error);
+      }catch(error){
+        if(body.isConnected) body.replaceChildren(node("p",error.message,"warning"),button("Retry",show));
+        commit.disabled=true;
+        return;
+      }finally{
+        if(body.isConnected && document.activeElement===document.body) origin.focus();
+      }
+      if(!body.isConnected) return;
+      body.replaceChildren();
+    }
+    const value=valueMode(old)==="range"?mode.value==="range"?old:undefined:
+      mode.value==="range" || old===undefined?undefined:[].concat(old);
+    read=choiceFields(body,mode.value,value,answer);
+    commit.disabled=false;
+  }
+  fieldName.onchange=()=>{mode.value="multi";show();};
+  mode.onchange=show;
+  show().then(()=>{if(body.isConnected) fieldName.focus();});
+}
+
 // Keep edits local until Apply. Storing a selection in the project always
 // needs its own visible action, even when changing an existing default.
 export function advancedPicker(board,def,old,answer,editing,apply){
   const open=()=>{
     const box=node("div",null,"dvPicker");
-    let read;
-    if(def.mode==="range"){
-      const from=node("input"),to=node("input");
-      from.type=to.type="date";
-      from.value=old?.value.from || "";
-      to.value=old?.value.to || "";
-      const pair=node("div",null,"dashRow dvDatePair");
-      pair.append(field("Start date",from),field("End date",to));
-      box.append(pair,node("small","Includes both dates and all times on the end date."));
-      read=()=>({from:from.value,to:to.value});
-    } else {
-      const chosen=new Set(old?.value || []);
-      const choices=new Set([...chosen,...(answer?.rows || []).map(([v])=>v)]);
-      const list=node("div",null,"dvValues"),search=textbox(""),count=node("span");
-      search.type="search";
-      search.maxLength=4096;
-      search.placeholder="Search values";
-      search.setAttribute("aria-label","Search values");
-      count.setAttribute("role","status");
-      function render(){
-        count.textContent=chosen.size+" selected · Choose up to 32";
-        list.replaceChildren();
-        for(const v of choices){
-          if(!category(v).toLowerCase().includes(search.value.toLowerCase())) continue;
-          const label=node("label"),input=node("input");
-          input.type="checkbox";input.checked=chosen.has(v);
-          input.onchange=()=>{
-            if(input.checked && chosen.size===32){
-              input.checked=false;count.textContent="Choose up to 32 values.";return;
-            }
-            if(input.checked) chosen.add(v);else chosen.delete(v);
-            count.textContent=chosen.size+" selected · Choose up to 32";
-          };
-          label.append(input,node("span",category(v)));
-          list.append(label);
-        }
-        if(!list.childElementCount) list.append(node("p","No matching values."));
-      }
-      search.oninput=render;
-      box.append(search,list,count);
-      if(answer?.more) box.append(node("small","First 200 choices shown. Search for an exact value to add it."),
-        button("Add exact value",()=>{
-          if(!search.value || chosen.size===32) return;
-          choices.add(search.value);chosen.add(search.value);render();
-          list.querySelector("input:checked")?.scrollIntoView({block:"nearest"});
-        },"linkAction"));
-      render();
-      read=()=>[...chosen];
-    }
+    const read=choiceFields(box,def.mode,old?.value,answer);
     box.append(scopeDetails(board,def));
     const remember=node("input");
     if(editing){
@@ -112,13 +195,14 @@ export function advancedPicker(board,def,old,answer,editing,apply){
       box.append(label,node("small","Saved defaults include your selections in plain text."));
     }
     modal("Filter "+labelOf(def.column),box);
+    pickerErrors(box);
     action(editing && def.initial!==undefined?"Clear and remove default":"Clear",()=>{
       if(editing) delete def.initial;
       dismiss();apply(undefined);
     });
     action("Cancel",dismiss);
     action(!editing && board.applyMode?"Done":"Apply",()=>{
-      const next=readChoice(read(),def.mode);
+      const next=read();
       if(editing && remember.checked) def.initial=next;
       else if(editing) delete def.initial;
       dismiss();

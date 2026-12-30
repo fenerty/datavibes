@@ -108,6 +108,20 @@ test("filters match exact displayed text and distinguish NULL, literal NULL, and
   assert.deepEqual(rows(optionsSQL(sales, item)), [[""],["NULL"],["O'Brien; blue"],[null]]);
 });
 
+test("fixed filters intersect shared choices before grouping and include the last calendar day",()=>{
+  const column='item "name"';
+  const fixed={...chart,fixedFilter:{column,value:["O'Brien; blue",null]}};
+  assert.deepEqual(rows(dashboardSQL(sales,fixed)),[["2","30.00"],["10","30.00"]]);
+  assert.deepEqual(rows(dashboardSQL(sales,fixed,[{column,value:null}])),[["10","30.00"]]);
+  assert.deepEqual(rows(dashboardSQL(sales,fixed,[{column,value:"NULL"}])),[]);
+  assert.deepEqual(rows(dashboardSQL(sales,fixed,[{column:"value",value:"0.00"}])),[["2","0.00"]]);
+  const sql="SELECT TIMESTAMP '2024-02-29 23:59:59' + i * INTERVAL '1 second' AS stamp FROM range(3) r(i)";
+  const dataset={layer:"dataset",name:"events",sql,columns:columns(sql)};
+  const value={from:"2024-02-29",to:"2024-02-29"};
+  assert.deepEqual(rows(dashboardSQL(dataset,{...counter,fixedFilter:{column:"stamp",value}})),[["1"]]);
+  assert.throws(()=>dashboardSQL(sales,{...counter,fixedFilter:{column,value}}),/date or timestamp/);
+});
+
 test("selecting floating zero includes both signs grouped into the same chart mark", () => {
   const readings = view("signed_zero", `SELECT x::DOUBLE AS precise, y::FLOAT AS single, x AS raw
     FROM (VALUES ('0.0','-0.0'), ('-0.0','0.0'), ('-2.5','-2.5'), (NULL,NULL)) t(x,y)`);

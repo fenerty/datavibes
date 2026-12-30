@@ -1,5 +1,11 @@
 # One workspace for the web and offline use
 
+## Fixed widget filters
+
+A visualization can own one `fixedFilter` with a field and an exact value, a list of values or a calendar range on its own source. Apply it in the generated widget query before aggregation and intersect it with any shared controls that target the widget. Excluding the widget from shared controls keeps a comparison constant. Reset only clears interactive choices. Preserve the fixed filter in the full dashboard definition, validate its field during repair and require project version 31 or later. A source change or conversion to a note needs explicit review before dropping the filter.
+
+The local canvas shows the restriction. Recheck saved export settings after a change to the predicate. A standalone snapshot can indicate that results are filtered but receives no predicate fields, values or SQL from that metadata. The author still reviews every visible result and public label.
+
 ## Dashboard datasets and filters
 
 Keep the authoring boundary inside one dashboard. Allow any project file table or saved view as a direct source. A private dataset is a named, read-only SELECT over one or more of these persistent relations. Use fully qualified catalog identities for worker checks and lineage. Keep private `dataset.name` references distinct from catalog objects in a real `dataset` schema. Version 26 marks projects that need the broader source rules. Earlier designs retain their original source validation. Validate with the existing worker parser, bind without running on reopen, and check the returned schema and catalog dependencies against the saved definition. Compile it as a subquery for each consumer. Never install dashboard SQL as a catalog object or let a dataset access another dashboard, session view, file reader or interpreter. Review a preview before applying a change. Preserve the previous design on failure.

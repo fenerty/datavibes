@@ -96,6 +96,8 @@ Let a person start a dashboard directly from a local file table or saved view, r
 
 Separate dataset authoring from layout on Data and Canvas. Let a beginner select a table or view and preview the generated read-only query. Let an analyst refine the same query privately, share it across charts within this dashboard, and apply a checked change. Support two measures with units, pivot tables, scatterplots and plain text. Keep each preview bounded. Make missing pairs visible.
 
+Let an author fix a comparison on one visualization while keeping its dataset reusable. Show the restriction in the canvas and inspector. Intersect it with in-scope controls before aggregation. Keep it when clearing the viewer’s selections. The public report identifies filtered results without copying private filter definitions.
+
 Let a date range or a set of exact values apply to different fields in different datasets. Show affected charts and fixed comparisons. Allow clearing one selection or all of them. Only keep defaults the author explicitly saves. Keep reviewed HTML exports independent of later interactive changes.
 
 Use page tabs within a dashboard to separate a summary from its details. Keep the current selection when switching pages. Let authors choose which visualizations respond across pages and keep fixed comparisons visible. Explain the effect of each filter on the visualization and in its SQL. Support the same design through the CLI.

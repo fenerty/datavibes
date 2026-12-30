@@ -4,8 +4,8 @@ import { numeric } from "./dashboard-sql.js";
 import {bindings,datasetFor,readDatasets} from "./dashboard-data.js";
 import {dateField,readChoice,valueMode} from "./dashboard-choices.js";
 
-// Only copy design settings. Exact choices require a saved default or
-// an explicitly saved export. Never persist result rows or filter menus.
+// Only copy authored settings, including fixed restrictions and defaults.
+// Never persist result rows, filter menus or temporary choices.
 function check(valid) {
   if (!valid) throw Error("Invalid dashboard settings. Check the dashboard and widget definitions.");
 }
@@ -80,6 +80,12 @@ function readWidget(widget, pages, boardSource) {
   if (widget.format !== undefined) {
     check(kind !== "table" && kind !== "text" && ["usd","eur","gbp","percent"].includes(widget.format));
     item.format = widget.format;
+  }
+  if (widget.fixedFilter !== undefined) {
+    const filter=widget.fixedFilter;
+    check(kind!=="text" && filter && typeof filter==="object" && !Array.isArray(filter) &&
+      Object.keys(filter).every(key=>key==="column" || key==="value"));
+    item.fixedFilter={column:column(filter.column),value:readChoice(filter.value)};
   }
   if (widget.page !== undefined) item.page = pageIndex(widget.page, pages);
   return item;
@@ -242,6 +248,8 @@ export function validateBoards(boards, catalog) {
       if (measure !== null) axis(measure, kind === "scatter" || (kind !== "table" && op !== "count" && op !== "distinct"));
       if (widget.split !== undefined) requireColumn(source, widget.split);
       if (widget.secondMeasure !== undefined) axis(widget.secondMeasure, true);
+      if (widget.fixedFilter)
+        validateField({source,column:widget.fixedFilter.column},valueMode(widget.fixedFilter.value));
     }
   }
 }
