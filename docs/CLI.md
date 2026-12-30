@@ -190,7 +190,9 @@ For variations, try `init DIR --example high-street` and `eval DIR`. Only the ex
 
 ## Author a project
 
-Run `init` without an example. Put a CSV or Parquet file for each input table under `data/`. Edit `datavibes.json` in the new directory. Start with just the inputs and run `catalog` to discover types. Add SQL files in any order and test each query as you go. No import server or database initialization is needed.
+Run `init` without an example. Put a CSV, JSON Lines or Parquet file for each input table under `data/`. Edit `datavibes.json` in the new directory. Start with just the inputs and run `catalog` to discover types. Add SQL files in any order and test each query as you go. No import server or database initialization is needed.
+
+For [JSON Lines](../README.md#import-json-lines), add an input such as `{"name":"receipts","file":"data/receipts.ndjson"}`. Both `.ndjson` and `.jsonl` map to the same format. Use one UTF-8 object per line. Columns load as text, including nested JSON. Check `catalog` before converting a value or extracting a nested field. The browser and CLI share limits and the same reader. The CLI manifest version stays unchanged. Browser projects with these inputs require version 35 support.
 
 The following smaller manifest works with the files from the rides exercise.
 

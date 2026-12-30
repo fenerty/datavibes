@@ -42,6 +42,8 @@ export function dismiss() {
   $("close").disabled = false;
 }
 $("dialog").addEventListener("cancel",e => {
+  // Cancelling a nested file picker bubbles without cancelling the dialog.
+  if(e.target!==e.currentTarget) return;
   e.preventDefault();
   if (!$("close").disabled) dismiss();
 });

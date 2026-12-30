@@ -3,6 +3,7 @@ const path = require("node:path");
 const files = require("./files.cjs");
 const manifest = require("./manifest.cjs");
 const {keyOf, recipe, parseRecipe} = require("../src/project.js");
+const {inputFormat} = require("../src/input-options.js");
 const {projectName} = require("../src/workspace.js");
 
 const json = value => JSON.stringify(value,null,2) + "\n";
@@ -98,7 +99,7 @@ function readExercise(dir) {
     shape(dataset.inputs,project.sources.map(s=>s.name),"dataset input");
     const sources = project.sources.map(({name,format})=>{
       const file = dataset.inputs[name];
-      if (typeof file!=="string" || !file.toLowerCase().endsWith("."+format))
+      if (inputFormat(file)!==format)
         throw Error("Match the public file format for bronze."+name+".");
       return {name,format,path:files.input(dir,file,Number.MAX_SAFE_INTEGER)};
     });

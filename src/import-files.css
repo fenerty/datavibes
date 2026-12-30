@@ -39,6 +39,8 @@
 .import-tabs [aria-pressed=true] {font-weight:600;color:var(--blue);border-color:var(--action)}
 .import-tabs button:hover {color:var(--blue)}
 .import-tabs span {margin-left:auto;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--quiet)}
+.import-preview .import-choose {display:inline-block;font-size:13px}
+.import-preview .jsonHint:not([hidden]) {display:block;margin-bottom:8px;line-height:1.5}
 .import-preview .grid {max-height:clamp(135px,27vh,250px);margin-bottom:4px}
 .import-preview table {font-size:13px}
 .import-preview :is(th,td) {padding:5px 10px;min-width:76px;max-width:min(320px,64vw)}

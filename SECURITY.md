@@ -88,6 +88,8 @@ The editor checks a batch of up to ten read-only statements before executing eac
 
 ## Import and replacement
 
+The JSON Lines reader limits raw and prepared bytes, cells, fields, line size and nesting in the existing worker. Review the [limits](README.md#import-json-lines) before opening untrusted files. A malformed record reports the filename, line and reason. Filenames, field names and query results may themselves be sensitive. Keep logs private. Ordinary project JSON is handled separately.
+
 The file preview reads one selected file in a temporary local worker. The sample displays at most ten rows. A sample cannot establish that later rows are valid. The app closes the preview worker when you switch files, dismiss the dialog or import. A standalone file stays under the control of its original storage provider. Keep a separate original when replacing files. A disk change outside the app can make a previously selected file unreadable.
 
 Only the selected standalone tables change on **Refresh files**. Replacements require fresh file selection. The browser does not inherit a remembered grant for a different file. A renamed field is mapped by the exact header and type. The names on both sides appear in saved project JSON, including definitions-only downloads. Review these names and the meaning of matching columns. The app cannot tell whether a file with a compatible schema contains the intended records.
@@ -102,7 +104,7 @@ Tags label data. They confer no privileges, masking, or redaction. A projected v
 
 ## Command line and coding agents
 
-Use a trusted checkout, a fresh build, and a browser executable you control. The CLI runs locally with your account's permissions. It reads a manifest, mapped CSV or Parquet inputs, and SQL in the directory you select. It creates a starter directory on request. The explicit `annotate` command edits one annotation in the local manifest. Only explicit output commands write projects or Parquet. Keep outputs out of public repositories, synced folders, and shared build logs. The optional runner uses a disposable offline browser context and the same worker policy as the app. The rest of your shell, IDE, agent, and operating system are outside that boundary.
+Use a trusted checkout, a fresh build, and a browser executable you control. The CLI runs locally with your account's permissions. It reads a manifest, mapped CSV, JSON Lines or Parquet inputs, and SQL in the directory you select. It creates a starter directory on request. The explicit `annotate` command edits one annotation in the local manifest. Only explicit output commands write projects or Parquet. Keep outputs out of public repositories, synced folders, and shared build logs. The optional runner uses a disposable offline browser context and the same worker policy as the app. The rest of your shell, IDE, agent, and operating system are outside that boundary.
 
 The optional [local jobs](docs/LOCAL-JOBS.md) commands write a bounded history file. Treat that file and any project containing it as private and untrusted. Job names, output tables, timestamps, SQL checks and their dependencies may reveal sensitive information. A log can be edited. A history import cannot supply commands, SQL or evidence used by the grader.
 

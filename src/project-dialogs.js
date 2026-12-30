@@ -1,3 +1,4 @@
+import {inputFormat, inputExtensions, formatLabel} from "./input-options.js";
 import { $, action, button, dismiss, download, field, modal, node, picker, problem, select, textbox } from "./ui.js";
 import { examples, maxProjectBytes, parseRecipe, projectDocument } from "./project.js";
 import { projectName, hasPython } from "./workspace.js";
@@ -159,11 +160,11 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
       if (!intro && spec.inputs.length>rules.length) mapping.append(
         note("Choose a file for each table. Column order can change. If a header changed, match it when opening. Check files with identical columns carefully."));
       for (const t of spec.inputs.filter(t=>!t.pattern)) {
-        const input=picker("."+t.format);
+        const input=picker(inputExtensions(t.format));
         const status=node("small",count(t.columns.length,"column")+" expected");
         const row=node("div",null,"mappingRow");
         const title=sourceKey(t);
-        const label=field(title+" · "+(intro?t.name+".csv":t.format.toUpperCase()),input);
+        const label=field(title+" · "+(intro?t.name+".csv":formatLabel(t.format)),input);
         const schema=node("details",null,"projectReview");
         const mapped=new Map(t.renames);
         schema.append(node("summary","Expected columns"),node("pre",t.columns.map(([key,type])=>
@@ -221,9 +222,9 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
         const item=rows.find(row=>row.t===t);
         const {input}=item;
         const file=input.files[0];
-        if (!file || !file.size || !file.name.toLowerCase().endsWith("."+t.format)) {
+        if (!file || !file.size || inputFormat(file.name)!==t.format) {
           markInput(item);
-          throw Error("Choose a "+t.format.toUpperCase()+" file for "+sourceKey(t)+".");
+          throw Error("Choose a "+formatLabel(t.format)+" file for "+sourceKey(t)+".");
         }
         return {...t,file,renames:item.review?item.review.read():t.renames};
       });

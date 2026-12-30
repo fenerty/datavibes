@@ -171,7 +171,7 @@
           <div class="step">
             <h2><span>03</span> Import your files</h2>
             <p class="lead">Start on a blank Home screen. Use two overlapping monthly exports to check which rows count. You can do the whole exercise without typing SQL.</p>
-            <p>Already have data? Use <strong>Import files</strong> for CSV or Parquet. For one table, you can <a href="#direct-dashboard">make a dashboard directly</a>. To update an existing project, <a href="#refresh">refresh the inputs</a>.</p>
+            <p>Already have data? Use <strong>Import files</strong> for CSV, <a href="#json-lines">JSON Lines</a> or Parquet. For one table, you can <a href="#direct-dashboard">make a dashboard directly</a>. To update an existing project, <a href="#refresh">refresh the inputs</a>.</p>
             <aside class="samples" id="ride-files">
               <strong>Practice files · Synthetic rides</strong>
               <p>Save the first two files in a new folder called <strong>Cycling exports</strong>. Leave the third out until the refresh step. Keep the filenames as shown.</p>
@@ -217,6 +217,29 @@
               <a href="images/schema-files.png" target="_blank" rel="noopener"><img src="images/schema-files.png" width="781" height="626" loading="lazy" alt="January and February each have a rides table. The second file is selected and shows rides 003 through 005."></a>
               <figcaption>Save the project and keep both files. Reopen in the same or a newer build and match each month to its full table name. File rows stay outside the project.</figcaption>
             </figure>
+          </div>
+          <div class="step" id="json-lines">
+            <h3>Find a broken record in JSON Lines</h3>
+            <p>These receipts include a $2 return. The first file is missing a closing brace on the last line. Try it first to see why the table needs a correction.</p>
+            <aside class="samples">
+              <strong>Practice files · Synthetic receipts</strong>
+              <a download="receipts-error.jsonl" href="data:application/x-ndjson;charset=utf-8,%7B%22receipt_id%22%3A%22001%22%2C%22total%22%3A18.50%2C%22store%22%3A%7B%22name%22%3A%22Market%22%7D%7D%0A%7B%22receipt_id%22%3A%22002%22%2C%22total%22%3A7.25%7D%0A%7B%22receipt_id%22%3A%22003%22%2C%22total%22%3A-2.00%2C%22store%22%3A%7B%22name%22%3A%22Market%22%7D%0A">receipts-error.jsonl ↓</a> <a download="receipts.ndjson" href="data:application/x-ndjson;charset=utf-8,%7B%22receipt_id%22%3A%22001%22%2C%22total%22%3A18.50%2C%22store%22%3A%7B%22name%22%3A%22Market%22%7D%7D%0A%7B%22receipt_id%22%3A%22002%22%2C%22total%22%3A7.25%7D%0A%7B%22receipt_id%22%3A%22003%22%2C%22total%22%3A-2.00%2C%22store%22%3A%7B%22name%22%3A%22Market%22%7D%7D%0A">receipts.ndjson ↓</a>
+            </aside>
+            <ol>
+              <li>From a blank workspace, choose <strong>Import files → Choose files</strong> and select <code>receipts-error.jsonl</code>.</li>
+              <li>Enter <code>receipts</code> for <strong>Table name</strong>. The preview identifies line 3. Import stays disabled so the return cannot be silently skipped.</li>
+            </ol>
+            <figure>
+              <a href="images/jsonl-repair.png" target="_blank" rel="noopener"><img src="images/jsonl-repair.png" width="1360" height="850" loading="lazy" alt="Import local files highlights receipts-error.jsonl and reports a syntax error on line 3 above Replace file."></a>
+              <figcaption>Choose <strong>Replace file</strong> under the message to keep this table name and any other file selections.</figcaption>
+            </figure>
+            <p>Select <code>receipts.ndjson</code>. Both extensions mean one JSON object per line. Check <strong>Schema</strong> and switch back to <strong>Sample data</strong>. Fields start as text, so <code>001</code> keeps both zeros.</p>
+            <figure>
+              <a href="images/jsonl-preview.png" target="_blank" rel="noopener"><img src="images/jsonl-preview.png" width="1360" height="850" loading="lazy" alt="Three receipt rows show the first store as a JSON object, the missing store as NULL and a negative total for the return."></a>
+              <figcaption>The second receipt has no store. The minus sign on the third brings the total to $23.75.</figcaption>
+            </figure>
+            <p>Choose <strong>Import tables</strong>. To check the total, choose <strong>Prepare data</strong>, save the view and choose <strong>Summarize</strong>. On narrow screens, expand <strong>Summarize settings</strong>. Set <strong>Calculation</strong> to <strong>Sum</strong> and <strong>Measure</strong> to <code>total</code>, then choose <strong>Run</strong>.</p>
+            <p>For your own data, use plain UTF-8 with no blank lines or surrounding array. Use <strong>Open project</strong> for a saved workspace ending in <code>.json</code>. To <a href="#refresh">refresh a folder</a>, keep the same fields in each file and use a pattern such as <code>receipts-*.ndjson</code>.</p>
           </div>
           <p class="up"><a href="#chapters">Back to chapters ↑</a></p>
         </section>
@@ -1233,7 +1256,7 @@ ORDER BY borough</code></pre>
             <p>The preview shows a sample. Import checks each new file through its last row before switching projects. If a file fails, your current project stays open. Check the separator, quotes and number of fields, then select the corrected file.</p>
             <p>Download <code>rides-01.csv</code> and <code>rides-02.csv</code> from the <a href="#ride-files">practice files</a>. Keep the filenames as shown. Save any open work and start from the <a href="#build">cycling example</a>.</p>
             <ol>
-              <li>Choose <strong>Workspace → Create → Folder</strong> and name it <strong>Field rides</strong>. Then choose <strong>New → Add data → Choose CSV or Parquet files</strong>. Select both files together.</li>
+              <li>Choose <strong>Workspace → Create → Folder</strong> and name it <strong>Field rides</strong>. Then choose <strong>New → Add data → Choose files</strong>. Select both files together.</li>
               <li>Select each filename to preview its rows. Scroll sideways for more columns. Open <strong>Schema</strong> to compare the column names and types. Both files have <code>ride_id</code>, <code>miles</code> and <code>route</code>.</li>
               <li>Check <strong>Keep workspace folders</strong> and choose <strong>Import tables</strong>. This replaces the demo with your two tables. <strong>Field rides</strong> stays selected in Workspace.</li>
             </ol>
@@ -1301,7 +1324,7 @@ ORDER BY borough</code></pre>
             <div class="split">
               <div>
                 <h3>Start with one file</h3>
-                <p>Save your current work and start with the <a href="#build">cycling example</a>. Choose <strong>Import files → Choose CSV or Parquet files</strong> and select <code>rides-01.csv</code>. Check the three rides in <strong>Sample data</strong>. Leave <strong>Destination schema</strong> on <code>bronze</code>. Set <strong>Table name</strong> to <code>rides</code> and choose <strong>Import tables</strong>. This replaces the cycling demo.</p>
+                <p>Save your current work and start with the <a href="#build">cycling example</a>. Choose <strong>Import files → Choose files</strong> and select <code>rides-01.csv</code>. Check the three rides in <strong>Sample data</strong>. Leave <strong>Destination schema</strong> on <code>bronze</code>. Set <strong>Table name</strong> to <code>rides</code> and choose <strong>Import tables</strong>. This replaces the cycling demo.</p>
                 <p>Already have a folder of exports? Select <strong>Choose folder</strong> to choose a schema, table name and filename pattern for each new table. You can also <a href="#pipeline">combine two files without connecting a folder</a>.</p>
               </div>
               <figure>

@@ -9,7 +9,7 @@ import { validatePattern } from "./folder-files.js";
 import { readAnnotations, validateAnnotations } from "./catalog-model.js";
 
 export const maxProjectBytes = 2_000_000;
-export const maxProjectVersion = 34;
+export const maxProjectVersion = 35;
 export const keyOf = t => t.layer + "." + t.name;
 export const quoted = name => '"' + name.replaceAll('"', '""') + '"';
 export const queryOf = t => "SELECT " + (t.columns.length > 150
@@ -62,6 +62,7 @@ const hasAggregates=p=>p?.steps?.[2]?.aggregates!==undefined;
 const aggregateLists=w=>hasAggregates(w?.pipeline) || (Array.isArray(w?.others) && w.others.some(hasAggregates));
 const hasFormulas=p=>p?.steps?.[1]?.formulas!==undefined;
 const calculatedColumns=w=>hasFormulas(w?.pipeline) || (Array.isArray(w?.others) && w.others.some(hasFormulas));
+const jsonLines=inputs=>inputs.some(input=>input?.format==="jsonl");
 const extendedConditions=jobs=>!!jobs?.workflows?.some(job=>
   job.tasks.some(task=>!["success","done","failed"].includes(task.condition)));
 
@@ -75,7 +76,8 @@ export function recipe(project, catalog, workspace) {
   const saved=workspace?readWorkspace(workspace):null;
   const schemas=schemaNames(project);
   const boardVersion=dashboardVersion(saved?.boards,project.views);
-  const qualified=calculatedColumns(saved) || !!saved?.snippets || hasParameters(saved,"dateRange") || hasCellCharts(saved) ||
+  const qualified=jsonLines(project.sources) || calculatedColumns(saved) || !!saved?.snippets ||
+    hasParameters(saved,"dateRange") || hasCellCharts(saved) ||
     needsVersion27(schemas,saved) || boardVersion>=26 || scopedQueries(saved) ||
     project.sources.some(s=>sourceLayer(s)!=="bronze");
   const tables=new Map(catalog.filter(t=>t.kind!=="view").map(t=>[keyOf(t),t]));
@@ -102,6 +104,7 @@ export function recipe(project, catalog, workspace) {
 function projectVersion(base,saved,boardVersion=dashboardVersion(saved?.boards,base.views)) {
   const {inputs,jobs,annotations=[]}=base;
   return Math.max(
+    jsonLines(inputs)?35:0,
     calculatedColumns(saved)?34:0,
     hasParameters(saved,"dateRange")?30:0,
     saved?.snippets?29:0,
@@ -186,7 +189,9 @@ export function parseRecipe(text) {
     throw Error("Version 33 requires a dashboard with calculations.");
   const targets=registered?schemaNames(data):["silver","gold"];
   const w=data.workspace;
-  if ((data.version===34)!==calculatedColumns(w))
+  if ((data.version===35)!==jsonLines(data.inputs))
+    throw Error("JSON Lines inputs require version 35. Earlier versions cannot include them.");
+  if (data.version<35 && (data.version===34)!==calculatedColumns(w))
     throw Error("Pipeline formulas require version 34. Earlier versions cannot include them.");
   if (data.version<22 && (data.version===21)!==aggregateLists(w))
     throw Error("Project version 21 requires a list of summary calculations. Earlier versions cannot include one.");
@@ -221,7 +226,7 @@ export function parseRecipe(text) {
     unique(sourceLayer(input),name);
     if (data.sample && (sourceLayer(input)!=="bronze" || !["rides_a","rides_b"].includes(name) || format!=="csv"))
       throw Error("Unknown cycling example input.");
-    if (!["csv","parquet"].includes(format) || !Array.isArray(columns) || !columns.length ||
+    if (!["csv","parquet","jsonl"].includes(format) || !Array.isArray(columns) || !columns.length ||
         columns.length > 1024 || columns.some(c => !Array.isArray(c) || c.length !== 2 || c.some(s => typeof s !== "string")))
       throw Error("Invalid input specification.");
     const options=inputOptions(input);

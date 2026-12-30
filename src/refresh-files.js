@@ -1,3 +1,4 @@
+import {inputFormat, inputExtensions, formatLabel} from "./input-options.js";
 import {$,action,dialogSignal,dismiss,field,modal,node,picker,select} from "./ui.js";
 import {Session} from "./engine.js";
 import {readWorkspace} from "./workspace.js";
@@ -88,7 +89,7 @@ export function refreshFiles(project,install,snapshot) {
   const pickers=[];
   form.append(node("p","Choose replacements for one or more tables. Leave a file blank to keep its current rows."));
   for (const source of project.sources.filter(s=>!s.pattern)) {
-    const input=picker("."+source.format);
+    const input=picker(inputExtensions(source.format));
     const row=field(sourceKey(source),input);
     row.prepend(node("small",source.file.name));
     form.append(row);
@@ -105,8 +106,8 @@ export function refreshFiles(project,install,snapshot) {
     if (!selected.length) throw Error("Choose at least one replacement file.");
     const files=selected.map(({source,input})=>{
       const file=input.files[0];
-      if (!file.size || !file.name.toLowerCase().endsWith("."+source.format))
-        throw Error("Choose a nonempty "+source.format.toUpperCase()+" for "+sourceKey(source)+".");
+      if (!file.size || inputFormat(file.name)!==source.format)
+        throw Error("Choose a nonempty "+formatLabel(source.format)+" for "+sourceKey(source)+".");
       return {layer:source.layer,name:source.name,format:source.format,file,
         ...(source.csv?.delimiter?{csv:{delimiter:source.csv.delimiter}}:{})};
     });

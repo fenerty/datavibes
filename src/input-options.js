@@ -1,3 +1,22 @@
+// The picker, folder rules and CLI share one extension allowlist. Save only
+// the canonical format so either JSON Lines extension can reconnect a table.
+const formats=new Map([
+  ["csv",{label:"CSV",extensions:[".csv"]}],
+  ["parquet",{label:"Parquet",extensions:[".parquet"]}],
+  ["jsonl",{label:"JSON Lines",extensions:[".jsonl",".ndjson"]}]
+]);
+export const inputAccept=[...formats.values()].flatMap(item=>item.extensions).join(",");
+export const formatLabel=format=>formats.get(format)?.label;
+export const inputExtensions=format=>formats.get(format)?.extensions.join(",");
+export function inputFormat(filename){
+  if(typeof filename!=="string") return;
+  const extension=filename.slice(filename.lastIndexOf(".")).toLowerCase();
+  for(const [format,item] of formats) if(item.extensions.includes(extension)) return format;
+}
+
+export const validJSONField=name=>typeof name==="string" && name.length<=256 && !!name.trim() &&
+  !/[\x00-\x1f\x7f\ud800-\udfff]/u.test(name);
+
 // The reader admits a small fixed vocabulary. Project files cannot supply
 // DuckDB expressions, arbitrary type names or date format strings.
 const csvTypes=new Map([
@@ -22,6 +41,14 @@ function fields(pairs,validate,label){
 // field in the worker before projection and against the project on save.
 export function inputOptions({csv,ignoredColumns,columns,format,pattern}){
   const options={};
+  if(format==="jsonl" && columns){
+    const names=new Set();
+    for(const [name,type] of columns){
+      if(!validJSONField(name) || type!=="VARCHAR" || names.has(name.toLowerCase()))
+        throw Error("JSON Lines requires distinct field names and text columns.");
+      names.add(name.toLowerCase());
+    }
+  }
   if(csv!==undefined){
     if(format!=="csv" || !csv || typeof csv!=="object" || Array.isArray(csv) ||
        !Object.keys(csv).length || Object.keys(csv).some(k=>k!=="delimiter" && k!=="types"))
@@ -44,7 +71,8 @@ export function inputOptions({csv,ignoredColumns,columns,format,pattern}){
     if(!pattern || !columns) throw Error("Extra fields can be excluded only on a saved folder table.");
     const names=new Set(columns.map(([name])=>name.toLowerCase()));
     options.ignoredColumns=fields(ignoredColumns,(key,type)=>!names.has(key.toLowerCase()) &&
-      (format!=="csv" || type==="VARCHAR"),"excluded folder fields");
+      (format!=="jsonl" || validJSONField(key)) &&
+      (format==="parquet" || type==="VARCHAR"),"excluded folder fields");
   }
   return options;
 }
