@@ -111,10 +111,11 @@ WHERE dv_status = 'accepted'
   await shot("editor-scope");
   await active.click();
   assert.equal(await label(),"Run statement");
-  assert.equal(await results.count(),0);
+  assert.equal(await results.count(),10);
+  assert.ok(await page.locator("#previousRun").isVisible());
   await advance(28);
   await page.getByRole("button",{name:"Run statement",exact:true}).click();
-  await results.first().waitFor();
+  await page.locator("#previousRun").waitFor({state:"hidden"});
   assert.deepEqual(await results.allTextContents(),["36"]);
   assert.match(await metrics.innerText(),/^Statement 2 of 2/);
   await sql.focus();
@@ -151,10 +152,11 @@ WHERE dv_status = 'accepted'
   assert.equal(await value.inputValue(),"15");
   await selectTotal();
   await value.fill("31");
-  assert.equal(await results.count(),0);
+  assert.deepEqual(await results.allTextContents(),["36"]);
+  assert.match(await page.innerText("#previousRun"),/Parameter changed/);
   await advance(42);
   await page.getByRole("button",{name:"Run selection",exact:true}).click();
-  await results.first().waitFor();
+  await page.locator("#previousRun").waitFor({state:"hidden"});
   assert.deepEqual(await results.allTextContents(),["91"]);
   assert.match(await metrics.innerText(),/^Selection/);
 
@@ -340,6 +342,71 @@ ORDER BY ride_id`;
   await sql.press("Control+Enter");
   await results.first().waitFor();
   assert.equal(await results.first().innerText(),"54");
+
+  await captureDateRange({page,open,shot});
+}
+
+async function captureDateRange({page,open,shot}) {
+  await open("home");
+  await page.click("#homeQuery");
+  const sql=page.locator("#sql"),dialog=page.locator("#dialog");
+  const command=name=>dialog.getByRole("button",{name,exact:true}).click();
+  const start=where=>where.getByLabel("Start date for period");
+  const end=where=>where.getByLabel("End date for period");
+  const bar=page.locator("#queryParameters");
+  const before=`SELECT count(*) AS trips
+FROM (VALUES
+  (TIMESTAMP '2024-02-28 08:00:00'),
+  (TIMESTAMP '2024-02-29 23:59:59'),
+  (TIMESTAMP '2024-03-01 00:00:00')
+) AS rides(pickup)
+WHERE pickup::DATE BETWEEN`;
+  await sql.fill(before);
+  await sql.press("Control+End");
+  await page.click("#insertParameter");
+  await dialog.getByLabel("Name",{exact:true}).fill("period");
+  await dialog.locator("select").selectOption("dateRange");
+  await command("Add parameter");
+  assert.equal(await sql.inputValue(),before+" :period.min AND :period.max");
+  await start(bar).fill("2024-02-28");
+  await end(bar).fill("2024-02-29");
+  await page.click("#saveQuery");
+  await dialog.getByLabel("Name",{exact:true}).fill("Trip count");
+  await command("Save");
+  const total=page.locator("#results tbody td").first();
+  await page.click("#run");
+  await total.waitFor();
+  assert.equal(await total.innerText(),"2");
+  await shot("editor-date-range");
+  await start(bar).fill("2024-03-01");
+  await page.click("#run");
+  assert.equal(await end(bar).getAttribute("aria-invalid"),"true");
+  assert.equal(await total.innerText(),"2");
+  await start(bar).fill("2024-02-29");
+  await page.click("#run");
+  await page.locator("#run:not(.stop)").waitFor();
+  assert.equal(await total.innerText(),"1");
+
+  await page.click("#jobsNav");
+  const host=page.locator("#jobsBody");
+  await host.getByRole("button",{name:"+ Create job",exact:true}).click();
+  const form=dialog.locator(".wfForm");
+  await form.getByLabel("Job name").fill("Monthly trips");
+  await form.getByLabel("Type",{exact:true}).selectOption("query");
+  await form.getByLabel("Source",{exact:true}).selectOption({label:"Trip count"});
+  await form.getByLabel("Task name").fill("Check trips");
+  await command("Create job");
+  await page.click("#runNow");
+  assert.equal(await start(dialog).inputValue(),"");
+  assert.equal(await end(dialog).inputValue(),"");
+  await start(dialog).fill("2024-02-01");
+  await end(dialog).fill("2024-02-29");
+  await shot("jobs-date-range",dialog);
+  await command("Run job");
+  await host.locator(".wfMatrix tbody button.succeeded").first().waitFor();
+  await page.click("#runNow");
+  assert.equal(await end(dialog).inputValue(),"");
+  await command("Cancel");
 }
 
 module.exports={captureEditor};

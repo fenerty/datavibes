@@ -47,7 +47,8 @@ function bindings(job,sources,parameters){
     const {value}=entry;
     try {validateValue(type,value);}
     catch(error){throw Error(":"+name+" · "+error.message);}
-    return {name,type,value};
+    // Freeze the reviewed pair by value, in the same order for repair.
+    return {name,type,value:type==="dateRange"?{min:value.min,max:value.max}:value};
   });
 }
 

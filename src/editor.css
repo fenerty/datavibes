@@ -60,7 +60,7 @@
 .param-field label {font-weight:600;display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;padding-bottom:2px;color:var(--ink)}
 .param-controls {display:flex}
 .param-controls input {flex:1;width:100%;padding:5px 8px;border-radius:4px 0 0 4px}
-.param-controls input[aria-invalid=true] {border-color:var(--rust)}
+.param-controls input[aria-invalid=true],.date-range-inputs input[aria-invalid=true] {border-color:var(--rust)}
 .param-controls select {padding:3px 2px 3px 5px;font-size:12px;max-width:44%;border-radius:0 4px 4px 0;margin-left:-1px;background:var(--fog)}
 .param-controls :focus {z-index:1}
 
@@ -78,11 +78,24 @@
   }
   .workbench:not(.building) #editor .codebox :is(#sql,#lines,#paint) {padding-block:7px}
   #queryParameters {align-items:flex-start;padding-bottom:7px}
+  #queryParameters:has(.range-field) .param-field {flex-direction:column;align-items:flex-start}
   #queryParameters .param-field {
     display:flex;align-items:center;gap:3px 8px;flex-wrap:wrap;width:auto;max-width:calc(50% - 7px)
   }
   #queryParameters label {padding:0;max-width:100%}
   #queryParameters .param-controls {width:215px}
+}
+.date-range-inputs {display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0}
+.date-range-inputs input {flex:1 1 137px;min-width:0}
+.date-range-inputs span {color:var(--quiet);font-size:12px}
+.param-field.range-field,#queryParameters .param-field.range-field {width:329px;max-width:100%;flex:0 1 329px}
+.range-field .param-controls,#queryParameters .range-field .param-controls {width:100%;align-items:center;gap:6px;flex-wrap:wrap}
+.range-field .date-range-inputs {flex:1 1 310px}
+.range-field .date-range-inputs input {border-radius:4px}
+.range-field label span {font-weight:400;color:var(--quiet)}
+@media (max-width:410px) {
+  .date-range-inputs {display:grid;grid-template-columns:1fr;width:100%;gap:3px}
+  .date-range-inputs span {justify-self:center}
 }
 #nbParameters {margin:0;border-bottom:1px solid var(--rule);padding:8px var(--gutter-x) 11px;flex:none}
 #queryHistory {grid-column:2/-1;align-self:stretch;border:1px solid var(--rule);border-radius:9px;padding:18px;background:var(--surface);container:history / inline-size}

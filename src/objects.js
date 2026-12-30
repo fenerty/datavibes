@@ -1,3 +1,4 @@
+import {parameterLabel} from "./parameters.js";
 import { readNotebookSource } from "./notebook-source.js";
 import { maxProjectBytes } from "./project.js";
 import {editorText} from "./chart-dashboard.js";
@@ -853,7 +854,7 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
         side.append(node("p","Query schema · "+(schema || "Qualified only")));
       }
       const definitions=lines===saved?item.originalParameters:item.parameters;
-      if (definitions) side.append(node("p",definitions.map(p=>p.name+" · "+p.type).join(", ")));
+      if (definitions) side.append(node("p",definitions.map(p=>p.name+" · "+parameterLabel(p.type)).join(", ")));
       box.append(side);
     }
     modal("Compare · "+item.title,box,node("p",dirty(item)?

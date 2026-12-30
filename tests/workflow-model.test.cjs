@@ -202,4 +202,14 @@ test("job inputs merge by name, reject inconsistent types, and enforce the share
   const many=await workflowSources({project:{},catalog:[],items:[
     item(3,"text","SELECT "+Array.from({length:33},(_,i)=>":item_"+i).join(","))]});
   assert.throws(()=>workflowInputs(job(many.map(pinned)),many),/32/);
+
+  const inferred={id:randomUUID(),type:"Notebook",name:"Imported",
+    source:{cells:[{type:"sql",source:"SELECT :n.min"}]}};
+  const [range,book,scalar,mixed]=await workflowSources({project:{},catalog:[],items:[
+    item(1,"dateRange","SELECT :n.max"),inferred,item(2,"date"),item(3,"dateRange","SELECT :n, :n.min")
+  ]});
+  const inputs=(...list)=>workflowInputs(job(list.map(pinned)),list);
+  assert.deepEqual(inputs(range,book),[{name:"n",type:"dateRange"}]);
+  assert.throws(()=>inputs(range,scalar),/same type/);
+  assert.throws(()=>inputs(mixed),/Date range/);
 });

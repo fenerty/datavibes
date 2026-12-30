@@ -1,6 +1,6 @@
 import { runTrial } from "./eval-trial.js";
 import { createColumnTracer, sqlReferences } from "./column-lineage.js";
-import { markerNames, prepareParameters, validName } from "./parameters.js";
+import { parameterPlaceholders, prepareParameters, validName } from "./parameters.js";
 import { engineError, locate, preflight, qualifyTables, statementAt } from "./interactive-sql.js";
 import { inputOptions } from "./input-options.js";
 import { isRelationName, isSchemaName, schemaNames, sourceKey, sourceLayer } from "./schemas.js";
@@ -141,7 +141,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     const end = offsets.at(-1);
     if (offsets.some(pos => pos !== end && bytes[pos] === 59)) throw Error(statementHint);
     const statement = bytes[end] === 59 ? decode.decode(bytes.subarray(0, end)) : input;
-    const bindings=options.placeholders ? markerNames(statement).map(name=>({name,type:"text",value:"x"})) : parameters;
+    const bindings=options.placeholders ? parameterPlaceholders(statement) : parameters;
     const {sql, slots, values, ranges} = prepareParameters(statement, bindings);
     const source = {input,sql,ranges,...original};
     const root = parseRoot(source);

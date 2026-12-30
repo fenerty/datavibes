@@ -75,13 +75,14 @@ function readParameters(source,target,key="parameters") {
     const {name,type}=record(item);
     requireValue(typeof name==="string" && validName(name) && !seen.has(name));
     seen.add(name);
-    return {name,type:choice(type,["text","number","date"])};
+    return {name,type:choice(type,["text","number","date","dateRange"])};
   });
 }
 
-export function hasParameters(w) {
-  return Boolean(w && (w.drafts.some(d=>d.parameters || d.originalParameters) ||
-    w.notebook?.parameters || w.organizer?.notebooks.some(b=>b.parameters)));
+export function hasParameters(w,type) {
+  const matches=list=>list?.some(p=>type===undefined || p.type===type);
+  return Boolean(w && (w.drafts.some(d=>matches(d.parameters) || matches(d.originalParameters)) ||
+    matches(w.notebook?.parameters) || w.organizer?.notebooks.some(b=>matches(b.parameters))));
 }
 
 function readCellCharts(viz) {

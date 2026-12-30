@@ -37,6 +37,9 @@ test("one rides project from overlapping files through failed quality, repair, f
   }
   async function query(expected) {
     await click("run");
+    // Previous rows remain visible while a changed parameter is running.
+    await page.locator("#run:not(.stop)").waitFor();
+    assert.ok(await page.locator("#previousRun").isHidden());
     const result=page.locator("#results tbody td");
     await result.first().waitFor();
     assert.deepEqual(await result.allTextContents(),[String(expected)]);

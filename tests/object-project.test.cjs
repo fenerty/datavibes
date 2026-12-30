@@ -35,6 +35,34 @@ test("parameter types for working SQL, saved SQL and inactive notebooks require 
   }
   assert.equal(projectDocument(empty,[],blank).spec.version,10);
 });
+
+test("date ranges require version 30 in each definition, without either bound",()=>{
+  const definition={name:"period",type:"dateRange"};
+  const parameters=[{...definition,value:{min:"2026-04-01",max:"2026-04-30"}}];
+  const book={...notebook,cells:[{type:"sql",source:"SELECT :period.max"}],parameters};
+  for(const changes of [
+    {drafts:[{...draft,sql:"SELECT :period.min",parameters}]},
+    {drafts:[{...query,original:"SELECT :period.max",originalParameters:parameters}]},
+    {notebook:book},
+    {notebook,organizer:{...root,notebooks:[{...book,name:"Other"}]}}
+  ]){
+    const {json,spec}=projectDocument(empty,[],{...blank,...changes});
+    assert.equal(spec.version,30);
+    assert.deepEqual(parseRecipe(json),spec);
+    assert.doesNotMatch(json,/2026-04|\bvalue\b/);
+    const {drafts:[d],notebook:b,organizer}=spec.workspace;
+    assert.deepEqual(d.parameters??d.originalParameters??b?.parameters??organizer.notebooks[0].parameters,[definition]);
+    assert.throws(()=>parseRecipe(JSON.stringify({...spec,version:27})),/version 30/);
+    assert.throws(()=>parseRecipe(JSON.stringify({...spec,workspace:blank})),/version 30/);
+    assert.throws(()=>parseRecipe(JSON.stringify({...spec,workspace:undefined})),/Version 30/);
+  }
+  const snippets=[{name:"bounds",description:"",source:":period.min AND :period.max"}];
+  const mixed=projectDocument(empty,[],{...blank,notebook:book,snippets});
+  assert.equal(mixed.spec.version,30);
+  assert.deepEqual(parseRecipe(mixed.json).workspace.snippets,snippets);
+  assert.throws(()=>parseRecipe(JSON.stringify({...mixed.spec,version:29})),/version 30/);
+});
+
 const project={...empty,views:[{layer:"gold",name:"totals",sql:"SELECT 91 AS miles"}]};
 const layout={...blank,selected:board.source,
   drafts:[query,{...query,folder:42}],notebook,

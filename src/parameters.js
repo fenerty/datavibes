@@ -5,6 +5,8 @@ const word = /[A-Za-z0-9_$\u0080-\uffff]/;
 const identifier = /[a-z_][a-z_0-9]*/iy;
 const dollarTag = /\$(?:[a-z_\u0080-\uffff][a-z_0-9\u0080-\uffff]*)?\$/iy;
 
+export const parameterLabel=type=>type==="dateRange"?"Date range":type;
+
 export function validName(name) {
   return typeof name === "string" && /^[a-z_][a-z_0-9]{0,62}$/i.test(name);
 }
@@ -57,6 +59,27 @@ export function* scanSQLRanges(sql, {databricks=false}={}) {
   }
 }
 
+// Preserve existing DuckDB method calls such as :label.upper() and :n.max().
+function callsMethod(sql, dot, ranges, k) {
+  let at = dot + 1;
+  function skipTrivia() {
+    while (at < sql.length) {
+      if (/\s/.test(sql[at])) at++;
+      else if (ranges[k]?.start === at && ranges[k].kind === "comment") at = ranges[k++].end;
+      else break;
+    }
+  }
+  skipTrivia();
+  if (ranges[k]?.start === at && ranges[k].kind === "identifier") at = ranges[k++].end;
+  else {
+    identifier.lastIndex = at;
+    if (!identifier.test(sql)) return false;
+    at = identifier.lastIndex;
+  }
+  skipTrivia();
+  return sql[at] === "(";
+}
+
 export function markers(sql) {
   const result = [];
   const ranges = sqlRanges(sql);
@@ -77,7 +100,17 @@ export function markers(sql) {
     const name = identifier.exec(sql)?.[0];
     if (name && !word.test(sql[i + name.length] || "")) {
       i += name.length;
-      result.push({start, end:i, name});
+      const marker = {start, end:i, name};
+      if (sql[i] === "." && !callsMethod(sql,i,ranges,k)) {
+        if ((sql.startsWith(".min",i) || sql.startsWith(".max",i)) && !word.test(sql[i+4] || "")) {
+          marker.endpoint = sql.slice(i+1,i+4);
+          i += 4;
+          marker.end = i;
+        }
+        if (sql[i] === "." && (!marker.endpoint || !callsMethod(sql,i,ranges,k)))
+          marker.invalidSuffix = true;
+      }
+      result.push(marker);
     }
   }
   return result;
@@ -87,7 +120,40 @@ export function markerNames(sql) {
   return [...new Set(markers(sql).map(m => m.name))];
 }
 
+function rangeHint(name) {
+  return Error("Use :" + name + ".min or :" + name + ".max for a Date range.");
+}
+
+// Check each statement before execution, without requesting or retaining values.
+// A batch may use different endpoints, but must agree on the parameter kind.
+export function parameterKinds(sql, types = new Map()) {
+  const names = new Set();
+  for (const {name,endpoint,invalidSuffix} of markers(sql)) {
+    if (invalidSuffix) throw rangeHint(name);
+    const type = endpoint ? "dateRange" : "text";
+    if (types.has(name) && types.get(name) !== type) throw rangeHint(name);
+    types.set(name,type);
+    names.add(name);
+  }
+  return [...names].map(name=>({name,type:types.get(name)}));
+}
+
+// The worker can validate the shape of each statement before a batch runs.
+export function parameterPlaceholders(sql, types) {
+  return parameterKinds(sql,types).map(({name,type})=>({name,type,
+    value:type==="dateRange" ? {min:"2000-01-01",max:"2000-01-01"} : "x"}));
+}
+
 export function validateValue(type, value) {
+  if (type === "dateRange") {
+    if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).length !== 2 ||
+        !Object.hasOwn(value,"min") || !Object.hasOwn(value,"max") || !value.min || !value.max)
+      throw Error("Enter both a start date and an end date.");
+    validateValue("date",value.min);
+    validateValue("date",value.max);
+    if (value.min > value.max) throw Error("The start date cannot be after the end date.");
+    return "DATE";
+  }
   if (typeof value !== "string" || !value.length) throw Error("Enter a value.");
   if (value.length > 16000 || value.includes("\0")) throw Error("Use up to 16,000 characters without null bytes.");
   if (type === "text") return "VARCHAR";
@@ -97,7 +163,7 @@ export function validateValue(type, value) {
       throw Error("Enter a valid date in YYYY-MM-DD format.");
     return "DATE";
   }
-  if (type !== "number") throw Error("Choose Text, Number or Date.");
+  if (type !== "number") throw Error("Choose Text, Number, Date or Date range.");
   const number = value.trim();
   if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(number)) throw Error("Enter a number.");
   if (/[eE]/.test(number)) {
@@ -129,24 +195,30 @@ export function prepareParameters(input, parameters = []) {
     let cast;
     try { cast = validateValue(type, value); }
     catch (error) { throw Error(":" + name + " · " + error.message); }
-    definitions.set(name, {value, cast});
+    definitions.set(name, {type, value, cast, positions:new Map()});
   }
   const encoder = new TextEncoder();
   let sql = "", offset = 0, previous = 0;
-  for (const {start, end, name} of markers(input)) {
+  for (const {start, end, name, endpoint, invalidSuffix} of markers(input)) {
     const binding = definitions.get(name);
     if (!binding) throw Error("Enter a value for :" + name + ".");
-    binding.position ??= values.push(binding.value);
+    if (invalidSuffix || (binding.type === "dateRange" && !endpoint))
+      throw rangeHint(name);
+    if (endpoint && binding.type !== "dateRange") throw Error("Choose Date range for :" + name + ".");
+    const {positions,value} = binding;
+    if (!positions.has(endpoint)) positions.set(endpoint,values.push(endpoint ? value[endpoint] : value));
+    const position = positions.get(endpoint);
     const prefix = input.slice(previous, start) + "(";
-    const expr = "$" + binding.position + "::" + binding.cast + ")";
+    const expr = "$" + position + "::" + binding.cast + ")";
     sql += prefix + expr;
     // Map diagnostics in the generated casts back to the exact editor marker.
     ranges.push({start,end,from:sql.length-expr.length-1,to:sql.length});
     offset += encoder.encode(prefix).length;
-    slots.set(offset, String(binding.position));
+    slots.set(offset, String(position));
     offset += expr.length;
     previous = end;
   }
-  if (values.length !== definitions.size) throw Error("Supply values only for named parameters in this statement.");
+  if ([...definitions.values()].some(binding => !binding.positions.size))
+    throw Error("Supply values only for named parameters in this statement.");
   return {sql:sql + input.slice(previous), slots, values, ranges};
 }

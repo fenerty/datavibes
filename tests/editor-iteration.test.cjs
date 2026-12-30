@@ -74,7 +74,7 @@ test("edits and failed reruns keep the last grid and chart tied to the executed 
   assert.ok(await page.locator("#download").isVisible());
 });
 
-test("changing a binding or closing the edited query clears previous private results",async t=>{
+test("a changed binding keeps the prior result read-only until rerun and closing releases it",async t=>{
   const {page,editor,pane,previous,dialog,command,run,save}=await workspace(t);
   await editor.fill("SELECT :token AS marker");
   await page.click("#saveQuery");
@@ -85,8 +85,15 @@ test("changing a binding or closing the edited query clears previous private res
   await run();
   assert.equal(await pane.locator("td").innerText(),"PRIVATE_FIRST");
   await value.fill("PRIVATE_NEXT");
-  assert.equal(await pane.locator("td").count(),0);
+  assert.equal(await pane.locator("td").innerText(),"PRIVATE_FIRST");
+  assert.match(await previous.innerText(),/Parameter changed/);
+  assert.ok(await page.locator("#queryPlan").isHidden());
+  assert.ok(await page.locator("#download").isHidden());
+  assert.equal(await pane.locator(".previewExport:visible").count(),0);
+  assert.doesNotMatch(await save(),/PRIVATE_FIRST|PRIVATE_NEXT/);
   await run();
+  assert.ok(await previous.isHidden());
+  assert.doesNotMatch(await pane.textContent(),/PRIVATE_FIRST/);
   await editor.fill("SELECT 1");
   assert.ok(await previous.isVisible());
   assert.equal(await pane.locator("td").innerText(),"PRIVATE_NEXT");

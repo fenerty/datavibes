@@ -130,8 +130,8 @@ test("blank Run actions explain what to do without creating empty history entrie
   assert.equal(await page.locator("#historyList tbody tr").count(),0);
 });
 
-test("two typed filters leave room for the query and its result grid on desktop",async t=>{
-  const {page,editor,dialog,cmd,type,value}=await session(t);
+test("scalar and paired date filters keep a usable editor and validate both endpoints before execution",async t=>{
+  const {page,editor,dialog,cmd,type,value,result}=await session(t);
   await page.setViewportSize({width:1360,height:850});
   const sql=`WITH trips AS (
   SELECT
@@ -200,6 +200,34 @@ ORDER BY ride_id;`;
     await labels.last().click();
     assert.ok(await value(prefix+"b").evaluate(e=>document.activeElement===e));
   }
+
+  const before="SELECT DATE '2024-02-29' BETWEEN";
+  await editor.fill(before);
+  await editor.press("End");
+  await page.click("#insertParameter");
+  await dialog.getByLabel("Name",{exact:true}).fill("period");
+  await dialog.locator("select").selectOption("dateRange");
+  await cmd("Add parameter");
+  assert.equal(await editor.inputValue(),before+" :period.min AND :period.max");
+  const start=page.getByLabel("Start date for period"),end=page.getByLabel("End date for period");
+  assert.equal(await page.innerText("#queryParameters label"),"period · Date range");
+  assert.ok(await start.evaluate(el=>document.activeElement===el));
+  await start.fill("2024-02-29");
+  await page.click("#run");
+  assert.match(await page.innerText("#notice"),/both a start date and an end date/);
+  assert.equal(await end.getAttribute("aria-invalid"),"true");
+  await end.fill("2024-02-29");
+  await page.click("#run");
+  await result(["true"]);
+  await end.fill("2024-02-28");
+  await page.click("#run");
+  assert.match(await page.innerText("#notice"),/cannot be after/);
+  assert.ok(await end.evaluate(el=>document.activeElement===el));
+  await result(["true"]);
+  await start.fill("2024-02-27");
+  assert.equal(await end.getAttribute("aria-invalid"),null);
+  await page.setViewportSize({width:320,height:740});
+  assert.ok(await page.locator("#queryParameters").evaluate(el=>el.scrollWidth<=el.clientWidth));
 });
 
 test("results and history both require confirmation before profiling a bounded rerun",async t=>{
@@ -251,7 +279,10 @@ test("selection runs exactly one statement for two periods, with independent bou
   await result(["1"]);
   assert.ok(await value("until").evaluate(e=>e===document.activeElement));
   await value("until").fill("2026-03-01");
-  assert.equal(await page.locator("#results tbody").count(),0);
+  await result(["1"]);
+  assert.match(await page.innerText("#previousRun"),/Parameter changed/);
+  assert.ok(await page.locator("#queryPlan").isHidden());
+  assert.ok(await page.locator("#download").isHidden());
   await page.click("#run");
   await result(["2"]);
   await editor.evaluate(e=>e.setSelectionRange(0,0));
@@ -464,21 +495,31 @@ test("notebook markers share values across SQL cells, skip text and restore defi
   await page.fill("#notebookName","Ride limits");
   await page.press("#notebookName","Enter");
   const cells=page.locator(".nb-cell textarea");
-  await cells.first().fill("SELECT :cutoff + 1");
+  await cells.first().fill("SELECT :cutoff + 1, :period.max - :period.min");
   await page.click("#addText");
   await cells.nth(1).fill("Ignore :note");
   await page.click("#addSql");
-  await cells.nth(2).fill("SELECT :cutoff - 1");
-  assert.equal(await page.locator("#nbParameters input").count(),1);
+  await cells.nth(2).fill("SELECT :cutoff - 1, :period.min");
+  assert.equal(await page.locator("#nbParameters input").count(),3);
+  const from=page.getByLabel("Start date for period"),to=page.getByLabel("End date for period");
+  await from.fill("2024-02-28");
+  await to.fill("2024-03-01");
   await type("cutoff").selectOption("number");
   await value("cutoff").fill("70010");
   await page.click("#runAll");
-  await page.locator(".nb-result td").nth(1).waitFor();
-  assert.deepEqual(await page.locator(".nb-result td").allTextContents(),["70011","70009"]);
+  await page.locator(".nb-result td").nth(3).waitFor();
+  assert.deepEqual(await page.locator(".nb-result td").allTextContents(),["70011","2","70009","2024-02-28"]);
+  await cells.nth(2).fill("SELECT :cutoff - 1, :period.min, :period.max");
+  assert.equal(await page.locator(".nb-cell.stale").count(),1);
+  await cells.nth(2).fill("SELECT :cutoff.min, :period.min");
+  assert.equal(await page.locator(".nb-cell.stale").count(),2);
+  await cells.nth(2).fill("SELECT :cutoff - 1, :period.min");
+  assert.equal(await type("cutoff").inputValue(),"number");
+  assert.equal(await value("cutoff").inputValue(),"");
   await value("cutoff").fill("70123");
   assert.equal(await page.locator(".nb-cell.stale").count(),2);
   const data=await save();
-  assert.doesNotMatch(data.toString(),/70010|70011|70009|70123/);
+  assert.doesNotMatch(data.toString(),/70010|70011|70009|70123|2024-02-28|2024-03-0[12]/);
   await page.click("#historyNav");
   await page.fill("#historyFind","Ride limits");
   assert.equal(await page.locator(".history-link").count(),2);
@@ -486,6 +527,8 @@ test("notebook markers share values across SQL cells, skip text and restore defi
   await cmd("Clear history");
   assert.equal(await page.locator(".history-link").count(),0);
   await reopen(data);
+  assert.equal(await from.inputValue(),"");
+  assert.equal(await to.inputValue(),"");
   assert.equal(await type("cutoff").inputValue(),"number");
   assert.equal(await value("cutoff").inputValue(),"");
   assert.equal(await page.locator(".nb-result td").count(),0);
@@ -495,7 +538,7 @@ test("notebook markers share values across SQL cells, skip text and restore defi
   await page.getByRole("button",{name:"Delete cell"}).click();
   assert.equal(await type("cutoff").count(),0);
   await page.getByRole("button",{name:"Undo"}).click();
-  assert.equal(await cells.nth(2).inputValue(),"SELECT :cutoff - 1");
+  assert.equal(await cells.nth(2).inputValue(),"SELECT :cutoff - 1, :period.min");
   assert.equal(await type("cutoff").inputValue(),"number");
   assert.equal(await value("cutoff").inputValue(),"");
 });

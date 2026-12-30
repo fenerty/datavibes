@@ -77,12 +77,15 @@ export function insertSnippet(input,start,end,source) {
     const slot=slots[order[step]];
     input.setSelectionRange(slot.start,slot.end);
     remember(true);
+    // Adding parameter controls can push the entire textarea below the fold.
+    input.scrollIntoView({block:"nearest",inline:"nearest"});
     // setSelectionRange alone can leave a distant stop outside the viewport.
     if (input.scrollWidth>input.clientWidth || input.scrollHeight>input.clientHeight) {
       const {left,top,height}=textPoint(input,slot.start);
       if (top<input.scrollTop || top+height>input.scrollTop+input.clientHeight)
         input.scrollTop=top+(height-input.clientHeight)/2;
-      if (left<input.scrollLeft || left>input.scrollLeft+input.clientWidth-24)
+      const right=slot.start===slot.end?left:textPoint(input,slot.end).left;
+      if (left<input.scrollLeft || right>input.scrollLeft+input.clientWidth-12)
         input.scrollLeft=left-input.clientWidth/2;
       input.onscroll?.();
     }
