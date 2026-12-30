@@ -29,8 +29,10 @@ function asLabel(column, type) {
   return value + "::VARCHAR";
 }
 
-function where(columns, filters) {
+function where(columns, filters, fixedFilter) {
   if (!Array.isArray(filters)) throw Error("Check the dashboard filters.");
+  // A viewer selection can narrow a saved widget, never replace its scope.
+  if (fixedFilter !== undefined) filters = [fixedFilter, ...filters];
   if (!filters.length) return "";
   const tests = filters.map(filter => {
     const column = field(columns, filter?.column);
@@ -79,7 +81,7 @@ export function dashboardSQL(table, widget, filters = []) {
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw Error("Show between 1 and 100 items.");
   const dimension = group === null ? null : field(columns, group);
   const metric = measure === null ? null : field(columns, measure);
-  const filtered = where(columns, filters);
+  const filtered = where(columns, filters, widget.fixedFilter);
   const source = "\nFROM " + from + " AS g" + filtered;
   if (kind === "scatter") {
     if (group === measure || !numeric(columns.get(group)) || !numeric(columns.get(measure)))

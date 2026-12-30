@@ -90,6 +90,7 @@ test("projects, source versions and Git keep manual mode and exclude pending cho
   const first = edited.boards.items[0];
   first.applyMode = "manual";
   first.filters[0].initial = "East";
+  first.widgets[0].fixedFilter = {column:region,value:[null,"West"]};
   const saved = structuredClone(first);
   first.pending = [{source,column:region,value:"EXCLUDED"}];
   first.filters[0].value = "EXCLUDED";
@@ -102,6 +103,37 @@ test("projects, source versions and Git keep manual mode and exclude pending cho
   assert.deepEqual(archive[0].source, saved);
   const text = gitFiles([item]).get("datavibes/dashboards/"+id+".json");
   assert.deepEqual(JSON.parse(text), {format:1,folder:"",...saved});
+});
+
+test("fixed filters on inactive widgets require v31 and bind to the widget's own field",()=>{
+  const edited=structuredClone(workspace);
+  const [bar,count,table]=edited.boards.items[0].widgets;
+  bar.fixedFilter={column:region,value:null};
+  count.fixedFilter={column:"since",value:{from:"2024-02-29",to:"2024-03-01"}};
+  table.fixedFilter={column:region,value:[null,"","NULL","O'Brien"]};
+  const doc=recipe(project,catalog,edited);
+  assert.equal(doc.version,31);
+  assert.deepEqual(readProject(doc).workspace,edited);
+  assert.throws(()=>readProject({...doc,version:26}),/version 31/);
+  assert.throws(()=>readProject({...doc,workspace}),/version 31/);
+  assert.throws(()=>readProject({...doc,workspace:undefined}),/Version 31/);
+  const changed=structuredClone(catalog);
+  changed[1].columns.push(["since","DATE"]);
+  assert.throws(()=>validateBoards(edited.boards,changed),/since.*gold.customers/);
+  changed[2].columns.push(["since","VARCHAR"]);
+  assert.throws(()=>validateBoards(edited.boards,changed),/date or timestamp/);
+  changed[2].columns.at(-1)[1]="TIMESTAMP";
+  validateBoards(edited.boards,changed);
+  table.fixedFilter.value.pop();
+  assert.deepEqual(doc.workspace.boards.items[0].widgets[2].fixedFilter.value,[null,"","NULL","O'Brien"]);
+  for(const fixedFilter of [null,{}, {column:"",value:""}, {column:region},
+    {column:region,value:[]}, {column:region,value:[null,null]}, {column:region,value:"x".repeat(4097)},
+    {column:region,value:{from:"2024-03-01",to:"2024-02-29"}}, {column:region,value:null,source}]){
+    bar.fixedFilter=fixedFilter;
+    assert.throws(()=>readBoards(edited.boards));
+  }
+  Object.assign(bar,{kind:"text",text:"Note",op:"count",group:null,measure:null,fixedFilter:table.fixedFilter});
+  assert.throws(()=>readBoards(edited.boards),/dashboard/);
 });
 
 test("validate positions, limits and allowlisted settings with empty or full boards", () => {

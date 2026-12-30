@@ -98,5 +98,32 @@ async function captureDatasets({page,open,shot}){
   await ready();
   assert.deepEqual(await totals(),["726","44","3737"]);
   await mode("");
+  await click(board,"Edit");
+  await click(board,"Edit All trips");
+  await panel.getByLabel("Widget title").fill("Reference trips");
+  await click(panel,"+ Filter field");
+  await dialog.getByLabel("Filter field").selectOption("borough");
+  await dialog.getByLabel("Manhattan",{exact:true}).check();
+  await command("Apply");
+  await ready();
+  await panel.getByRole("button",{name:"Edit widget filter"}).waitFor();
+  assert.deepEqual(await totals(),["726","44","1741"]);
+  await page.evaluate(()=>window.scrollTo(0,0));
+  await shot("widget-filter");
+  await click(board,"Done");
+  await ready();
+  await click(board,"Filters for Reference trips");
+  assert.match(await dialog.innerText(),/Manhattan/);
+  await command("Done");
+  // Return to the same three totals used in the export exercise.
+  await click(board,"Edit");
+  await click(board,"Edit Reference trips");
+  await click(panel,"Edit widget filter");
+  await command("Remove filter");
+  await ready();
+  await panel.getByLabel("Widget title").fill("All trips");
+  await click(board,"Done");
+  await ready();
+  assert.deepEqual(await totals(),["726","44","3737"]);
 }
 module.exports={captureDatasets};

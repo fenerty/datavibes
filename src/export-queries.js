@@ -51,12 +51,21 @@ function applies(f,widget,index) {
   return f.source===widget.source && (!f.targets || f.targets.includes(index));
 }
 
+// For private review and consistency checks only. The widget owns its
+// predicate, so dashboardSQL applies it even with no interactive filters.
+export function fixedFilters(board,widgets) {
+  return widgets.flatMap(({index})=>{
+    const {source,fixedFilter}=board.widgets[index];
+    return fixedFilter ? [{source,column:fixedFilter.column,value:fixedFilter.value,targets:[index]}] : [];
+  });
+}
+
 // A fixed driver can still display values outside the current selection.
 // Intersecting two different exact values on one field would falsely show
 // zero for every affected metric. Never silently replace the saved value.
 export function conflicts(board,driver,targets,widgets,filters,value) {
   const {source,group}=board.widgets[driver];
-  return filters.some(f=>f.source===source && f.column===group && !contains(f.value,value) &&
+  return filters.concat(fixedFilters(board,widgets)).some(f=>f.source===source && f.column===group && !contains(f.value,value) &&
     widgets.some(({index})=>index!==driver && (!targets || targets.includes(index)) &&
       applies(f,board.widgets[index],index)));
 }
@@ -99,10 +108,11 @@ export async function buildSnapshot(context,settings,answers,run) {
   const {board,table}=context;
   const {title,widgets,groups,filters,driverTargets}=settings;
   const base=widgets.map(({index,title})=>projected(context,index,answers[index],title,filters));
+  const restrictions=filters.concat(fixedFilters(board,widgets));
   // Only disclose display hints about scope, never the targets, field names,
   // private page names or query predicates.
-  if (filters.some(f=>f.targets)) widgets.forEach(({index},i)=>{
-    base[i].filtered=filters.some(f=>applies(f,board.widgets[index],index));
+  if (restrictions.some(f=>f.targets)) widgets.forEach(({index},i)=>{
+    base[i].filtered=restrictions.some(f=>applies(f,board.widgets[index],index));
   });
   if (driverTargets) widgets.forEach(({index},i)=>{
     base[i].linked=driverTargets.includes(index);
@@ -114,7 +124,7 @@ export async function buildSnapshot(context,settings,answers,run) {
     throw Error("A linked group is missing, ambiguous, or outside the chart limit. Edit settings to review the groups.");
   // Calendar bounds need not coincide with records. Exact labels, including
   // every private multi-selection, must still resolve unambiguously.
-  const checks=filters.flatMap(f=>valueMode(f.value)==="range"?[]:
+  const checks=restrictions.flatMap(f=>valueMode(f.value)==="range"?[]:
     [f.value].flat().map(value=>groupCheck(table,{...f,value})));
   const plans=[];
   if (driver!==null) {
@@ -128,7 +138,7 @@ export async function buildSnapshot(context,settings,answers,run) {
       (f.targets.includes(settings.driver) && recipients.every(t=>f.targets.includes(t.index)))));
     for (const value of groups) {
       if (conflicts(board,settings.driver,driverTargets,widgets,filters,value))
-        throw Error("This linked group conflicts with an active filter. Reset the dashboard filters and start a new export.");
+        throw Error("This linked group conflicts with a filter. Check the dashboard and widget filters or choose another group.");
       const restriction={source,column:group,value};
       checks.push(groupCheck(table,restriction,shared));
       const restricted=filters.concat(restriction);
@@ -148,5 +158,5 @@ export async function buildSnapshot(context,settings,answers,run) {
         {...base[i],...projectWidget(board.widgets[widgets[i].index],results.get(sql),base[i].title)}));
     }
   }
-  return makeSnapshot({title,created:new Date().toISOString(),filtered:filters.length>0,driver,choices,views});
+  return makeSnapshot({title,created:new Date().toISOString(),filtered:restrictions.length>0,driver,choices,views});
 }

@@ -37,7 +37,10 @@ test("manifest rejects dataset SQL, unknown mapped fields and incompatible widge
   assert.equal(boards.items[0].widgets[0].source,"catalog:dataset.trips");
   const [line,pivot,,scatter,text]=board.widgets;
   for(const widget of [{...line,text:"hidden"},{...line,split:"borough"},{...pivot,split:undefined},
-    {...scatter,op:"sum"},{...text,group:"borough"},{...text,source:"dataset.x"}])
+    {...scatter,op:"sum"},{...text,group:"borough"},{...text,source:"dataset.x"},
+    {...text,fixedFilter:{column:"borough",value:"Queens"}},
+    {...line,fixedFilter:{column:"borough",value:"Queens",sql:"SELECT 1"}},
+    {...line,fixedFilter:{column:"pickup_date",value:{...dates.initial,extra:1}}}])
     assert.throws(()=>parse({...board,widgets:[widget],filters:[]}));
 });
 
@@ -59,6 +62,12 @@ test("manual filtering accepts exact single defaults and rejects runtime choices
     const expected=initial===null?"IS NULL":"= '"+initial.replaceAll("'","''")+"'";
     assert.ok(statements.at(-1).includes(expected),statements.at(-1));
   }
+  const fixedFilter={column:"borough",value:[null,"Queens"]};
+  const fixed=parse({widgets:[{...widget,fixedFilter}],filters:[{column:"borough",initial:"Queens"}]});
+  assert.deepEqual(fixed.boards.items[0].widgets[0].fixedFilter,fixedFilter);
+  const sql=[];
+  await validate(fixed,{catalog,request:async message=>sql.push(message.sql)});
+  assert.match(sql.at(-1),/IN \('Queens'\) OR .* IS NULL\)\s+AND .* = 'Queens'/);
 });
 
 test("CLI builds an editable v20 workspace with a manual dashboard and scoped default",{timeout:90000},async t=>{

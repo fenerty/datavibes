@@ -1070,8 +1070,22 @@ FROM gold.accepted</code></pre>
               <a href="images/report-pending.png" target="_blank" rel="noopener"><img src="images/report-pending.png" width="1360" height="960" loading="lazy" alt="Two pending filter changes and the previous 726 trips still displayed beside the fixed total of 3,737."></a>
               <figcaption>Choose 2 pending to compare the old and new values. Cancel discards both changes. Apply updates the dashboard once. Expect 335 trips and 16 mm for Brooklyn, with All trips still at 3,737.</figcaption>
             </figure>
-            <p><strong>Clear all</strong> removes restrictions. <strong>Reset to defaults</strong> restores the saved selection. Choose the latter and then <strong>Apply</strong> to return to 726. If a saved value disappears after refresh, it stays selected until you explicitly replace or clear it. For a single-value control, choose <strong>Edit → Edit filter → Default value</strong> to set its starting value.</p>
+            <p><strong>Clear all</strong> removes interactive restrictions. <strong>Reset to defaults</strong> restores the saved selection. Choose the latter and then <strong>Apply</strong> to return to 726. If a saved value disappears after refresh, it stays selected until you explicitly replace or clear it. For a single-value control, choose <strong>Edit → Edit filter → Default value</strong> to set its starting value.</p>
             <p>Try <strong>Export HTML</strong> with <strong>Trips by borough</strong> as the interactive filter. Check both boroughs. In the review, only Selected trips changes with each borough. All trips is fixed, and rainfall comes from a different dataset. Review each value before sharing.</p>
+          </div>
+          <div class="step" id="widget-filters">
+            <h3>Compare against one borough</h3>
+            <p>Continue with <a href="#dashboard-data">Borough trips</a> at the saved defaults. In <strong>Dashboard settings</strong> set <strong>Apply filters</strong> to <strong>Immediately</strong> and choose <strong>Apply</strong>. The two shared controls already exclude All trips. Give that counter its own filter to make Manhattan the benchmark.</p>
+            <ol>
+              <li>Choose <strong>Edit</strong>, then <strong>Edit</strong> on All trips. Change <strong>Widget title</strong> to <strong>Reference trips</strong>.</li>
+              <li>Under Dataset, choose <strong>+ Filter field</strong>. Set <strong>Filter field</strong> to <strong>borough</strong>, check <strong>Manhattan</strong> and choose <strong>Apply</strong>.</li>
+            </ol>
+            <figure>
+              <a href="images/widget-filter.png" target="_blank" rel="noopener"><img src="images/widget-filter.png" width="1360" height="960" loading="lazy" alt="Reference trips shows 1,741 with Borough set to Manhattan in the visualization panel. Selected trips still shows 726."></a>
+              <figcaption>Choose Done. Select Widget on the counter to inspect its filter. Changing the shared dates leaves this full week at 1,741 because the date control excludes the counter.</figcaption>
+            </figure>
+            <p>When a shared filter includes this widget, a row must satisfy both filters. Reset keeps the widget filter. Its field and values are private project settings. The HTML report marks filtered results and includes the public titles and values you approve. Check what those reveal.</p>
+            <p>To restore the original comparison, reset the shared controls. Edit Reference trips, select <strong>Borough · Manhattan</strong> and choose <strong>Remove filter</strong>. Rename it All trips and choose <strong>Done</strong>. Expect 3,737 again.</p>
           </div>
           <div class="step" id="pending-edits">
             <h3>Check for edits that stay in this tab</h3>

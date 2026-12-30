@@ -6,6 +6,7 @@ import {dateField,readChoice} from "./dashboard-choices.js";
 import { $, action, button, dismiss, field, modal, node, select, textbox } from "./ui.js";
 import { caption, colors, dateType, formats, kinds, kindsFor, labelOf, operations, suggested, widget } from "./dashboard-presets.js";
 import { category } from "./dashboard-chart.js";
+import {shortChoice,choiceText} from "./dashboard-controls.js";
 import { numeric } from "./dashboard-sql.js";
 import { exportChangeNote, remapExport } from "./export-bindings.js";
 import { keyOf } from "./project.js";
@@ -249,7 +250,7 @@ export function editFilter(catalog,board,apply,current,suggestions=[]) {
 
 // Property changes update a valid design in one operation. Never retain
 // obsolete column references when switching kind or dataset.
-export function inspector(board,index,catalog,{card,update,layout,remove,inspect}) {
+export function inspector(board,index,catalog,{card,update,layout,remove,inspect,filterWidget}) {
   const box=$("dashInspector"),item=board.widgets[index];
   const titleBar=node("div",null,"dashRow propertyTitle");
   const heading=node("h3","Visualization");
@@ -278,7 +279,9 @@ export function inspector(board,index,catalog,{card,update,layout,remove,inspect
       if (key==="width") return layout({type:"width",index,to:control.value},control);
       const changes=apply?apply(control.value):{[key]:control.value};
       const loss=!["width","color","limit","sort"].includes(key) && exportChangeNote(board,index);
-      const warning=note && key==="kind" && item.text?"Changing the type removes this note.":loss;
+      const dropFilter=item.fixedFilter && (key==="source" || key==="kind" && control.value==="text");
+      const warning=[note && key==="kind" && item.text?"Changing the type removes this note.":"",
+        dropFilter?"Changing the source or switching to text removes this widget’s filter.":"",loss].filter(Boolean).join(" ");
       const change=()=>{
         const next={...item};
         if (key==="kind" || key==="source") {
@@ -287,6 +290,7 @@ export function inspector(board,index,catalog,{card,update,layout,remove,inspect
           delete next.format;
           delete next.secondMeasure;
         }
+        if (dropFilter) delete next.fixedFilter;
         Object.assign(next,changes);
         if (!next.format) delete next.format;
         if (!next.secondMeasure) delete next.secondMeasure;
@@ -327,6 +331,16 @@ export function inspector(board,index,catalog,{card,update,layout,remove,inspect
     });
     choose("Dataset",compatible,item.source,"source",key=>
       widget(catalog.find(t=>keyOf(t)===key),item.kind,{color:item.color,width:item.width,title:item.title}));
+    const fixed=item.fixedFilter;
+    const edit=button(fixed?labelOf(fixed.column)+" · "+shortChoice(fixed.value):"+ Filter field",filterWidget,"widgetField");
+    edit.dataset.setting="fixedFilter";
+    edit.setAttribute("aria-haspopup","dialog");
+    if(fixed){
+      edit.setAttribute("aria-label","Edit widget filter");
+      edit.title=labelOf(fixed.column)+" · "+choiceText(fixed.value);
+      edit.setAttribute("aria-description",edit.title);
+    }
+    box.append(edit);
   }
   choose("Visualization",kindsFor(table),item.kind,"kind",kind=>{
     const next=widget(table,kind,{color:item.color,title:item.title});

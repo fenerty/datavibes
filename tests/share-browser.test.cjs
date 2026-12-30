@@ -30,13 +30,13 @@ const base = {source, kind:"counter", title:"PRIVATE_COUNTER", measure:"private_
   op:"sum", sort:"value", limit:10, width:"third", color:"teal"};
 const design = {source, name:"PRIVATE_BOARD", filters:[{source,column:"private_scope"}], widgets:[
   {...base, kind:"table", title:"PRIVATE_DETAILS", op:"count", measure:null},
-  base,
+  {...base, fixedFilter:{column:"private_note", value:["PRIVATE_RAW_A","PRIVATE_RAW_B","PRIVATE_RAW_C","PRIVATE_RAW_D"]}},
   {...base, kind:"line", title:"PRIVATE_OMIT", group:"private_note"},
   {...base, kind:"bar", title:chartTitle, group:"private_region", limit:2, width:"full", color:"blue"}
 ]};
 const project = {
-  version:4, name:"PRIVATE_PROJECT", sample:false,
-  inputs:[{name:"private_upload", format:"csv", columns:headers.map(name => [name,"VARCHAR"])}],
+  version:31, name:"PRIVATE_PROJECT", sample:false, schemas:["bronze","silver","gold"],
+  inputs:[{layer:"bronze", name:"private_upload", format:"csv", columns:headers.map(name => [name,"VARCHAR"])}],
   views:[{name:"private_sales", layer:"gold", sql:
     "SELECT private_scope, private_region, private_amount::DECIMAL(16,4) AS private_amount, private_note " +
     "FROM bronze.private_upload /* PRIVATE_SQL */"}],
@@ -75,7 +75,11 @@ async function exportSnapshot(browser, file, unexpected) {
   await dialog.getByText(/bronze\.private_upload.*CSV/).first().waitFor();
   await picker.setInputFiles({name:"PRIVATE_RECORDS.csv", mimeType:"text/csv", buffer:Buffer.from(csv)});
   await command("Open and run");
+  // The counter already excludes the last row before any shared filter.
+  await page.locator("#dashboard .dashNumber").filter({hasText:/^20\.08$/}).waitFor();
+  assert.equal(await page.locator("#dashboard tbody tr").count(), 5);
   await page.locator("#dashFilters select").selectOption({label:"PRIVATE_SELECTED"});
+  await page.locator("#dashboard:not([aria-busy])").waitFor();
   await page.locator("#dashboard .dashNumber").filter({hasText:/^20\.08$/}).waitFor();
   assert.equal(await page.locator("#dashboard tbody tr").count(), 4);
   assert.ok((await page.locator("#dashboard tbody").innerText()).includes("PRIVATE_RAW_A"));
@@ -93,6 +97,7 @@ async function exportSnapshot(browser, file, unexpected) {
   await dialog.getByRole("button", {name:"Download HTML", exact:true}).waitFor();
   assert.equal(await dialog.locator("details[open]").count(), 1);
   const review = await dialog.innerText();
+  assert.match(review,/Widget filter · Published total · private_note = PRIVATE_RAW_A/);
   for (const text of [title, "Published total", chartTitle, label, "South", "20.0800", "13.4000", "5.6789"])
     assert.ok(review.includes(text), "Missing from review: " + text);
   assert.equal(await dialog.locator("#broken-label, #broken-title").count(), 0);
@@ -128,9 +133,9 @@ function inspectFile(file) {
     title, created:payload.created, filtered:true, driver:null, choices:[],
     views:[[
       {title:"Published total", kind:"counter", width:"third", color:"teal", order:"value",
-        clipped:false, rows:[["20.0800"]]},
+        clipped:false, filtered:true, rows:[["20.0800"]]},
       {title:chartTitle, kind:"bar", width:"full", color:"blue", order:"value",
-        clipped:true, rows:[[label,"13.4000"],["South","5.6789"]]}
+        clipped:true, filtered:true, rows:[[label,"13.4000"],["South","5.6789"]]}
     ]]
   });
   return payload;
@@ -161,6 +166,8 @@ test("an offline dashboard download discloses only reviewed summaries and inert 
   viewer.on("console", m => { if (m.type() === "error") unexpected.push(m.text()); });
   await viewer.goto(url);
   assert.deepEqual(JSON.parse(await viewer.locator("#snapshot").textContent()), payload);
+  assert.match(await viewer.locator("#date").innerText(),/Filtered at export/);
+  assert.match(await viewer.locator(".dashFoot").first().innerText(),/Filtered at export/);
   assert.equal(await viewer.locator(".dashNumber").innerText(), "20.08");
   const marks = viewer.locator(".plotPoint");
   await marks.first().waitFor();

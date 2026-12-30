@@ -32,8 +32,15 @@ function dashboardSource(key,schemas) {
 function board({name, source, filters = [], widgets, pages, page, applyMode}, schemas) {
   const design = list(widgets, 16, "widgets", 1).map(w => {
     shape(w, ["title","source","kind","measure","group","op","sort","limit","width","color","page",
-      "secondMeasure","format","split","text"], "widget");
+      "secondMeasure","format","split","text","fixedFilter"], "widget");
     const {kind} = w;
+    if (w.fixedFilter !== undefined) {
+      if (kind === "text") throw Error("A text widget cannot use a fixed filter.");
+      shape(w.fixedFilter, ["column","value"], "fixed filter");
+      const {value} = w.fixedFilter;
+      if (value && typeof value === "object" && !Array.isArray(value))
+        shape(value, ["from","to"], "date range");
+    }
     if (!["table","scatter","text"].includes(kind) && !w.op) throw Error("Specify an op for " + w.title + ".");
     if (kind !== "pivot" && w.split !== undefined) throw Error("Only a pivot table uses split.");
     if (kind !== "text" && w.text !== undefined) throw Error("Only text widgets use text.");

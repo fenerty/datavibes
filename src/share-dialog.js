@@ -76,7 +76,7 @@ function edit(context,answers,values,saved) {
   const scopeBox=node("div");
   const pages=new Map();
   const split=board.pages?.length>1;
-  const scoped=values.some(f=>f.targets);
+  const scoped=values.some(f=>f.targets) || board.widgets.some(w=>w.fixedFilter && shareable(w));
   if (saved) form.append(scopeBox);
   else form.append(node("p","Share an offline copy of the current results. The file excludes detail tables, SQL, and your lakehouse."));
   form.append(field("Dashboard title",title),node("h3","Included visualizations"),
@@ -190,7 +190,7 @@ function edit(context,answers,values,saved) {
     }
   }
 
-  const conflictNote=note("Some groups conflict with the current filter. Reset dashboard filters and start a new export to include them.");
+  const conflictNote=note("Some groups conflict with a filter. Check the dashboard and widget filters or choose another group.");
   function limitGroups() {
     const item=entries[driver.value];
     const full=checks.filter(box=>box.checked).length>=6;

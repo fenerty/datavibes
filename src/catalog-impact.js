@@ -71,9 +71,10 @@ export function qualityScope({catalog,project,quality,lastFullSQL,qualityRun}, w
 function widgetFields(widget, source) {
   // Match dashboardSQL's projection limit and table sort key. Counting rows
   // consumes no measure, even if the editor retained a previous selection.
-  if (widget.kind === "table")
-    return [widget.group, ...source.columns.slice(0,150).map(([field]) => field)];
   const fields = widget.kind === "counter" ? [] : [widget.group];
+  if (widget.fixedFilter) fields.push(widget.fixedFilter.column);
+  if (widget.kind === "table")
+    return fields.concat(source.columns.slice(0,150).map(([field]) => field));
   if (widget.op !== "count") fields.push(widget.measure);
   if(widget.kind==="scatter") fields.push(widget.measure);
   if(widget.split) fields.push(widget.split);

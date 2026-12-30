@@ -16,7 +16,7 @@ import {pageStrip} from "./dashboard-pages.js";
 import {qualityScope} from "./catalog-impact.js";
 import {renderExtra} from "./dashboard-extra.js";
 import {bindDatasets,bindings,dashboardTables,inputsOf} from "./dashboard-data.js";
-import {activeChip,advancedPicker,applyBar,choiceText,scopeText} from "./dashboard-controls.js";
+import {activeChip,advancedPicker,applyBar,choiceText,scopeText,widgetFilter} from "./dashboard-controls.js";
 import {contains,filterChanges,readChoice} from "./dashboard-choices.js";
 import {editDatasets,hasDatasetDraft} from "./dashboard-datasets.js";
 import {validateBoards} from "./dashboard-model.js";
@@ -280,6 +280,15 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
     dataPane.querySelector("textarea")?.focus();
   }
 
+  function checkBoard(current,next){
+    validateBoards({active:0,items:[next]},state.catalog);
+    const workspace=snapshot(),items=state.boards.items.map(b=>b===current?next:b);
+    const {jobs}=state.project;
+    const candidate=recipe({...state.project,jobs:jobs && {...jobs,runs:[]}},state.catalog,
+      {...workspace,boards:{...state.boards,items}});
+    if(new Blob([JSON.stringify(candidate,null,2)]).size>maxProjectBytes)
+      throw Error("The project would exceed 2 MB. Shorten the dataset SQL, filters or other drafts.");
+  }
   function openData(){
     const current=board();
     if(!dataPane.hidden) return;
@@ -290,13 +299,7 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
       const next={...current,datasets};
       if(resetExport) delete next.exportSettings;
       if(!datasets.length) delete next.datasets;
-      validateBoards({active:0,items:[next]},state.catalog);
-      const workspace=snapshot(),items=state.boards.items.map(b=>b===current?next:b);
-      const {jobs}=state.project;
-      const candidate=recipe({...state.project,jobs:jobs && {...jobs,runs:[]}},state.catalog,
-        {...workspace,boards:{...state.boards,items}});
-      if(new Blob([JSON.stringify(candidate,null,2)]).size>maxProjectBytes)
-        throw Error("The project would exceed 2 MB. Shorten the dataset SQL or other drafts.");
+      checkBoard(current,next);
       if(resetExport) delete current.exportSettings;
       if(datasets.length) current.datasets=datasets;else delete current.datasets;
       closeData();changed(true);refresh();
@@ -545,7 +548,7 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
     content.append(info(source),node("pre",sql,"readout"));
     if (result.rows) content.append(info("Query result · "+(result.more?"First 200 rows":rowCount(result.rows.length))),
       grid(result.fields,result.rows,result.types));
-    if (usedFilters(index).length)
+    if (w.fixedFilter || usedFilters(index).length)
       content.append(info("Edit SQL copies the selected filter values into a draft. Saved projects include drafts."));
     modal(w.title,content);
     if (sql) action("Edit SQL",()=>{
@@ -564,9 +567,10 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
     heading.append(title);
     const applied=w.kind==="text"?[]:usedFilters(index);
     const ignored=w.kind==="text"?[]:selections().filter(f=>f.source===w.source && f.targets && !f.targets.includes(index));
-    if (applied.length || ignored.length) {
+    if (w.fixedFilter || applied.length || ignored.length) {
       const details=[...applied.map(f=>labelOf(f.column)+" = "+choiceText(f.value)),
         ...ignored.map(f=>"Ignores "+labelOf(f.column))];
+      if(w.fixedFilter) details.unshift("Widget filter · "+labelOf(w.fixedFilter.column)+" = "+choiceText(w.fixedFilter.value));
       const badge=iconButton("Filters for "+w.title,()=>{
         const lines=details.map(text=>node("p",text,"dashFilterLine"));
         modal("Filters for "+w.title,...lines);
@@ -574,7 +578,8 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
       },"M2.5 4h15L12 10v5l-4 2v-7z","dashIndicator");
       badge.title=details.join(" · ");
       badge.setAttribute("aria-description",badge.title);
-      if (applied.length) badge.append(String(applied.length));
+      if(w.fixedFilter) badge.append("Widget"+(applied.length?" + "+applied.length:""));
+      else if (applied.length) badge.append(String(applied.length));
       else {
         badge.classList.add("dashFixed");
         badge.append("Fixed");
@@ -760,6 +765,30 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
     const {widgets}=current;
     inspector(current,selected,catalog(),{
       card,layout,
+      filterWidget:()=>{
+        const index=selected,item=widgets[index],source=table(item.source);
+        widgetFilter(item,source,async column=>{
+          const sql=optionsSQL(source,column,true);
+          return (await queryBatch([sql])).get(sql);
+        },exportChangeNote(current,index),fixed=>{
+          const prior=item.fixedFilter;
+          if(fixed && prior && fixed.column===prior.column &&
+              !filterChanges([prior],[fixed]).length) return dismiss();
+          const replacement={...item};
+          if(fixed) replacement.fixedFilter=fixed;
+          else delete replacement.fixedFilter;
+          const nextWidgets=widgets.slice();
+          nextWidgets[index]=replacement;
+          const exportSettings=remapExport(current,nextWidgets);
+          checkBoard(current,{...current,widgets:nextWidgets,exportSettings});
+          current.exportSettings=exportSettings;
+          widgets[index]=replacement;
+          dismiss();
+          clearHistory();
+          changed(true);
+          refresh({setting:"fixedFilter"});
+        });
+      },
       update:setting=>{
         clearHistory();
         if (setting==="title") {

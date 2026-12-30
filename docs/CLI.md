@@ -266,7 +266,9 @@ In a version 1 manifest, the following dashboard opens on Overview with the tota
 }
 ```
 
-Omit `applyMode` for immediate filtering. Set it to `"manual"` on a dashboard to stage changes together in the browser. Use **Reset to defaults** to restore the authored choices or **Clear all** to remove restrictions. **Apply** updates the widgets and **Cancel** discards pending changes. The CLI checks the defaults when it validates or builds a project. Only the design and its explicit defaults are saved. Any dashboard with manual filtering requires project version 20.
+Set `"fixedFilter": {"column":"borough","value":"Manhattan"}` on a data widget to restrict its rows before aggregation. Use an exact string, JSON null for missing values, up to 32 distinct values in a list or a calendar interval like `{"from":"2026-03-02","to":"2026-03-04"}` on a date or timestamp. The widget must also satisfy all shared controls that target it. Exclude a reference widget from their `targets` to keep its number constant. The full project stores the restriction in plain text and requires version 31 or later.
+
+Omit `applyMode` for immediate filtering. Set it to `"manual"` on a dashboard to stage changes together in the browser. Use **Reset to defaults** to restore the authored choices or **Clear all** to remove interactive restrictions. **Apply** updates the widgets and **Cancel** discards pending changes. The CLI checks the defaults when it validates or builds a project. Only the design and its explicit defaults are saved. Any dashboard with manual filtering requires project version 20.
 
 Use up to eight unique page names of at most 60 characters. The dashboard’s `page` selects its opening tab. Widget and dashboard page numbers start at zero. Each `targets` list must contain one or more distinct zero-based indexes into the entire `widgets` array. Include at least one data widget for each linked source and no other sources. Update these indexes when editing the manifest by hand. The browser remaps them when you rearrange widgets. Pages or scoped filters require at least version 13. The author reviews and saves HTML export settings separately in the browser.
 

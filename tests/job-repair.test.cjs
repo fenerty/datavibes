@@ -95,7 +95,17 @@ test("a changed successful view invalidates descendants and untouched quality st
 test("changed expectations and dashboard definitions rerun even on previously successful branches",async()=>{
   const job=workspace();
   job.fail="check";
+  const fixedFilter={column:"id",value:"1"};
+  job.project.boards.items[0].widgets.push(widget(job.catalog.at(-1),"counter",{fixedFilter}));
   const {baseline}=await execute(job);
+  fixedFilter.value="PRIVATE";
+  const changed=await execute(job,baseline);
+  assert.deepEqual(changed.repair.rerun,["check:Four orders","dashboard:Orders"]);
+  assert.ok(job.calls.some(m=>m.sql?.includes("= 'PRIVATE'")));
+  assert.doesNotMatch(JSON.stringify(changed.row),/PRIVATE/);
+  fixedFilter.column="missing";
+  assert.equal((await execute(job,baseline)).row.tasks.at(-1).status,"failed");
+  Object.assign(fixedFilter,{column:"id",value:"1"});
   job.project.annotations[1].expectations.push({type:"not_null"});
   job.project.boards.items[0].filters.push({source:"gold.stock",column:"id"});
   const repair=planRepair(baseline,await planTasks(job));

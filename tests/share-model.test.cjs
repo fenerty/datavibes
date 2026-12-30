@@ -2,6 +2,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const {projectWidget, makeSnapshot, serializeSnapshot} = require("../src/share-model.js");
+const {savedAnswers, buildSnapshot} = require("../src/export-queries.js");
+const {exportChangeNote, remapExport} = require("../src/export-bindings.js");
 
 const widget = {kind:"bar", width:"half", color:"teal", sort:"recent", limit:2,
   title:"PRIVATE_TITLE", source:"gold.private", group:"PRIVATE_FIELD", measure:"PRIVATE_METRIC"};
@@ -14,6 +16,52 @@ const details = {title:"Sales summary", created:"2026-05-31T12:34:56.123Z", filt
 const single = () => ({...details, views:[[chart(), total(null)]], driver:null, choices:[]});
 const linked = () => ({...details, views:[[total("45.00"),chart()], [total("15.00"),chart()],
   [total("30.00"),chart()]], driver:1, choices:[1,0]});
+
+test("widget filters survive linked queries but publish only scope flags on included charts", async () => {
+  const counter = {...widget,kind:"counter",op:"count",group:null,measure:null};
+  const widgets = [
+    {...counter,kind:"bar",group:"region",fixedFilter:{column:"private_field",value:["private_key",null]}},
+    {...counter,fixedFilter:{column:"private_day",value:{from:"2037-02-01",to:"2037-02-28"}}},
+    counter,
+    {...counter,fixedFilter:{column:"region",value:"East"}}
+  ];
+  const settings = {title:"Orders",widgets:["Region","Month","Total","Other"].map((title,index)=>({title,index})),
+    filters:[],driver:0,driverTargets:[1],groups:["West"]};
+  const board = {widgets,exportSettings:settings};
+  const context = {board,table:()=>({layer:"gold",name:"private",columns:[
+    ["region","VARCHAR"],["private_field","VARCHAR"],["private_day","DATE"]]})};
+  const run = async queries=>new Map(queries.map(sql=>{
+    const month = sql.includes("private_day"), west = sql.includes("= 'West'");
+    const rows = sql.includes("GROUP BY") ? [["West",5]] : [[month ? west ? 3 : 10 : 20]];
+    return [sql,{rows,more:false}];
+  }));
+  const answers = await savedAnswers(context,settings,false,run);
+  const once = {...settings,driver:null,groups:[],driverTargets:undefined};
+  for (const copy of [once, settings]) {
+    const snapshot = await buildSnapshot(context,copy,answers,run);
+    assert.equal(snapshot.filtered,true);
+    for (const view of snapshot.views) assert.deepEqual(view.map(w=>w.filtered),[true,true,false,true]);
+    assert.deepEqual(snapshot.views.map(v=>v[1].rows[0][0]),copy.driver===null?[10]:[10,3]);
+    assert.doesNotMatch(serializeSnapshot(snapshot),/private|2037-|East|fixedFilter|targets/i);
+  }
+  const plain = await buildSnapshot(context,{...once,widgets:[settings.widgets[2]]},answers,run);
+  assert.equal(plain.filtered,false);
+  assert.equal(plain.views[0][0].filtered,undefined);
+  await assert.rejects(buildSnapshot(context,{...settings,driverTargets:[1,3]},answers,run),/conflicts/);
+  await assert.rejects(buildSnapshot(context,once,answers,async queries=>{
+    const results = await run(queries);
+    for (const sql of queries) if (sql.includes("IS NULL")) results.delete(sql);
+    return results;
+  }),/exact match/);
+
+  // Replacing the only linked target requires review and drops the old link.
+  assert.match(exportChangeNote(board,1),/all linked views/);
+  const next = widgets.with(1,{...counter});
+  const remaining = remapExport(board,next);
+  assert.deepEqual(remaining.widgets.map(w=>w.index),[0,2,3]);
+  assert.equal(remaining.driver,null);
+  await assert.rejects(buildSnapshot({...context,board:{widgets:next}},once,answers,run),/Reload/);
+});
 
 test("publish visible marks in display order and preserve exact values without workspace fields", () => {
   const before = structuredClone(answer);
