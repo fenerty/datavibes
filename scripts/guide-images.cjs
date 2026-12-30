@@ -31,7 +31,7 @@ module.exports = {
   visuals: ["report-visuals"],
   protection: ["saving-settings", "recovery-review"],
   folder: ["import", "folder", "refresh", "reopen"],
-  cli: ["cli-open", "cli-lineage", "cli-edit"],
+  cli: ["cli-open", "cli-lineage", "cli-edit","cli-dataset"],
   schemas: ["schema-save","schema-view","schema-replace","schema-files"],
   catalog: ["catalog-overview", "catalog-profile", "catalog-lineage", "catalog-quality", "catalog-impact", "catalog-warning", "catalog-repaired"],
   evals: ["eval-dashboard", "eval-reconcile", "eval-failed", "eval-receipts"],

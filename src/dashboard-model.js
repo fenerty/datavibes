@@ -1,7 +1,7 @@
 import {catalogKey,dashboardLabel,isCatalogSource} from "./dashboard-source.js";
 import {isRelationName} from "./schemas.js";
 import { numeric } from "./dashboard-sql.js";
-import {bindings,datasetFor,readDatasets} from "./dashboard-data.js";
+import {bindings,datasetFor,readDatasetDeclarations,readDatasets} from "./dashboard-data.js";
 import {dateField,readChoice,valueMode} from "./dashboard-choices.js";
 
 // Only copy authored settings, including fixed restrictions and defaults.
@@ -142,7 +142,7 @@ export function readExportSettings(value, widgets) {
   return settings;
 }
 
-function readBoard(board) {
+function readBoard(board,readSources) {
   check(Array.isArray(board?.widgets) && board.widgets.length <= 16);
   check(Array.isArray(board.filters) && board.filters.length <= 4);
   let pages = [];
@@ -184,7 +184,7 @@ function readBoard(board) {
     if (board.applyMode !== "manual") throw Error('Use "manual" for dashboard applyMode or omit it for immediate filtering.');
     design.applyMode = board.applyMode;
   }
-  if(board.datasets!==undefined) design.datasets=readDatasets(board.datasets);
+  if(board.datasets!==undefined) design.datasets=readSources(board.datasets);
   for(const item of [...widgets,...filters.flatMap(bindings)])
     if(item.source.startsWith("dataset.")) check(datasetFor(design,item.source));
   if (pages.length) {
@@ -199,11 +199,14 @@ function readBoard(board) {
   return design;
 }
 
-export function readBoards(value) {
+export const readBoardDeclarations=value=>readBoardList(value,readDatasetDeclarations);
+export const readBoards=value=>readBoardList(value,readDatasets);
+
+function readBoardList(value,readSources) {
   check(Array.isArray(value?.items) && value.items.length >= 1 && value.items.length <= 12);
   const {active, items} = value;
   check(Number.isInteger(active) && active >= 0 && active < items.length);
-  return {active, items:Array.from(items, readBoard)};
+  return {active, items:Array.from(items, board=>readBoard(board,readSources))};
 }
 
 // Check every dashboard against the candidate catalog, including inactive

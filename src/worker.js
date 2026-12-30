@@ -916,8 +916,8 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
         const {statement,allColumns,depends,from,values,source}=inspect(data.sql,150,
           {dashboardDataset:true,explainMissing:true,parameters:data.parameters});
         requireDashboardSources(depends);
-        // Only Add to dashboard requests a full scan. Rebinding a saved
-        // dataset on open or refresh still checks just the definition.
+        // Add to dashboard and CLI validation request a full scan. Rebinding
+        // a saved dataset on open or refresh checks just the definition.
         if (data.checkRows===true) {
           try { scanValues(from,values,source); }
           catch { throw Error("Could not validate all dataset rows. Check conversions and expressions beyond the preview."); }

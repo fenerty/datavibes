@@ -18,7 +18,7 @@ const board={name:"Borough trips",source:"gold.trips",filters:[filter,dates],wid
   {title:"Week",kind:"text",text:"All dates includes trips after March 7."}
 ]};
 
-test("manifest rejects dataset SQL, unknown mapped fields and incompatible widget options",()=>{
+test("manifest rejects undeclared or malformed datasets, unknown mapped fields and incompatible widget options",()=>{
   const parse=b=>read(".",JSON.stringify({version:1,name:"Demo",inputs:[],dashboards:[b]}),{allowEmpty:true});
   for(const fields of [{datasets:[]},{source:"dataset.trips"},
     {filters:[{...filter,mappings:[{...filter.mappings[0],sql:"SELECT 1"}]}]},
@@ -36,6 +36,17 @@ test("manifest rejects dataset SQL, unknown mapped fields and incompatible widge
   assert.equal(boards.items[0].source,"catalog:dataset.trips");
   assert.equal(boards.items[0].widgets[0].source,"catalog:dataset.trips");
   const [line,pivot,,scatter,text]=board.widgets;
+  const parameter={name:"minimum",type:"number",initial:"35"};
+  const dataset={name:"daily",sql:"SELECT * FROM gold.trips WHERE fare >= :minimum",parameters:[parameter]};
+  const local={...board,datasets:[dataset],filters:[],widgets:[{...line,source:"dataset:daily"}]};
+  assert.equal(parse(local).boards.items[0].widgets[0].source,"dataset.daily");
+  for(const change of [{source:"dataset:daily"},{datasets:undefined},{datasets:[dataset,dataset]},
+    {datasets:[{...dataset,name:"other"}]},{datasets:Array(9).fill(dataset)}])
+    assert.throws(()=>parse({...local,...change}));
+  for(const change of [{sql:" "},{sql:"x".repeat(12001)},{file:"dataset.sql"},{depends:["gold.trips"]},
+    {columns:[["fare","INTEGER"]]},{rows:[]},{parameters:[{...parameter,value:"90"}]},
+    {parameters:[{...parameter,initial:35}]},{parameters:[{...parameter,name:"other"}]}])
+    assert.throws(()=>parse({...local,datasets:[{...dataset,...change}]}));
   for(const widget of [{...line,text:"hidden"},{...line,split:"borough"},{...pivot,split:undefined},
     {...scatter,op:"sum"},{...text,group:"borough"},{...text,source:"dataset.x"},
     {...text,fixedFilter:{column:"borough",value:"Queens"}},
@@ -87,7 +98,7 @@ test("CLI builds an editable v20 workspace with a manual dashboard and scoped de
   assert.deepEqual(doc.workspace.boards.items[0].filters,[{source:layout.source,...layout.filters[0]}]);
 });
 
-test("CLI Gold dashboard opens offline with linked defaults and editable richer charts",{timeout:90000},async t=>{
+test("CLI dashboards open offline and rebuild with linked defaults, private SQL and editable richer charts",{timeout:90000},async t=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),"dv-charts-"));
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
   const write=(name,text)=>fs.writeFileSync(path.join(dir,name),text);
@@ -95,8 +106,9 @@ test("CLI Gold dashboard opens offline with linked defaults and editable richer 
     "Brooklyn,2026-03-08,3,30,4\nManhattan,2026-03-04,100,500,25\n");
   write("trips.sql","SELECT borough, day::DATE pickup_date, trips::INTEGER trips, fare::INTEGER fare, tips::INTEGER tips FROM bronze.rides");
   write("totals.sql","SELECT borough AS district, sum(trips) AS trips FROM gold.trips GROUP BY borough");
-  write("datavibes.json",JSON.stringify({version:1,name:"Trips",inputs:[{name:"rides",file:"rides.csv"}],
-    views:[{name:"gold.trips",file:"trips.sql"},{name:"gold.totals",file:"totals.sql"}],dashboards:[board]}));
+  const manifest={version:1,name:"Trips",inputs:[{name:"rides",file:"rides.csv"}],
+    views:[{name:"gold.trips",file:"trips.sql"},{name:"gold.totals",file:"totals.sql"}],dashboards:[board]};
+  write("datavibes.json",JSON.stringify(manifest));
   const {output}=await run(["build",dir]);
   const doc=parseRecipe(fs.readFileSync(output,"utf8"));
   assert.equal(doc.version,19);
@@ -104,6 +116,30 @@ test("CLI Gold dashboard opens offline with linked defaults and editable richer 
   assert.deepEqual(result.filters,board.filters.map(f=>({source:board.source,...f})));
   assert.equal(result.widgets[1].limit,100);
   assert.equal(result.widgets[3].limit,20);
+  const source="dataset:daily";
+  const daily={name:"daily",sql:"SELECT borough AS district, pickup_date, trips, fare, tips FROM gold.trips "+
+    "WHERE fare >= :minimum AND pickup_date BETWEEN :period.min AND :period.max",
+    parameters:[{name:"minimum",type:"number",initial:"40"},
+      {name:"period",type:"dateRange",initial:{min:"2026-03-01",max:"2026-03-31"}}]};
+  const other={name:"Fare screen",source:board.source,datasets:[daily],
+    filters:[{...filter,mappings:[{source,column:"district"}],targets:[0,1,2]}],
+    widgets:[{...board.widgets[0],source},{...board.widgets[2],source,title:"Eligible"},
+      {...board.widgets[2],source:board.source,title:"All trips"}]};
+  manifest.dashboards.push(other);
+  const rebuild=async()=>{
+    write("datavibes.json",JSON.stringify(manifest));
+    await run(["build",dir,"--replace","--json"]);
+    return fs.readFileSync(output,"utf8");
+  };
+  const saved=await rebuild();
+  assert.doesNotMatch(saved,/rides\.csv|trips\.sql|Manhattan|dv-charts-|dataset:daily/);
+  const bound=parseRecipe(saved);
+  assert.equal(bound.version,32);
+  const layout=bound.workspace.boards.items[1];
+  assert.deepEqual(layout.datasets[0].depends,["gold.trips"]);
+  assert.deepEqual(layout.datasets[0].columns[1],["pickup_date","DATE"]);
+  assert.equal(layout.widgets[0].secondMeasure,"tips");
+  assert.equal(layout.filters[0].mappings[0].source,"dataset.daily");
   const browser=await chromium.launch({headless:true,chromiumSandbox:true,executablePath:process.env.DV_BROWSER||undefined});
   t.after(()=>browser.close());
   const page=await browser.newPage({offline:true,serviceWorkers:"block"});
@@ -127,4 +163,33 @@ test("CLI Gold dashboard opens offline with linked defaults and editable richer 
   await page.click("#dashEdit");
   await page.locator(".dashCard:has(.plotLegend) .tileEdit").click();
   assert.equal(await page.locator("#dashInspector").getByLabel("Second measure").inputValue(),"tips");
+  const dashboard=page.locator("#dashboard");
+  const totals=async()=>{
+    await page.locator("#dashboard:not([aria-busy]) .plotLegend").waitFor();
+    return dashboard.locator(".dashNumber").allTextContents();
+  };
+  await page.locator("#dashHead select").selectOption({label:other.name});
+  assert.deepEqual(await totals(),["12","15"]);
+  await page.click("#dashEdit");
+  const command=name=>dashboard.getByRole("button",{name,exact:true}).click();
+  await command("Data");
+  await dashboard.getByLabel("Value for minimum").fill("75");
+  await command("Run preview");
+  await command("Apply changes");
+  assert.deepEqual(await totals(),["7","15"]);
+  await page.keyboard.press("Control+s");
+  const [download]=await Promise.all([page.waitForEvent("download"),click("Download project")]);
+  const edited=parseRecipe(fs.readFileSync(await download.path(),"utf8")).workspace.boards.items[1];
+  assert.equal(edited.datasets[0].parameters[0].initial,"75");
+  assert.equal(fs.readFileSync(output,"utf8"),saved);
+  // Carry the reviewed source edit back by hand. Binding metadata is derived anew.
+  daily.parameters=edited.datasets[0].parameters;
+  const rebuilt=await rebuild();
+  assert.deepEqual(parseRecipe(rebuilt).workspace.boards.items[1],edited);
+
+  // An unused dataset with a bad cast beyond the preview cannot replace the good build.
+  other.datasets.push({name:"broken",sql:"SELECT CASE WHEN i > 200 THEN 'bad' ELSE '1' END::INT AS value "+
+    "FROM gold.trips CROSS JOIN range(250) r(i)"});
+  await assert.rejects(rebuild(),/broken.*validate all dataset rows/);
+  assert.equal(fs.readFileSync(output,"utf8"),rebuilt);
 });

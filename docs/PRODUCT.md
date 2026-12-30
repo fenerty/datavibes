@@ -98,6 +98,8 @@ Keep date exploration local to the current dashboard. Let people drill a date ch
 
 Let a dashboard author bind a typed input inside the dataset query before aggregation. Use the SQL editor’s insertion and validation controls. Require a preview and an explicit apply for plain-text defaults. Allow a session-only override on the canvas with a visible return to those defaults. Keep Jobs on the applied definition. Require a clean, up-to-date dashboard before sharing.
 
+Let an agent define these datasets, typed defaults and mapped filters in source. Bind against the project and reject invalid results before writing a new build. Browser edits remain independent until the author updates that source.
+
 Separate dataset authoring from layout on Data and Canvas. Let a beginner select a table or view and preview the generated read-only query. Let an analyst refine the same query privately, share it across charts within this dashboard, and apply a checked change. Support two measures with units, pivot tables, scatterplots and plain text. Keep each preview bounded. Make missing pairs visible.
 
 Let an author fix a comparison on one visualization while keeping its dataset reusable. Show the restriction in the canvas and inspector. Intersect it with in-scope controls before aggregation. Keep it when clearing the viewer’s selections. The public report identifies filtered results without copying private filter definitions.

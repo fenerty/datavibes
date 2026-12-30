@@ -71,6 +71,7 @@ function buildTasks(dir) {
 async function validateSql(dir,signal,report,validated) {
   const project=manifest.read(dir);
   await withSession({...project,signal,checkViews:false,redactErrors:true},async ({catalog,request})=>{
+    await manifest.bindDashboards(project,request);
     const {ok}=await executeTasks({project,catalog,request,report,stopped:()=>signal.aborted});
     if (!ok) throw Error("Workspace validation failed.");
     validated(project,catalog);

@@ -124,7 +124,7 @@ async function run(args) {
   if (command === "grade") return require("./grade.cjs").grade(opts);
   const original = manifest.source(dir);
   const project = manifest.read(dir, original);
-  const {sources, views, boards, annotations, schemas} = project;
+  const {sources, views, annotations, schemas} = project;
   const checkViews = ["build","validate","export","eval"].includes(command);
   if (command === "eval" && opts.init) return evaluation.scaffold(opts,project);
   const suite = command === "eval" ? evaluation.load(opts) : null;
@@ -151,7 +151,8 @@ async function run(args) {
     }
     if (command === "lineage") {
       const {table, column} = opts;
-      return {version, table, column, lineage:catalogImpact({catalog,annotations,boards},table,column)};
+      await manifest.bindDashboards(project, request, {checkRows:false});
+      return {version, table, column, lineage:catalogImpact({catalog,annotations,boards:project.boards},table,column)};
     }
     if (command === "query") return {version, ...await request({op:"run", sql})};
     // Exports check the entire project just like builds. Only an explicit
@@ -177,7 +178,7 @@ async function run(args) {
     const status = report(checks, quality);
     if (status.ok === false) return {version, checks, quality, ...status};
     const json = manifest.serialize(project, catalog);
-    const summary = {version, inputs:sources.length, views:views.length, dashboards:boards?.items.length ?? 0, checks, quality};
+    const summary = {version, inputs:sources.length, views:views.length, dashboards:project.boards?.items.length ?? 0, checks, quality};
     if (command === "validate") return summary;
     if (command === "build") return {...summary, bytes:json};
     const {bytes} = await request({op:"export", sql:"SELECT * FROM " + relation(selected[0])});

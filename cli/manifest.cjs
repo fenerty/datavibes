@@ -1,7 +1,8 @@
 const {validateName, recipe, parseRecipe, queryOf, keyOf, maxProjectBytes} = require("../src/project.js");
 const {isRelationName, schemaNames, sourceKey} = require("../src/schemas.js");
 const {projectName} = require("../src/workspace.js");
-const {readBoards, validateBoards} = require("../src/dashboard-model.js");
+const {readBoardDeclarations, readBoards, validateBoards} = require("../src/dashboard-model.js");
+const {datasetBindings, datasetKey} = require("../src/dashboard-data.js");
 const {dashboardKey,catalogKey} = require("../src/dashboard-source.js");
 const {validateDashboard, validateCheck} = require("../src/job-runner.js");
 const {readAnnotations, validateAnnotations} = require("../src/catalog-model.js");
@@ -20,16 +21,27 @@ function list(items, limit, label, min = 0) {
   return items;
 }
 
-// A v1 manifest names only catalog relations, even for a schema named
-// "dataset". Encode that distinction at the dashboard model boundary.
-function dashboardSource(key,schemas) {
+// Dotted names always denote catalog relations, even in a schema called
+// "dataset". Only explicit, local references can select dashboard SQL.
+function dashboardSource(key,schemas,datasets) {
+  if (typeof key === "string" && key.startsWith("dataset:")) {
+    const dataset = datasets?.find(d => d.name === key.slice("dataset:".length));
+    if (!dataset) throw Error("Use a declared dataset on this dashboard. Its default source must be a catalog table or view.");
+    return datasetKey(dataset);
+  }
   if (!isRelationName(key)) throw Error("Name each dashboard source schema.table or schema.view.");
   const [layer,name]=key.split(".");
   if (!schemas.includes(layer)) throw Error("Name each dashboard source using a declared schema.");
   return dashboardKey({layer,name});
 }
 
-function board({name, source, filters = [], widgets, pages, page, applyMode}, schemas) {
+function board({name, source, filters = [], widgets, pages, page, applyMode, datasets}, schemas) {
+  if (datasets !== undefined) for (const dataset of list(datasets, 8, "dashboard datasets", 1)) {
+    shape(dataset, ["name","sql","parameters"], "dataset");
+    if (dataset.parameters !== undefined)
+      for (const param of list(dataset.parameters, 32, "dataset parameters", 1))
+        shape(param, ["name","type","initial"], "dataset parameter");
+  }
   const design = list(widgets, 16, "widgets", 1).map(w => {
     shape(w, ["title","source","kind","measure","group","op","sort","limit","width","color","page",
       "secondMeasure","format","split","text","fixedFilter"], "widget");
@@ -78,8 +90,8 @@ function board({name, source, filters = [], widgets, pages, page, applyMode}, sc
     fields.add(key);
   }
   for (const item of [...design,...dropdowns,...dropdowns.flatMap(f=>f.mappings || [])])
-    item.source=dashboardSource(item.source,schemas);
-  return {name, source:dashboardSource(source,schemas), widgets:design, filters:dropdowns, pages, page, applyMode};
+    item.source=dashboardSource(item.source,schemas,datasets);
+  return {name, source:dashboardSource(source,schemas), widgets:design, filters:dropdowns, pages, page, applyMode, datasets};
 }
 
 function source(dir) {
@@ -140,11 +152,11 @@ function read(dir, text = source(dir), {allowEmpty=false,generatedInputs=[],bare
     return {name, sql:files.sql(dir, item.file)};
   });
   const items = list(dashboards, 12, "dashboards").map(item => {
-    shape(item, ["name","source","filters","widgets","pages","page","applyMode"], "dashboard");
+    shape(item, ["name","source","filters","widgets","pages","page","applyMode","datasets"], "dashboard");
     unique("dashboard:" + projectName(item.name));
     return board(item,schemas);
   });
-  const boards = items.length ? readBoards({active:0, items}) : undefined;
+  const boards = items.length ? readBoardDeclarations({active:0, items}) : undefined;
   const annotations = readAnnotations(doc.annotations);
   return {name, sources, views, boards, checks, annotations, schemas:doc.schemas};
 }
@@ -198,7 +210,33 @@ function serialize(project, catalog) {
   return json;
 }
 
+// Resolve the complete set before changing the project. Lineage only needs
+// metadata. A build must catch failing expressions even in uncharted fields.
+async function bindDashboards(project, request, {checkRows=true}={}) {
+  if (!project.boards?.items.some(b => b.datasets?.length)) return;
+  const items = [];
+  for (const board of project.boards.items) {
+    if (!board.datasets) {
+      items.push(board);
+      continue;
+    }
+    const datasets = [];
+    for (const d of board.datasets) {
+      try {
+        const meta = await request({op:"dashboardDataset",sql:d.sql,parameters:datasetBindings(d),checkRows});
+        datasets.push({...d,...meta});
+      } catch (error) {
+        error.message = "Review dataset “"+d.name+"” in "+board.name+". "+error.message;
+        throw error;
+      }
+    }
+    items.push({...board,datasets});
+  }
+  project.boards = readBoards({...project.boards,items});
+}
+
 async function validate(project, {catalog, request}) {
+  await bindDashboards(project, request);
   validateBoards(project.boards, catalog);
   for (const layout of project.boards?.items ?? []) await validateDashboard(layout,catalog,request);
   const checks = [];
@@ -206,4 +244,4 @@ async function validate(project, {catalog, request}) {
   return checks;
 }
 
-module.exports = {source, read, edit, writeAnnotations, serialize, validate, bareInput};
+module.exports = {source, read, edit, writeAnnotations, serialize, validate, bindDashboards, bareInput};

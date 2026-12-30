@@ -32,6 +32,7 @@ async function sqlJob(opts,report) {
   const dest=files.output(dir,out ?? path.basename(dir)+".datavibes.json",".datavibes.json",replace,project.sources);
   const {sources,views,schemas}=project;
   return withSession({sources,views,schemas,checkViews:false,redactErrors:true},async ({catalog,request,version})=>{
+    await manifest.bindDashboards(project,request);
     const results=await executeTasks({project,catalog,request,report});
     const summary={...results,version,inputs:sources.length,views:views.length,dashboards:project.boards?.items.length ?? 0};
     if (!results.ok) return {summary:{...summary,error:"Job failed. Inspect the failed tasks with runs."}};
