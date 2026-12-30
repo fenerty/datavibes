@@ -878,7 +878,7 @@ WHERE dv_status = 'accepted' AND dv_value &lt; :max_miles</code></pre>
           <div class="step">
             <h2><span>09</span> Inspect the catalog</h2>
             <p class="lead">Why are there six Silver rows if you took five rides? Start in a fresh tab with the built-in cycling example. No terminal setup is needed.</p>
-            <p>Trace a field below, or jump to <a href="#quality">failed rows</a>, <a href="#quality-gate">blocking a refresh</a>, <a href="#view-schemas">view schemas</a> or <a href="#workspace-impact">the reports and jobs that use a column</a>.</p>
+            <p>Trace a field below, or jump to <a href="#catalog-tags">exact tags</a>, <a href="#quality">failed rows</a>, <a href="#quality-gate">blocking a refresh</a>, <a href="#view-schemas">view schemas</a> or <a href="#workspace-impact">the reports and jobs that use a column</a>.</p>
             <h3>Describe what each row means</h3>
             <p>Choose <strong>Catalog</strong>, then <strong>rides</strong> under Silver. In <strong>Overview → Edit details</strong>, describe the view as one row per exported entry, including repeats. Add a <code>cycling</code> tag and save.</p>
             <p>Use the pencil beside <code>ride_id</code> to explain why its leading zeros matter. Tag it <code>identifier</code>. Find it again with <strong>Filter columns</strong>. Clear the filter before continuing.</p>
@@ -886,6 +886,16 @@ WHERE dv_status = 'accepted' AND dv_value &lt; :max_miles</code></pre>
               <a href="images/catalog-overview.png" target="_blank" rel="noopener"><img src="images/catalog-overview.png" width="1360" height="850" loading="lazy" alt="Silver rides overview with a description, searchable tags, and column notes."></a>
               <figcaption>Tags are searchable labels. Anyone with access to the files can still read them.</figcaption>
             </figure>
+          </div>
+          <div class="step" id="catalog-tags">
+            <h3>Find a column by its tag</h3>
+            <p>Several fields contain the word <code>miles</code>. Only one stores the converted distance. Use the pencil beside <code>dv_value</code> to add the tag <code>miles</code> and save. Click that tag in Overview. In the search dialog, choose <strong>silver</strong> under <strong>All schemas</strong>.</p>
+            <figure>
+              <a href="images/catalog-tags.png" target="_blank" rel="noopener"><img src="images/catalog-tags.png" width="1360" height="850" loading="lazy" alt="Names and catalog search scoped to silver with the exact tag miles. The only match is dv_value in silver.rides."></a>
+              <figcaption>The label beside <strong>silver.rides</strong> tells you which column carries the tag. A tag on the entire view opens its overview.</figcaption>
+            </figure>
+            <p>Choose <strong>Clear filters</strong> and type <code>miles</code>. The broader search also finds names and notes. Choose <strong>miles</strong> under <strong>All tags</strong> to narrow the list again. The result points to the column named <code>miles</code> and shows where the tag lives. Clear just the search text and press Enter to open the tagged column, <code>dv_value</code>.</p>
+            <p>From anywhere, press <strong>Ctrl+K</strong> or <strong>⌘+K</strong> and use <strong>Names &amp; catalog</strong> to combine a schema, a tag and search text. Tag matches ignore case and use the entire label.</p>
           </div>
           <div class="step" id="profile">
             <h3>Spot a repeated identifier</h3>

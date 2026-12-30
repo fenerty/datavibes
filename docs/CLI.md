@@ -87,7 +87,7 @@ Use `node cli/datavibes.cjs COMMAND DIRECTORY` or `pnpm dv COMMAND DIRECTORY`. F
 | `dbt DIR --target target --file dbt.json` | [Import compatible compiled DuckDB models, tests and documentation](DBT.md). The mapping file is optional. |
 | `run DIR` | Scan tables and run checks and dashboards, log outcomes and publish a workspace (version 8 or later) on success. Supports `--out NAME.datavibes.json` and `--replace`. |
 | `runs DIR` | [Inspect recent runs](LOCAL-JOBS.md), including failures. Use `--id RUN_ID` for one. |
-| `catalog DIR` | Return columns, types, table dependencies, direct column inputs, and annotations. Optionally restrict to `--table gold.ride_log`. |
+| `catalog DIR` | Return columns, types, table dependencies, direct column inputs, and annotations. Combine `--table`, `--schema`, `--tag` and `--search` to narrow the results. |
 | `profile DIR --table gold.ride_log --column miles` | Count rows, nulls and distinct non-null values in one column. Add `--show-values` to include the minimum, maximum and frequent values. |
 | `annotate DIR --table gold.ride_log --file note.json` | Write one table annotation to `datavibes.json`. Add `--column miles` for a column annotation. Use `--replace` to replace an existing annotation, or `--clear` instead of a file to remove one. |
 | `lineage DIR --table gold.ride_log` | Find upstream tables, downstream views, catalog expectations and dashboard bindings. Add `--column miles` to follow that value. |
@@ -118,6 +118,12 @@ node cli/datavibes.cjs quality .work/ride-lab --show-sql --json
 ```
 
 `schemas` lists all project schemas, including empty ones. The `catalog` array identifies each object by `layer` (schema) and `name`. Read `kind` for `table` or `view`. Each object includes ordered `[name, type]` column pairs and direct dependencies in `depends`. A view's `lineage` array follows the same column order. Each entry lists the direct `inputs` and a `complete` flag. The separate `annotations` array holds descriptions, tags, and rule definitions.
+
+To find every table or view with a specific tag on the object or one of its columns, use `catalog DIR --tag tax --json`. A tag of `Tax` matches. A tag of `taxable` or a note about tax needs a broader `--search tax` instead. Quote labels containing spaces. To combine filters, try `catalog DIR --schema gold --tag "annual review" --search miles --json`.
+
+- `--schema` uses a declared schema name. `--table` uses a qualified name such as `gold.ride_log`.
+- `--tag` compares the whole label after trimming and ignoring case. The additional `tagMatches` array lists each matching `table`, optional `column` and original `tag`. A table appears once in `catalog` even if several columns match.
+- `--search` looks for case-insensitive text in names, tags and descriptions. The same object must meet all filters, but the text and tag can match different columns. Each matching object keeps its full annotations. The schema list stays complete. An empty result is valid.
 
 Use `profile` with a qualified table and an exact column name. It scans the whole column. The rides example returns `{"total":5,"missing":0,"distinct":4}` under `profile`. Missing means SQL NULL. Distinct excludes nulls. Use `--show-values` only when the caller may see source values. It adds `minimum`, `maximum` and up to eight non-null `values` with a text `label` and a `count`. The labels preserve decimal precision and text identifiers. In this example, 13 miles occurs twice.
 

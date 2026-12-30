@@ -32,6 +32,24 @@ async function captureCatalog({page,shot,open}) {
   await describe("Edit dv_value","Distance converted to a number.","miles");
   await describe("Edit dv_status","Reason a row was accepted or flagged.","quality");
   await shot("catalog-overview");
+
+  // Free text also finds columns called miles. The tag is on dv_value.
+  await click("Search for tag miles");
+  const search=dialog.getByRole("searchbox"), results=dialog.locator("#matches button");
+  assert.equal(await field("Tag").inputValue(),"miles");
+  await field("Schema").selectOption("silver");
+  assert.equal(await results.count(),1);
+  assert.match(await results.innerText(),/silver\.rides[\s\S]*dv_value/);
+  await shot("catalog-tags");
+  await command("Clear filters");
+  await search.fill("miles");
+  assert.ok(await results.count()>1);
+  await field("Tag").selectOption("miles");
+  assert.equal(await results.count(),1);
+  assert.match(await results.innerText(),/miles · Tag on dv_value/);
+  await search.fill("");
+  await search.press("Enter");
+  assert.equal(await panel.locator("button:focus").textContent(),"dv_value");
   await click("Profile ride_id");
   await click("Run profile");
   await panel.locator(".profileStats").waitFor();

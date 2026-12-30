@@ -1,36 +1,6 @@
 import {$,button,node} from "./dom.js";
 import {keyOf} from "./project.js";
-
-// One result per relation. Prefer an exact column match over a substring
-// and explain metadata hits without putting source values in search.
-export function catalogMatches({project,catalog},text) {
-  const term=text.trim().toLowerCase();
-  if (!term) return catalog.map(t=>({t}));
-  const includes=value=>value?.toLowerCase().includes(term);
-  const notes=new Map();
-  for (const entry of project.annotations || []) {
-    const tag=entry.tags?.find(includes);
-    if (!tag && !includes(entry.description)) continue;
-    const reason=tag?"Tag · "+tag:"Description";
-    if (!notes.has(entry.table) || entry.column===undefined)
-      notes.set(entry.table,{column:entry.column,reason});
-  }
-  const matches=[];
-  for (const t of catalog) {
-    const table=keyOf(t);
-    const fields=t.columns.filter(([name])=>includes(name) || (term.includes(".") && includes(table+"."+name)));
-    const exact=fields.find(([name])=>[name,table+"."+name].some(value=>value.toLowerCase()===term));
-    if (!exact && table.includes(term)) matches.push({t});
-    else if (fields.length) {
-      const [column,type]=exact || fields[0];
-      matches.push({t,column,hint:column+" · "+type+(fields.length>1 && !exact?" +"+(fields.length-1):"")});
-    } else if (notes.has(table)) {
-      const {column,reason}=notes.get(table);
-      matches.push({t,column,hint:column===undefined?reason:column+" · "+reason});
-    }
-  }
-  return matches;
-}
+import {catalogMatches} from "./catalog-search.js";
 
 const labels={columns:"Overview",lineage:"Lineage",quality:"Quality",profile:"Profile",sample:"Sample data"};
 

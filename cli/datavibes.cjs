@@ -10,6 +10,7 @@ const {keyOf} = require("../src/project.js");
 const {schemaNames} = require("../src/schemas.js");
 const {relation} = require("../src/transforms.js");
 const {runQuality, qualitySQL} = require("../src/catalog-model.js");
+const {catalogMatches} = require("../src/catalog-search.js");
 const {catalogImpact} = require("../src/catalog-impact.js");
 const {runProfile} = require("../src/catalog-profile.js");
 
@@ -26,7 +27,7 @@ const commands = {
   run:       {flags:["out","replace"], description:"Run local SQL tasks and write a workspace with checks and history. Optional --out name.datavibes.json."},
   runs:      {flags:["id"], description:"Read datavibes.runs.json. Optional --id RUN_ID."},
   eval:      {flags:["init","input","table","file","case","list"], description:"Run evals.json. Use --init to start, --list to see cases, or --case NAME."},
-  catalog:   {flags:["table"], description:"List schemas, annotations and dependencies. Optional --table gold.name."},
+  catalog:   {flags:["table","schema","tag","search"], description:"List metadata. Combine --schema NAME, --table schema.name, --tag LABEL (exact) and --search TEXT (substring)."},
   profile:   {flags:["table","column","show-values"], description:"Count rows, nulls and distinct values for --table gold.name --column field. Add --show-values for minimum, maximum and frequent values."},
   annotate:  {flags:["table","column","file","clear","replace"], description:"Edit --table gold.name [--column field] with --file note.json or --clear."},
   lineage:   {flags:["table","column"], description:"Trace inputs, views, expectations and charts for --table gold.name [--column field]."},
@@ -47,7 +48,8 @@ const help = ["datavibes · local SQL workspace",
 function parse(args) {
   const opts = {help:{type:"boolean", short:"h"}};
   for (const name of ["trust","json","clear","replace","show-sql","show-values","init","list"]) opts[name] = {type:"boolean"};
-  for (const name of ["python","pin","target","format","id","example","file","sql","table","column","out","input","case","submission"]) opts[name] = {type:"string"};
+  for (const name of ["python","pin","target","format","id","example","file","sql","table","column","out","input","case","submission",
+    "schema","tag","search"]) opts[name] = {type:"string"};
   const {values, positionals, tokens} = parseArgs({args, options:opts, allowPositionals:true, tokens:true});
   const [command, folder] = positionals;
   if (values.help || !args.length || command === "help") return {help:true};
@@ -87,6 +89,8 @@ function parse(args) {
     throw Error("Export needs --table and --out.");
   if ((used.has("table") && !values.table) || (used.has("column") && !values.column))
     throw Error("Provide a nonempty table or column name.");
+  for (const key of ["schema","tag","search"])
+    if (used.has(key) && !values[key].trim()) throw Error("Provide a nonempty value for --"+key+".");
   if (command === "lineage" && !values.table)
     throw Error("Lineage needs --table. Use --column to follow a field.");
   if (command === "profile" && (!values.table || !values.column))
@@ -125,6 +129,8 @@ async function run(args) {
   const original = manifest.source(dir);
   const project = manifest.read(dir, original);
   const {sources, views, annotations, schemas} = project;
+  if (opts.schema && !schemaNames(project).includes(opts.schema))
+    throw Error("Choose a declared schema from catalog.");
   const checkViews = ["build","validate","export","eval"].includes(command);
   if (command === "eval" && opts.init) return evaluation.scaffold(opts,project);
   const suite = command === "eval" ? evaluation.load(opts) : null;
@@ -142,7 +148,16 @@ async function run(args) {
     const selected = opts.table ? catalog.filter(t => keyOf(t) === opts.table) : catalog;
     if (!selected.length) throw Error("Choose a qualified table from catalog.");
     const notes = opts.table ? annotations.filter(a => a.table === opts.table) : annotations;
-    if (command === "catalog") return {version, schemas:schemaNames(project), catalog:selected, annotations:notes};
+    if (command === "catalog") {
+      const report={version, schemas:schemaNames(project), catalog:selected, annotations:notes};
+      if (!opts.schema && !opts.tag && !opts.search) return report;
+      const hits=catalogMatches({project,catalog:selected},opts.search,opts);
+      report.catalog=hits.map(hit=>hit.t);
+      const keys=new Set(report.catalog.map(keyOf));
+      report.annotations=notes.filter(note=>keys.has(note.table));
+      if (opts.tag) report.tagMatches=hits.flatMap(hit=>hit.tagMatches);
+      return report;
+    }
     if (command === "profile") {
       const {table,column} = opts;
       const profile = await runProfile(selected[0],column,request);

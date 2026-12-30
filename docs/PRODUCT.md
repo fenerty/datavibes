@@ -198,7 +198,9 @@ A visual summary can show several named results side by side. Let a new user cal
 
 ### Find a definition
 
-Keep quick navigation by name. In the same search dialog, let the user deliberately look inside saved query definitions and notebook cells, including those without open tabs. Show the matching line and location. Keep any unsaved SQL, and never run code on navigation.
+Keep quick navigation by name. Under **Names & catalog**, let people choose a complete tag and a schema to focus on tables and views. A tag on a column should open the matching field. Click any tag in Catalog Overview to reuse it across schemas. Keep the sidebar filter broad and let **Clear filters** preserve the search text.
+
+Choose **Code & notes** in the same dialog to search saved queries and notebook cells, including those without open tabs. Show the matching line and location. Keep any unsaved SQL, and never run code on navigation.
 
 ### Review notebook edits together
 

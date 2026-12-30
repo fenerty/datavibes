@@ -6,6 +6,7 @@ const path = require("node:path");
 const {spawnSync} = require("node:child_process");
 const {run} = require("../cli/datavibes.cjs");
 const manifest = require("../cli/manifest.cjs");
+const {catalogMatches} = require("../src/catalog-search.js");
 
 async function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "dv-catalog-"));
@@ -18,11 +19,51 @@ async function fixture(t) {
   return {dir, file, read, write};
 }
 
+test("catalog tag targets remain exact across scopes, independent of free text",()=>{
+  const columns=[["id","VARCHAR"],["Area","VARCHAR"],["price","INTEGER"]];
+  const catalog=["sales","returns","forecast"].map(layer=>({layer,name:"orders",columns}));
+  const annotations=[
+    {table:"sales.orders",column:"id",tags:["Zone"]},
+    {table:"sales.orders",column:"Area",tags:["ZONE"]},
+    {table:"sales.orders",tags:["zone"]},
+    {table:"returns.orders",column:"price",tags:["zone"],description:"Return amount"},
+    {table:"forecast.orders",tags:["zone code"],description:"Zone"},
+    {table:"forecast.orders",column:"removed",tags:["zone"]}
+  ];
+  const find=(text,options)=>catalogMatches({project:{annotations},catalog},text,options);
+  const filter={tag:" zOnE "};
+  const [sales,returns]=find("",filter);
+  assert.deepEqual(sales.tagMatches,[
+    {table:"sales.orders",tag:"zone"},
+    {table:"sales.orders",column:"id",tag:"Zone"},
+    {table:"sales.orders",column:"Area",tag:"ZONE"}
+  ]);
+  assert.equal(sales.column,undefined);
+  assert.equal(sales.hint,"Tag · zone +2");
+  assert.equal(returns.column,"price");
+  const area=find("Area",filter);
+  assert.deepEqual(area.map(hit=>hit.column),["Area","Area"]);
+  assert.equal(area[1].hint,"Area · Tag on price · zone");
+  assert.equal(find("price",filter)[0].hint,"price · Object tag · zone +2");
+  assert.equal(find("sales.orders.AREA",filter)[0].column,"Area");
+  assert.deepEqual(find("retURN amo",{...filter,schema:"returns"}),[returns]);
+  assert.deepEqual(find("",{...filter,schema:"forecast"}),[]);
+  assert.deepEqual(find("",{tag:"zon"}),[]);
+  assert.equal(find("zon").length,3);
+  assert.equal(find("area",{schema:"sales"})[0].column,"Area");
+});
+
 test("annotations require an explicit target and never overwrite a changed manifest", async t => {
   const {dir, read, write} = await fixture(t);
   const original = manifest.source(dir);
   const {annotations} = manifest.read(dir, original);
   const args = ["annotate", dir, "--table", "gold.ride_log"];
+  for (const filter of ["--tag","--search","--schema"]) {
+    await assert.rejects(run(["catalog",dir,filter,"  "]),/nonempty/);
+    await assert.rejects(run(["catalog",dir,filter,"a",filter,"b"]),/repeated/);
+    await assert.rejects(run(["quality",dir,filter,"a"]),/Unexpected/);
+  }
+  await assert.rejects(run(["catalog",dir,"--schema","missing"]),/declared schema/);
   await assert.rejects(run(args), /--file/);
   await assert.rejects(run([...args, "--file", "note.json", "--clear"]), /--clear/);
   await assert.rejects(run([...args, "--clear", "--replace"]), /--clear/);
@@ -78,11 +119,14 @@ test("profiles require an exact target and reveal values only on request", {time
 
 test("agents can read column origins, apply a rule beyond the preview, diagnose and repair it", {timeout:180000}, async t => {
   const {dir, file, read, write} = await fixture(t);
-  const {catalog, annotations} = await run(["catalog",dir,"--table","gold.ride_log"]);
+  // Both bronze.rides and gold.ride_log match this label and text.
+  const {catalog, annotations, tagMatches} = await run(["catalog",dir,"--table","gold.ride_log",
+    "--tag"," CYCLING ","--search","ride","--json"]);
   assert.equal(catalog.length, 1);
   assert.equal(catalog[0].name,"ride_log");
   assert.ok(annotations.every(a => a.table === "gold.ride_log"));
   assert.ok(annotations.find(a => a.column === "miles").tags.includes("miles"));
+  assert.deepEqual(tagMatches,[{table:"gold.ride_log",tag:"cycling"}]);
   const {lineage} = await run(["lineage",dir,"--table","gold.ride_log","--column","miles"]);
   assert.equal(lineage.complete, true);
   assert.deepEqual(lineage.upstream.map(({table,column,depth}) => [table,column,depth]),
