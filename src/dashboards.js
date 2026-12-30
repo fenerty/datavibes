@@ -390,7 +390,8 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
       tools.append(historyButtons(),add,filter);
     } else if(!editing) {
       const share=button("Export HTML",()=>exportDashboard({
-        board:current,results,values:selections(),table,queryBatch,stop,storeExport,saveProject,qualityIssues,openQuality
+        board:current,results,values:selections(),table,queryBatch,stop,storeExport,saveProject,qualityIssues,openQuality,
+        refreshWarning:state.refreshWarning
       }));
       share.id="dashExport";
       share.disabled=!loaded || !!pending || dates.active(current) || !!parameters.active(current) || hasDatasetDraft(current);

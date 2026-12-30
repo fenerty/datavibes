@@ -53,7 +53,7 @@ function counts(source,old) {
 
 // Keep the old controls (including file inputs) intact until the staged
 // snapshot is accepted. Back releases the candidate and returns to the form.
-export function reviewFolder(project,{previous=[],confirm,editKeys},quality=[],catalog,boards) {
+export function reviewFolder(project,{previous=[],confirm,editKeys},quality=[],catalog,boards,issue) {
   const content=$("content"),actions=$("actions"),title=$("title");
   const saved={content:[...content.childNodes],actions:[...actions.childNodes],title:title.textContent};
   const view=node("div",null,"folderReview");
@@ -62,7 +62,8 @@ export function reviewFolder(project,{previous=[],confirm,editKeys},quality=[],c
   const n=project.views.length;
   view.append(node("p",project.folder.name+" · "+count(tables.length,"table")+
     (n?" · "+count(n,"saved view")+" checked":"")));
-  if (quality.length) {
+  if (issue) view.append(issue);
+  else if (quality.length) {
     const failed=quality.filter(q=>!q.passed);
     view.append(node("p",(quality.length-failed.length)+" of "+count(quality.length,"expectation")+" passed.",
       failed.length?"loss":""));
@@ -112,7 +113,7 @@ export function reviewFolder(project,{previous=[],confirm,editKeys},quality=[],c
   }
   const note=node("p",null,"folderTip");
   view.append(note);
-  if (previous.length) view.append(node("p","This replaces the current tables. Files removed from the folder stop contributing rows."));
+  if (previous.length && !issue) view.append(node("p","This replaces the current tables. Files removed from the folder stop contributing rows."));
   return new Promise(resolve=>{
     const signal=dialogSignal();
     const cancelled=()=>resolve(false);
@@ -128,7 +129,7 @@ export function reviewFolder(project,{previous=[],confirm,editKeys},quality=[],c
     const changed=()=>keys.some(({source,key})=>key.value!==(source.recordKey??""));
     const apply=button(confirm,()=>{
       if (!changed()) {
-        if (approvals.some(a=>!a.input.checked)) return;
+        if (issue || approvals.some(a=>!a.input.checked)) return;
         for(const {source,ignoredColumns} of approvals) source.ignoredColumns=ignoredColumns;
         return finish(true);
       }
@@ -136,7 +137,7 @@ export function reviewFolder(project,{previous=[],confirm,editKeys},quality=[],c
       finish(false);
     },"accent");
     function update() {
-      apply.disabled=!changed() && approvals.some(a=>!a.input.checked);
+      apply.disabled=!changed() && (!!issue || approvals.some(a=>!a.input.checked));
       apply.textContent=changed()?"Recheck rows":confirm;
       note.textContent=changed()?"Recheck totals with the new matching rule before applying.":
         (tables.some(t=>!t.recordKey)?"When all columns match, we keep the highest count of that row in any one file. ":"")+
@@ -146,7 +147,7 @@ export function reviewFolder(project,{previous=[],confirm,editKeys},quality=[],c
     for (const {input} of approvals) input.onchange=update;
     update();
     signal.addEventListener("abort",cancelled,{once:true});
-    title.textContent="Review folder changes";
+    title.textContent=issue?"Refresh blocked":"Review folder changes";
     content.inert=false;
     content.replaceChildren(view);
     actions.replaceChildren(button("Back",()=>finish(false)),apply);

@@ -100,7 +100,8 @@ export function review(context,snapshot,settings,{back,regenerate,startNew}) {
       dismiss();
       context.openQuality(table,target.column,target.type);
     },"dashQuality"+(failed?" failed":"")));
-  if (summary) scope.append(list,note(summary));
+  if (context.refreshWarning) scope.append(node("strong",context.refreshWarning,"refreshWarning"));
+  if (summary) scope.append(list,note((context.refreshWarning?"Current data · ":"")+summary));
   if (blocked) scope.append(note("Open the flagged check, fix any failures and run checks again before downloading."));
   if (context.board.pages?.length>1)
     scope.append(note("Selected visualizations appear in one report. Page names stay private."));

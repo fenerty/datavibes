@@ -102,12 +102,12 @@ function editDetails(entry, commit, kind="column") {
     const updated = {...entry, description:description.value.trim(), tags:[...values]};
     if (!updated.description) delete updated.description;
     if (!values.size) delete updated.tags;
-    commit(updated);
+    return commit(updated);
   },"accent");
   description.focus();
 }
 
-function ruleText(rule) {
+export function ruleText(rule) {
   if (rule.type === "accepted_values") {
     const values = rule.values.slice(0,3).map(v=>"“" + v + "”").join(", ");
     return "One of " + values + (rule.values.length>3 ? " and " + (rule.values.length-3) + " more" : "");
@@ -241,6 +241,13 @@ function editRule(ctx, lookup, commit, column, rule) {
   block.checked = rule?.blockExport === true;
   block.setAttribute("aria-describedby",note.id);
   policy.append(block,"Block dashboard export");
+  const refresh=node("input"), onFailure=node("label",null,"check");
+  refresh.type="checkbox";
+  refresh.checked=rule?.blockRefresh===true;
+  const keep=node("div","Keep the current tables and reports if this check fails. Holds up to 256 MiB of individual files in this tab.","catalogHint");
+  keep.id="blockRefreshHint";
+  refresh.setAttribute("aria-describedby",keep.id);
+  onFailure.append(refresh,"Block data refresh");
   hint.id = "ruleHint";
   type.setAttribute("aria-describedby",hint.id);
   let read;
@@ -267,18 +274,19 @@ function editRule(ctx, lookup, commit, column, rule) {
   type.onchange = help;
   options();
   form.oninput = () => { $("error").hidden = true; };
-  form.append(node("code",keyOf(t)),pair(picker("Column",target),picker("Expectation",type)),hint,params,policy,note);
+  form.append(node("code",keyOf(t)),pair(picker("Column",target),picker("Expectation",type)),hint,params,onFailure,keep,policy,note);
   modal(rule ? "Edit expectation" : "Add expectation",form);
   action("Cancel",dismiss);
-  action(rule ? "Save changes" : "Add expectation",()=>{
+  action(rule ? "Save changes" : "Add expectation",async()=>{
     try {
       if (type.selectedOptions[0]?.disabled) throw Error("Choose a column with an available expectation.");
       const entry = lookup(target.value || undefined);
       const replacement = {type:type.value,...read()};
+      if (refresh.checked) replacement.blockRefresh = true;
       if (block.checked) replacement.blockExport = true;
       const expectations = rule ? entry.expectations.map(r=>r===rule ? replacement : r) :
         [...(entry.expectations || []), replacement];
-      commit({...entry,expectations});
+      await commit({...entry,expectations});
     } catch (error) {
       problem(error);
       $("error").scrollIntoView({block:"nearest"});
@@ -411,7 +419,8 @@ function quality(ctx, entries, lookup, commit) {
     } else row.insertCell().textContent=subject;
     const expectation = row.insertCell();
     expectation.textContent = label;
-    if (rule.blockExport) expectation.append(node("div","Required for export","catalogHint"));
+    const policies=[rule.blockRefresh && "refresh",rule.blockExport && "export"].filter(Boolean);
+    if (policies.length) expectation.append(node("div","Required for "+policies.join(" and "),"catalogHint"));
     if (result) {
       total=result.total;
       if (result.passed) passed++;
@@ -440,7 +449,7 @@ function quality(ctx, entries, lookup, commit) {
       action("Remove",()=>{
         const updated = {...entry,expectations:entry.expectations.filter(r=>r!==rule)};
         if (!updated.expectations.length) delete updated.expectations;
-        commit(updated);
+        return commit(updated);
       },"accent");
     },"catalogEdit");
     remove.append(icon("M3 5h14M7 5V2h6v3M5 5l1 13h8l1-13M8 8v7M12 8v7"));
@@ -563,8 +572,8 @@ export function renderCatalog(ctx) {
   const entries = (state.project.annotations ?? []).filter(a=>a.table===table);
   const notes = new Map(entries.map(item=>[item.column,item]));
   const lookup = column => notes.get(column) ?? (column === undefined ? {table} : {table,column});
-  function commit(next, key) {
-    save(next);
+  async function commit(next, key) {
+    await save(next);
     dismiss();
     showPanel(panel);
     if (key !== undefined)
@@ -583,8 +592,8 @@ export function renderCatalog(ctx) {
   if (panel==="columns") overview(content,lookup,commit);
   else if (panel==="quality") quality(content,entries,lookup,commit);
   else if (panel==="lineage") lineage(content,rules);
-  else if (panel==="profile") renderProfile({...content,addRule:column=>editRule(ctx,lookup,next=>{
-    save(next);
+  else if (panel==="profile") renderProfile({...content,addRule:column=>editRule(ctx,lookup,async next=>{
+    await save(next);
     dismiss();
     showPanel("quality",next.column ?? null,next.expectations.at(-1).type);
   },column)});

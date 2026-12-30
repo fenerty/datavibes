@@ -28,6 +28,12 @@ The web app and its guide have a dedicated origin separate from the portfolio. A
 
 For a fixed version, download `datavibes.html` from a [tagged release](https://github.com/fenerty/datavibes/releases), compare its SHA-256 digest with the release checksum, and open the file directly while disconnected. The checksum checks file integrity. It cannot protect against a compromised publisher.
 
+## Required refresh checks
+
+**Block data refresh** keeps copies of individual inputs in the active tab (up to 256 MiB combined). A candidate can temporarily require another copy. Folder snapshots have their own limits. The browser controls memory and temporary backing storage. Copies may stay in use after removing a rule until you replace the inputs or close the workspace. This setting grants no ongoing file access. Save original files separately if you need to recover them after closing the tab.
+
+The project records the rule. Rejected rows, counts and timestamps stay out of the project and shared HTML. A rejected refresh still allows exporting the previous dashboard unless a separate export rule prevents it. Opening or reconnecting reads the files you provide and starts a new session.
+
 ## What a project copy includes
 
 Full workspace files include calculated column names, referenced fields and numeric constants, even in unfinished pipeline drafts. Saved SQL can also contain these values. Omitting an input from the projected columns does not remove it from the calculation or its SQL.

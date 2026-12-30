@@ -494,7 +494,8 @@ test("reconnect and refresh bind same-named orders to their own files and releas
   const layers=["bronze","sales"];
   const sql="SELECT a.amount,b.amount FROM bronze.orders a CROSS JOIN sales.orders b";
   const project={
-    version:24,name:"Orders",sample:false,schemas:[...layers,"silver","gold"],
+    version:36,name:"Orders",sample:false,schemas:[...layers,"silver","gold"],
+    annotations:[{table:"bronze.orders",column:"id",expectations:[{type:"not_null",blockRefresh:true}]}],
     inputs:layers.map(layer=>({layer,name:"orders",format:"csv",columns:[["id","VARCHAR"],["amount","VARCHAR"]]})),
     views:[],workspace:{drafts:[{title:"Check both",sql,original:sql}],
       active:0,selected:"sales.orders",panel:"editor",pipeline:null,others:[],chart:null}
@@ -534,6 +535,12 @@ test("reconnect and refresh bind same-named orders to their own files and releas
   await page.reload();
   await remembered(page);
   assert.deepEqual(await page.evaluate(()=>activity.reads),["bronze.csv","sales.csv"]);
+  await page.click("#saveStatus");
+  assert.equal(await dialog.getByRole("button",{name:"Linked",exact:true}).count(),2);
+  await command(page,"Cancel");
+  // A new export overwrote a linked file after open. The current workspace
+  // must still read the accepted rows, including the table without a rule.
+  await write(page,{"sales.csv":"id,net\n001,99\n002,10\n"});
   await page.click("#run");
   await page.locator("#results tbody tr").first().waitFor();
   assert.deepEqual(await page.locator("#results td").allTextContents(),["10","20"]);

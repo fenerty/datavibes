@@ -80,7 +80,7 @@ async function checkExport(page, total, road, rank) {
   }
   const [file] = await Promise.all([page.waitForEvent("download"), command(page, "Download HTML")]);
   const html = fs.readFileSync(await file.path(), "utf8");
-  assert.doesNotMatch(html, /Mileage by route|route_totals|clean_rides|rides-\*|PRIVATE_EXPORTS|exportSettings|materialization|dv_gold_/i);
+  assert.doesNotMatch(html, /Mileage by route|route_totals|clean_rides|rides-\*|PRIVATE_EXPORTS|exportSettings|materialization|dv_gold_|Refresh blocked|Showing previous data/i);
   const snapshot = JSON.parse(html.match(/<script id="snapshot" type="application\/json">([^<]+)<\/script>/)[1]);
   assert.equal(snapshot.title, "Monthly mileage");
   assert.equal(snapshot.driver, 1);
@@ -217,17 +217,64 @@ test("a dashboard and saved HTML settings track grouped Gold totals across folde
   await command(reopened, "Open and run");
   await command(reopened, "Open project");
   await checkDashboard(reopened, 868);
+  // A valid April file can still put a route over its 500-mile limit.
+  // Reject both routes together, keeping March's report and export live.
+  const review=reopened.locator("#dialog"), status=reopened.locator("#refreshStatus");
+  await click(reopened, '[data-panel="columns"]');
+  await openCatalogRelation(reopened,"gold.route_totals");
+  await click(reopened,"#catalogTab-quality");
+  await reopened.locator("#inspect").getByText("Add expectation",{exact:true}).click();
+  await review.getByLabel("Column",{exact:true}).selectOption("total");
+  await review.getByLabel("Expectation",{exact:true}).selectOption("range");
+  await review.getByLabel("Maximum").fill("500");
+  const required=review.getByLabel("Block data refresh");
+  assert.equal(await required.isChecked(),false);
+  await required.check();
+  await command(reopened,"Add expectation");
+  await reopened.locator("#inspect").getByText("Required for refresh",{exact:true}).waitFor();
+  await click(reopened,"#dashboards");
+  await checkDashboard(reopened,868);
+  await changeFiles(reopened,{...apr,"rides-04.csv":apr["rides-04.csv"].replace("006,72","006,92")});
+  await click(reopened,"#refresh");
+  await review.locator("#title",{hasText:"Refresh blocked"}).waitFor();
+  assert.match(await review.innerText(),/gold\.route_totals.*total/);
+  assert.match(await review.innerText(),/1 of 2 rows failed/);
+  await reopened.keyboard.press("Escape");
+  await checkDashboard(reopened,868);
+  assert.match(await status.innerText(),/Showing previous data for bronze\.rides/);
+  await status.getByRole("button",{name:"Review"}).click();
+  await review.getByRole("button",{name:"View current rule"}).waitFor();
+  await click(reopened,"#close");
+  await checkDashboard(reopened,868);
   // In March road overtakes trail. In April it falls back to second place.
   // The saved choice follows its exact label, even when its rank changes.
   await click(reopened, "#dashExport");
-  await reopened.locator("#dialog").getByRole("button", {name:"Edit settings", exact:true}).waitFor();
+  await review.getByRole("button", {name:"Edit settings", exact:true}).waitFor();
+  assert.match(await review.innerText(),/Showing previous data/);
   await checkExport(reopened, 868, 452, 0);
   await changeFiles(reopened, apr);
-  await click(reopened, "#refresh");
+  await status.getByRole("button",{name:"Retry"}).click();
   await command(reopened, "Apply refresh");
   await checkDashboard(reopened, 959);
+  assert.equal(await status.isVisible(),false);
   await click(reopened, "#dashExport");
   await checkExport(reopened, 959, 471, 1);
+
+  // Two identical May entries raise the trail total to 502. Switching
+  // to a unique ID must recheck the candidate (495), never bypass the rule.
+  const ride="008,7,PRIVATE_TRAIL";
+  await changeFiles(reopened,{...apr,"rides-05.csv":csv(ride,ride)});
+  await click(reopened,"#project");
+  await command(reopened,"Manage folder");
+  await command(reopened,"Review files");
+  await review.locator("#title",{hasText:"Refresh blocked"}).waitFor();
+  assert.ok(await review.getByRole("button",{name:"Apply refresh"}).isDisabled());
+  await review.getByLabel("Match records by").selectOption("ride_id");
+  await command(reopened,"Recheck rows");
+  await review.getByText(/1 of 1 expectation passed/).waitFor();
+  await command(reopened,"Apply refresh");
+  await checkDashboard(reopened,966);
+  assert.equal(await status.isVisible(),false);
   await checkPrivacy(reopened);
   assert.deepEqual(unexpected, []);
 });

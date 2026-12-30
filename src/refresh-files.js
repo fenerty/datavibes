@@ -133,6 +133,8 @@ export function refreshFiles(project,install,snapshot) {
         review.append(section);
       }
       review.append(node("p","Apply refresh replaces these tables after checking all saved views. Replaced files need to be linked again if you remember connections."));
+      if(project.annotations.some(a=>a.expectations?.some(rule=>rule.blockRefresh)))
+        review.append(node("p","Required quality checks run before these files replace current data."));
       display(true);
     } catch (error) {
       if (!signal.aborted) throw error;
@@ -148,9 +150,24 @@ export function refreshFiles(project,install,snapshot) {
       const item=updates.find(u=>u.source===source);
       return item?{...source,file:item.file.file,renames:item.read()}:source;
     });
-    await install({...project,sources},{replace:true,fileRefresh:true,workspace:readWorkspace(snapshot())});
+    const fileRefresh={
+      targets:updates.map(u=>sourceKey(u.source)),
+      blocked(issue){
+        review.replaceChildren(issue);
+        $("title").textContent="Refresh blocked";
+        apply.hidden=true;
+        cancel.hidden=false;
+        cancel.textContent="Close";
+        back.textContent="Choose files";
+        $("dialog").scrollTop=0;
+      }
+    };
+    await install({...project,sources},{replace:true,fileRefresh,workspace:readWorkspace(snapshot())});
+    if(apply.hidden) back.focus({preventScroll:true});
   },"accent");
   function display(check) {
+    cancel.textContent="Cancel";
+    back.textContent="Back";
     form.hidden=cancel.hidden=inspect.hidden=check;
     review.hidden=back.hidden=apply.hidden=!check;
     apply.disabled=updates.some(u=>!u.read);

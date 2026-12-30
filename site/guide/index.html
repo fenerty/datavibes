@@ -878,7 +878,7 @@ WHERE dv_status = 'accepted' AND dv_value &lt; :max_miles</code></pre>
           <div class="step">
             <h2><span>09</span> Inspect the catalog</h2>
             <p class="lead">Why are there six Silver rows if you took five rides? Start in a fresh tab with the built-in cycling example. No terminal setup is needed.</p>
-            <p>Trace a field below, or jump to <a href="#quality">failed rows</a>, <a href="#view-schemas">view schemas</a> or <a href="#workspace-impact">the reports and jobs that use a column</a>.</p>
+            <p>Trace a field below, or jump to <a href="#quality">failed rows</a>, <a href="#quality-gate">blocking a refresh</a>, <a href="#view-schemas">view schemas</a> or <a href="#workspace-impact">the reports and jobs that use a column</a>.</p>
             <h3>Describe what each row means</h3>
             <p>Choose <strong>Catalog</strong>, then <strong>rides</strong> under Silver. In <strong>Overview → Edit details</strong>, describe the view as one row per exported entry, including repeats. Add a <code>cycling</code> tag and save.</p>
             <p>Use the pencil beside <code>ride_id</code> to explain why its leading zeros matter. Tag it <code>identifier</code>. Find it again with <strong>Filter columns</strong>. Clear the filter before continuing.</p>
@@ -947,6 +947,31 @@ WHERE dv_status = 'accepted' AND dv_value &lt; :max_miles</code></pre>
               <a href="images/catalog-repaired.png" target="_blank" rel="noopener"><img src="images/catalog-repaired.png" width="1360" height="850" loading="lazy" alt="Gold ride log quality shows both expectations passing across five rows after the filter is restored."></a>
               <figcaption>Both Gold checks now pass. Silver still contains six rows. Look for <strong>Checks not run</strong> until you run them again. The duplicate remains. To require a check before sharing, edit it and select <strong>Block dashboard export</strong>. Run checks again. An affected download waits for a pass, even if a previous job succeeded.</figcaption>
             </figure>
+          </div>
+          <div class="step" id="quality-gate">
+            <h3>Keep a bad refresh out of a report</h3>
+            <p>Imagine a shop with three orders. A new export adds a sale but reuses order number 102. Try catching it before it changes the dashboard.</p>
+            <aside class="samples">
+              <strong>Practice files · Synthetic orders</strong>
+              <a download="orders.csv" href="data:text/csv;charset=utf-8,order_id%2Cregion%2Camount%0A101%2CNorth%2C15%0A102%2CEast%2C10%0A103%2CWest%2C60%0A">Original · orders.csv</a>
+              <a download="orders-duplicate.csv" href="data:text/csv;charset=utf-8,order_id%2Cregion%2Camount%0A101%2CNorth%2C15%0A102%2CEast%2C10%0A103%2CWest%2C60%0A102%2CSouth%2C25%0A">Duplicate ID · orders-duplicate.csv</a>
+              <a download="orders-corrected.csv" href="data:text/csv;charset=utf-8,order_id%2Cregion%2Camount%0A101%2CNorth%2C15%0A102%2CEast%2C10%0A103%2CWest%2C60%0A104%2CSouth%2C25%0A">Corrected · orders-corrected.csv</a>
+            </aside>
+            <p>In a fresh workspace, use <strong>New → Add data</strong> to import only <code>orders.csv</code>. Choose <strong>Import tables</strong>. Open <strong>Catalog → Quality → Add expectation</strong>. Select <code>order_id</code> and <strong>Unique</strong>, then check <strong>Block data refresh</strong>.</p>
+            <figure>
+              <a href="images/quality-gate.png" target="_blank" rel="noopener"><img src="images/quality-gate.png" width="1360" height="850" loading="lazy" alt="A Unique expectation on order_id with Block data refresh selected and dashboard export unchecked."></a>
+              <figcaption>Leave <strong>Block data refresh</strong> off for an advisory check. A required check can stop the entire file or folder refresh. You can control dashboard export separately.</figcaption>
+            </figure>
+            <p>Choose <strong>Add expectation → Run checks</strong>. After it passes, choose <strong>Create dashboard</strong>, name it Orders and confirm. The count is three. Choose <strong>Refresh</strong> in the toolbar. In <strong>Refresh files</strong>, select <code>orders-duplicate.csv</code>. Choose <strong>Review files → Apply refresh</strong>.</p>
+            <figure>
+              <a href="images/refresh-blocked.png" target="_blank" rel="noopener"><img src="images/refresh-blocked.png" width="1360" height="850" loading="lazy" alt="Refresh blocked because two of the four proposed orders share an ID. The dialog shows when the current table was last applied."></a>
+              <figcaption>Both rows numbered 102 fail. The current table still passes its check. Close the dialog to see the report.</figcaption>
+            </figure>
+            <figure>
+              <a href="images/refresh-kept.png" target="_blank" rel="noopener"><img src="images/refresh-kept.png" width="1360" height="850" loading="lazy" alt="Orders dashboard still showing three orders with a Refresh blocked banner and Review and Retry controls."></a>
+              <figcaption>Choose <strong>Retry</strong> with <code>orders-corrected.csv</code>. Review and apply again. Order 104 brings the count to four and clears the warning.</figcaption>
+            </figure>
+            <aside><strong>Before replacing a file on disk</strong>, set the rule while its original is readable. This tab keeps copies of individual files up to 256 MiB total. Save the project to keep the rule. Opening it again reads your files anew. Keep your own copy of any data you may need later.</aside>
           </div>
           <div class="step" id="view-schemas">
             <h3>Give your views a schema</h3>

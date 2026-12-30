@@ -184,6 +184,10 @@ Try the [illustrated catalog exercise](https://datavibes.apf.fyi/guide/#catalog)
 
 **Open and run** and file or folder refreshes recalculate expectations. Review the affected tables before applying a refresh. **Back to Quality** returns from the failed records to their rule. The [CLI](docs/CLI.md) can read and edit annotations, profile columns, trace table and column dependencies, and report failures as JSON. A failed expectation stops CLI validation, build, and Parquet export.
 
+To [keep a bad refresh out of a report](https://datavibes.apf.fyi/guide/#quality-gate), select **Block data refresh** on an expectation. Checks are advisory by default. If any required check fails, the entire refresh stops. **Review** shows what failed and when the current inputs were loaded. Use **Retry** after correcting the files. **Block dashboard export** remains a separate choice.
+
+Enable the rule before replacing files on disk. The tab keeps a working copy of individual files (256 MiB total limit) and uses the existing folder snapshots. Projects with a required refresh check need version 36 support. They save the rule only. Opening or reconnecting establishes a new baseline from your files, even if the check would fail.
+
 ## Build a dashboard
 
 From a saved SQL query, run the whole statement and choose **Bar** or **Line → Add to dashboard**. Select a new or existing dashboard and page. Choose how to aggregate the measure by the first column. The dashboard uses all rows returned by the SQL, including any SQL limits, and displays up to 100 groups. Preview conditions and sorting stay in the editor. [Try the three cycling totals](https://datavibes.apf.fyi/guide/#chart-to-dashboard).

@@ -1,10 +1,11 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
 const {workflowSession}=require("../src/workflow-session.js");
+const {protectInputs}=require("../src/refresh-snapshot.js");
 
 test("a saved workflow cannot repair changed file bytes or a different connection, even with the same schema",async()=>{
   let bytes="1",calls=0;
-  const file={size:1,slice:()=>new Blob([bytes])};
+  const file={name:"rides.csv",size:1,slice:()=>new Blob([bytes]),arrayBuffer:()=>file.slice().arrayBuffer()};
   const source={name:"rides",format:"csv",file};
   const state={catalog:[{layer:"bronze",name:"rides",columns:[["id","VARCHAR"]]}],
     project:{sources:[source],views:[],jobs:{checks:[],runs:[],workflows:[]}}};
@@ -37,6 +38,14 @@ test("a saved workflow cannot repair changed file bytes or a different connectio
   await assert.rejects(execute(original),/Inputs, parameters or views changed/);
   delete source.csv;
   assert.equal(calls,2);
+  const gated={...state.project,annotations:[
+    {table:"bronze.rides",expectations:[{type:"nonempty",blockRefresh:true}]}
+  ]};
+  bytes="2";
+  state.project=await protectInputs(gated);
+  await assert.rejects(execute(original),/Inputs changed/);
+  bytes="1";
+  state.project=await protectInputs(gated);
   const repaired=await execute(original);
   assert.equal(repaired.repairOf,original.id);
   assert.equal(repaired.status,"succeeded");
