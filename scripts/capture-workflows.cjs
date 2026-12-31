@@ -70,6 +70,9 @@ async function captureWorkflows({page,shot,open}){
   assert.equal(await form.getByLabel("Task name").inputValue(),copy);
   assert.ok(await form.getByLabel("Check rides",{exact:true}).isChecked());
   assert.equal(await form.getByLabel("Delay (ms)").inputValue(),"200");
+  await page.click("#runNow");
+  assert.equal(await dialog.locator(".wfInputScope").innerText(),"Shared by 2 tasks · Filter distance, "+copy);
+  await button(dialog,"Cancel").click();
   await form.getByLabel("Type",{exact:true}).selectOption("sql");
   await form.getByLabel("Source",{exact:true}).selectOption({label:"gold.weekly_miles"});
   await button(form,"Save task").click();

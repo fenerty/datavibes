@@ -399,6 +399,12 @@ WHERE pickup::DATE BETWEEN`;
   await page.click("#runNow");
   assert.equal(await start(dialog).inputValue(),"");
   assert.equal(await end(dialog).inputValue(),"");
+  const scope=dialog.locator(".wfInputScope");
+  assert.equal(await scope.innerText(),"Used by Check trips");
+  const scopeId=await scope.getAttribute("id");
+  assert.ok(scopeId);
+  for(const input of [start(dialog),end(dialog)])
+    assert.equal(await input.getAttribute("aria-describedby"),scopeId);
   await start(dialog).fill("2024-02-01");
   await end(dialog).fill("2024-02-29");
   await shot("jobs-date-range",dialog);

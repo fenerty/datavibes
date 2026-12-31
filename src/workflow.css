@@ -51,6 +51,10 @@
 .wfActions {display:flex;gap:8px;justify-content:end;padding-top:12px;border-top:1px solid var(--rule)}
 .wfActions button:first-child.jobLink {margin-right:auto}
 #content .wfForm .jobPrimary {background:var(--action);border-color:var(--action);color:var(--on-action)}
+.wfInputScope {color:var(--quiet);font:400 12px/18px var(--ui);margin:2px 0 5px}
+.wfInputScope strong {font-weight:550}
+.wfInputScope details bdi {display:block;padding-left:12px;border-left:2px solid var(--rule)}
+.wfInputScope summary {cursor:pointer;color:var(--blue);width:fit-content}
 .wfRun :is(.wfSource,.wfRule) {font-size:13px;padding:9px 0;border-bottom:1px solid var(--rule)}
 .wfList {border:1px solid var(--rule);border-radius:6px;max-height:clamp(280px,calc(100vh - 340px),620px);overflow:auto;scrollbar-width:thin}
 .wfList .jobLine {justify-content:space-between;padding:9px 12px}

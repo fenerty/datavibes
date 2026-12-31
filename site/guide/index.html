@@ -1497,6 +1497,7 @@ WHERE dv_status = 'accepted' GROUP BY weekday</code></pre>
             <ol>
               <li>Open <strong>Tasks</strong>. Select <strong>Filter distance</strong> in <strong>Graph</strong> or <strong>List</strong> and choose <strong>Clone task</strong> beside Task details.</li>
               <li>Enter <strong>Verify weekly totals</strong> under <strong>Cloned task name</strong> and choose <strong>Clone</strong>. The copy is selected. Both tasks point to the same saved query.</li>
+              <li>Before changing the copy, choose <strong>Run now</strong>. Check that <strong>Filter distance</strong> and <strong>Verify weekly totals</strong> share <code>:minimum</code>. Choose <strong>Cancel</strong>.</li>
               <li>On the copy, set <strong>Type</strong> to <strong>Table scan</strong> and <strong>Source</strong> to <code>gold.weekly_miles</code>. Choose <strong>Save task</strong>.</li>
             </ol>
             <figure>
@@ -1542,6 +1543,28 @@ WHERE dv_status = 'accepted' AND dv_value &gt; CAST(:miles AS INTEGER)</code></p
             </figure>
             <p>Use a single SQL statement that returns one whole number or Boolean. A missing, null or ambiguous result fails the condition. Disabling the condition closes both routes. Repair recalculates the decision.</p>
           </div>
+          <div class="step" id="job-inputs">
+            <h3>See which tasks share a parameter</h3>
+            <p>Keep the <strong>Count long rides</strong> query from <a href="#job-condition">the previous example</a>. Create and save a second query named <strong>Rides by day</strong>. Keep <code>:miles</code> as Text in both. Leave the typo in <code>week_day</code> for the first run so you can try a repair.</p>
+            <pre><code>SELECT week_day, count(*) AS rides FROM silver.rides
+WHERE dv_status = 'accepted' AND dv_value &gt; CAST(:miles AS INTEGER)
+GROUP BY week_day</code></pre>
+            <ol>
+              <li>In <strong>Jobs</strong>, create <strong>Ride summary</strong> with a <strong>SQL query</strong> task named <strong>Count long rides</strong> using that saved query.</li>
+              <li>Choose <strong>+ Add task → SQL query</strong>. Select <strong>Rides by day</strong>, name the task <strong>Daily counts</strong> and leave <strong>Depends on</strong> empty. Choose <strong>Add task → Run now</strong>.</li>
+              <li>Check the names above <code>:miles</code>. Enter <code>25</code> once and choose <strong>Run job</strong>. Both tasks receive the same value.</li>
+            </ol>
+            <figure>
+              <a href="images/jobs-shared.png" target="_blank" rel="noopener"><img src="images/jobs-shared.png" width="581" height="476" loading="lazy" alt="Run job lists Count long rides and Daily counts above the shared miles input."></a>
+              <figcaption>Cloning or renaming a task keeps its input names. To try different values, start separate runs. Disabled tasks drop out. For five or more tasks, expand the count to see the names.</figcaption>
+            </figure>
+            <p>In <strong>Runs → Matrix</strong>, select the failed <strong>Daily counts</strong> cell. Choose <strong>Edit task → Open source</strong>. Replace both occurrences of <code>week_day</code> with <code>weekday</code> and choose <strong>Save query</strong>. Return to <strong>Jobs → Run now → Review tasks</strong>, confirm the new revision and choose <strong>Save task</strong>.</p>
+            <p>Choose <strong>Runs → Repair run</strong>. Enter the original <code>25</code> and choose <strong>Start repair</strong>. Check that Daily counts succeeded and Count long rides shows <strong>Reused</strong>.</p>
+            <figure>
+              <a href="images/jobs-repair-input.png" target="_blank" rel="noopener"><img src="images/jobs-repair-input.png" width="581" height="532" loading="lazy" alt="Repair run separates Daily counts under Rerun from Count long rides under Verify for reuse."></a>
+              <figcaption>The repair checks the original value before reusing the earlier success. Values stay out of run history. To change the threshold, cancel and choose Run now.</figcaption>
+            </figure>
+          </div>
           <div class="step">
             <h3>Return to a saved job</h3>
             <p>Open the full project and choose <strong>Jobs</strong>. Switch from <strong>Workspace validation</strong> to <strong>Weekly ride report</strong>. Inspect the earlier attempts in <strong>Runs</strong> or review sources in <strong>Tasks</strong>. Enter a fresh value with <strong>Run now</strong>. Reopening clears permission to reuse earlier successes.</p>
@@ -1551,7 +1574,7 @@ WHERE dv_status = 'accepted' AND dv_value &gt; CAST(:miles AS INTEGER)</code></p
             <h3>Check a saved query for another month</h3>
             <p>Use the project with <a href="#date-range">Trip count</a>. In <strong>Jobs</strong>, choose <strong>+ Create job</strong>. Name it <strong>Monthly trips</strong>, pick <strong>SQL query → Trip count</strong> and name the task <strong>Check trips</strong>. Choose <strong>Create job → Run now</strong>.</p>
             <figure>
-              <a href="images/jobs-date-range.png" target="_blank" rel="noopener"><img src="images/jobs-date-range.png" width="581" height="406" loading="lazy" alt="Run job requests both dates for period. The example runs from February 1 through February 29, 2024."></a>
+              <a href="images/jobs-date-range.png" target="_blank" rel="noopener"><img src="images/jobs-date-range.png" width="581" height="430" loading="lazy" alt="Check trips uses both dates for period. The example runs from February 1 through February 29, 2024."></a>
               <figcaption>Enter February 1 and February 29, 2024 and select <strong>Run job</strong>. A successful task confirms that the saved query ran. To see the February count, open <strong>Trip count</strong> in the SQL editor, enter the same dates and run it. Expect <strong>2</strong> trips. Each new run asks for fresh dates. A repair needs the original pair.</figcaption>
             </figure>
           </div>
