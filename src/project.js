@@ -9,7 +9,7 @@ import { validatePattern } from "./folder-files.js";
 import { readAnnotations, validateAnnotations } from "./catalog-model.js";
 
 export const maxProjectBytes = 2_000_000;
-export const maxProjectVersion = 39;
+export const maxProjectVersion = 40;
 export const keyOf = t => t.layer + "." + t.name;
 export const quoted = name => '"' + name.replaceAll('"', '""') + '"';
 export const queryOf = t => "SELECT " + (t.columns.length > 150
@@ -68,6 +68,7 @@ const loggedAttempts=run=>run.tasks.some(task=>task.attemptLog);
 const loggedBranches=run=>run.tasks.some(task=>task.kind==="condition" || task.branch);
 const hasBranches=jobs=>!!(jobs?.workflows?.some(job=>job.tasks.some(task=>task.kind==="condition")) ||
   jobs?.runs.some(loggedBranches));
+const hasTaskBindings=jobs=>!!jobs?.workflows?.some(job=>job.tasks.some(task=>task.bindings));
 const hasAttemptLogs=jobs=>!!jobs?.runs.some(loggedAttempts);
 const hasDisabledTasks=jobs=>!!jobs?.workflows?.some(job=>job.tasks.some(task=>task.disabled));
 const extendedConditions=jobs=>!!jobs?.workflows?.some(job=>
@@ -86,7 +87,8 @@ export function recipe(project, catalog, workspace) {
   const jobs=saved && (project.jobs || saved.panel==="jobs")?
     readJobs(project.jobs || {runs:[],checks:[]}):null;
   const boardVersion=dashboardVersion(saved?.boards,project.views);
-  const qualified=hasBranches(jobs) || hasDisabledTasks(jobs) || hasAttemptLogs(jobs) || catalogVersion(annotations)===36 ||
+  const qualified=hasTaskBindings(jobs) || hasBranches(jobs) || hasDisabledTasks(jobs) ||
+    hasAttemptLogs(jobs) || catalogVersion(annotations)===36 ||
     jsonLines(project.sources) || calculatedColumns(saved) || !!saved?.snippets ||
     hasParameters(saved,"dateRange") || hasCellCharts(saved) ||
     needsVersion27(schemas,saved) || boardVersion>=26 || scopedQueries(saved) ||
@@ -113,6 +115,7 @@ export function recipe(project, catalog, workspace) {
 function projectVersion(base,saved,boardVersion=dashboardVersion(saved?.boards,base.views)) {
   const {inputs,jobs,annotations=[]}=base;
   return Math.max(
+    hasTaskBindings(jobs)?40:0,
     hasBranches(jobs)?39:0,
     hasDisabledTasks(jobs)?38:0,
     hasAttemptLogs(jobs)?37:0,
@@ -284,7 +287,9 @@ export function parseRecipe(text) {
   const base = {version:data.version,sample:data.sample,inputs,views};
   if (registered) base.schemas=targets;
   if (data.version===8 || hasJobs) base.jobs=readJobs(data.jobs);
-  if ((data.version===39)!==hasBranches(base.jobs))
+  if ((data.version===40)!==hasTaskBindings(base.jobs))
+    throw Error("Task parameter bindings require version 40. Earlier versions cannot include them.");
+  if (data.version<40 && (data.version===39)!==hasBranches(base.jobs))
     throw Error("If/else conditions and their history require version 39. Earlier versions cannot include them.");
   if (data.version<39 && (data.version===38)!==hasDisabledTasks(base.jobs))
     throw Error("Disabled tasks require version 38. Earlier versions cannot include them.");

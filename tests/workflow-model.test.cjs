@@ -121,7 +121,8 @@ test("saved jobs preserve display order and validate the entire dependency graph
 
 test("a cloned task keeps only its configuration and its own upstream list",()=>{
   const left=task("Left"),right=task("Right");
-  const source=task("Café",{after:[left.id,right.id],condition:"anySuccess",retries:2,delayMs:250});
+  const source=task("Café",{kind:"query",target:randomUUID(),bindings:[{name:"month",input:"january"}],
+    after:[left.id,right.id],condition:"anySuccess",retries:2,delayMs:250});
   const tail=task("Later",{after:[source.id]});
   const graph=job([left,right,source,tail,task("CAFE\u0301 COPY")]);
   assert.equal(cloneName(graph,source),"Café copy 2");
@@ -131,6 +132,7 @@ test("a cloned task keeps only its configuration and its own upstream list",()=>
   assert.notEqual(copy.id,source.id);
   assert.deepEqual(copy,{...source,id:copy.id,name:"Inspection"});
   assert.notEqual(copy.after,source.after);
+  assert.notEqual(copy.bindings[0],source.bindings[0]);
   const saved=readWorkflow({...graph,tasks:[...graph.tasks,copy]});
   assert.deepEqual(saved.tasks.slice(0,-1),graph.tasks);
   assert.deepEqual(saved.tasks.at(-1),copy);
@@ -442,4 +444,15 @@ test("job inputs merge by name, reject inconsistent types, and enforce the share
   assert.deepEqual(inputs(range,book),[{name:"n",type:"dateRange"}]);
   assert.throws(()=>inputs(range,scalar),/same type/);
   assert.throws(()=>inputs(mixed),/Date range/);
+
+  const mapped={...pinned(range),bindings:[{name:"n",input:"window"}]};
+  assert.deepEqual(workflowInputs(job([mapped,pinned(scalar)]),[range,scalar]),[
+    {name:"window",type:"dateRange"},{name:"n",type:"date"}
+  ]);
+  const pair=mapped.bindings[0];
+  for(const bindings of [[],null,[pair,pair],[{...pair,value:"private"}],[{...pair,name:"a.b"}],
+    [{...pair,input:"n"}],[{...pair,input:"1"}],[{...pair,input:"a".repeat(64)}]])
+    assert.throws(()=>readWorkflow(job([{...mapped,bindings}])));
+  assert.throws(()=>readWorkflow(job([task("Scan",{bindings:[pair]})])));
+  assert.throws(()=>workflowInputs(job([{...mapped,bindings:[{...pair,name:"gone"}]}]),[range]),/no :gone/);
 });

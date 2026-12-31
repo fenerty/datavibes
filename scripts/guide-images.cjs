@@ -23,7 +23,7 @@ module.exports = {
   inputs: ["shared-input"],
   python: ["notebook-python"],
   impact: ["catalog-uses"],
-  conditions: ["jobs-condition","jobs-branches","jobs-shared","jobs-repair-input"],
+  conditions: ["jobs-condition","jobs-branches","jobs-shared","jobs-repair-input","jobs-binding","jobs-bound"],
   workflows: ["jobs-design","jobs-matrix","jobs-clone","jobs-disabled"],
   repair: ["repair-failed","repair-plan"],
   jobs: ["jobs-python","jobs-dbt","jobs-failure","jobs-repair","jobs-compare","jobs-confirm","jobs-result","jobs-python-plan","jobs-dbt-replay"],

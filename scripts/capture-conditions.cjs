@@ -115,5 +115,37 @@ async function captureConditions({page,shot,open}){
   const repaired=host.locator(".wfMatrix tbody tr td:last-child button");
   assert.match(await repaired.first().getAttribute("aria-label"),/Count long rides.*Reused/);
   assert.match(await repaired.last().getAttribute("aria-label"),/Daily counts.*Succeeded/);
+
+  // Reuse the first query with a separate threshold, keeping the original pair shared.
+  await button(host,"Tasks").click();
+  await button(host,"Count long rides").click();
+  await button(form,"Clone task").click();
+  await dialog.getByLabel("Cloned task name").fill("Higher threshold");
+  await button(dialog,"Clone").click();
+  await button(host,"Higher threshold").waitFor();
+  const name=form.getByLabel("Job input name for :miles");
+  assert.equal(await name.inputValue(),"miles");
+  await name.fill("30");
+  await button(form,"Save task").click();
+  assert.equal(await name.getAttribute("aria-invalid"),"true");
+  await name.fill("high_cutoff");
+  const source=form.getByLabel("Source",{exact:true});
+  await source.selectOption({label:"Rides by day"});
+  assert.equal(await name.inputValue(),"miles");
+  await source.selectOption({label:"Count long rides"});
+  assert.equal(await name.inputValue(),"high_cutoff");
+  await button(form,"Save task").click();
+  await button(form,"Clone task").and(page.locator(":enabled")).waitFor();
+  await shot("jobs-binding");
+  await page.click("#runNow");
+  assert.deepEqual(await scope.allInnerTexts(),[
+    "Shared by 2 tasks · Count long rides, Daily counts","Used by Higher threshold (:miles)"
+  ]);
+  await input.fill("25");
+  await dialog.getByLabel(":high_cutoff · text",{exact:true}).fill("30");
+  await shot("jobs-bound",dialog);
+  await button(dialog,"Run job").click();
+  await host.locator(".wfMatrix thead button").nth(2).waitFor();
+  assert.deepEqual(await repaired.evaluateAll(els=>els.map(el=>el.className)),["succeeded","succeeded","succeeded"]);
 }
 module.exports={captureConditions};

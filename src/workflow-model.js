@@ -19,10 +19,30 @@ function record(value,keys){
     throw Error("Choose a valid saved job definition.");
 }
 
+function readBindings(value){
+  if(!Array.isArray(value) || !value.length || value.length>32)
+    throw Error("Use 1 to 32 task parameter bindings or omit them.");
+  const seen=new Set();
+  return value.map(binding=>{
+    record(binding,["name","input"]);
+    const {name,input}=binding;
+    if(!validName(name) || !validName(input) || name===input || seen.has(name))
+      throw Error("Map each task parameter once to a different, valid job input name.");
+    seen.add(name);
+    return {name,input};
+  }).sort((a,b)=>a.name<b.name?-1:1);
+}
+
+// One lookup, even if the input is also the name of another marker.
+export function inputName(task,name){
+  return task?.bindings?.find(b=>b.name===name)?.input??name;
+}
+
 function readTask(raw){
   const gate=raw?.kind==="condition";
   record(raw,["id","name","kind","target","after","condition","retries","delayMs","disabled",
-    ...(gate?["operator","value"]:["revision","branch"])]);
+    ...(gate?["operator","value"]:["revision","branch"]),
+    ...(["query","notebook"].includes(raw?.kind)?["bindings"]:[])]);
   const {name,kind,target,revision,after=[],condition="success",retries=0,delayMs=0,operator,value}=raw;
   if(!id(raw.id) || !text(name)) throw Error("Name each task using up to 80 characters.");
   if(!workflowKinds.includes(kind) || !(kind==="check"?text(target):["sql","quality"].includes(kind)?table(target):id(target)))
@@ -50,6 +70,7 @@ function readTask(raw){
       throw Error("Compare a whole number, or use == or != with True or False.");
     return {...task,operator,value};
   }
+  if("bindings" in raw) task.bindings=readBindings(raw.bindings);
   if("branch" in raw){
     record(raw.branch,["taskId","outcome"]);
     const {taskId,outcome}=raw.branch;
@@ -80,6 +101,7 @@ export function cloneTask(job,task,name){
   if(job.tasks.some(t=>normalized(t.name)===normalized(name)))
     throw Error("A task with this name already exists. Choose another name.");
   return {...task,id:crypto.randomUUID(),name:name.trim(),after:[...task.after],
+    ...(task.bindings?{bindings:task.bindings.map(b=>({...b}))}:{}),
     ...(task.branch?{branch:{...task.branch}}:{})};
 }
 
@@ -219,14 +241,21 @@ export function workflowInputs(workflow,sources){
     if(!source) throw Error("Task “"+task.name+"” needs a source. Choose a saved definition or an SQL-only notebook.");
     if(source.revision!==task.revision)
       throw Error("Task “"+task.name+"” has a changed source. Review and pin the current revision before running.");
+    const issue=message=>Object.assign(Error("Check task “"+task.name+"”. "+message),{taskId:task.id});
+    if(source.parameters.length>32) throw issue("Use up to 32 source parameters.");
+    for(const {name} of task.bindings??[]){
+      if(!source.parameters.some(p=>p.name===name))
+        throw issue("The source has no :"+name+" parameter. Review and save the task.");
+    }
     for(const {name,type,mismatch} of source.parameters){
-      if(!validName(name) || byName.size>=32 && !byName.has(name))
-        throw Error("Use up to 32 job parameters with names of up to 63 characters.");
+      const input=inputName(task,name);
+      if(!validName(name) || byName.size>=32 && !byName.has(input))
+        throw issue("Use up to 32 job parameters with names of up to 63 characters.");
       if(mismatch)
-        throw Error("Check task “"+task.name+"”. Use :"+name+".min or :"+name+".max for a Date range, or :"+name+" for a single value.");
-      if(byName.has(name) && byName.get(name)!==type)
-        throw Error("Use the same type for :"+name+" in every task.");
-      byName.set(name,type);
+        throw issue("Use :"+name+".min or :"+name+".max for a Date range, or :"+name+" for a single value.");
+      if(byName.has(input) && byName.get(input)!==type)
+        throw issue("Use the same type for :"+input+" in every task or choose a different job input name.");
+      byName.set(input,type);
     }
   }
   return [...byName].map(([name,type])=>({name,type}));

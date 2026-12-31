@@ -281,6 +281,38 @@ test("two local jobs preserve task identity, reject stale pins and never reopen 
   await cmd("Cancel");
   const {captureConditions}=require("../scripts/capture-conditions.cjs");
   await captureConditions({page,open:()=>openCycling(page),shot:async()=>{}});
+  // Only the clone should see the invalid integer. Changing its mapping invalidates repair.
+  await page.click("#runNow");
+  await field(dialog,":miles · text").fill("25");
+  await field(dialog,":high_cutoff · text").fill("thirty");
+  await cmd("Run job");
+  await started(4);
+  assert.deepEqual(await matrix.locator("tbody tr td:last-child button").evaluateAll(els=>els.map(e=>e.className)),
+    ["succeeded","succeeded","failed"]);
+  await action("Tasks");
+  await action("Higher threshold");
+  // An oversized revision must not silently reset the existing mapping.
+  await button(form,"Open source").click();
+  const originalQuery=await page.inputValue("#sql");
+  await page.fill("#sql","SELECT :miles, "+Array.from({length:32},(_,i)=>":x"+i).join(", "));
+  await page.click("#saveQuery");
+  await page.click("#jobsNav");
+  await form.getByText(/at most 32 parameters/).waitFor();
+  assert.ok(await button(form,"Save task").isDisabled());
+  await button(form,"Open source").click();
+  await page.fill("#sql",originalQuery);
+  await page.click("#saveQuery");
+  await page.click("#jobsNav");
+  assert.equal(await field(form,"Job input name for :miles").inputValue(),"high_cutoff");
+  await field(form,"Job input name for :miles").fill("");
+  await button(form,"Save task").click();
+  await action("Runs");
+  await action("Repair run");
+  await dialog.getByText(/Job input names changed.*Higher threshold/).waitFor();
+  await page.keyboard.press("Escape");
+  await page.click("#runNow");
+  assert.match(await dialog.locator(".wfInputScope").innerText(),/^Shared by 3 tasks/);
+  await cmd("Cancel");
   assert.deepEqual(await page.evaluate(async()=>[localStorage.length,sessionStorage.length,
     (await indexedDB.databases()).length]),[0,0,0]);
 });
