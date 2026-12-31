@@ -9,7 +9,7 @@ import { validatePattern } from "./folder-files.js";
 import { readAnnotations, validateAnnotations } from "./catalog-model.js";
 
 export const maxProjectBytes = 2_000_000;
-export const maxProjectVersion = 36;
+export const maxProjectVersion = 37;
 export const keyOf = t => t.layer + "." + t.name;
 export const quoted = name => '"' + name.replaceAll('"', '""') + '"';
 export const queryOf = t => "SELECT " + (t.columns.length > 150
@@ -64,6 +64,8 @@ const aggregateLists=w=>hasAggregates(w?.pipeline) || (Array.isArray(w?.others) 
 const hasFormulas=p=>p?.steps?.[1]?.formulas!==undefined;
 const calculatedColumns=w=>hasFormulas(w?.pipeline) || (Array.isArray(w?.others) && w.others.some(hasFormulas));
 const jsonLines=inputs=>inputs.some(input=>input?.format==="jsonl");
+const loggedAttempts=run=>run.tasks.some(task=>task.attemptLog);
+const hasAttemptLogs=jobs=>!!jobs?.runs.some(loggedAttempts);
 const extendedConditions=jobs=>!!jobs?.workflows?.some(job=>
   job.tasks.some(task=>!["success","done","failed"].includes(task.condition)));
 
@@ -77,8 +79,11 @@ export function recipe(project, catalog, workspace) {
   const saved=workspace?readWorkspace(workspace):null;
   const schemas=schemaNames(project);
   const annotations=validateAnnotations(project.annotations,catalog);
+  const jobs=saved && (project.jobs || saved.panel==="jobs")?
+    readJobs(project.jobs || {runs:[],checks:[]}):null;
   const boardVersion=dashboardVersion(saved?.boards,project.views);
-  const qualified=catalogVersion(annotations)===36 || jsonLines(project.sources) || calculatedColumns(saved) || !!saved?.snippets ||
+  const qualified=hasAttemptLogs(jobs) || catalogVersion(annotations)===36 ||
+    jsonLines(project.sources) || calculatedColumns(saved) || !!saved?.snippets ||
     hasParameters(saved,"dateRange") || hasCellCharts(saved) ||
     needsVersion27(schemas,saved) || boardVersion>=26 || scopedQueries(saved) ||
     project.sources.some(s=>sourceLayer(s)!=="bronze");
@@ -95,8 +100,7 @@ export function recipe(project, catalog, workspace) {
     views:project.views.map(({layer,name,sql,reuse})=>({layer,name,sql,...(reuse?{reuse:true}:{})}))};
   if (qualified || project.schemas!==undefined) base.schemas=[...schemas];
   if (annotations.length) base.annotations=annotations;
-  if (saved && (project.jobs || saved.panel==="jobs"))
-    base.jobs=readJobs(project.jobs || {runs:[],checks:[]});
+  if (jobs) base.jobs=jobs;
   const version=projectVersion(base,saved,boardVersion);
   return saved?{version,name:projectName(project.name || "Workspace"),...base,workspace:saved}:
     {version,...base};
@@ -105,6 +109,7 @@ export function recipe(project, catalog, workspace) {
 function projectVersion(base,saved,boardVersion=dashboardVersion(saved?.boards,base.views)) {
   const {inputs,jobs,annotations=[]}=base;
   return Math.max(
+    hasAttemptLogs(jobs)?37:0,
     jsonLines(inputs)?35:0,
     calculatedColumns(saved)?34:0,
     hasParameters(saved,"dateRange")?30:0,
@@ -126,7 +131,7 @@ function projectVersion(base,saved,boardVersion=dashboardVersion(saved?.boards,b
 
 // All three destinations use the same reviewed, bounded project format.
 export function projectDocument(project,catalog,workspace) {
-  const spec=recipe(project,catalog,workspace);
+  let spec=recipe(project,catalog,workspace);
   let json=JSON.stringify(spec,null,2);
   let bytes=new Blob([json]).size;
   const runs=spec.jobs?.runs;
@@ -134,7 +139,15 @@ export function projectDocument(project,catalog,workspace) {
     // Keep the longest prefix of the newest-first log that fits alongside
     // all editable work. Mutate only the validated copy, never live history
     // or repair evidence. Removing the final extended run can lower the version.
+    const full=spec,firstLog=runs.findIndex(loggedAttempts);
+    let withoutLogs;
     function keep(count) {
+      // The last attempt log may be the only reason to include a schema
+      // registry and qualified inputs. Account for both layouts when sizing.
+      if(firstLog>=0 && count<=firstLog){
+        withoutLogs??=recipe({...project,jobs:{...project.jobs,runs:[]}},catalog,workspace);
+        spec=withoutLogs;
+      }else spec=full;
       spec.jobs.runs=runs.slice(0,count);
       spec.version=projectVersion(spec,spec.workspace);
       json=JSON.stringify(spec,null,2);
@@ -265,12 +278,14 @@ export function parseRecipe(text) {
   const base = {version:data.version,sample:data.sample,inputs,views};
   if (registered) base.schemas=targets;
   if (data.version===8 || hasJobs) base.jobs=readJobs(data.jobs);
+  if ((data.version===37)!==hasAttemptLogs(base.jobs))
+    throw Error("Task attempt logs require version 37. Earlier versions cannot include them.");
   if (!registered && (data.version===22)!==extendedConditions(base.jobs))
     throw Error("Project version 22 requires an extended Run if condition. Earlier versions cannot include one.");
   if (data.version>=6) {
     const annotations=readAnnotations(data.annotations);
     const required=catalogVersion(annotations);
-    if ((data.version===36)!==(required===36))
+    if (data.version<37 && (data.version===36)!==(required===36))
       throw Error("Required refresh checks need version 36. Earlier versions cannot include them.");
     if (data.version<15 && (data.version===14)!==(required===14))
       throw Error("Required dashboard export checks need version 14.");

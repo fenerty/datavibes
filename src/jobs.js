@@ -2,6 +2,7 @@ import {relationKind} from "./schemas.js";
 import {workflowOutcome} from "./workflow-outcome.js";
 import {workflowSession} from "./workflow-session.js";
 import {newWorkflow,taskDesign,reviewWorkflow,editJobName,confirmDelete} from "./workflow-editor.js";
+import {attemptHistory} from "./job-attempts.js";
 import {runMatrix} from "./run-matrix.js";
 import { $, problem, action, button, dismiss, modal, node, select } from "./ui.js";
 import { keyOf, queryOf } from "./project.js";
@@ -87,6 +88,20 @@ function table(cls,title,headings,items,selected,values,change,label=t=>t.name) 
     for (const value of [pick,...values(item)]) tr.insertCell().append(value);
   }
   return row("jobGrid "+cls,table);
+}
+
+// In a stacked layout the inspector can sit several screens below the
+// activated task. Move focus only on activation, never during rendering.
+function revealTask(inspector,origin,back){
+  if(!origin || !inspector.isConnected) return;
+  const top=inspector.getBoundingClientRect().top;
+  if(top===inspector.previousElementSibling.getBoundingClientRect().top && top>=0 && top<innerHeight-130) return;
+  inspector.prepend(button(back,()=>{
+    origin.scrollIntoView({block:"center",inline:"nearest"});
+    origin.focus({preventScroll:true});
+  },"jobLink jobBack"));
+  inspector.focus({preventScroll:true});
+  inspector.scrollIntoView({block:"start"});
 }
 
 function help() {
@@ -190,10 +205,19 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
   function runSaved(record){
     const job=current();
     return withSources(sources=>reviewWorkflow(job,sources,record && flow.repair(job,record),async values=>{
-      const row=await flow.run(job,values,record,(task,n)=>{
-        progress.textContent=task.name+" · Attempt "+n;
-      });
-      if(row) switchJob(job.id);
+      try{
+        const row=await flow.run(job,values,record,(task,n,waiting)=>{
+          progress.textContent=task.name+" · "+(waiting?"Waiting for retry "+(n-1):n>1?"Retry "+(n-1):"Attempt 1");
+        });
+        if(row) switchJob(job.id);
+      }catch(error){
+        problem(error);
+        const notice=$("notice");
+        if(!notice.hidden){
+          notice.tabIndex=-1;
+          notice.focus();
+        }
+      }
     },id=>switchJob(job.id,true,id)));
   }
   const runName=record=>originalId(record)?"Repair run":record.name;
@@ -222,6 +246,7 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
     const picker=body.querySelector('.jobTitle select');
     if(picker) picker.disabled=active || start.disabled;
     progress.hidden=!active;
+    if(!active) progress.textContent="";
     list.setAttribute("aria-busy",String(active));
     if (local && list.querySelector(".jobHint")) list.querySelector(".jobHint").hidden=active;
   }
@@ -253,7 +278,8 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
       revision.title=task.revision;
       field("Revision",revision);
     }
-    if(task.attempts!==undefined) field("Attempts",String(task.attempts));
+    if(task.attempts && !task.attemptLog)
+      field("Attempts",task.attempts>1?task.attempts+" · Details not recorded":String(task.attempts));
     if(reads.size || task.moreReads) field("Run references",...[...reads].map(link),...(task.moreReads?[task.moreReads+" more omitted"]:[]));
     if(task.after?.length) field("Upstream",...task.after.map(id=>{
       const t=items.find(x=>x.taskId===id);
@@ -264,9 +290,10 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
     if (downstream?.length) field("Downstream",...downstream.map(t=>button(t.name,()=>jump(t),"jobLink jobKey")));
     container.replaceChildren(node("h3",task.status?"Task details":"View details"),node("strong",task.name));
     if (task.status) container.append(taskStatus(task));
+    if(task.attemptLog) container.append(attemptHistory(task));
     container.append(fields);
     container.scrollTop=0;
-    if (task.detail) container.append(node("p",task.detail,workflowOutcome(task)==="failed"?"jobFailure":"jobHint"));
+    if (task.detail && !(task.attemptLog && workflowOutcome(task)==="canceled")) container.append(node("p",task.detail,workflowOutcome(task)==="failed"?"jobFailure":"jobHint"));
 
     // History supplies labels only. Resolve actions against saved definitions
     // and require an explicit user gesture before querying any current view.
@@ -383,11 +410,11 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
     const pick=task=>{
       selectedTask=task;
       inspect(task,inspector,tasks,jump);
-      if (inspector.isConnected && inspector.getBoundingClientRect().top>window.innerHeight-90)
-        inspector.scrollIntoView({block:"nearest"});
+      if(inspector.isConnected) revealTask(inspector,grid.querySelector("[aria-current]"),graph?"Back to graph":"Back to list");
     };
     if (!record) selectedTask=tasks.find(t=>t.output===selectedTask?.output);
     if (!tasks.includes(selectedTask)) selectedTask=tasks.find(t=>t.status==="failed")
+      || tasks.find(t=>t.attempts>1)
       || tasks.find(t=>t.kind==="dbt" && t.output)
       || tasks.find(t=>t.kind==="sql" && t.output && !inputs.has(t.output)) || tasks[0];
     const longest=Math.max(1,...tasks.map(t=>t.durationMs || 0));
@@ -399,7 +426,7 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
       const track=row("jobTrack",bar);
       track.title="Relative to the longest task in this run";
       const time=t.status==="skipped"?"—":duration(t.durationMs);
-      return [taskType(t),taskStatus(t),row("jobTime",track,time)];
+      return [taskType(t),taskStatus(t,true),row("jobTime",track,time)];
     },pick);
     pick(selectedTask);
     const breakdown=row("jobBreakdown",head,toolbar);
@@ -483,10 +510,11 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
         renderTasks(record);
       }
       if (!items.length) rows.replaceChildren(node("p","No matching runs. Change your search or status filter.","jobHint"));
-      else if(matrix) rows.replaceChildren(runMatrix(items,selected,selectedTask,runStatus,(record,task)=>{
+      else if(matrix) rows.replaceChildren(runMatrix(items,selected,selectedTask,runStatus,(record,task,origin)=>{
         selectedTask=task;
         selected=record;
         renderTasks(record);
+        if(task) revealTask(details.querySelector(".jobInspector"),origin,"Back to matrix");
       }));
       else rows.replaceChildren(table("jobRuns","Runs",["Run name","Type","Start time","Duration","Trigger","Status","Tasks"],
         items,selected,r=>[r.trigger==="Workspace" && r.kind==="dbt"?"Local dbt":types[r.kind],stamp.format(r.startedAt),duration(r.durationMs),r.trigger,status(runStatus(r)),String(r.tasks.length+(r.omitted || 0))],
@@ -548,6 +576,7 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
           }),"jobLink"));
     }
     progress=node("span",null,"jobHint");
+    progress.setAttribute("role","status");
     const top=row("jobLine jobHead",title,controls,progress,start);
     const note=node("p",(state.catalog.length?"Run now scans your tables, tests the data and validates dashboards.":
       "Jobs use saved sources in this project.")+" Use the local Jobs window for Python and dbt.","jobHint");

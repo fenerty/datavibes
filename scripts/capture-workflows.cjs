@@ -55,6 +55,8 @@ async function captureWorkflows({page,shot,open}){
   assert.deepEqual(states,["succeeded","failed","upstreamFailed","succeeded"]);
   await host.locator(".wfMatrix tbody tr:nth-child(2) td:last-child button").click();
   assert.match(await host.locator(".jobInspector").innerText(),/Statement 1 failed/);
+  const attempts=host.getByRole("list",{name:"Attempts"});
+  assert.match(await attempts.innerText(),/Initial.*Failed.*Statement 1.*Retry 1.*Failed.*Statement 1/s);
   await shot("jobs-matrix");
 }
 module.exports={captureWorkflows};

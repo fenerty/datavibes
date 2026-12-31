@@ -88,6 +88,14 @@ test("a failure-only branch excludes its own cleanup but permits a shared report
   const repair=await data.run(failed.baseline);
   assert.equal(repair.ok,true);
   assert.deepEqual(repair.row.tasks.map(workflowOutcome),result.row.tasks.map(workflowOutcome));
+
+  first=true;
+  scan.retries=handler.retries=1;
+  const recovered=await data.run();
+  assert.equal(recovered.ok,true);
+  assert.deepEqual(recovered.row.tasks[0].attemptLog.map(a=>a.status),["failed","succeeded"]);
+  assert.doesNotMatch(JSON.stringify(recovered),/Missing file|position/);
+  assert.ok(recovered.row.tasks.slice(1).every(t=>!t.attemptLog));
 });
 
 test("all six run conditions evaluate resolved dependencies including blocked and excluded tasks",async()=>{
@@ -228,13 +236,27 @@ test("reject stale pins and ineligible repairs before the first SQL request",asy
   assert.deepEqual(data.calls,[]);
 });
 
-test("bounded retries track only successful statement references, including within a failed task",async()=>{
-  const {data,query}=await fixture();
+test("bounded retries track only successful statement references, including within a failed task",async t=>{
+  const {data,query,diagnostics}=await fixture();
   query.retries=2;
   query.delayMs=1;
   data.bad="SELECT :limit FROM gold.daily";
+  // Control elapsed time without relying on real scheduler precision.
+  const request=data.request, waits=[];
+  let now=Date.UTC(2026,0,1);
+  t.mock.method(Date,"now",()=>now);
+  data.request=message=>{
+    if(message.sql===data.bad) now+=7;
+    return request(message);
+  };
+  data.onRetry=(task,next)=>{waits.push(next);now+=task.delayMs;};
   const first=await data.run();
   assert.equal(first.byKind("query").attempts,3);
+  assert.deepEqual(waits,[2,3]);
+  assert.equal(first.byKind("query").durationMs,23);
+  assert.deepEqual(first.byKind("query").attemptLog,[0,8,16].map(offset=>({
+    startedAt:first.row.startedAt+offset,durationMs:7,status:"failed",position:2
+  })));
   assert.deepEqual(first.byKind("query").reads,["bronze.rides"]);
   assert.equal(first.byKind("query").status,"failed");
   assert.match(first.byKind("query").detail,/Statement 2/);
@@ -243,12 +265,31 @@ test("bounded retries track only successful statement references, including with
   const second=await data.run();
   assert.equal(second.byKind("query").attempts,2);
   assert.equal(second.byKind("query").status,"succeeded");
+  assert.deepEqual(second.byKind("query").attemptLog.map(a=>[a.status,a.position]),
+    [["failed",2],["succeeded",undefined]]);
+  assert.equal(second.byKind("query").detail,undefined);
   assert.deepEqual(second.byKind("query").reads,["bronze.rides","gold.daily"]);
   data.bad="SELECT :month FROM gold.daily";
+  diagnostics.retries=1;
   const third=await data.run();
+  assert.deepEqual(third.byKind("query").attemptLog.map(a=>a.status),["succeeded"]);
+  assert.deepEqual(third.byKind("notebook").attemptLog.map(a=>a.position),[3,3]);
+  assert.deepEqual(waits,[2,3,2]);
   assert.equal(third.byKind("notebook").status,"failed");
   assert.match(third.byKind("notebook").detail,/Cell 3/);
   assert.deepEqual(third.byKind("notebook").reads,["bronze.rides"]);
+  assert.doesNotMatch(JSON.stringify([second,third]),/SELECT|Private|2026-12-01|9007199254740993/);
+
+  // Only a valid preflight ordinal can enter the log, never diagnostic text.
+  const ordinals=[2,11,undefined];
+  data.request=message=>{
+    if(message.op!=="statements") return request(message);
+    throw Object.assign(Error("Statement 9 · Private"),{location:{statement:ordinals.shift()}});
+  };
+  const rejected=(await data.run()).byKind("query");
+  assert.deepEqual(rejected.attemptLog.map(a=>a.position),[2,undefined,undefined]);
+  assert.deepEqual(rejected.reads,[]);
+  assert.doesNotMatch(JSON.stringify(rejected),/Private|Statement 9/);
 });
 
 test("repair revalidates volatile reads and false conditions without trusting prior history",async()=>{
@@ -270,7 +311,8 @@ test("repair revalidates volatile reads and false conditions without trusting pr
 });
 
 test("repair reruns a private dashboard query and its descendants after an independent failure",async()=>{
-  const {data,report,gate,audit}=await fixture();
+  const {data,report,gate,audit,query}=await fixture();
+  query.retries=1;
   const board=data.items.find(item=>item.type==="Dashboard").source;
   const dataset={name:"recent",columns:[["id","INTEGER"]],depends:[board.source],
     sql:"SELECT id FROM gold.daily WHERE current_date >= :month",
@@ -297,6 +339,7 @@ test("repair reruns a private dashboard query and its descendants after an indep
   const repair=await data.run(first.baseline);
   assert.equal(repair.ok,true);
   assert.equal(repair.byKind("query").detail,reusedDetail);
+  assert.equal(repair.byKind("query").attemptLog,undefined);
   assert.equal(repair.byKind("dashboard").status,"succeeded");
   assert.equal(repair.row.tasks.find(t=>t.taskId===audit.id).status,"succeeded");
   const reads=data.calls.filter(m=>m.op==="run" && m.sql.includes(dataset.sql));
@@ -323,6 +366,16 @@ test("invalid parameters and Stop cannot leave an eligible success or trigger mo
   assert.equal(workflowOutcome(tasks[0]),"canceled");
   assert.equal(workflowOutcome({status:"failed",detail:"Saved job stopped before completion."}),"canceled");
   assert.equal(tasks[0].attempts,1);
+  assert.deepEqual(tasks[0].attemptLog.map(a=>[a.status,a.position]),[["canceled",undefined]]);
+
+  let waiting=false;
+  data.stopped=()=>waiting;
+  data.onRetry=()=>{waiting=true;};
+  const delayed=[];
+  await assert.rejects(executeWorkflow({...data,report:t=>delayed.push(t)}),/stopped/);
+  assert.equal(workflowOutcome(delayed[0]),"canceled");
+  assert.equal(delayed[0].attempts,1);
+  assert.deepEqual(delayed[0].attemptLog.map(a=>[a.status,a.position]),[["failed",2]]);
 });
 
 test("saved queries and SQL notebooks validate wide results without access to session views",{timeout:90000},async()=>{

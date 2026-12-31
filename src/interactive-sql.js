@@ -125,10 +125,13 @@ export function preflight(input,offsets,validate) {
       item.names=parameters.map(p=>p.name);
       validate(item.sql,{parameters,interactive:true});
     } catch (error) {
-      if (statements.length===1) throw error;
-      const {start,end}=error.location ?? {start:0,end:item.sql.length};
-      error.location=location(input,item.start+start,item.start+end);
-      error.message="Statement "+(index+1)+" · "+error.message;
+      if (statements.length>1) {
+        const {start,end}=error.location ?? {start:0,end:item.sql.length};
+        error.location=location(input,item.start+start,item.start+end);
+        error.message="Statement "+(index+1)+" · "+error.message;
+      }
+      // Jobs can identify the failed read without retaining or parsing a diagnostic.
+      if (error.location) error.location.statement=index+1;
       throw error;
     }
   }
