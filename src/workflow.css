@@ -14,6 +14,9 @@
 .wfDesign form {border-left:1px solid var(--edge);padding:7px 0 0 19px}
 .wfForm,.wfRun {min-width:0;overflow-wrap:anywhere}
 .wfForm h3 {margin-bottom:12px}
+.wfHeading {justify-content:space-between;margin-bottom:12px}
+.wfHeading h3 {margin:0}
+#jobs .wfHeading .wfClone {display:flex;gap:5px;font-size:13px}
 .wfForm .field,.wfRun .field,.wfAfter legend {display:grid;gap:4px;font-size:13px;font-weight:550;min-width:0}
 .wfForm .field :is(input,select),.wfRun input {width:100%;min-width:0;text-overflow:ellipsis;font-weight:400}
 .wfForm .field,.wfAfter,.wfActions,.wfMismatch {margin-top:12px}
@@ -36,7 +39,7 @@
 .wfActions button:first-child.jobLink {margin-right:auto}
 #content .wfForm .jobPrimary {background:var(--action);border-color:var(--action);color:var(--on-action)}
 .wfRun .wfSource {font-size:13px;padding:9px 0;border-bottom:1px solid var(--rule)}
-.wfList {border:1px solid var(--rule);border-radius:6px}
+.wfList {border:1px solid var(--rule);border-radius:6px;max-height:clamp(280px,calc(100vh - 340px),620px);overflow:auto;scrollbar-width:thin}
 .wfList .jobLine {justify-content:space-between;padding:9px 12px}
 .wfList .jobLine+.jobLine {border-top:1px solid var(--rule)}
 .wfList .jobLine:has([aria-current]) {box-shadow:inset 2px 0 var(--action);background:var(--fog)}

@@ -15,6 +15,14 @@ A job answers a practical question. After replacing last month’s files, which 
 
 In **Jobs** choose **+ Create job**, name the first task and pick a saved source. Add tasks from the **Tasks** tab. The project holds up to 12 jobs with 32 tasks each. Each task pins a revision. Review changed sources and save each new pin before running. Replace missing sources explicitly. Job tasks use saved queries and SQL-only notebooks with optional notes. Unsaved query edits, Python cells and notebook session state stay out. Saved queries and SQL cells check the entire output, including columns beyond the preview. An explicit SQL LIMIT still applies. A query that previews successfully may fail here or take longer. Job history keeps no results. Dashboard tasks check their queries. These are read-only checks, with no data passed between tasks.
 
+### Clone a task
+
+In **Tasks**, select a saved task in **Graph** or **List**, then choose **Clone task**. Accept the suggested name or enter a unique one and choose **Clone**. Save or cancel unfinished edits first. The 32-task limit applies to copies too.
+
+The copy keeps the upstream tasks, **Run if**, retry policy and delay. It points to the same saved source revision. Editing a shared query can require review on both tasks. To change only the copy, point it to a separate source and choose **Save task**. Downstream tasks stay connected to the original. The new task has no past results. Choose **Run now** for the changed graph before attempting a repair. [Try this with the weekly ride report](../site/guide/index.html#clone-task).
+
+### Run a saved job
+
 A saved query or SQL notebook using `:period.min` and `:period.max` asks for one [Date range](../site/guide/index.html#job-dates) in **Run now**. Supply both dates, even if a task uses only one. Each run starts blank. A repair needs the original pair. If either date changes, start a new run. Job history omits the dates.
 
 Dependencies control ordering. Choose **Run if** after selecting dependencies. **All succeeded**, **At least one succeeded** and **None failed** mark a blocked task **Upstream failed**. **At least one failed** and **All failed** mark an unused handler **Excluded**. **All done** accepts either outcome. When every parent is excluded, the task is always excluded. Otherwise, excluded parents count as successes and upstream failures count as failures. This also applies to jobs saved in earlier versions, which could run an excluded branch or skip a valid one. Old run records retain their original labels. Stop cancels the whole job. No cleanup task runs after Stop. Independent branches continue. Cycles and dangling edges are rejected. Table scans, SQL queries and SQL notebooks can repeat up to twice with up to five seconds between attempts. Parameter values are typed at run time, shared by name and type and omitted from history. Choose **Workspace validation** for the generated checks across the whole workspace.

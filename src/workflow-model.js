@@ -4,6 +4,7 @@ import {markers,validName} from "./parameters.js";
 const id=value=>typeof value==="string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value);
 const table=isRelationName;
 const text=value=>typeof value==="string" && value.trim() && value.length<=80 && !/[\x00-\x1f\x7f-\x9f]/.test(value);
+export const maxWorkflowTasks=32;
 const normalized=value=>value.trim().normalize("NFC").toLowerCase();
 const key=({layer,name})=>layer+"."+name;
 const kinds=["query","notebook","sql","quality","check","dashboard"];
@@ -25,7 +26,7 @@ function readTask(value){
     throw Error("Choose a supported task and source.");
   if(typeof revision!=="string" || !/^[a-f0-9]{64}$/.test(revision))
     throw Error("Review and pin the current source revision.");
-  if(!Array.isArray(after) || after.length>31 || !after.every(id) || after.length!==new Set(after).size)
+  if(!Array.isArray(after) || after.length>=maxWorkflowTasks || !after.every(id) || after.length!==new Set(after).size)
     throw Error("Choose distinct task dependencies.");
   if(typeof condition!=="string" || !Object.hasOwn(conditions,condition))
     throw Error("Choose a supported run condition.");
@@ -36,6 +37,26 @@ function readTask(value){
   if((retries || delayMs) && !["query","notebook","sql"].includes(kind))
     throw Error("Retry only read-only queries, SQL notebooks or table scans.");
   return {id:value.id,name:name.trim(),kind,target,revision,after:[...after],condition,retries,delayMs};
+}
+
+export function cloneName(job,task){
+  const taken=new Set(job.tasks.map(t=>normalized(t.name)));
+  for(let n=1;;n++){
+    const suffix=n===1?" copy":" copy "+n;
+    // Reserve the suffix without splitting a UTF-16 pair at the name limit.
+    const base=task.name.slice(0,80-suffix.length).replace(/[\uD800-\uDBFF]$/,"").trimEnd();
+    const name=base+suffix;
+    if(!taken.has(normalized(name))) return name;
+  }
+}
+
+// Only a saved definition can be cloned. Keep the existing source pin and
+// all inbound edges. No existing task acquires a dependency on the new ID.
+export function cloneTask(job,task,name){
+  if(!text(name)) throw Error("Enter a task name of up to 80 characters.");
+  if(job.tasks.some(t=>normalized(t.name)===normalized(name)))
+    throw Error("A task with this name already exists. Choose another name.");
+  return {...task,id:crypto.randomUUID(),name:name.trim(),after:[...task.after]};
 }
 
 function distinct(rows,kind){
@@ -59,7 +80,7 @@ export function workflowOrder(tasks){
 export function readWorkflow(value){
   record(value,["id","name","tasks"]);
   if(!id(value.id) || !text(value.name)) throw Error("Name the job using up to 80 characters.");
-  if(!Array.isArray(value.tasks) || !value.tasks.length || value.tasks.length>32)
+  if(!Array.isArray(value.tasks) || !value.tasks.length || value.tasks.length>maxWorkflowTasks)
     throw Error("Add 1 to 32 tasks to this job.");
   const tasks=value.tasks.map(readTask);
   distinct(tasks,"task");

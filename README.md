@@ -266,6 +266,8 @@ Open **Jobs → Run now** in the cycling example to scan every table, run saved 
 
 Choose **+ Create job** to combine saved queries, SQL notebooks, table scans, quality checks, assertions and dashboard checks. Choose dependencies and a **Run if** condition and review each saved revision. [Check the branch rules](docs/LOCAL-JOBS.md#design-a-job-in-the-workspace) before running older jobs. An all-excluded branch stays excluded. When a task has other dependencies, excluded ones count as successes. **Runs → Matrix** compares task outcomes across runs. Follow the [weekly ride report](https://datavibes.apf.fyi/guide/#job-designer) to try it with no installation. Save the full project to keep your jobs.
 
+To [clone a configured task](https://datavibes.apf.fyi/guide/#clone-task), open **Jobs → Tasks**, select a task in **Graph** or **List** and choose **Clone task**. Give the copy a name and select **Clone**. It starts with the same saved source, upstream dependencies, run condition and retry settings. Edit the copy to give it a different role.
+
 To see why a task needed a second try, select its cell in **Runs → Matrix**. Under [**Task details → Attempts**](https://datavibes.apf.fyi/guide/#job-attempts), compare the start time, duration and outcome of each try. The retry count stays visible even when the task succeeds. A repair gets its own run.
 
 Before changing a field, use **Catalog → Lineage → Find workspace uses** to trace saved consumers. A run reference identifies the task revision and tables referenced by completed work. [Try the column walkthrough](https://datavibes.apf.fyi/guide/#workspace-impact).
