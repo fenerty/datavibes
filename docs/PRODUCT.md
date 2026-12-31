@@ -134,6 +134,8 @@ Let people clone a configured task from Graph or List. Ask only for a distinct n
 
 Let a saved query decide which branch runs. Follow the [If/else task pattern](https://docs.databricks.com/aws/en/jobs/tasks/if-else) with a single whole number or Boolean. Show both routes in the graph and distinguish a successful False from failure or exclusion. Keep rows inside the local worker. Recompute decisions during repair.
 
+Show which tasks share a job parameter before the user enters a value. Make the effect of cloning clear even when task names suggest different months. Explain which tasks a repair will rerun and which earlier successes depend on the original input. Keep the list accessible by keyboard and the values out of run history.
+
 Let people disable and enable a task without deleting it. Distinguish the explicit choice from downstream tasks unable to meet their saved run conditions. Keep both selectable, link to the affected dependencies and show the impact before running. Preserve previous attempts and the saved source revision. Require review of changed sources before execution resumes.
 
 When a saved SQL job retries a task, indicate retries alongside the final outcome, even after success. Show the start, duration and outcome of each attempt in Task details with a statement or cell number when known. Keep this evidence in project history without saving input values or error text. A repair gets its own run.

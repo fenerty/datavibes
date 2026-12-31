@@ -49,6 +49,12 @@ In **Jobs → Tasks**, select a task in **Graph** or **List**. Save or cancel ed
 
 **Run now** omits inputs used only by disabled tasks. It requires at least one eligible task. Select a **Disabled** cell in the matrix to see why it skipped. Enabling keeps the saved revision, so review a changed source or replace a missing one before running. When the disabled settings differ from a failed run, run the full job again. A local repair cannot override disabled tasks. [Try this in the weekly ride report](../site/guide/index.html#disable-task).
 
+### Review job inputs
+
+Choose **Run now** and check the task names above each field. A saved query and a SQL notebook using the same parameter name and type share one value, even after cloning. Three clones named January, February and March will all use the same `:month`. Use separate runs for different values. Expand **Shared by** for lists of five or more tasks.
+
+Each enabled task appears once for that input, even for repeated markers and date range endpoints. Dependencies and branch outcomes still decide what runs. **Repair run** separates **Rerun** from **Verify for reuse**. Re-enter the original values, including those used only to verify earlier successes. Choose **Run now** to change them. [Try a two-task repair](../site/guide/index.html#job-inputs).
+
 ### Run a saved job
 
 A saved query or SQL notebook using `:period.min` and `:period.max` asks for one [Date range](../site/guide/index.html#job-dates) in **Run now**. Supply both dates, even if a task uses only one. Each run starts blank. A repair needs the original pair. If either date changes, start a new run. Job history omits the dates.

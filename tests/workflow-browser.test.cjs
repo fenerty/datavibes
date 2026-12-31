@@ -84,6 +84,11 @@ test("two local jobs preserve task identity, reject stale pins and never reopen 
   await dialog.getByText(/only excluded dependencies/).waitFor();
   const input=dialog.locator(".wfRun input");
   await input.waitFor();
+  const scope=dialog.locator(".wfInputScope");
+  assert.equal(await scope.innerText(),"Used by Read rides");
+  const description=await scope.getAttribute("id");
+  assert.ok(description);
+  assert.equal(await input.getAttribute("aria-describedby"),description);
   assert.match(await dialog.locator(".wfSource pre").first().textContent(),/missing_field/);
   await input.fill("bad");
   await cmd("Run job");
@@ -116,6 +121,7 @@ test("two local jobs preserve task identity, reject stale pins and never reopen 
   await action("Repair run");
   await input.waitFor();
   assert.match(await dialog.innerText(),/3 to rerun · 1 to reuse/);
+  assert.equal(await scope.innerText(),"Rerun · Read rides");
   await input.fill(parameter);
   await cmd("Start repair");
   await started(2);
@@ -201,6 +207,7 @@ test("two local jobs preserve task identity, reject stale pins and never reopen 
   await page.click("#runNow");
   await dialog.getByText(/3 disabled.*All done/).waitFor();
   assert.equal(await input.count(),0);
+  assert.equal(await scope.count(),0);
   await cmd("Run job");
   await started(6);
   await matrix.getByRole("button",{name:/Verify Gold.*Disabled/}).click();

@@ -270,6 +270,8 @@ To [clone a configured task](https://datavibes.apf.fyi/guide/#clone-task), open 
 
 To [branch on a query result](https://datavibes.apf.fyi/guide/#job-condition), add an **If/else condition** after a saved SQL task. Compare one count or Boolean and connect tasks to **True** or **False**. The matrix shows which path ran. Full projects keep the comparison and decision history.
 
+In **Run now**, [check which tasks share each input](https://datavibes.apf.fyi/guide/#job-inputs). Renaming a clone leaves its parameter names unchanged. **Repair run** shows which tasks will rerun and which require the original input to verify reuse.
+
 To [skip a branch temporarily](https://datavibes.apf.fyi/guide/#disable-task), select a saved task and choose **Disable task**. The graph and list show which downstream tasks will also skip the run. **All done** can still run. Choose **Enable task** to restore the task with its existing settings and history. Review any changed sources before running.
 
 To see why a task needed a second try, select its cell in **Runs → Matrix**. Under [**Task details → Attempts**](https://datavibes.apf.fyi/guide/#job-attempts), compare the start time, duration and outcome of each try. The retry count stays visible even when the task succeeds. A repair gets its own run.

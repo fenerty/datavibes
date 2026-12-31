@@ -380,6 +380,54 @@ export function taskDesign(host,job,sources,active,{pick,dirty,save,openSource,g
   }
 }
 
+// Use the pinned definitions in this review. A task on a conditional
+// branch can share an input even when its branch won't ultimately run.
+function inputScope(tasks,plan){
+  const scope=node("div",null,"wfInputScope");
+  const many=tasks.length>4;
+  const body=many?node("details"):scope;
+  const shared="Shared by "+tasks.length+" tasks";
+  if(many){
+    body.append(node("summary",shared));
+    scope.append(body);
+  }
+  function line(label,users){
+    if(!users.length) return;
+    const row=node("div");
+    row.append(node("strong",label));
+    for(const [i,{name}] of users.entries()){
+      if(many) row.append(node("bdi",name));
+      else row.append(i?", ":" ",node("bdi",name.includes(",")?"“"+name+"”":name));
+    }
+    body.append(row);
+  }
+  if(plan){
+    line("Rerun ·",tasks.filter(t=>plan.rerun.includes(t.id)));
+    line("Verify for reuse ·",tasks.filter(t=>plan.reuse.includes(t.id)));
+  }else{
+    line(many || tasks.length===1?"Used by":shared+" ·",tasks);
+  }
+  return scope;
+}
+
+function runInput({name,type},tasks,plan,index){
+  const scope=inputScope(tasks,plan);
+  const id="wfInput"+index;
+  scope.id=id+"Scope";
+  if(type==="dateRange"){
+    const {start,end,controls}=dateRangeInputs(name);
+    for(const input of [start,end]) input.setAttribute("aria-describedby",scope.id);
+    return {name,type,el:start,end,field:group("field",":"+name+" · Date range",scope,controls)};
+  }
+  const el=node("input"),label=node("label",":"+name+" · "+type);
+  label.htmlFor=el.id=id;
+  el.type=type==="date"?"date":"text";
+  el.autocomplete="off";
+  el.maxLength=16000;
+  el.setAttribute("aria-describedby",scope.id);
+  return {name,type,el,field:group("field",label,scope,el)};
+}
+
 export function reviewWorkflow(job,sources,plan,start,edit){
   if(plan && !plan.eligible){
     modal("Repair unavailable",node("p",plan.reason));
@@ -398,6 +446,7 @@ export function reviewWorkflow(job,sources,plan,start,edit){
     action("Review tasks",()=>{dismiss();edit(target?.id);},"accent");
     return;
   }
+  const users=new Map(inputs.map(({name})=>[name,[]]));
   const review=node("div",null,"wfRun");
   review.append(node("h3",job.name),hint(plan?
     plan.rerun.length+" to rerun · "+plan.reuse.length+" to reuse. Files will be verified again.":
@@ -426,41 +475,45 @@ export function reviewWorkflow(job,sources,plan,start,edit){
       continue;
     }
     const source=match(sources,t);
+    for(const {name} of source.parameters) users.get(name).push(t);
     const text=label+" · "+t.revision.slice(0,8)+(t.branch?" · "+truth(t.branch.outcome)+" from "+job.tasks.find(s=>s.id===t.branch.taskId).name:"");
     const details=reviewSource(source,text);
     details.querySelector("summary").after(hint(path(source)+(t.branch && t.after.length===1?"":" · "+conditions[t.condition])+(t.retries?" · "+t.retries+(t.retries===1?" retry":" retries"):"")));
     review.append(details);
   }
-  const parameters=inputs.map(({name,type})=>{
-    if(type==="dateRange"){
-      const {start,end,controls}=dateRangeInputs(name);
-      review.append(group("field",":"+name+" · Date range",controls));
-      return {name,type,el:start,end};
-    }
-    const el=node("input");
-    el.type=type==="date"?"date":"text";
-    el.autocomplete="off";
-    el.maxLength=16000;
-    review.append(field(":"+name+" · "+type,el));
-    return {name,type,el};
-  });
-  if(plan && parameters.length) review.append(hint("Enter the original values. To change them, cancel and choose Run now."));
+  if(plan && inputs.length) review.append(hint("Enter the original values to verify the repair. To change them, cancel and choose Run now."));
+  const parameters=inputs.map((input,index)=>runInput(input,users.get(input.name),plan,index));
+  for(const parameter of parameters) review.append(parameter.field);
   modal(plan?"Repair run":"Run job",review);
   action("Cancel",dismiss);
   action(plan?"Start repair":"Run job",async()=>{
-    const values=parameters.map(({name,type,el,end})=>{
+    const values=[];
+    for(const {name,type,el,end,field} of parameters){
       const value=end?{min:el.value,max:end.value}:el.value;
       try{validateValue(type,value);}
       catch(error){
         const invalid=end && el.value && el.validity.valid?end:el;
-        if(end) invalid.setAttribute("aria-invalid","true");
+        const message=$("error");
+        review.querySelector("[aria-invalid=true]")?.removeAttribute("aria-invalid");
+        field.after(message);
+        problem(error);
+        invalid.setAttribute("aria-invalid","true");
+        if(!end) invalid.oninput=()=>{
+          if(!invalid.hasAttribute("aria-invalid")) return;
+          invalid.removeAttribute("aria-invalid");
+          message.hidden=true;
+        };
         invalid.focus();
-        throw Error(":"+name+" · "+error.message);
+        message.scrollIntoView({block:"nearest"});
+        return;
       }
-      return {name,type,value};
-    });
+      values.push({name,type,value});
+    }
     dismiss();
     await start(values);
   },"accent");
-  parameters[0]?.el.focus();
+  if(parameters.length){
+    parameters[0].el.focus();
+    parameters[0].field.scrollIntoView({block:"nearest"});
+  }
 }
