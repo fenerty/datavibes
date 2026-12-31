@@ -3,7 +3,7 @@ const assert=require("node:assert/strict");
 const {randomUUID}=require("node:crypto");
 const {cloneTask,workflowSources}=require("../src/workflow-model.js");
 const {executeWorkflow,workflowRepair}=require("../src/workflow-runner.js");
-const {workflowOutcome}=require("../src/workflow-outcome.js");
+const {workflowOutcome,disabledDetail,upstreamDisabledDetail}=require("../src/workflow-outcome.js");
 const {startRun,readJobs}=require("../src/job-model.js");
 const {reusedDetail}=require("../src/job-repair.js");
 
@@ -109,14 +109,20 @@ test("all six run conditions evaluate resolved dependencies including blocked an
     [["excluded","pass"],["success","anySuccess","noneFailed","done"]],
     [["excluded","fail"],["anySuccess","done","failed"]],
     [["excluded","blocked"],["anySuccess","done","failed"]],
-    [["excluded","cascade"],[]]
+    [["excluded","cascade"],[]],
+    [["off"],["done"],["success","anySuccess","noneFailed","failed","allFailed"]],
+    [["off","pass"],["anySuccess","noneFailed","done"],["success","allFailed"]],
+    [["off","excluded"],["anySuccess","noneFailed","done"],["success","allFailed"]],
+    [["off","fail"],["done","failed"],["success","allFailed"]],
+    [["off","pass","fail"],["anySuccess","done","failed"],["success","allFailed"]]
   ];
-  for(const [parents,runs] of cases){
+  for(const [parents,runs,disabled=[]] of cases){
     const {data,task,scan,gate}=await fixture();
     const excluded=task("sql",[scan],{name:"Excluded",condition:"failed"});
     const cascade=task("sql",[excluded],{name:"Cascade",condition:"done"});
     const blocked=task("sql",[gate],{name:"Blocked"});
     const tasks={pass:scan,fail:gate,excluded,cascade,blocked};
+    if(disabled.length) tasks.off=task("sql",[],{name:"Off",disabled:true});
     const after=parents.map(key=>tasks[key]);
     const children=conditions.map(condition=>task("sql",after,{name:condition,condition}));
     data.parameters=[];
@@ -125,13 +131,52 @@ test("all six run conditions evaluate resolved dependencies including blocked an
     for(const condition of conditions){
       const item=row.tasks.find(t=>t.name===condition);
       const excluded=!runs.length || condition==="failed" || condition==="allFailed";
-      const expected=runs.includes(condition)?"succeeded":excluded?"excluded":"upstreamFailed";
+      const expected=disabled.includes(condition)?"disabled":runs.includes(condition)?"succeeded":excluded?"excluded":"upstreamFailed";
       const label=parents.join(" + ")+" / "+condition;
       assert.equal(workflowOutcome(item),expected,label);
       assert.equal(item.attempts,runs.includes(condition)?1:0,label);
       if(!runs.includes(condition)) assert.equal(item.status,"skipped",label);
     }
   }
+});
+
+test("disabled branches keep their identities but never run or supply repair evidence",async()=>{
+  const {data,query,diagnostics,report,audit,scan,gate}=await fixture();
+  query.disabled=true;
+  query.retries=2;
+  diagnostics.after=[query.id];
+  report.after=[diagnostics.id];
+  data.workflow.tasks=[query,diagnostics,report,audit,scan,gate];
+  // The first three sources are unavailable. All done still runs the audit.
+  data.items=[];
+  data.parameters=[];
+  const full=await data.run();
+  assert.deepEqual(data.calls.map(c=>c.op),["scan","scan","run"]);
+  const plan=workflowRepair(full.baseline,data.workflow);
+  assert.deepEqual(plan.reuse,[audit.id,scan.id]);
+  assert.deepEqual(plan.rerun,[gate.id]);
+  data.failed=0;
+  const repair=await data.run(full.baseline);
+  assert.equal(repair.ok,true);
+  assert.deepEqual(data.calls.map(c=>c.op),["run"]);
+  for(const run of [full,repair]){
+    for(const task of [query,diagnostics,report]){
+      const item=run.byKind(task.kind);
+      assert.equal(item.taskId,task.id);
+      assert.equal(item.detail,task.disabled?disabledDetail:upstreamDisabledDetail);
+      assert.equal(workflowOutcome(item),"disabled");
+      assert.equal(item.attempts,0);
+      assert.equal(item.attemptLog,undefined);
+      assert.deepEqual(item.reads,[]);
+    }
+  }
+  scan.disabled=true;
+  assert.equal(workflowRepair(full.baseline,data.workflow).eligible,false);
+  await assert.rejects(data.run(full.baseline),/graph changed/);
+  assert.deepEqual(data.calls,[]);
+  delete scan.disabled;
+  delete query.disabled;
+  assert.equal(workflowRepair(full.baseline,data.workflow).eligible,false);
 });
 
 test("historical skips, reused successes and ordinary workspace records retain their own labels",()=>{

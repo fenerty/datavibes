@@ -1,6 +1,6 @@
 import {$,action,button,dismiss,field,modal,node,problem,select,textbox} from "./ui.js";
-import {icon,jobGraph} from "./job-graph.js";
-import {cloneName,cloneTask,conditions,maxWorkflowTasks,workflowInputs} from "./workflow-model.js";
+import {icon,jobGraph,status} from "./job-graph.js";
+import {cloneName,cloneTask,conditions,disabledTasks,maxWorkflowTasks,workflowInputs} from "./workflow-model.js";
 import {parameterLabel,validateValue} from "./parameters.js";
 import {dateRangeInputs} from "./parameter-bar.js";
 
@@ -58,6 +58,7 @@ function reviewClone(job,task,save,stale){
   if(job.tasks.some(t=>t.after.includes(task.id)))
     message.append(" Downstream tasks stay connected to the original.");
   modal("Clone task",field("Cloned task name",name),message);
+  if(task.disabled) message.append(" The copy will also be disabled.");
   if(stale) message.after(node("p","The source changed or is missing. Review both tasks before running.","jobFailure"));
   action("Cancel",dismiss);
   const submit=action("Clone",()=>{
@@ -86,7 +87,7 @@ export function confirmDelete(name,detail,remove){
 
 // One inspector for the first task, additions and edits. Changing an
 // upstream choice never silently repins another task in the graph.
-function taskForm({job,task,sources,save,cancel,remove,openSource,clone}){
+function taskForm({job,task,sources,save,cancel,remove,openSource,tools}){
   const form=node("form",null,"wfForm");
   const first=!job;
   const jobName=first?nameBox(""):null;
@@ -126,7 +127,7 @@ function taskForm({job,task,sources,save,cancel,remove,openSource,clone}){
   const actions=group("jobLine wfActions");
   if(remove) actions.append(button("Delete task",remove,"jobLink"));
   actions.append(button("Cancel",cancel),saveTask);
-  form.append(clone?group("jobLine wfHeading",title,clone):title,field("Task name",label),group("wfPair",field("Type",type),field("Source",target)),review);
+  form.append(tools?group("jobLine wfHeading",title,tools):title,field("Task name",label),group("wfPair",field("Type",type),field("Source",target)),review);
   if(upstream.length) form.append(after,conditionField);
   if(affected.length) form.append(hint("Downstream · "+affected.map(t=>t.name).join(", ")));
   form.append(retryBox,error,actions);
@@ -199,6 +200,7 @@ function taskForm({job,task,sources,save,cancel,remove,openSource,clone}){
       const next={id,name:label.value,kind:choice.kind,target:choice.target,revision:choice.revision,
         after:upstream.filter(c=>c.checked).map(c=>c.value),
         condition:conditionField.hidden?"success":conditionsBox.value,retries:count,delayMs:count?Number(delay.value):0};
+      if(task?.disabled) next.disabled=true;
       const tasks=task?job.tasks.map(t=>t===task?next:t):[...(job?.tasks || []),next];
       save({id:job?.id || crypto.randomUUID(),name:first?jobName.value:job.name,tasks},id);
     }catch(e){error.textContent=e.message;error.scrollIntoView({block:"nearest"});}
@@ -212,7 +214,31 @@ export function newWorkflow(sources,save){
   form.querySelector("input").focus();
 }
 
+const offLabel=reason=>reason==="direct"?"Disabled":"Upstream disabled";
+
+function toggleTask(job,task,save){
+  const next={...task};
+  if(task.disabled) delete next.disabled;
+  else next.disabled=true;
+  save({...job,tasks:job.tasks.map(t=>t===task?next:t)},task.id);
+}
+
+function disabledNote(job,task,off,pick){
+  const note=group("wfOffNote",node("strong",offLabel(off.get(task.id))));
+  if(task.disabled) note.append("This task keeps its settings and skips future runs.");
+  else{
+    note.append("Saved rule · "+conditions[task.condition]+". Review the disabled dependencies or change Run if.");
+    for(const parent of job.tasks.filter(t=>task.after.includes(t.id) && off.has(t.id))){
+      const link=button(parent.name,()=>pick(parent.id),"jobLink");
+      link.setAttribute("aria-label","Inspect upstream task "+parent.name);
+      note.append(link);
+    }
+  }
+  return note;
+}
+
 export function taskDesign(host,job,sources,active,{pick,dirty,save,openSource,graphMode,setGraph}){
+  const off=disabledTasks(job);
   const adding=active==="add";
   const task=adding?null:job.tasks.find(t=>t.id===active) || job.tasks[0];
   const heading=node("h3","Tasks");
@@ -232,7 +258,7 @@ export function taskDesign(host,job,sources,active,{pick,dirty,save,openSource,g
       control.setAttribute("aria-pressed",String(graph===(label==="Graph")));
       switcher.append(control);
     }
-    const nodes=job.tasks.map(t=>({...t,taskId:t.id}));
+    const nodes=job.tasks.map(t=>({...t,taskId:t.id,offLabel:off.has(t.id)?offLabel(off.get(t.id)):null}));
     if(graph){
       canvas.replaceChildren(jobGraph(nodes,nodes.find(t=>t.id===task?.id),t=>pick(t.id)));
     }else{
@@ -240,12 +266,17 @@ export function taskDesign(host,job,sources,active,{pick,dirty,save,openSource,g
       for(const t of nodes){
         const choice=button(t.name,()=>pick(t.id),"jobLink");
         if(t.id===task?.id) choice.setAttribute("aria-current","true");
-        list.append(group("jobLine",choice,hint(kinds[t.kind]+" · "+t.after.length+(t.after.length===1?" dependency":" dependencies"))));
+        const row=group("jobLine",choice,hint(kinds[t.kind]+" · "+t.after.length+(t.after.length===1?" dependency":" dependencies")));
+        if(t.offLabel){
+          row.append(status("disabled",t.offLabel));
+          choice.setAttribute("aria-description",t.offLabel);
+        }
+        list.append(row);
       }
       canvas.replaceChildren(list);
     }
   };
-  const stale=job.tasks.filter(t=>match(sources,t)?.revision!==t.revision);
+  const stale=job.tasks.filter(t=>!off.has(t.id) && match(sources,t)?.revision!==t.revision);
   const left=group("wfGraph",group("jobLine jobTaskHeading",heading,switcher,add),canvas);
   if(stale.length){
     const alert=group("jobLine wfMismatch",node("strong","Review changed or missing sources"));
@@ -255,18 +286,29 @@ export function taskDesign(host,job,sources,active,{pick,dirty,save,openSource,g
   draw(graphMode);
   const remove=task && job.tasks.length>1?()=>confirmDelete("task",task.name+" will be removed. Delete or disconnect dependent tasks first.",
     ()=>save({...job,tasks:job.tasks.filter(t=>t!==task)},job.tasks.find(t=>t!==task).id)):null;
-  let clone;
+  let tools;
   if(task){
-    clone=button("Clone task",()=>reviewClone(job,task,save,stale.includes(task)),"jobLink wfClone");
+    const toggle=button(task.disabled?"Enable task":"Disable task",()=>{
+      try{toggleTask(job,task,save);}
+      catch(error){
+        const alert=form.querySelector(".jobFailure");
+        alert.textContent=error.message;
+        alert.scrollIntoView({block:"nearest"});
+      }
+    },"jobLink");
+    toggle.prepend(status(task.disabled?"succeeded":"disabled").firstChild);
+    const clone=button("Clone task",()=>reviewClone(job,task,save,match(sources,task)?.revision!==task.revision),"jobLink");
+    tools=group("jobLine",toggle,clone);
     clone.prepend(icon("M7 7h10v10H7zM13 5V3H3v10h2"));
     clone.setAttribute("aria-haspopup","dialog");
     clone.disabled=add.disabled;
     if(add.disabled) clone.title=add.title="This job has reached the "+maxWorkflowTasks+"-task limit.";
   }
-  const form=taskForm({job,task,sources,save,openSource,remove,clone,cancel:()=>pick(job.tasks[0].id)});
+  const form=taskForm({job,task,sources,save,openSource,remove,tools,cancel:()=>pick(job.tasks[0].id)});
   form.dataset.tabDraft="";
   const header=form.querySelector(".wfHeading,h3");
   if(add.disabled) header.after(hint(add.title));
+  if(task && off.has(task.id)) header.after(disabledNote(job,task,off,pick));
   const note=hint("Only in this tab. Save the task to include these changes in your project, or cancel to discard them.");
   note.setAttribute("role","status");
   form.addEventListener("input",()=>{
@@ -302,24 +344,35 @@ export function reviewWorkflow(job,sources,plan,start,edit){
     action("Close",dismiss);
     return;
   }
+  const off=disabledTasks(job);
+  const enabled=job.tasks.filter(t=>!off.has(t.id));
   let inputs;
   try{inputs=workflowInputs(job,sources);}
   catch(error){
-    const changed=job.tasks.find(t=>match(sources,t)?.revision!==t.revision);
+    const changed=enabled.find(t=>match(sources,t)?.revision!==t.revision);
+    const target=enabled.length?changed:job.tasks.find(t=>t.disabled);
     modal("Review job tasks",node("p",error.message));
     action("Cancel",dismiss);
-    action("Review tasks",()=>{dismiss();edit(changed?.id);},"accent");
+    action("Review tasks",()=>{dismiss();edit(target?.id);},"accent");
     return;
   }
   const review=node("div",null,"wfRun");
   review.append(node("h3",job.name),hint(plan?
     plan.rerun.length+" to rerun · "+plan.reuse.length+" to reuse. Files will be verified again.":
-    "Review the saved sources. Draft queries stay out. Parameter values are used only for this run."));
-  if(job.tasks.some(t=>t.after?.length))
+    "Review the saved sources. Draft queries stay out."+(off.size && !inputs.length?"":" Parameter values are used only for this run.")));
+  if(off.size){
+    const continues=enabled.some(t=>t.condition==="done" && t.after.some(id=>off.has(id)));
+    review.append(hint(off.size+" disabled · "+enabled.length+" enabled. "+
+      (continues?"All done can run even with disabled dependencies.":"Disabled tasks skip this run.")));
+  }else if(enabled.some(t=>t.after?.length))
     review.append(hint("Run if applies to all jobs, including older projects. Tasks with only excluded dependencies are excluded. With other dependencies, exclusions count as successes. Upstream failures count as failures."));
-  if(job.tasks.some(t=>t.kind==="query" || t.kind==="notebook"))
+  if(enabled.some(t=>t.kind==="query" || t.kind==="notebook"))
     review.append(hint("Queries and SQL cells check all returned rows and columns. SQL limits still apply. Results stay out of run history."));
   for(const t of job.tasks){
+    if(off.has(t.id)){
+      review.append(node("div",offLabel(off.get(t.id))+" · "+t.name,"wfDisabled"));
+      continue;
+    }
     const source=match(sources,t);
     const text=(plan?(plan.reuse.includes(t.id)?"Reuse · ":"Rerun · "):"")+t.name+" · "+kinds[t.kind]+" · "+t.revision.slice(0,8);
     const details=reviewSource(source,text);

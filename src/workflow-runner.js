@@ -1,5 +1,6 @@
-import {readWorkflow,workflowOrder,workflowSources,workflowInputs,workflowRevision} from "./workflow-model.js";
-import {allExcludedDetail,excludedDetail,upstreamFailedDetail,canceledDetail} from "./workflow-outcome.js";
+import {readWorkflow,disabledTasks,workflowOrder,workflowSources,workflowInputs,workflowRevision} from "./workflow-model.js";
+import {allExcludedDetail,excludedDetail,upstreamFailedDetail,canceledDetail,
+  disabledDetail,upstreamDisabledDetail} from "./workflow-outcome.js";
 import {validateValue,markerNames} from "./parameters.js";
 import {validateBoards} from "./dashboard-model.js";
 import {validateCheck,validateDashboard} from "./job-runner.js";
@@ -25,11 +26,12 @@ export function workflowRepair(baseline,workflow){
   if(!prior) return unavailable("Choose a failed full run from this session.");
   const job=readWorkflow(workflow);
   if(job.id!==prior.job.id || job.tasks.length!==prior.job.tasks.length) return unavailable(changed);
-  const reuse=[],rerun=[];
+  const disabled=disabledTasks(job),reuse=[],rerun=[];
   for(const task of workflowOrder(job.tasks)){
     const old=prior.job.tasks.find(t=>t.id===task.id);
-    if(!old || old.target!==task.target || old.kind!==task.kind || old.condition!==task.condition ||
+    if(!old || old.disabled!==task.disabled || old.target!==task.target || old.kind!==task.kind || old.condition!==task.condition ||
       old.after.length!==task.after.length || task.after.some(id=>!old.after.includes(id))) return unavailable(changed);
+    if(disabled.has(task.id)) continue;
     if(prior.outcomes.get(task.id)!=="succeeded" || task.revision!==old.revision ||
        prior.volatile.has(task.id) || task.after.some(id=>rerun.includes(id))) rerun.push(task.id);
     else reuse.push(task.id);
@@ -52,15 +54,18 @@ function bindings(job,sources,parameters){
   });
 }
 
-function blockedBy(task,outcomes){
+function blockedBy(task,outcomes,disabled){
+  if(disabled) return {outcome:"disabled",detail:disabled==="direct"?disabledDetail:upstreamDisabledDetail};
   if(!task.after.length) return;
   const upstream=task.after.map(id=>outcomes.get(id));
   // A fully excluded branch stays closed even for All done. In a mixed
   // branch, exclusions count as successes and upstream failures propagate.
   if(upstream.every(s=>s==="excluded")) return {outcome:"excluded",detail:allExcludedDetail};
   const failures=upstream.filter(s=>s==="failed" || s==="upstreamFailed").length;
+  // A disabled parent contributes neither a success nor a failure. The
+  // graph already rules out impossible conditions before source review.
   const met={
-    success:failures===0,anySuccess:failures<upstream.length,noneFailed:failures===0,
+    success:failures===0,anySuccess:upstream.some(s=>s==="succeeded" || s==="excluded"),noneFailed:failures===0,
     done:true,failed:failures>0,allFailed:failures===upstream.length
   };
   if(met[task.condition]) return;
@@ -137,21 +142,21 @@ export async function executeWorkflow({workflow,project,catalog,items,parameters
   if(repair && evidence.get(baseline).signature!==signature)
     throw Error("Inputs, parameters or views changed. Run the full job again.");
 
-  const outcomes=new Map(),volatile=new Set();
+  const disabled=disabledTasks(job),outcomes=new Map(),volatile=new Set();
   const timeDependent=views.some(v=>variableRead(v.sql));
   let ok=true;
   for(const task of workflowOrder(job.tasks)){
     if(stopped()) throw Error("Job stopped.");
     const {id:taskId,name,kind,target,revision,after}=task;
-    const source=sources.find(s=>s.kind===kind && s.target===target);
     const item={taskId,name,kind,target,revision,after,reads:[],dependsOn:[],attempts:0,durationMs:0};
-    const skip=repair?.reuse.includes(taskId)?{outcome:"succeeded",detail:reusedDetail}:blockedBy(task,outcomes);
+    const skip=repair?.reuse.includes(taskId)?{outcome:"succeeded",detail:reusedDetail}:blockedBy(task,outcomes,disabled.get(taskId));
     if(skip){
       outcomes.set(taskId,skip.outcome);
       report({...item,status:"skipped",detail:skip.detail});
       continue;
     }
 
+    const source=sources.find(s=>s.kind===kind && s.target===target);
     if(timeDependent || needsDatasetValidation(source) || dynamicSource(source)) volatile.add(taskId);
     const start=Date.now(),reads=new Set();
     async function activeRequest(message){

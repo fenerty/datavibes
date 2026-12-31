@@ -9,7 +9,7 @@ import { validatePattern } from "./folder-files.js";
 import { readAnnotations, validateAnnotations } from "./catalog-model.js";
 
 export const maxProjectBytes = 2_000_000;
-export const maxProjectVersion = 37;
+export const maxProjectVersion = 38;
 export const keyOf = t => t.layer + "." + t.name;
 export const quoted = name => '"' + name.replaceAll('"', '""') + '"';
 export const queryOf = t => "SELECT " + (t.columns.length > 150
@@ -66,6 +66,7 @@ const calculatedColumns=w=>hasFormulas(w?.pipeline) || (Array.isArray(w?.others)
 const jsonLines=inputs=>inputs.some(input=>input?.format==="jsonl");
 const loggedAttempts=run=>run.tasks.some(task=>task.attemptLog);
 const hasAttemptLogs=jobs=>!!jobs?.runs.some(loggedAttempts);
+const hasDisabledTasks=jobs=>!!jobs?.workflows?.some(job=>job.tasks.some(task=>task.disabled));
 const extendedConditions=jobs=>!!jobs?.workflows?.some(job=>
   job.tasks.some(task=>!["success","done","failed"].includes(task.condition)));
 
@@ -82,7 +83,7 @@ export function recipe(project, catalog, workspace) {
   const jobs=saved && (project.jobs || saved.panel==="jobs")?
     readJobs(project.jobs || {runs:[],checks:[]}):null;
   const boardVersion=dashboardVersion(saved?.boards,project.views);
-  const qualified=hasAttemptLogs(jobs) || catalogVersion(annotations)===36 ||
+  const qualified=hasDisabledTasks(jobs) || hasAttemptLogs(jobs) || catalogVersion(annotations)===36 ||
     jsonLines(project.sources) || calculatedColumns(saved) || !!saved?.snippets ||
     hasParameters(saved,"dateRange") || hasCellCharts(saved) ||
     needsVersion27(schemas,saved) || boardVersion>=26 || scopedQueries(saved) ||
@@ -109,6 +110,7 @@ export function recipe(project, catalog, workspace) {
 function projectVersion(base,saved,boardVersion=dashboardVersion(saved?.boards,base.views)) {
   const {inputs,jobs,annotations=[]}=base;
   return Math.max(
+    hasDisabledTasks(jobs)?38:0,
     hasAttemptLogs(jobs)?37:0,
     jsonLines(inputs)?35:0,
     calculatedColumns(saved)?34:0,
@@ -278,7 +280,9 @@ export function parseRecipe(text) {
   const base = {version:data.version,sample:data.sample,inputs,views};
   if (registered) base.schemas=targets;
   if (data.version===8 || hasJobs) base.jobs=readJobs(data.jobs);
-  if ((data.version===37)!==hasAttemptLogs(base.jobs))
+  if ((data.version===38)!==hasDisabledTasks(base.jobs))
+    throw Error("Disabled tasks require version 38. Earlier versions cannot include them.");
+  if (data.version<38 && (data.version===37)!==hasAttemptLogs(base.jobs))
     throw Error("Task attempt logs require version 37. Earlier versions cannot include them.");
   if (!registered && (data.version===22)!==extendedConditions(base.jobs))
     throw Error("Project version 22 requires an extended Run if condition. Earlier versions cannot include one.");

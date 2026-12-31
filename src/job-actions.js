@@ -34,8 +34,8 @@ export function compareRuns(original,record,verify) {
   modal("Compare runs",node("p","Original · "+new Date(original.startedAt).toLocaleString()),
     node("p","Partial repair · "+new Date(record.startedAt).toLocaleString()),
     reviewTable(["Task","Original","Repair"],rows),
-    node("p","Reused tasks skipped validation in this attempt. "+
-      (verify?"Choose "+verify:"Open the project")+" to verify all SQL.","jobHint"));
+    node("p",record.workflowId?"Reused and disabled tasks did not run during this repair. Run now evaluates all enabled tasks.":
+      "Reused tasks skipped validation in this attempt. "+(verify?"Choose "+verify:"Open the project")+" to verify all SQL.","jobHint"));
   action("Done",dismiss,"accent");
 }
 

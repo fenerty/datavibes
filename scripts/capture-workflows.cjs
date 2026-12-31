@@ -76,5 +76,25 @@ async function captureWorkflows({page,shot,open}){
   await form.getByText(/Revision /).waitFor();
   assert.equal(await form.getByLabel("Retry policy").inputValue(),"1");
   await shot("jobs-clone");
+
+  await page.click("#runNow");
+  await dialog.locator(".wfRun input").fill("10");
+  await button(dialog,"Run job").click();
+  await host.locator(".wfMatrix thead button").nth(5).waitFor();
+  await button(host,"Tasks").click();
+  await button(host,"Filter distance").click();
+  await button(form,"Disable task").click();
+  await button(form,"Enable task").waitFor();
+  assert.match(await button(host,"Daily totals").innerText(),/Upstream disabled/);
+  assert.match(await button(host,"Inspect weekly view").innerText(),/Upstream disabled/);
+  await shot("jobs-disabled");
+  await page.click("#runNow");
+  await dialog.getByText(/3 disabled/).waitFor();
+  assert.equal(await dialog.locator(".wfRun input").count(),0);
+  await button(dialog,"Run job").click();
+  await host.locator(".wfMatrix thead button").nth(6).waitFor();
+  const latest=host.locator(".wfMatrix tbody tr td:last-child button");
+  assert.deepEqual(await latest.evaluateAll(els=>els.map(el=>el.className)),
+    ["succeeded","disabled","disabled","disabled","succeeded"]);
 }
 module.exports={captureWorkflows};

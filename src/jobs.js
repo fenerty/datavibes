@@ -30,7 +30,7 @@ const runStatus=r=>r.workflowId && r.tasks.some(t=>workflowOutcome(t)==="cancele
   r.status==="succeeded" && partial(r)?"partial":r.status;
 
 function taskCounts(record) {
-  const counts={succeeded:0,failed:0,canceled:0,excluded:0,upstreamFailed:0,reused:0,skipped:0};
+  const counts={succeeded:0,failed:0,canceled:0,excluded:0,upstreamFailed:0,disabled:0,reused:0,skipped:0};
   for (const task of record.tasks) counts[wasReused(task)?"reused":workflowOutcome(task)]++;
   return Object.entries(counts).filter(([,n])=>n).map(([label,n])=>n+" "+(label==="upstreamFailed"?"upstream failed":label)).join(" · ");
 }
@@ -433,7 +433,7 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
     if (record) {
       const scope=row("jobLine jobScope",node("span",taskCounts(record)));
       if (record.omitted) scope.append(node("span",record.omitted+" more tasks omitted from history.","jobHint"));
-      if (partial(record)) scope.append(node("span",record.workflowId?"Partial repair · Run now checks the entire saved job.":state.catalog.length?
+      if (partial(record)) scope.append(node("span",record.workflowId?"Partial repair · Run now evaluates all enabled tasks.":state.catalog.length?
         "Partial run · Choose "+verify+" to verify all SQL.":"Partial run · Open the project to verify all SQL.","jobHint"));
       breakdown.append(scope);
     }
