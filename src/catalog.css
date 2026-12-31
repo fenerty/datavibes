@@ -1,4 +1,46 @@
 /* The Explorer shares its breadcrumb, catalog tree, and inspector with SQL. */
+.keyMark {display:inline-block;color:var(--blue);background:color-mix(in srgb,var(--action) 9%,var(--surface));
+  font:600 10px/16px var(--ui);padding:0 4px;border-radius:3px;vertical-align:middle}
+.keyMark.keyPrimary {color:var(--teal);background:color-mix(in srgb,var(--teal) 10%,var(--surface))}
+#dialog:has(.keyExplorer) {width:min(800px,94vw)}
+.keyExplorer,.keyEditor {overflow-wrap:anywhere;font-size:14px}
+#content :is(.keyEditor,.keyExplorer) .catalogHint {margin:3px 0 12px;font-size:13px}
+.keyExplorer .catalogControls {margin:12px 0}
+.keyExplorer button,.keyEditor button {font-size:13px}
+.keyPick,.keyPair {display:flex;align-items:center;gap:10px;min-width:0}
+.keyPick .field {flex:auto;min-width:0}
+#content .keyPick .field {margin:5px 0}
+.keyPick .catalogEdit {font-size:18px;margin-top:18px}
+.keyPair {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);margin:8px 0;font-size:13px}
+.keyPair span {white-space:pre-wrap}
+.keyPair small,.keyDiagram small {color:var(--quiet);font:12px/17px var(--ui);display:block}
+.keyDiagram {display:grid;grid-template-columns:minmax(0,1fr) 96px minmax(0,1fr);
+  padding:24px 16px;margin:14px 0 6px;border:1px solid var(--rule);border-radius:6px;
+  background:radial-gradient(circle,var(--edge) .65px,transparent .9px) 0 0/16px 16px,var(--fog)}
+.keySingle {grid-template-columns:minmax(0,340px);justify-content:center}
+.keyHead,.keyCell {border:1px solid var(--edge);background:var(--surface);padding:9px 12px}
+.keyHead {border-radius:6px 6px 0 0}
+.keyHead .catalogText {padding:0;font-size:14px;font-weight:600;text-align:left;overflow-wrap:anywhere;max-width:100%}
+.keyCell {display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;font:12px/18px var(--mono);border-top:none}
+.keyCell span:not(.keyMark) {white-space:pre-wrap}
+.keyCell small {margin-left:auto}
+.keyDiagram .keyCell:nth-last-child(-n+3) {border-radius:0 0 6px 6px}
+.keySingle .keyCell:not(:last-child) {border-radius:0}
+.keyDirection,.keyArrow {align-self:center;text-align:center;color:var(--quiet);font-size:12px}
+.keyArrow {position:relative;border-top:1.5px solid var(--blue)}
+.keyArrow::after {content:"";position:absolute;right:1px;top:-4.5px;width:7px;height:7px;border:solid var(--blue);
+  border-width:1.5px 1.5px 0 0;transform:rotate(45deg)}
+.keyFeedback:not(:empty) {margin-top:12px;border-top:1px solid var(--rule);padding:10px 0 0;font-size:13px}
+.keyResult {display:flex;gap:10px;align-items:baseline;padding:3px 0}
+.keyResult strong {min-width:48px}
+.keyOK {color:var(--teal)}
+@media(max-width:620px){
+  .keyDiagram:not(.keySingle) {grid-template-columns:minmax(0,1fr) 24px minmax(0,1fr)}
+  .keyDiagram {padding:12px 6px}
+  .keyDirection {font-size:0}
+  .keyCell,.keyHead {padding:7px}
+  .keyCell small {margin-left:0;width:100%}
+}
 #inspect {container:catalog / inline-size; overflow-wrap:anywhere}
 .catalogRow,.catalogControls,.catalogHeading h2,.catalogTabs,.catalogTags,.catalogTags span,.catalogText,
 .catalogTagInput {display:flex;align-items:center;gap:8px}

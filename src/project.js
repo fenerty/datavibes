@@ -6,10 +6,10 @@ import {readRenames} from "./field-map.js";
 import { silverSQL } from "./transforms.js";
 import { enhanced, hasCellCharts, hasParameters, hasPython, projectName, readWorkspace } from "./workspace.js";
 import { validatePattern } from "./folder-files.js";
-import { readAnnotations, validateAnnotations } from "./catalog-model.js";
+import { readAnnotations, validateAnnotations, validateKeys } from "./catalog-model.js";
 
 export const maxProjectBytes = 2_000_000;
-export const maxProjectVersion = 40;
+export const maxProjectVersion = 41;
 export const keyOf = t => t.layer + "." + t.name;
 export const quoted = name => '"' + name.replaceAll('"', '""') + '"';
 export const queryOf = t => "SELECT " + (t.columns.length > 150
@@ -52,6 +52,7 @@ function dashboardVersion(boards,views) {
 }
 
 function catalogVersion(annotations) {
+  if (annotations.some(a=>a.primaryKey || a.foreignKeys)) return 41;
   if (annotations.some(a=>a.expectations?.some(r=>r.blockRefresh))) return 36;
   if (annotations.some(a=>a.expectations?.some(r=>r.blockExport))) return 14;
   const added = ["accepted_values","relationship","balance","reconcile"];
@@ -88,7 +89,7 @@ export function recipe(project, catalog, workspace) {
     readJobs(project.jobs || {runs:[],checks:[]}):null;
   const boardVersion=dashboardVersion(saved?.boards,project.views);
   const qualified=hasTaskBindings(jobs) || hasBranches(jobs) || hasDisabledTasks(jobs) ||
-    hasAttemptLogs(jobs) || catalogVersion(annotations)===36 ||
+    hasAttemptLogs(jobs) || catalogVersion(annotations)>=36 ||
     jsonLines(project.sources) || calculatedColumns(saved) || !!saved?.snippets ||
     hasParameters(saved,"dateRange") || hasCellCharts(saved) ||
     needsVersion27(schemas,saved) || boardVersion>=26 || scopedQueries(saved) ||
@@ -287,7 +288,7 @@ export function parseRecipe(text) {
   const base = {version:data.version,sample:data.sample,inputs,views};
   if (registered) base.schemas=targets;
   if (data.version===8 || hasJobs) base.jobs=readJobs(data.jobs);
-  if ((data.version===40)!==hasTaskBindings(base.jobs))
+  if (data.version<41 && (data.version===40)!==hasTaskBindings(base.jobs))
     throw Error("Task parameter bindings require version 40. Earlier versions cannot include them.");
   if (data.version<40 && (data.version===39)!==hasBranches(base.jobs))
     throw Error("If/else conditions and their history require version 39. Earlier versions cannot include them.");
@@ -300,6 +301,9 @@ export function parseRecipe(text) {
   if (data.version>=6) {
     const annotations=readAnnotations(data.annotations);
     const required=catalogVersion(annotations);
+    if ((data.version===41)!==(required===41))
+      throw Error("Declared keys require version 41. Earlier versions cannot include them.");
+    validateKeys(annotations);
     if (data.version<37 && (data.version===36)!==(required===36))
       throw Error("Required refresh checks need version 36. Earlier versions cannot include them.");
     if (data.version<15 && (data.version===14)!==(required===14))

@@ -9,7 +9,7 @@ const {withSession} = require("./runner.cjs");
 const {keyOf} = require("../src/project.js");
 const {schemaNames} = require("../src/schemas.js");
 const {relation} = require("../src/transforms.js");
-const {runQuality, qualitySQL} = require("../src/catalog-model.js");
+const {runQuality, qualitySQL, validateKeys, runKeyCheck} = require("../src/catalog-model.js");
 const {catalogMatches} = require("../src/catalog-search.js");
 const {catalogImpact} = require("../src/catalog-impact.js");
 const {runProfile} = require("../src/catalog-profile.js");
@@ -28,6 +28,7 @@ const commands = {
   runs:      {flags:["id"], description:"Read datavibes.runs.json. Optional --id RUN_ID."},
   eval:      {flags:["init","input","table","file","case","list"], description:"Run evals.json. Use --init to start, --list to see cases, or --case NAME."},
   catalog:   {flags:["table","schema","tag","search"], description:"List metadata. Combine --schema NAME, --table schema.name, --tag LABEL (exact) and --search TEXT (substring)."},
+  "check-keys": {flags:["table"], description:"Check declared keys and report counts. Optional --table schema.name includes incoming and outgoing links."},
   profile:   {flags:["table","column","show-values"], description:"Count rows, nulls and distinct values for --table gold.name --column field. Add --show-values for minimum, maximum and frequent values."},
   annotate:  {flags:["table","column","file","clear","replace"], description:"Edit --table gold.name [--column field] with --file note.json or --clear."},
   lineage:   {flags:["table","column"], description:"Trace inputs, views, expectations and charts for --table gold.name [--column field]."},
@@ -39,7 +40,7 @@ const commands = {
 };
 const help = ["datavibes · local SQL workspace",
   "node cli/datavibes.cjs <command> <directory> [options] [--json]", "",
-  ...Object.entries(commands).map(([name,{description}]) => "  " + name.padEnd(10) + description),
+  ...Object.entries(commands).map(([name,{description}]) => "  " + name.padEnd(11) + description),
   "", "Use --replace to overwrite an existing output or a whole target annotation.",
   "Try eval DIR --init --table gold.results --input bronze.events for replay and reverse cases.",
   "See docs/TRAINING.md for training packages and automatic grading.",
@@ -142,7 +143,7 @@ async function run(args) {
   if (command === "export") dest = files.output(dir, opts.out, ".parquet", replace, sources);
 
   // A failed cast can expose source values in a worker error.
-  const result = await withSession({sources, views, schemas, checkViews, redactErrors:!!suite || command === "profile"}, async session => {
+  const result = await withSession({sources, views, schemas, checkViews, redactErrors:!!suite || command === "profile" || command === "check-keys"}, async session => {
     const {catalog, version, request} = session;
     if (command === "annotate") return {version, annotations:manifest.edit(opts, annotations, catalog)};
     const selected = opts.table ? catalog.filter(t => keyOf(t) === opts.table) : catalog;
@@ -157,6 +158,19 @@ async function run(args) {
       report.annotations=notes.filter(note=>keys.has(note.table));
       if (opts.tag) report.tagMatches=hits.flatMap(hit=>hit.tagMatches);
       return report;
+    }
+    if (command === "check-keys") {
+      validateKeys(annotations,catalog);
+      const checks = [];
+      const parents = new Set(notes.flatMap(a=>a.foreignKeys?.map(k=>k.source) ?? []));
+      for (const {table,primaryKey,foreignKeys=[]} of annotations) {
+        const local = !opts.table || table===opts.table;
+        if (primaryKey && (local || parents.has(table)))
+          checks.push({table,primaryKey,...await runKeyCheck(table,primaryKey,request)});
+        for (const key of foreignKeys) if (local || key.source===opts.table)
+          checks.push({table,foreignKey:key,...await runKeyCheck(table,key,request)});
+      }
+      return {version, checks, passed:checks.length ? checks.every(check=>!check.failed) : null};
     }
     if (command === "profile") {
       const {table,column} = opts;

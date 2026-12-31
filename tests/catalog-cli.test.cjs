@@ -81,6 +81,14 @@ test("annotations require an explicit target and never overwrite a changed manif
   assert.throws(() => manifest.edit({...opts, replace:true}, annotations, catalog), /Unknown/);
   write("note.json", {description:""});
   assert.throws(() => manifest.edit({...opts, replace:true}, annotations, catalog), /--clear/);
+  const pair=[...catalog,{layer:"silver",name:"orders",columns:[["distance","INTEGER"]]}];
+  write("note.json",{primaryKey:["distance"]});
+  const parent=manifest.edit({...opts,table:"silver.orders"},[],pair);
+  write("note.json",{foreignKeys:[{columns:["miles"],source:"silver.orders",sourceColumns:["distance"]}]});
+  const linked=manifest.edit(opts,parent,pair);
+  assert.equal(linked[1].foreignKeys[0].source,"silver.orders");
+  assert.throws(()=>manifest.edit({table:"silver.orders",clear:true},linked,pair),/primary key/);
+  assert.deepEqual(manifest.edit({table:opts.table,clear:true},linked,pair),parent);
   const edited = {...read("datavibes.json"), name:"Newer project"};
   write("datavibes.json", edited);
   assert.throws(() => manifest.writeAnnotations(dir, original, replaced), /changed/);
@@ -159,7 +167,13 @@ test("agents can read column origins, apply a rule beyond the preview, diagnose 
   fs.writeFileSync(file("data/lookup.csv"), "id\n" +
     Array.from({length:202}, (_,i) => i === 201 ? "200" : String(i)).join("\n") + "\n");
   original.inputs.push({name:"lookup",file:"data/lookup.csv"});
+  original.annotations.push({table:"bronze.lookup",primaryKey:["id"]});
   write("datavibes.json", original);
+  const keys=await run(["check-keys",dir,"--table","bronze.lookup"]);
+  assert.equal(keys.passed,false);
+  assert.deepEqual(keys.checks,[{table:"bronze.lookup",primaryKey:["id"],rows:202,failed:2,incomplete:0}]);
+  original.annotations.pop();
+  write("datavibes.json",original);
   const target = ["--table","bronze.lookup","--column","id"];
   // A passed refresh requirement must never excuse another failed CLI check.
   const expectations=[{type:"unique"},{type:"not_null",blockRefresh:true}];

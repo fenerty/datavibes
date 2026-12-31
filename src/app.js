@@ -1000,9 +1000,10 @@ async function saveAnnotation(next) {
   // First opt-in can add schema and layer fields even when a rule shrinks.
   const protect=next.expectations?.some(r=>r.blockRefresh) &&
     !previous.some(a=>a.expectations?.some(r=>r.blockRefresh));
-  if ((protect || size(annotations)>size(previous)) &&
+  const declaresKeys=next.primaryKey || next.foreignKeys;
+  if ((protect || declaresKeys || size(annotations)>size(previous)) &&
       size(recipe({...state.project,annotations},state.catalog))>maxProjectBytes)
-    throw Error("These catalog edits would exceed the 2 MB project limit. Shorten descriptions or remove tags.");
+    throw Error("These catalog edits would exceed the 2 MB project limit. Shorten descriptions or remove unused settings.");
   if(protect) await protectCurrentInputs(annotations);
   const rules=list=>list.find(a=>a.table===next.table && a.column===next.column)?.expectations;
   if (JSON.stringify(rules(previous))!==JSON.stringify(rules(annotations)))
@@ -1040,9 +1041,12 @@ function removeRelation(source,view) {
   const key=state.selected;
   const downstream = state.catalog.filter(x=>x.depends.includes(key));
   if (downstream.length) return problem(Error("Remove or edit dependent views first: "+downstream.map(keyOf).join(", ")));
+  const incoming=state.project.annotations.filter(a=>a.table!==key && a.foreignKeys?.some(f=>f.source===key));
+  if (incoming.length) return problem(Error("Remove the foreign keys referencing this object first in "+
+    incoming.map(a=>a.table).join(", ")+" → View relationships."));
   const annotations=state.project.annotations.filter(a=>a.table!==key);
   const warning=annotations.length!==state.project.annotations.length?
-    " Its descriptions, tags, and expectations will also be removed.":"";
+    " Its descriptions, tags, keys and expectations will also be removed.":"";
   const detail=view?"This deletes the saved view definition.":"Original files stay on disk.";
   modal("Remove "+key+"?",node("p",detail+" Pipelines that need this "+(view?"view":"table")+" lose their visual settings."+warning));
   $("actions").append(button("Remove",async()=>{

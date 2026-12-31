@@ -144,6 +144,8 @@ A person or their agent can prepare an input with trusted local Python, import s
 
 ## Catalog
 
+Use [View relationships in Overview](https://docs.databricks.com/aws/en/catalog-explorer/entity-relationship-diagram) to follow a declared foreign key to its parent. Show the ordered column pairs and both directions of navigation. Include local saved views because these often hold a project's prepared datasets. Let the user declare a key and check the current data without changing the SQL. Keep these informational keys separate from transformation lineage, row-level quality rules and refresh requirements.
+
 Select a relation and see what one row represents, its columns, their descriptions and tags, quality expectations, and upstream and downstream dependencies. A learner should be able to explain a metric, find unexpected records, follow a renamed field through a join, and inspect the defining SQL. Keep the same metadata and checks accessible from a terminal. Search descriptions and tags alongside names.
 
 Carry the selected field across the schema, a small sample and an explicit full-column profile. Let a person inspect both copies of a duplicate, return to the failed rule, fix a saved definition and verify the result. Before changing a measure, show the checks, filters and charts that use it. Distinguish a traced value from a possible change in which rows contribute. Stop at files and mark uncertain paths.

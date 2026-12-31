@@ -6,7 +6,7 @@ const {readBoardDeclarations, readBoards, validateBoards} = require("../src/dash
 const {datasetBindings, datasetKey} = require("../src/dashboard-data.js");
 const {dashboardKey,catalogKey} = require("../src/dashboard-source.js");
 const {validateDashboard, validateCheck} = require("../src/job-runner.js");
-const {readAnnotations, validateAnnotations} = require("../src/catalog-model.js");
+const {readAnnotations, validateAnnotations, validateKeys} = require("../src/catalog-model.js");
 const files = require("./files.cjs");
 
 function shape(value, fields, label) {
@@ -178,13 +178,15 @@ function edit({dir, table, column, file, clear, replace}, annotations, catalog) 
     if (index >= 0 && !replace) throw Error("Annotation already exists. Use --replace to update it.");
     if (!file.endsWith(".json")) throw Error("Choose a .json annotation file.");
     const data = JSON.parse(files.text(dir, file, maxProjectBytes));
-    shape(data, ["description","tags","expectations"], "annotation");
+    shape(data, ["description","tags","expectations","primaryKey","foreignKeys"], "annotation");
     const target = column === undefined ? {table} : {table, column};
-    const [annotation] = validateAnnotations([{...target, ...data}], catalog);
-    if (!annotation) throw Error("Add a description, tag, or expectation. Use --clear to remove an annotation.");
+    const [annotation] = validateAnnotations([{...target, ...data}], catalog, {partial:true});
+    if (!annotation) throw Error("Add a description, tag, key or expectation. Use --clear to remove an annotation.");
     next[index < 0 ? next.length : index] = annotation;
   }
-  return readAnnotations(next);
+  const entries = readAnnotations(next);
+  validateKeys(entries);
+  return entries;
 }
 
 function writeAnnotations(dir, original, annotations) {
@@ -241,6 +243,7 @@ async function bindDashboards(project, request, {checkRows=true}={}) {
 }
 
 async function validate(project, {catalog, request}) {
+  validateKeys(project.annotations ?? [],catalog);
   await bindDashboards(project, request);
   validateBoards(project.boards, catalog);
   for (const layout of project.boards?.items ?? []) await validateDashboard(layout,catalog,request);

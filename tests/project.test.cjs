@@ -12,6 +12,23 @@ const pipeline=snapshotPipeline({steps:[source],index:0,expanded:true});
 const workspace={drafts:[{title:"Incomplete",sql:"SELECT ",original:"SELECT 2",file:"EXCLUDED_FILE"}],
   panel:"pipeline",active:0,selected:"bronze.orders",chart:null,pipeline,others:[],results:["EXCLUDED_ROWS"]};
 
+test("declared keys survive definitions and workspace saves without becoming lineage or checks",()=>{
+  const order={table:"bronze.orders",primaryKey:["id","total"],description:"Order detail"};
+  const lookup={table:"bronze.lookup",foreignKeys:[{
+    columns:["id","total"],source:order.table,sourceColumns:order.primaryKey
+  }]};
+  const annotated={...project,annotations:[lookup,order]};
+  for(const saved of [undefined,workspace]){
+    const spec=recipe(annotated,[a,b],saved);
+    assert.equal(spec.version,41);
+    assert.deepEqual(parseRecipe(JSON.stringify(spec)),spec);
+    assert.deepEqual(spec.annotations,annotated.annotations);
+    assert.throws(()=>parseRecipe(JSON.stringify({...spec,version:36})),/version 41/);
+    assert.throws(()=>parseRecipe(JSON.stringify({...spec,annotations:[lookup]})),/primary key/);
+    assert.throws(()=>parseRecipe(JSON.stringify({...spec,annotations:[]})),/version 41/);
+  }
+});
+
 test("a workspace stores an allowlist of project fields and preserves incomplete edits",()=>{
   const data=recipe(project,[a,b],workspace);
   const json=JSON.stringify(data);

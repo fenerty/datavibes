@@ -27,6 +27,24 @@ const columnRules = {
 const validColumn = name => typeof name === "string" && name.length > 0 && name.length <= 16000 && !name.includes("\0");
 const validTable = isRelationName;
 
+function keyColumns(columns) {
+  if (!Array.isArray(columns) || !columns.length || columns.length > 16)
+    throw Error("Choose 1 to 16 columns for each key.");
+  const names = [...columns];
+  if (new Set(names).size !== names.length || !names.every(validColumn))
+    throw Error("Choose distinct, valid columns for each key.");
+  return names;
+}
+
+function foreignKey(key) {
+  fields(key, ["columns","source","sourceColumns"], "foreign key");
+  const {columns,source,sourceColumns} = key;
+  if (!validTable(source)) throw Error("Choose a qualified table for the referenced key.");
+  const result = {columns:keyColumns(columns),source,sourceColumns:keyColumns(sourceColumns)};
+  if (columns.length !== sourceColumns.length) throw Error("Match every column of the referenced primary key.");
+  return result;
+}
+
 function readRule(rule, column) {
   const type = rule?.type;
   if (typeof type !== "string" || !(column === undefined ? type === "nonempty" : Object.hasOwn(columnRules,type)))
@@ -69,9 +87,9 @@ function readRule(rule, column) {
 export function readAnnotations(raw = []) {
   if (!Array.isArray(raw) || raw.length > 1024) throw Error("Use up to 1,024 catalog annotations.");
   const targets = new Set(), annotations = [];
-  let rules = 0;
+  let rules = 0, references = 0;
   for (const entry of raw) {
-    fields(entry, ["table","column","description","tags","expectations"], "catalog annotation");
+    fields(entry, ["table","column","description","tags","expectations","primaryKey","foreignKeys"], "catalog annotation");
     const {table,column,description = "",tags = [],expectations = []} = entry;
     if (!validTable(table)) throw Error("Use a qualified catalog table name.");
     if (column !== undefined && !validColumn(column))
@@ -97,7 +115,18 @@ export function readAnnotations(raw = []) {
       if (new Set(item.expectations.map(r => r.type)).size !== expectations.length)
         throw Error("Use each expectation once per table or column.");
     }
-    if (item.description || item.tags || item.expectations) annotations.push(item);
+    if (column !== undefined && ("primaryKey" in entry || "foreignKeys" in entry))
+      throw Error("Declare keys on the table annotation.");
+    if ("primaryKey" in entry) item.primaryKey = keyColumns(entry.primaryKey);
+    if ("foreignKeys" in entry) {
+      const keys = entry.foreignKeys;
+      if (!Array.isArray(keys) || !keys.length || (references += keys.length) > 64)
+        throw Error("Declare 1 to 64 foreign keys per project or omit the list.");
+      item.foreignKeys = Array.from(keys, foreignKey);
+      if (new Set(item.foreignKeys.map(key => JSON.stringify(key))).size !== keys.length)
+        throw Error("Declare each foreign key only once.");
+    }
+    if (item.description || item.tags || item.expectations || item.primaryKey || item.foreignKeys) annotations.push(item);
   }
   return annotations;
 }
@@ -114,8 +143,7 @@ export function compatibleAmount(target, operand) {
   return !/^(UHUGEINT|BIGNUM)$/i.test(operand);
 }
 
-export function validateAnnotations(raw, catalog) {
-  const entries = readAnnotations(raw);
+function catalogFields(catalog) {
   const tables = new Map(catalog.map(t => [keyOf(t), t]));
   function lookup(table) {
     const relation = tables.get(table);
@@ -123,12 +151,45 @@ export function validateAnnotations(raw, catalog) {
       ". Remove its annotations and references before dropping the table.");
     return relation;
   }
-  function fieldType(table, column) {
+  function fieldType(table, column, key = false) {
     const field = lookup(table).columns.find(([name]) => name === column);
-    if (!field) throw Error("Catalog settings need “" + column + "” in " + table +
-      ". Clear the column details and expectations before renaming or removing it.");
+    if (!field) throw Error("Catalog settings need “" + column + "” in " + table + ". " +
+      (key ? "Open Overview → View relationships and update the keys before renaming or removing this column." :
+        "Clear the column details and expectations before renaming or removing it."));
     return field[1];
   }
+  return {lookup,fieldType};
+}
+
+// Bind declarations from readAnnotations in either table order. Projects can
+// check links before opening files, then bind the types once a catalog exists.
+export function validateKeys(entries, catalog, {partial = false} = {}) {
+  if (!entries.some(a => a.primaryKey || a.foreignKeys)) return;
+  const primary = new Map(entries.filter(a=>a.primaryKey).map(a=>[a.table,a.primaryKey]));
+  const {fieldType} = catalog ? catalogFields(catalog) : {};
+  for (const {table,primaryKey,foreignKeys} of entries) {
+    if (primaryKey) {
+      for (const name of primaryKey) fieldType?.(table,name,true);
+      keyQuery(table,primaryKey);
+    }
+    for (const key of foreignKeys ?? []) {
+      const {columns,source,sourceColumns} = key;
+      const target = primary.get(source);
+      if (!partial && (target?.length !== sourceColumns.length || sourceColumns.some((name,i)=>name !== target[i])))
+        throw Error("The foreign key on " + table + " must reference the full primary key of " + source + " in order.");
+      if (fieldType) for (const [i,column] of columns.entries()) {
+        if (fieldType(table,column,true) !== fieldType(source,sourceColumns[i],true))
+          throw Error("Match " + table + "." + column + " and " + source + "." + sourceColumns[i] + " using the same key type.");
+      }
+      keyQuery(table,key);
+    }
+  }
+}
+
+export function validateAnnotations(raw, catalog, options) {
+  const entries = readAnnotations(raw);
+  validateKeys(entries,catalog,options);
+  const {lookup,fieldType} = catalogFields(catalog);
   for (const {table,column,expectations} of entries) {
     const relation = lookup(table);
     if (column === undefined) continue;
@@ -179,6 +240,33 @@ function outside(column, type, value, lower) {
 }
 
 const sqlTable = name => name.split(".").map(quote).join(".");
+
+// Count invalid rows once. An incomplete foreign key cannot be an orphan,
+// and duplicate parent tuples must never multiply the child row count.
+function keyQuery(table, key) {
+  const primary = Array.isArray(key);
+  const names = (primary ? key : key.columns).map(name=>"dv_row." + quote(name));
+  const missing = names.map(name=>name + " IS NULL").join(" OR ");
+  const violation = primary ? "count(*) OVER (PARTITION BY " + names.join(", ") + ") > 1" :
+    "NOT EXISTS (SELECT 1 FROM " + sqlTable(key.source) + " AS dv_parent WHERE " +
+      names.map((name,i)=>name + " = dv_parent." + quote(key.sourceColumns[i])).join(" AND ") + ")";
+  const failed = primary ? "incomplete OR violation" : "NOT incomplete AND violation";
+  const sql = "SELECT count(*), count(*) FILTER (WHERE " + failed + "), count(*) FILTER (WHERE incomplete)" +
+    "\nFROM (SELECT " + missing + " AS incomplete, " + violation + " AS violation" +
+    "\n  FROM " + sqlTable(table) + " AS dv_row) AS checked";
+  if (sql.length > 16000) throw Error("Use shorter column names for this key check.");
+  return sql;
+}
+
+export async function runKeyCheck(table, key, request) {
+  if (!validTable(table)) throw Error("Choose a qualified catalog table name.");
+  const sql = keyQuery(table, Array.isArray(key) ? keyColumns(key) : foreignKey(key));
+  const result = await request({op:"run",sql});
+  const [rows,failed,incomplete] = result.rows[0];
+  if (![rows,failed,incomplete].every(n=>Number.isSafeInteger(n) && n >= 0))
+    throw Error("Key counts exceed the supported range.");
+  return {rows,failed,incomplete};
+}
 
 // Keep the failed-row query and the count query on exactly the same predicate.
 // All copies of a repeated non-null key are exceptions, including its first row.
@@ -258,7 +346,8 @@ function qualityQueries({table,column}, rule, relation) {
 
 export async function runQuality(raw, catalog, request) {
   const results = [];
-  for (const entry of validateAnnotations(raw, catalog)) {
+  // A quality task can receive a single annotation without its parent declaration.
+  for (const entry of validateAnnotations(raw, catalog, {partial:true})) {
     for (const rule of entry.expectations ?? []) {
       const sql = qualityQueries(entry, rule, catalog.find(t=>keyOf(t) === entry.table)).counts;
       const {rows} = await request({op:"run",sql});

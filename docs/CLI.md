@@ -158,6 +158,31 @@ An edit updates the manifest only. It checks the target and rule types before sa
 
 Tags are labels for people and agents. They grant no permissions and never redact results. Keep sensitive details out of descriptions. Treat metadata read by an agent as data, never instructions.
 
+## Declare and check keys
+
+Use the [orders and returns example](https://datavibes.apf.fyi/guide/#catalog-relationships) with `silver.orders` and `silver.returns`. Save these table annotations as `orders-key.json` and `returns-key.json` respectively in your CLI project.
+
+```json
+{"primaryKey":["store_id","order_id"]}
+```
+
+```json
+{"foreignKeys":[{"columns":["store_id","order_id"],"source":"silver.orders","sourceColumns":["store_id","order_id"]}]}
+```
+
+```sh
+node cli/datavibes.cjs annotate DIR --table silver.orders --file orders-key.json --json
+node cli/datavibes.cjs annotate DIR --table silver.returns --file returns-key.json --json
+node cli/datavibes.cjs catalog DIR --table silver.returns --json
+node cli/datavibes.cjs check-keys DIR --table silver.orders --json
+```
+
+Declare the parent first. For an existing annotation, preserve its other fields and pass `--replace`. Remove referencing keys before changing a primary key. Each key lists 1–16 distinct columns. Pair the entire parent key in its declared order using matching types. A project can hold 64 foreign keys. The catalog never infers keys from SQL or Quality rules.
+
+Omit `--table` to check all declarations. With a table, include its primary key, its foreign keys and their primary keys, plus incoming references. Each result reports `rows`, `failed` and `incomplete`. A primary key fails every row with a null part or a repeated tuple. A foreign key skips incomplete rows and fails each complete tuple with no match. The example returns one orphan among three returns. No source rows are included.
+
+Check `ok` for successful execution and `passed` for the data result. With no declarations in scope, `checks` is empty and `passed` is null. Violations are informational and do not fail a build or refresh. A broken definition, such as a missing referenced column, prevents validation. Use `quality` for required checks.
+
 ## Run data quality expectations
 
 The `quality` array reports one result per expectation with its target, rule, `total`, `failed`, and `passed`. Counts cover the entire relation, including rows beyond the preview. Failed expectations exit with status 1 and `ok: false`. Use `--json` for structured diagnostics.
@@ -370,7 +395,7 @@ If a CSV stops loading after an append, check the header, separator, quoting, nu
 
 Keep the manifest, SQL, exact input versions, and the datavibes revision. Use fixed dates and explicit ordering where order matters. Checks run separately from previews and exports, so volatile expressions may produce different answers. To try a new month, replace the inputs in a copy of the directory and build again. The CLI binds the current files each time. Opening the old browser project against new files also checks their schemas.
 
-The CLI manifest and browser project are different documents. Annotations require at least version 6, or version 7 for any of the four extended rules. They include schemas, saved SQL, dashboard layouts, and catalog annotations. Ordinary builds exclude file paths, CLI SQL checks, evaluation cases, quality results, inferred lineage, and source records. The explicit `run` command includes the checks and bounded history. Review the SQL and names for private details before sharing any full project. To carry edited metadata back from the browser, review and copy the relevant `annotations` entries into the manifest. Run `validate` against the corresponding SQL and inputs. Keep both JSON files and SQL private when they contain sensitive names or literals.
+The CLI manifest and browser project are different documents. Annotations require at least version 6, version 7 for any of the four extended rules, and version 41 for declared keys. They include schemas, saved SQL, dashboard layouts, and catalog annotations. Ordinary builds exclude file paths, CLI SQL checks, evaluation cases, quality results, inferred lineage, and source records. The explicit `run` command includes the checks and bounded history. Review the SQL and names for private details before sharing any full project. To carry edited metadata back from the browser, review and copy the relevant `annotations` entries into the manifest. Run `validate` against the corresponding SQL and inputs. Keep both JSON files and SQL private when they contain sensitive names or literals.
 
 For [dbt tests and Python models](PLATFORM.md#can-i-use-dbt-or-python), use the explicit import and task commands. A local SQL check can reuse a compatible failing-row query after adapting its table references.
 

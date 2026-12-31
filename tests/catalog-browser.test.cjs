@@ -345,9 +345,29 @@ test("a required file check preserves the report until the replacement passes", 
   assert.deepEqual(errors,[]);
 });
 
-test("the catalog guide exposes a duplicate and confirms a genuine Gold repair offline",
+test("the catalog guide repairs a duplicate and finds an orphan using a declared composite key",
   {timeout:120000}, async t=>{
-  const {page,unexpected}=await workspace(t);
-  await captureCatalog({page,open:async()=>{},shot:async()=>{}});
+  const {page,panel,dialog,unexpected,save,load,click}=await workspace(t);
+  const {captureRelationships}=require("../scripts/capture-relationships.cjs");
+  const context={page,open:async()=>{},shot:async()=>{}};
+  await captureCatalog(context);
+  await captureRelationships(context);
+  await panel.getByRole("tab",{name:"Lineage"}).click();
+  assert.equal(await panel.locator(".lineageTrail").count(),0);
+  await panel.getByRole("tab",{name:"Overview"}).click();
+  const project=await save();
+  assert.equal(project.version,41);
+  const columns=["store_id","order_id"];
+  assert.deepEqual(project.annotations.find(a=>a.table==="silver.orders"),{table:"silver.orders",primaryKey:columns});
+  assert.deepEqual(project.annotations.find(a=>a.table==="silver.returns"),{
+    table:"silver.returns",foreignKeys:[{columns,source:"silver.orders",sourceColumns:columns}]
+  });
+  await load(project);
+  await openCatalogRelation(page,"silver.returns");
+  await panel.getByRole("tab",{name:"Overview"}).click();
+  await click("View relationships");
+  await dialog.getByRole("button",{name:"silver.orders",exact:true}).waitFor();
+  assert.doesNotMatch(await dialog.innerText(),/1 orphan row/);
+  await page.keyboard.press("Escape");
   assert.deepEqual(unexpected,[]);
 });
