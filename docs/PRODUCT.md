@@ -132,6 +132,8 @@ When a SQL run fails, follow its inputs and blocked dependents in a graph or key
 
 Let people clone a configured task from Graph or List. Ask only for a distinct name. Select the new task so the author can adjust it immediately. Keep the same source reference and upstream dependencies. Leave downstream connections and past results with the original.
 
+Let people disable and enable a task without deleting it. Distinguish the explicit choice from downstream tasks unable to meet their saved run conditions. Keep both selectable, link to the affected dependencies and show the impact before running. Preserve previous attempts and the saved source revision. Require review of changed sources before execution resumes.
+
 When a saved SQL job retries a task, indicate retries alongside the final outcome, even after success. Show the start, duration and outcome of each attempt in Task details with a statement or cell number when known. Keep this evidence in project history without saving input values or error text. A repair gets its own run.
 
 A person or their agent can prepare an input with trusted local Python, import supported dbt SQL and tests, then run and inspect the project. Bring the same task names, outcomes and dependencies into Jobs. Allow a dedicated [Jobs window](LAUNCHER.md) to start a reviewed local plan after confirmation. Allow Python-only, dbt-only and combined plans. Distinguish a fresh native test from a replay of compiled SQL. Preserve edits and the last successful output when a new run fails. Keep historical outcomes separate from the current SQL and make both inspectable.

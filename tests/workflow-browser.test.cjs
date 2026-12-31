@@ -144,6 +144,7 @@ test("two local jobs preserve task identity, reject stale pins and never reopen 
   assert.ok(await field(form,"Read rides").isChecked());
   await field(form,"Run if").selectOption("done");
   assert.ok(await clone.isDisabled());
+  assert.ok(await button(form,"Disable task").isDisabled());
   await button(form,"Save task").click();
   await action("Runs");
   assert.equal(await matrix.getByText("Audit Gold").count(),0);
@@ -182,6 +183,29 @@ test("two local jobs preserve task identity, reject stale pins and never reopen 
   await page.setViewportSize({width:1360,height:880});
   await matrix.getByRole("button",{name:/Read rides.*Failed/}).press("Enter");
   assert.match(await details.innerText(),/Read rides.*Retry 1.*Failed/s);
+  // A disabled query and its dependent branches don't bind :cutoff.
+  // Audit Gold's All done condition still allows it to run.
+  await action("Tasks");
+  await action("Read rides");
+  await button(form,"Disable task").press("Enter");
+  await button(form,"Enable task").waitFor();
+  assert.match(await button(jobs,"Verify Gold").innerText(),/Upstream disabled/);
+  await action("List");
+  await action("Verify Gold");
+  await button(form,"Inspect upstream task Read rides").click();
+  await button(form,"Enable task").waitFor();
+  await button(form,"Open source").click();
+  await page.fill("#sql",valid+" LIMIT 3");
+  await page.click("#saveQuery");
+  await page.click("#jobsNav");
+  await page.click("#runNow");
+  await dialog.getByText(/3 disabled.*All done/).waitFor();
+  assert.equal(await input.count(),0);
+  await cmd("Run job");
+  await started(6);
+  await matrix.getByRole("button",{name:/Verify Gold.*Disabled/}).click();
+  assert.match(await details.innerText(),/disabled upstream task/);
+  assert.equal(await matrix.getByRole("button",{name:/Audit Gold.*Succeeded/}).count(),4);
   await task({job:"Weekly notebook",name:"Details",kind:"notebook",source:"Investigate"});
   await page.click("#runNow");
   await cmd("Run job");
@@ -189,12 +213,17 @@ test("two local jobs preserve task identity, reject stale pins and never reopen 
   const bytes=await download();
   assert.doesNotMatch(bytes.toString(),/4512\.00291/);
   const saved=JSON.parse(bytes);
-  assert.equal(saved.version,37);
-  assert.equal(saved.jobs.runs.length,6);
+  assert.equal(saved.version,38);
+  assert.equal(saved.jobs.runs.length,7);
   assert.equal(saved.jobs.workflows.length,2);
   assert.doesNotMatch(JSON.stringify(saved.jobs),/SELECT|missing_again|missing_field|PRIVATE_TRANSIENT/);
   const failed=saved.jobs.runs.at(-1),repair=saved.jobs.runs.at(-2);
   const [read,,original,,copy]=saved.jobs.workflows[0].tasks;
+  assert.ok(read.disabled);
+  assert.ok(!("disabled" in original));
+  const held=saved.jobs.runs[1].tasks.find(t=>t.taskId===read.id);
+  assert.equal(held.attempts,0);
+  assert.equal(held.revision,repair.tasks[0].revision);
   assert.notEqual(copy.id,original.id);
   assert.equal(original.condition,"success");
   assert.deepEqual(original.after,[read.id]);
@@ -218,10 +247,11 @@ test("two local jobs preserve task identity, reject stale pins and never reopen 
   await cmd("Open and run");
   await dialog.waitFor({state:"hidden"});
   await jobChoice.selectOption({label:"Monthly rides"});
-  await started(5);
+  await started(6);
+  await matrix.getByRole("button",{name:/Read rides.*Disabled/}).waitFor();
   await matrix.getByRole("button",{name:/Verify Gold.*Upstream failed/}).waitFor();
   assert.equal(await matrix.getByRole("button",{name:/Show examples.*Excluded/}).count(),4);
-  assert.equal(await matrix.getByRole("button",{name:/Audit Gold.*Succeeded/}).count(),3);
+  assert.equal(await matrix.getByRole("button",{name:/Audit Gold.*Succeeded/}).count(),4);
   const cells=await matrix.getByRole("row",{name:/Audit Gold/}).locator("td").allTextContents();
   assert.deepEqual(cells.slice(0,2),["—","—"]);
   await recovered.click();
@@ -230,7 +260,16 @@ test("two local jobs preserve task identity, reject stale pins and never reopen 
   await action("Repair run");
   await dialog.getByText("Repair unavailable",{exact:true}).waitFor();
   await page.keyboard.press("Escape");
+  await action("Tasks");
+  await action("Read rides");
+  await button(form,"Enable task").click();
+  await button(form,"Disable task").waitFor();
   await page.click("#runNow");
+  await dialog.getByText(/has a changed source/).waitFor();
+  await cmd("Review tasks");
+  await form.getByRole("checkbox",{name:/Use this revision/}).check();
+  await button(form,"Save task").click();
+  await page.click("#runNow:enabled");
   assert.equal(await input.inputValue(),"");
   await cmd("Cancel");
   assert.deepEqual(await page.evaluate(async()=>[localStorage.length,sessionStorage.length,

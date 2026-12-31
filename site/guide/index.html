@@ -1505,6 +1505,20 @@ WHERE dv_status = 'accepted' GROUP BY weekday</code></pre>
             </figure>
             <p>Choose <strong>Run now</strong> and enter <code>10</code>. In <strong>Runs → Matrix</strong>, only the newest column has a result for Verify weekly totals. Save the full project to keep both tasks.</p>
           </div>
+          <div class="step" id="disable-task">
+            <h3>Pause a branch without deleting it</h3>
+            <p>In the five-task report above, open <strong>Tasks</strong>, select <strong>Filter distance</strong> and choose <strong>Disable task</strong>. The change takes effect immediately.</p>
+            <figure>
+              <a href="images/jobs-disabled.png" target="_blank" rel="noopener"><img src="images/jobs-disabled.png" width="1440" height="990" loading="lazy" alt="Filter distance is disabled. Daily totals and Inspect weekly view show Upstream disabled. Check rides and Verify weekly totals remain enabled."></a>
+              <figcaption>Select <strong>Daily totals</strong> to see why its saved rule cannot be met. Follow the link back to <strong>Filter distance</strong>. The independent branch can still run.</figcaption>
+            </figure>
+            <ol>
+              <li>Choose <strong>Run now</strong>. The review shows three disabled tasks. Only the disabled query uses <code>:minimum</code>, so the prompt disappears.</li>
+              <li>Choose <strong>Run job</strong>. In <strong>Runs → Matrix</strong>, select a <strong>Disabled</strong> cell to see the reason. Earlier runs keep their original results.</li>
+              <li>Return to <strong>Tasks → Filter distance</strong> and choose <strong>Enable task</strong>. The two dependent tasks become eligible again. Review any changed source, then choose <strong>Run now</strong> and enter <code>10</code>.</li>
+            </ol>
+            <p>For a check that should continue even with disabled dependencies, choose <strong>Run if → All done</strong> on that check and save the task.</p>
+          </div>
           <div class="step">
             <h3>Return to a saved job</h3>
             <p>Open the full project and choose <strong>Jobs</strong>. Switch from <strong>Workspace validation</strong> to <strong>Weekly ride report</strong>. Inspect the earlier attempts in <strong>Runs</strong> or review sources in <strong>Tasks</strong>. Enter a fresh value with <strong>Run now</strong>. Reopening clears permission to reuse earlier successes.</p>

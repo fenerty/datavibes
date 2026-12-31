@@ -76,14 +76,14 @@ export function icon(path) {
   return svg;
 }
 const statuses={succeeded:"Succeeded",failed:"Failed",skipped:"Skipped",partial:"Partial",
-  canceled:"Canceled",excluded:"Excluded",upstreamFailed:"Upstream failed"};
+  disabled:"Disabled",canceled:"Canceled",excluded:"Excluded",upstreamFailed:"Upstream failed"};
 export function wasReused(task) {
   return task.status==="skipped" && task.detail===reusedDetail;
 }
 export function status(value,label=statuses[value]) {
   const mark=node("span",label,"jobState "+value);
   const path={succeeded:"M6 10l3 3 5-6",failed:"M7 7l6 6m0-6-6 6",skipped:"M7 10h6",
-    canceled:"M6 10h8",excluded:"M6 10h8",upstreamFailed:"M10 6v5m0 2v1"};
+    disabled:"M4.5 4.5l11 11",canceled:"M6 10h8",excluded:"M6 10h8",upstreamFailed:"M10 6v5m0 2v1"};
   const stroke=label==="Reused" || value==="partial"?"M10 5v5l3 2":path[value];
   mark.prepend(icon("M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0"+stroke));
   return mark;
@@ -124,7 +124,11 @@ function taskCard(task,pick,inputKeys) {
   type.prepend(icon(source?glyphs.source:glyphs[kind] || glyphs.check));
   if (task.status && task.status!=="skipped") type.append(node("small",duration(task.durationMs)));
   const count=task.after?.length??dependsOn.length;
-  const footer=task.status?taskStatus(task)
+  if(task.offLabel){
+    card.classList.add("wfOff");
+    type.append(status("disabled").firstChild);
+  }
+  const footer=task.status?taskStatus(task):task.offLabel?node("span",task.offLabel,"jobState")
     :node("span",task.stage || (task.condition?(!count?"No dependencies":conditions[task.condition]):source?"Input table":count+(count===1?" input":" inputs")),"jobState");
   if(!task.status && task.condition==="anySuccess") footer.classList.add("longCondition");
   const inputs=task.after?count+" upstream tasks":dependsOn.length?"Depends on "+dependsOn.join(", "):"";

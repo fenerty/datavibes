@@ -21,6 +21,21 @@ In **Tasks**, select a saved task in **Graph** or **List**, then choose **Clone 
 
 The copy keeps the upstream tasks, **Run if**, retry policy and delay. It points to the same saved source revision. Editing a shared query can require review on both tasks. To change only the copy, point it to a separate source and choose **Save task**. Downstream tasks stay connected to the original. The new task has no past results. Choose **Run now** for the changed graph before attempting a repair. [Try this with the weekly ride report](../site/guide/index.html#clone-task).
 
+### Disable and enable a task
+
+In **Jobs → Tasks**, select a task in **Graph** or **List**. Save or cancel edits first. **Disable task** takes effect immediately. The task keeps its source, links, retry policy and earlier runs. A clone of a disabled task also starts disabled. Save the full project to keep the setting across sessions. Only projects with a disabled task require version 38.
+
+**Upstream disabled** means the saved **Run if** rule cannot be met. Select the task to follow its disabled dependencies. These downstream states are computed from the graph. Only the tasks you disabled directly need **Enable task**.
+
+| Run if | When a parent is disabled |
+| --- | --- |
+| All succeeded, All failed | Skip the task. A disabled parent counts as neither a success nor a failure. |
+| At least one succeeded, At least one failed | Another parent must supply the matching outcome. |
+| None failed | At least one parent must participate and none may fail. |
+| All done | The task can run even if every parent is disabled. |
+
+**Run now** omits inputs used only by disabled tasks. It requires at least one eligible task. Select a **Disabled** cell in the matrix to see why it skipped. Enabling keeps the saved revision, so review a changed source or replace a missing one before running. When the disabled settings differ from a failed run, run the full job again. A local repair cannot override disabled tasks. [Try this in the weekly ride report](../site/guide/index.html#disable-task).
+
 ### Run a saved job
 
 A saved query or SQL notebook using `:period.min` and `:period.max` asks for one [Date range](../site/guide/index.html#job-dates) in **Run now**. Supply both dates, even if a task uses only one. Each run starts blank. A repair needs the original pair. If either date changes, start a new run. Job history omits the dates.

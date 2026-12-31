@@ -1,7 +1,7 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
 const {randomUUID}=require("node:crypto");
-const {cloneName,cloneTask,workflowOrder,readWorkflow,readWorkflows,workflowSources,workflowInputs,workflowRevision}=require("../src/workflow-model.js");
+const {cloneName,cloneTask,disabledTasks,workflowOrder,readWorkflow,readWorkflows,workflowSources,workflowInputs,workflowRevision}=require("../src/workflow-model.js");
 const {versionItems,readArchive,describeSource,dependencies}=require("../src/version-source.js");
 const {widget}=require("../src/dashboard-presets.js");
 const {gitFiles,gitChanges}=require("../src/git-files.js");
@@ -63,6 +63,29 @@ test("Run if preserves existing root tasks and only accepts supported condition 
     assert.throws(()=>readWorkflow(job([root,{...next,condition}])),/condition/);
 });
 
+test("only explicit settings persist while disabled branches follow the graph across save and reopen",()=>{
+  const source=task("Source"),middle=task("Check",{after:[source.id],disabled:true,retries:1,delayMs:250});
+  const child=task("Child",{after:[middle.id]});
+  const report=task("Report",{after:[source.id,child.id]});
+  const graph=job([report,child,middle,source]);
+  const jobs={checks:[],runs:[],workflows:[graph]};
+  const project={sources:[{name:"rides",format:"csv"}],views:[],jobs};
+  const catalog=[{layer:"bronze",name:"rides",columns:[["id","VARCHAR"]]}];
+  const workspace={panel:"jobs",selected:"bronze.rides",active:0,chart:null,pipeline:null,others:[],
+    drafts:[{title:"Query",sql:"",original:""}]};
+  const {spec,json}=projectDocument(project,catalog,workspace);
+  assert.equal(spec.version,38);
+  const reopened=parseRecipe(json).jobs.workflows[0];
+  assert.deepEqual(reopened,graph);
+  assert.deepEqual([...disabledTasks(reopened)],[[middle.id,"direct"],[child.id,"upstream"],[report.id,"upstream"]]);
+  assert.equal(recipe(project,catalog).version,1);
+  assert.throws(()=>parseRecipe(JSON.stringify({...spec,version:37})),/version 38/);
+  delete middle.disabled;
+  assert.equal(disabledTasks(graph).size,0);
+  assert.equal(recipe(project,catalog,workspace).version,17);
+  assert.throws(()=>parseRecipe(JSON.stringify({...spec,jobs})),/version 38/);
+});
+
 test("only retained retry logs need version 37, including a repair after its original has aged out",()=>{
   const catalog=[{layer:"bronze",name:"rides",columns:[["id","VARCHAR"]]}];
   const workspace={panel:"jobs",selected:"bronze.rides",active:0,chart:null,pipeline:null,others:[],
@@ -86,6 +109,9 @@ test("only retained retry logs need version 37, including a repair after its ori
   assert.equal(recipe(project,catalog).version,1);
   project.annotations=[{table:"bronze.rides",expectations:[{type:"nonempty",blockRefresh:true}]}];
   assert.equal(parseRecipe(save().json).version,37);
+  jobs.workflows=[job([task("Read",{disabled:true})])];
+  assert.equal(parseRecipe(save().json).version,38);
+  delete jobs.workflows;
   delete record.attemptLog;
   assert.equal(save().spec.version,36);
   delete project.annotations;
@@ -204,7 +230,8 @@ test("only bounded immutable references can be stored in task definitions",()=>{
     {kind:"python"},{kind:"dbt"},{kind:"quality"},{target:"session.result"},{target:"bronze.x/y"},
     {kind:"query",target:"wrong"},{revision:""},{revision:"a".repeat(65)},{after:"string"},
     {condition:"failed"},{condition:"manual"},{parameters:[{value:"secret"}]}, {retries:2.1},
-    {delayMs:5001},{delayMs:-1},{retries:3},{retries:-1},{delayMs:"10"}])
+    {delayMs:5001},{delayMs:-1},{retries:3},{retries:-1},{delayMs:"10"},
+    {disabled:false},{disabled:null},{disabled:"true"},{disabled:1}])
     assert.throws(()=>readWorkflow(job([{...valid,...invalid}])));
   assert.throws(()=>readWorkflow({...job([valid]),command:"run"}));
   assert.throws(()=>readWorkflow(job([])));
@@ -307,6 +334,14 @@ test("job inputs merge by name, reject inconsistent types, and enforce the share
     source:{original:sql,originalParameters:[{name:"n",type}]}});
   const sources=await workflowSources({project:{},catalog:[],items:[item(1,"date"),item(2,"number")]});
   assert.throws(()=>workflowInputs(job(sources.map(pinned)),sources),/same type/);
+  const [first,second]=sources.map(pinned);
+  first.disabled=true;
+  assert.deepEqual(workflowInputs(job([first,second]),sources),sources[1].parameters);
+  const child=task("Missing",{after:[first.id]});
+  assert.deepEqual(workflowInputs(job([first,second,child]),[sources[1]]),sources[1].parameters);
+  assert.throws(()=>workflowInputs(job([first,child]),sources),/Enable at least one/);
+  delete first.disabled;
+  assert.throws(()=>workflowInputs(job([first,child]),[{...sources[0],revision:"x"}]),/changed source/);
   const many=await workflowSources({project:{},catalog:[],items:[
     item(3,"text","SELECT "+Array.from({length:33},(_,i)=>":item_"+i).join(","))]});
   assert.throws(()=>workflowInputs(job(many.map(pinned)),many),/32/);

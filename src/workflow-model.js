@@ -19,7 +19,7 @@ function record(value,keys){
 }
 
 function readTask(value){
-  record(value,["id","name","kind","target","revision","after","condition","retries","delayMs"]);
+  record(value,["id","name","kind","target","revision","after","condition","retries","delayMs","disabled"]);
   const {name,kind,target,revision,after=[],condition="success",retries=0,delayMs=0}=value;
   if(!id(value.id) || !text(name)) throw Error("Name each task using up to 80 characters.");
   if(!kinds.includes(kind) || !(kind==="check"?text(target):["sql","quality"].includes(kind)?table(target):id(target)))
@@ -36,7 +36,9 @@ function readTask(value){
     throw Error("Use up to 2 retries and a delay of 0 to 5,000 milliseconds.");
   if((retries || delayMs) && !["query","notebook","sql"].includes(kind))
     throw Error("Retry only read-only queries, SQL notebooks or table scans.");
-  return {id:value.id,name:name.trim(),kind,target,revision,after:[...after],condition,retries,delayMs};
+  if("disabled" in value && value.disabled!==true) throw Error("Set disabled to true or omit it to enable the task.");
+  return {id:value.id,name:name.trim(),kind,target,revision,after:[...after],condition,retries,delayMs,
+    ...(value.disabled?{disabled:true}:{})};
 }
 
 export function cloneName(job,task){
@@ -75,6 +77,22 @@ export function workflowOrder(tasks){
     seen.add(task.id);
   }
   return result;
+}
+
+// Derive only outcomes known before a run. Mixed parents can still satisfy
+// conditional branches, and All done accepts even an entirely disabled input.
+export function disabledTasks(workflow){
+  const disabled=new Map();
+  if(!workflow.tasks.some(t=>t.disabled)) return disabled;
+  for(const {id,disabled:direct,condition,after} of workflowOrder(workflow.tasks)){
+    if(direct) disabled.set(id,"direct");
+    else if(after.length && condition!=="done"){
+      const needsAll=condition==="success" || condition==="allFailed";
+      if(needsAll?after.some(key=>disabled.has(key)):after.every(key=>disabled.has(key)))
+        disabled.set(id,"upstream");
+    }
+  }
+  return disabled;
 }
 
 export function readWorkflow(value){
@@ -155,7 +173,10 @@ export async function workflowSources({project,catalog,items}){
 
 export function workflowInputs(workflow,sources){
   const byName=new Map();
-  for(const task of readWorkflow(workflow).tasks){
+  const job=readWorkflow(workflow),disabled=disabledTasks(job);
+  if(disabled.size===job.tasks.length) throw Error("Enable at least one task before running this job.");
+  for(const task of job.tasks){
+    if(disabled.has(task.id)) continue;
     const source=sources.find(s=>s.kind===task.kind && s.target===task.target);
     if(!source) throw Error("Task “"+task.name+"” needs a source. Choose a saved definition or an SQL-only notebook.");
     if(source.revision!==task.revision)
