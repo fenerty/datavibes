@@ -44,6 +44,13 @@
 .wfReview {display:flex;align-items:baseline;justify-content:space-between;gap:0 8px;flex-wrap:wrap;padding-top:7px}
 .wfReview .jobHint,.wfForm .jobFailure,.wfForm .jobHint {font-size:12px;margin-block:6px}
 .wfReview .jobLink {font-size:12px}
+.wfBindings {width:100%;min-width:0;margin-top:10px;font-size:13px}
+.wfBinding {display:grid;grid-template-columns:minmax(0,42%) minmax(0,1fr);align-items:center;gap:10px;margin-top:5px}
+.wfBinding strong {font-weight:550}
+.wfBinding small {display:block;color:var(--quiet);font:12px/16px var(--ui)}
+.wfBinding input {width:100%;min-width:0;text-overflow:ellipsis}
+.wfBinding input[aria-invalid] {border-color:var(--rust)}
+.wfBindings .jobFailure {font-size:12px;margin-top:4px}
 .wfReview:has(details[open]) .wfSource {width:100%}
 .wfSource {min-width:0;max-width:100%;font-size:12px;overflow-wrap:anywhere}
 .wfSource summary {color:var(--blue);cursor:pointer}
@@ -53,8 +60,10 @@
 #content .wfForm .jobPrimary {background:var(--action);border-color:var(--action);color:var(--on-action)}
 .wfInputScope {color:var(--quiet);font:400 12px/18px var(--ui);margin:2px 0 5px}
 .wfInputScope strong {font-weight:550}
-.wfInputScope details bdi {display:block;padding-left:12px;border-left:2px solid var(--rule)}
-.wfInputScope summary {cursor:pointer;color:var(--blue);width:fit-content}
+.wfInputScope details div>span {display:block;padding-left:12px;border-left:2px solid var(--rule)}
+.wfInputScope summary {cursor:pointer;color:var(--blue);width:fit-content;font:500 12px/20px var(--ui);padding:2px 4px 2px 17px;min-height:24px}
+.wfInputScope summary::before {display:none}
+.wfInputScope summary::after {left:4px}
 .wfRun :is(.wfSource,.wfRule) {font-size:13px;padding:9px 0;border-bottom:1px solid var(--rule)}
 .wfList {border:1px solid var(--rule);border-radius:6px;max-height:clamp(280px,calc(100vh - 340px),620px);overflow:auto;scrollbar-width:thin}
 .wfList .jobLine {justify-content:space-between;padding:9px 12px}

@@ -26,13 +26,13 @@ Use an integer between −9,007,199,254,740,991 and 9,007,199,254,740,991 with `
 
 Disabling the condition closes both paths, even for **All done**. An enabled condition fails if its query is disabled. Repair recomputes the source query and decision before selecting a route. Use **Run now** after changing the comparison or links.
 
-Projects with these tasks or their history use version 39. Comparisons are saved in plain text. A decision can disclose a Boolean result or whether a threshold was crossed. [Try both paths with Cycling](https://datavibes.apf.fyi/guide/#job-condition).
+Projects with these tasks or their history use at least version 39. Comparisons are saved in plain text. A decision can disclose a Boolean result or whether a threshold was crossed. [Try both paths with Cycling](https://datavibes.apf.fyi/guide/#job-condition).
 
 ### Clone a task
 
 In **Tasks**, select a saved task in **Graph** or **List**, then choose **Clone task**. Accept the suggested name or enter a unique one and choose **Clone**. Save or cancel unfinished edits first. The 32-task limit applies to copies too.
 
-The copy keeps the upstream tasks, **Run if**, retry policy and delay. It points to the same saved source revision. Editing a shared query can require review on both tasks. To change only the copy, point it to a separate source and choose **Save task**. Downstream tasks stay connected to the original. The new task has no past results. Choose **Run now** for the changed graph before attempting a repair. [Try this with the weekly ride report](../site/guide/index.html#clone-task).
+The copy keeps the job input names, upstream tasks, **Run if**, retry policy and delay. It points to the same saved source revision. Editing a shared query can require review on both tasks. To change only the copy, point it to a separate source and choose **Save task**. Downstream tasks stay connected to the original. The new task has no past results. Choose **Run now** for the changed graph before attempting a repair. [Try this with the weekly ride report](../site/guide/index.html#clone-task).
 
 ### Disable and enable a task
 
@@ -51,7 +51,13 @@ In **Jobs → Tasks**, select a task in **Graph** or **List**. Save or cancel ed
 
 ### Review job inputs
 
-Choose **Run now** and check the task names above each field. A saved query and a SQL notebook using the same parameter name and type share one value, even after cloning. Three clones named January, February and March will all use the same `:month`. Use separate runs for different values. Expand **Shared by** for lists of five or more tasks.
+Choose **Run now** and check the task names above each field. By default, a saved query and a SQL notebook using the same parameter name and type share one value, even after cloning. Expand **Shared by** for lists of five or more tasks.
+
+To run the same monthly query three times in one job, clone it twice. Under **Tasks**, select each task and set **Job input name** beside `:month` to `january`, `february` or `march`. Choose **Save task** after each edit. Choose **Run now**, enter 1, 2 and 3 in the corresponding fields, then choose **Run job**. [Try two thresholds with Cycling](../site/guide/index.html#job-bindings).
+
+Use up to 63 letters (A–Z or a–z), digits or underscores. Start with a letter or underscore and omit the colon. Names are case-sensitive. Clear the field and save to restore the source name. Matching input names must have the same type. Map a whole Date range once. A task can use up to 32 source parameters and a job can ask for up to 32 distinct inputs across enabled tasks.
+
+Custom input names are visible in the full project and require version 40. Keep private values out of the names. Run values stay out of the file. A changed mapping requires a full run.
 
 Each enabled task appears once for that input, even for repeated markers and date range endpoints. Dependencies and branch outcomes still decide what runs. **Repair run** separates **Rerun** from **Verify for reuse**. Re-enter the original values, including those used only to verify earlier successes. Choose **Run now** to change them. [Try a two-task repair](../site/guide/index.html#job-inputs).
 

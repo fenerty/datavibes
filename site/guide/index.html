@@ -1556,13 +1556,30 @@ GROUP BY week_day</code></pre>
             </ol>
             <figure>
               <a href="images/jobs-shared.png" target="_blank" rel="noopener"><img src="images/jobs-shared.png" width="581" height="476" loading="lazy" alt="Run job lists Count long rides and Daily counts above the shared miles input."></a>
-              <figcaption>Cloning or renaming a task keeps its input names. To try different values, start separate runs. Disabled tasks drop out. For five or more tasks, expand the count to see the names.</figcaption>
+              <figcaption>Cloning or renaming a task keeps its input names. To try different values together, <a href="#job-bindings">change the copy’s job input name</a>. Disabled tasks drop out. For five or more tasks, expand the count to see the names.</figcaption>
             </figure>
             <p>In <strong>Runs → Matrix</strong>, select the failed <strong>Daily counts</strong> cell. Choose <strong>Edit task → Open source</strong>. Replace both occurrences of <code>week_day</code> with <code>weekday</code> and choose <strong>Save query</strong>. Return to <strong>Jobs → Run now → Review tasks</strong>, confirm the new revision and choose <strong>Save task</strong>.</p>
             <p>Choose <strong>Runs → Repair run</strong>. Enter the original <code>25</code> and choose <strong>Start repair</strong>. Check that Daily counts succeeded and Count long rides shows <strong>Reused</strong>.</p>
             <figure>
               <a href="images/jobs-repair-input.png" target="_blank" rel="noopener"><img src="images/jobs-repair-input.png" width="581" height="532" loading="lazy" alt="Repair run separates Daily counts under Rerun from Count long rides under Verify for reuse."></a>
               <figcaption>The repair checks the original value before reusing the earlier success. Values stay out of run history. To change the threshold, cancel and choose Run now.</figcaption>
+            </figure>
+          </div>
+          <div class="step" id="job-bindings">
+            <h3>Run one query with two thresholds</h3>
+            <p>Keep <strong>Ride summary</strong> from the <a href="#job-inputs">previous example</a>. Check rides over 25 and 30 miles in the same run using one saved query.</p>
+            <ol>
+              <li>Open <strong>Tasks</strong>, select <strong>Count long rides</strong> and choose <strong>Clone task</strong>. Name the copy <strong>Higher threshold</strong> and choose <strong>Clone</strong>.</li>
+              <li>On the copy, find <code>:miles</code> under <strong>Parameter</strong>. Replace <code>miles</code> under <strong>Job input name</strong> with <code>high_cutoff</code> and choose <strong>Save task</strong>. Leave the SQL unchanged.</li>
+            </ol>
+            <figure>
+              <a href="images/jobs-binding.png" target="_blank" rel="noopener"><img src="images/jobs-binding.png" width="1440" height="990" loading="lazy" alt="Higher threshold uses Count long rides with high_cutoff as the job input for the miles parameter."></a>
+              <figcaption>Names are case-sensitive. Clear the field and save to share the original input again. SQL notebooks work the same way. A Date range uses one name for both dates.</figcaption>
+            </figure>
+            <p>Choose <strong>Run now</strong>. Enter <code>25</code> for <code>:miles</code> and <code>30</code> for <code>:high_cutoff</code>. Choose <strong>Run job</strong>. All three tasks should succeed.</p>
+            <figure>
+              <a href="images/jobs-bound.png" target="_blank" rel="noopener"><img src="images/jobs-bound.png" width="581" height="622" loading="lazy" alt="Count long rides and Daily counts share 25. Only Higher threshold receives 30 for its miles parameter."></a>
+              <figcaption>The project remembers the input names. You supply fresh values on each run. After changing a mapping, use Run now for a full run.</figcaption>
             </figure>
           </div>
           <div class="step">

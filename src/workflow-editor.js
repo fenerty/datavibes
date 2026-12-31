@@ -1,7 +1,7 @@
 import {$,action,button,dismiss,field,modal,node,problem,select,textbox} from "./ui.js";
 import {icon,jobGraph,status,truth,comparison} from "./job-graph.js";
-import {cloneName,cloneTask,comparisonOperators,conditions,disabledTasks,maxWorkflowTasks,workflowInputs} from "./workflow-model.js";
-import {parameterLabel,validateValue} from "./parameters.js";
+import {cloneName,cloneTask,comparisonOperators,conditions,disabledTasks,inputName,maxWorkflowTasks,workflowInputs} from "./workflow-model.js";
+import {parameterLabel,validateValue,validName} from "./parameters.js";
 import {dateRangeInputs} from "./parameter-bar.js";
 
 export const kinds={query:"SQL query",condition:"If/else condition",notebook:"SQL notebook",sql:"Table scan",quality:"Quality checks",check:"SQL assertion",dashboard:"Dashboard"};
@@ -59,6 +59,7 @@ function reviewClone(job,task,save,stale){
   if(job.tasks.some(t=>t.after.includes(task.id)))
     message.append(" Downstream tasks stay connected to the original.");
   modal("Clone task",field("Cloned task name",name),message);
+  if(task.bindings) message.append(" The copy shares the same job inputs until you change them in Task details.");
   if(task.disabled) message.append(" The copy will also be disabled.");
   if(stale) message.after(node("p","The source changed or is missing. Review both tasks before running.","jobFailure"));
   action("Cancel",dismiss);
@@ -84,6 +85,55 @@ export function confirmDelete(name,detail,remove){
   modal("Delete "+name+"?",node("p",detail));
   action("Cancel",dismiss).focus();
   action("Delete",()=>{remove();dismiss();});
+}
+
+// The task stores names only. Blank restores the same-name job input.
+function parameterFields(review,parameters,task,draft){
+  const removed=task?.bindings?.filter(b=>!parameters.some(p=>p.name===b.name));
+  if(removed?.length)
+    review.append(hint("Saving removes mappings for missing parameters: "+removed.map(b=>":"+b.name).join(", ")+"."));
+  if(!parameters.length) return [];
+  const rows=group("wfBindings",group("wfBinding",node("strong","Parameter"),node("strong","Job input name")));
+  const fields=parameters.map(({name,type})=>{
+    const el=textbox(draft?.get(name)??inputName(task,name));
+    el.removeAttribute("maxlength"); // Validate pasted names instead of silently truncating them.
+    el.placeholder=name;
+    el.setAttribute("aria-label","Job input name for :"+name);
+    const label=node("label",null,"wfBinding");
+    const marker=node("span",":"+name);
+    marker.append(node("small",parameterLabel(type)));
+    label.append(marker,el);
+    rows.append(label);
+    return {name,el,label};
+  });
+  rows.append(hint("Matching names share a value. Enter values at run time."));
+  review.append(rows);
+  return fields;
+}
+
+function readFields(fields){
+  const bindings=[];
+  for(const {name,el,label} of fields){
+    const input=el.value.trim() || name;
+    if(input===name) continue;
+    if(!validName(input)){
+      if(!el.hasAttribute("aria-invalid")){
+        const alert=node("div","Use up to 63 letters, digits or underscores. Start with a letter or underscore.","jobFailure");
+        alert.setAttribute("role","alert");
+        label.after(alert);
+        el.setAttribute("aria-invalid","true");
+        el.oninput=()=>{
+          el.removeAttribute("aria-invalid");
+          alert.remove();
+        };
+      }
+      el.focus();
+      label.nextElementSibling.scrollIntoView({block:"nearest"});
+      return;
+    }
+    bindings.push({name,input});
+  }
+  return bindings;
 }
 
 // One inspector for the first task, additions and edits. Changing an
@@ -152,10 +202,13 @@ function taskForm({job,task,from,sources,save,cancel,remove,openSource,tools}){
     conditionField.hidden=gate || !upstream.some(el=>el.checked && !routes.has(el));
   }
   after.onchange=retries.onchange=behavior;
-  let choice,auto=!task,available=[],confirm;
+  const drafts=new Map();
+  let choice,auto=!task,available=[],confirm,fields=[];
   label.oninput=()=>{auto=!label.value;};
   function update(){
+    if(fields.length) drafts.set(choice,new Map(fields.map(({name,el})=>[name,el.value])));
     review.replaceChildren();
+    fields=[];
     error.textContent="";
     confirm=null;
     choice=available.find(s=>s.target===target.value);
@@ -188,8 +241,12 @@ function taskForm({job,task,from,sources,save,cancel,remove,openSource,tools}){
       open.disabled=form.classList.contains("wfDirty");
       review.append(open);
     }
-    if(choice.parameters.length) review.append(hint("Run inputs · "+choice.parameters.map(p=>
-      ":"+p.name+" ("+parameterLabel(p.type)+")").join(", ")));
+    if(choice.parameters.length>32){
+      review.append(hint("Choose or edit a source to use at most 32 parameters before saving this task."));
+      saveTask.disabled=true;
+      return;
+    }
+    fields=parameterFields(review,choice.parameters,choice===source?task:null,drafts.get(choice));
     if(stale){
       confirm=node("input");
       confirm.type="checkbox";
@@ -218,7 +275,7 @@ function taskForm({job,task,from,sources,save,cancel,remove,openSource,tools}){
   form.onsubmit=event=>{
     event.preventDefault();
     try{
-      if(!choice) throw Error("Choose a source.");
+      if(!choice || saveTask.disabled) return;
       if(confirm && !confirm.checked) throw Error("Review the changed source and confirm the new revision.");
       const count=retryBox.hidden?0:Number(retries.value);
       const id=task?.id || crypto.randomUUID();
@@ -230,6 +287,9 @@ function taskForm({job,task,from,sources,save,cancel,remove,openSource,tools}){
         next.operator=operator.value;
         next.value=raw==="true" || raw==="false"?raw==="true":/^[+-]?\d+$/.test(raw)?Number(raw):NaN;
       }else{
+        const bindings=readFields(fields);
+        if(!bindings) return;
+        if(bindings.length) next.bindings=bindings;
         next.revision=choice.revision;
         next.after=upstream.filter(c=>c.checked).map(c=>c.value);
         for(const [input,route] of routes) if(input.checked){
@@ -389,15 +449,18 @@ function inputScope(tasks,plan){
   const shared="Shared by "+tasks.length+" tasks";
   if(many){
     body.append(node("summary",shared));
+    body.ontoggle=()=>{if(body.open) scope.scrollIntoView({block:"nearest"});};
     scope.append(body);
   }
   function line(label,users){
     if(!users.length) return;
     const row=node("div");
     row.append(node("strong",label));
-    for(const [i,{name}] of users.entries()){
-      if(many) row.append(node("bdi",name));
-      else row.append(i?", ":" ",node("bdi",name.includes(",")?"“"+name+"”":name));
+    for(const [i,{name,suffix}] of users.entries()){
+      const entry=node("span");
+      entry.append(node("bdi",!many && name.includes(",")?"“"+name+"”":name),suffix);
+      if(!many) row.append(i?", ":" ");
+      row.append(entry);
     }
     body.append(row);
   }
@@ -440,7 +503,7 @@ export function reviewWorkflow(job,sources,plan,start,edit){
   try{inputs=workflowInputs(job,sources);}
   catch(error){
     const changed=enabled.find(t=>needsReview(sources,t));
-    const target=enabled.length?changed:job.tasks.find(t=>t.disabled);
+    const target=enabled.length?changed??enabled.find(t=>t.id===error.taskId):job.tasks.find(t=>t.disabled);
     modal("Review job tasks",node("p",error.message));
     action("Cancel",dismiss);
     action("Review tasks",()=>{dismiss();edit(target?.id);},"accent");
@@ -475,7 +538,16 @@ export function reviewWorkflow(job,sources,plan,start,edit){
       continue;
     }
     const source=match(sources,t);
-    for(const {name} of source.parameters) users.get(name).push(t);
+    const names=new Map();
+    for(const {name} of source.parameters){
+      const input=inputName(t,name);
+      if(!names.has(input)) names.set(input,[]);
+      names.get(input).push(name);
+    }
+    for(const [input,markers] of names){
+      const suffix=markers.length===1 && markers[0]===input?"":" (:"+markers.join(", :")+")";
+      users.get(input).push({id:t.id,name:t.name,suffix});
+    }
     const text=label+" · "+t.revision.slice(0,8)+(t.branch?" · "+truth(t.branch.outcome)+" from "+job.tasks.find(s=>s.id===t.branch.taskId).name:"");
     const details=reviewSource(source,text);
     details.querySelector("summary").after(hint(path(source)+(t.branch && t.after.length===1?"":" · "+conditions[t.condition])+(t.retries?" · "+t.retries+(t.retries===1?" retry":" retries"):"")));

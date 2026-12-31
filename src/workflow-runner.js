@@ -1,4 +1,4 @@
-import {readWorkflow,disabledTasks,runIfParents,workflowOrder,workflowSources,workflowInputs,workflowRevision} from "./workflow-model.js";
+import {readWorkflow,disabledTasks,runIfParents,workflowOrder,workflowSources,workflowInputs,workflowRevision,inputName} from "./workflow-model.js";
 import {allExcludedDetail,excludedDetail,branchExcludedDetail,conditionExcludedDetail,upstreamFailedDetail,canceledDetail,
   disabledDetail,upstreamDisabledDetail} from "./workflow-outcome.js";
 import {validateValue,markerNames} from "./parameters.js";
@@ -39,6 +39,8 @@ export function workflowRepair(baseline,workflow){
       old.operator!==task.operator || old.value!==task.value ||
       old.branch?.taskId!==task.branch?.taskId || old.branch?.outcome!==task.branch?.outcome ||
       old.after.length!==task.after.length || task.after.some(id=>!old.after.includes(id))) return unavailable(changed);
+    if(JSON.stringify(old.bindings)!==JSON.stringify(task.bindings))
+      return unavailable("Job input names changed for “"+task.name+"”. Run the full job again.");
     if(disabled.has(task.id)) continue;
     if(prior.outcomes.get(task.id)!=="succeeded" || task.revision!==old.revision ||
        prior.volatile.has(task.id) || task.after.some(id=>rerun.includes(id))) rerun.push(task.id);
@@ -157,7 +159,7 @@ export async function executeWorkflow({workflow,project,catalog,items,parameters
   const {views}=definitions.project;
   const sources=await workflowSources({...definitions,catalog});
   const bound=bindings(job,sources,parameters);
-  const values=new Map(bound.map(p=>[p.name,p]));
+  const byInput=new Map(bound.map(p=>[p.name,p]));
   const signature=await workflowRevision({
     bound,views:views.map(({layer,name,sql})=>({layer,name,sql})),
     schema:catalog.map(({layer,name,columns})=>({layer,name,columns})),
@@ -187,6 +189,13 @@ export async function executeWorkflow({workflow,project,catalog,items,parameters
     }
 
     const source=sources.find(s=>s.kind===kind && s.target===target);
+    // Resolve once per task against the reviewed job inputs. Every statement
+    // and retry keeps the source's own names and untouched SQL.
+    const values=new Map();
+    for(const {name} of source?.parameters || []){
+      const {type,value}=byInput.get(inputName(task,name));
+      values.set(name,{name,type,value});
+    }
     // Neither the repair token nor history supplies decisions. Recompute
     // the input and all affected descendants even after a successful query.
     const consumers=kind==="query"?conditions.filter(t=>t.target===taskId):[];

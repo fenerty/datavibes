@@ -286,6 +286,9 @@ test("disabled branches keep their identities but never run or supply repair evi
       assert.deepEqual(item.reads,[]);
     }
   }
+  query.bindings=[{name:"month",input:"other"}];
+  assert.equal(workflowRepair(full.baseline,data.workflow).eligible,false);
+  delete query.bindings;
   scan.disabled=true;
   assert.equal(workflowRepair(full.baseline,data.workflow).eligible,false);
   await assert.rejects(data.run(full.baseline),/graph changed/);
@@ -340,13 +343,47 @@ test("explicit branches gate a dashboard while diagnostics continue, with typed 
   assert(!data.calls.some(c=>c.op==="statements"));
 });
 
+test("clones bind separate dates across attempts and cannot reuse a remapped result",async()=>{
+  const {data,query,scan,gate}=await fixture();
+  const previous=cloneTask(data.workflow,query,"Previous month");
+  const audit=cloneTask(data.workflow,query,"Verify current month");
+  previous.bindings=[{name:"month",input:"earlier"}];
+  previous.retries=1;
+  const earlier={name:"earlier",type:"date",value:"2026-11-01"};
+  data.parameters.push(earlier);
+  data.workflow.tasks=[query,previous,audit,scan,gate];
+  data.onTask=(task,n)=>{
+    data.bad=task.id===previous.id && n===1?"SELECT :month FROM bronze.rides;":undefined;
+  };
+  const {baseline,row}=await data.run();
+  const [month,limit]=data.parameters,other={...earlier,name:"month"};
+  assert.deepEqual(data.calls.filter(c=>c.parameters?.length).map(c=>c.parameters),
+    [[month],[limit],[other],[other],[limit],[month],[limit]]);
+  assert.doesNotMatch(JSON.stringify(row),/earlier|2026-11-01|2026-12-01|9007199254740993/);
+  assert.deepEqual(workflowRepair(baseline,data.workflow).reuse,[query.id,previous.id,audit.id,scan.id]);
+
+  // The prompt names, types, order and values are unchanged.
+  audit.bindings=[...previous.bindings];
+  assert.equal(workflowRepair(baseline,data.workflow).eligible,false);
+  await assert.rejects(data.run(baseline),/Job input names changed.*Verify current month/);
+  assert.deepEqual(data.calls,[]);
+  delete audit.bindings;
+  data.items[0].source.original+=" LIMIT 1";
+  query.revision=(await workflowSources(data)).find(s=>s.kind==="query").revision;
+  await assert.rejects(data.run(baseline),/changed source/);
+  assert.deepEqual(data.calls,[]);
+  previous.revision=audit.revision=query.revision;
+  assert.deepEqual(workflowRepair(baseline,data.workflow).reuse,[scan.id]);
+});
+
 test("job date ranges bind the reviewed pair and require the same dates on repair",async()=>{
   const {data,diagnostics}=await fixture();
   const parameter={name:"period",type:"dateRange"};
   const dates={min:"2025-02-01",max:"2025-02-28"};
   const book=data.items[1].source;
-  book.cells[1].source="SELECT :period.min FROM bronze.rides";
-  book.parameters.push(parameter);
+  book.cells[1].source="SELECT :period.min, :window.min FROM bronze.rides";
+  book.parameters.push(parameter,{...parameter,name:"window"});
+  diagnostics.bindings=[{name:"window",input:"period"}];
   diagnostics.revision=(await workflowSources(data)).find(s=>s.kind==="notebook").revision;
   const input={...parameter,value:{...dates,max:""}};
   data.parameters.push(input);
@@ -355,7 +392,8 @@ test("job date ranges bind the reviewed pair and require the same dates on repai
   input.value={...dates};
   data.onTask=()=>{input.value.max="2025-03-01";};
   const failed=await data.run();
-  assert.deepEqual(data.calls.find(c=>c.sql===book.cells[1].source).parameters,[{...parameter,value:dates}]);
+  assert.deepEqual(data.calls.find(c=>c.sql===book.cells[1].source).parameters,
+    [{...parameter,value:dates},{...parameter,name:"window",value:dates}]);
   assert.doesNotMatch(JSON.stringify(failed),/2025-/);
   data.onTask=undefined;
   await assert.rejects(data.run(failed.baseline),/parameters or views changed/);
@@ -620,7 +658,8 @@ test("the real offline worker handles saved batches, notebook reads and monthly 
     source.original="SELECT :month, :period.min FROM rides; SELECT :limit, :period.max FROM gold.daily";
     const range={name:"period",type:"dateRange"};
     source.originalParameters.push(range);
-    data.parameters.push({...range,value:{min:"2026-10-01",max:"2026-10-31"}});
+    query.bindings=[{name:"period",input:"cycle"}];
+    data.parameters.push({...range,name:"cycle",value:{min:"2026-10-01",max:"2026-10-31"}});
     source.originalQuerySchema="bronze";
     source.querySchema="silver";
     query.revision=(await workflowSources(data)).find(s=>s.kind==="query").revision;
@@ -639,6 +678,7 @@ test("the real offline worker handles saved batches, notebook reads and monthly 
     assert.equal(missing.byKind("query").status,"failed");
     assert.deepEqual(missing.byKind("query").reads,[]);
     data.items[0].source.original="SELECT 22 FROM gold.daily; CREATE TABLE bad AS SELECT 1";
+    delete query.bindings;
     data.parameters=data.parameters.slice(0,1);
     query.revision=(await workflowSources(data)).find(s=>s.kind==="query").revision;
     const failed=await data.run();

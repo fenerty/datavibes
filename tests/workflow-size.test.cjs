@@ -12,6 +12,30 @@ function run(i) {
       reads:["bronze.trips"],revision:"c".repeat(64)}]};
 }
 
+test("only full workspaces with custom task bindings require version 40",()=>{
+  const query={id:randomUUID(),name:"March",kind:"query",target:randomUUID(),revision:"a".repeat(64),
+    bindings:[{name:"month",input:"march"}]};
+  const tasks=[query];
+  const jobs={checks:[],runs:[],workflows:[{id:randomUUID(),name:"Monthly",tasks}]};
+  const project={...base,jobs};
+  const workspace={panel:"jobs",selected:"bronze.trips",drafts:[{title:"Query",sql:"",original:""}],
+    active:0,chart:null,pipeline:null,others:[]};
+  const save=()=>projectDocument(project,catalog,workspace);
+  const {json,spec}=save();
+  assert.equal(spec.version,40);
+  assert.deepEqual(parseRecipe(json).jobs.workflows[0].tasks[0].bindings,query.bindings);
+  assert.throws(()=>parseRecipe(JSON.stringify({...spec,version:39})),/version 40/);
+  assert.deepEqual(recipe(project,catalog),recipe(base,catalog));
+
+  query.disabled=true;
+  tasks.push({id:randomUUID(),name:"Has trips",kind:"condition",target:query.id,after:[query.id],operator:">",value:0});
+  assert.equal(save().spec.version,40);
+  delete query.bindings;
+  const previous=save().spec;
+  assert.equal(previous.version,39);
+  assert.throws(()=>parseRecipe(JSON.stringify({...previous,version:40})),/version 40/);
+});
+
 // Reach an exact UTF-8 size without exceeding any individual editor limit.
 function workspaceFor(project) {
   const drafts=Array.from({length:64},(_,i)=>({title:"Query "+i,sql:"SELECT 1 --",original:"SELECT 2 --"}));
