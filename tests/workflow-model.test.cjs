@@ -1,7 +1,7 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
 const {randomUUID}=require("node:crypto");
-const {workflowOrder,readWorkflow,readWorkflows,workflowSources,workflowInputs,workflowRevision}=require("../src/workflow-model.js");
+const {cloneName,cloneTask,workflowOrder,readWorkflow,readWorkflows,workflowSources,workflowInputs,workflowRevision}=require("../src/workflow-model.js");
 const {versionItems,readArchive,describeSource,dependencies}=require("../src/version-source.js");
 const {widget}=require("../src/dashboard-presets.js");
 const {gitFiles,gitChanges}=require("../src/git-files.js");
@@ -30,6 +30,27 @@ test("saved jobs preserve display order and validate the entire dependency graph
   assert.throws(()=>readWorkflow(job([ingest,{...quality,after:[ingest.id,ingest.id]}])),/distinct/);
   assert.throws(()=>readWorkflow(job([ingest,{...quality,name:"scan"}])),/distinct/);
   assert.throws(()=>readWorkflow(job([ingest,{...quality,id:ingest.id}])),/distinct/);
+});
+
+test("a cloned task keeps only its configuration and its own upstream list",()=>{
+  const left=task("Left"),right=task("Right");
+  const source=task("Café",{after:[left.id,right.id],condition:"anySuccess",retries:2,delayMs:250});
+  const tail=task("Later",{after:[source.id]});
+  const graph=job([left,right,source,tail,task("CAFE\u0301 COPY")]);
+  assert.equal(cloneName(graph,source),"Café copy 2");
+  assert.throws(()=>cloneTask(graph,source," cafe\u0301 "),/already exists/);
+  assert.throws(()=>cloneTask(graph,source,"   "),/Enter a task name/);
+  const copy=cloneTask(graph,source," Inspection ");
+  assert.notEqual(copy.id,source.id);
+  assert.deepEqual(copy,{...source,id:copy.id,name:"Inspection"});
+  assert.notEqual(copy.after,source.after);
+  const saved=readWorkflow({...graph,tasks:[...graph.tasks,copy]});
+  assert.deepEqual(saved.tasks.slice(0,-1),graph.tasks);
+  assert.deepEqual(saved.tasks.at(-1),copy);
+  const long=task("a".repeat(74)+"🚲trip");
+  assert.equal(cloneName(graph,long),"a".repeat(74)+" copy");
+  const full=job(Array.from({length:32},(_,i)=>task("Step "+i)));
+  assert.throws(()=>readWorkflow({...full,tasks:[...full.tasks,copy]}),/32 tasks/);
 });
 
 test("Run if preserves existing root tasks and only accepts supported condition names",()=>{

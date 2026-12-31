@@ -356,6 +356,8 @@ The CLI is a local tool with the caller's file privileges. Its inputs, diagnosti
 
 ### Saved SQL jobs and run evidence
 
+[Clone task](https://docs.databricks.com/aws/en/jobs/configure-task#clone-a-task) appends a new task to the same saved job through the ordinary graph and project size checks. Give it a fresh ID and a distinct name. Copy the saved source reference and revision, direct upstream IDs, condition, retries and delay. Never clone draft fields, an approval, results or history. Keep every existing edge intact. A changed or missing source still requires review before execution. Task IDs keep earlier matrix cells empty for the copy. The existing repair check rejects a changed graph. No new storage or format is needed.
+
 Record individual executions for retry-enabled queries, SQL notebooks and scans in the task's optional `attemptLog`. Each of at most three entries records the start time, execution duration and outcome. For a failed statement or SQL cell include only its one-based position. Never capture worker messages, SQL, input values or result rows. Task duration includes waiting between attempts. A stop during that wait keeps the failed attempt and creates no new one. Reused tasks have no executions in that run. A repair remains a separate run. Preserve the old count-only display when no log was recorded.
 
 Validate the bounded timeline as inert history. Only projects retaining attempt logs need version 37. Keep history limits, definition-only exports, revision checks and the authority required for repair unchanged.

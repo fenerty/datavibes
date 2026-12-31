@@ -1491,6 +1491,20 @@ WHERE dv_status = 'accepted' GROUP BY weekday</code></pre>
             </figure>
             <p>Choose <strong>Run now</strong> with a number for a fresh pass. <strong>Repair run</strong> needs the original inputs. Retries stay in the same column, even when the last try succeeds. A repair gets its own column. Save the full project to keep the graph and recent attempts.</p>
           </div>
+          <div class="step" id="clone-task">
+            <h3>Clone a configured task</h3>
+            <p>Add a weekly table check that runs after <strong>Check rides</strong>. Start with the settings you already chose for <strong>Filter distance</strong>.</p>
+            <ol>
+              <li>Open <strong>Tasks</strong>. Select <strong>Filter distance</strong> in <strong>Graph</strong> or <strong>List</strong> and choose <strong>Clone task</strong> beside Task details.</li>
+              <li>Enter <strong>Verify weekly totals</strong> under <strong>Cloned task name</strong> and choose <strong>Clone</strong>. The copy is selected. Both tasks point to the same saved query.</li>
+              <li>On the copy, set <strong>Type</strong> to <strong>Table scan</strong> and <strong>Source</strong> to <code>gold.weekly_miles</code>. Choose <strong>Save task</strong>.</li>
+            </ol>
+            <figure>
+              <a href="images/jobs-clone.png" target="_blank" rel="noopener"><img src="images/jobs-clone.png" width="1440" height="990" loading="lazy" alt="Verify weekly totals branches from Check rides with one retry and a 200 ms delay. Daily totals and Inspect weekly view still depend on Filter distance."></a>
+              <figcaption>The copy kept the upstream task, run condition and retry settings. The original still feeds both downstream tasks.</figcaption>
+            </figure>
+            <p>Choose <strong>Run now</strong> and enter <code>10</code>. In <strong>Runs → Matrix</strong>, only the newest column has a result for Verify weekly totals. Save the full project to keep both tasks.</p>
+          </div>
           <div class="step">
             <h3>Return to a saved job</h3>
             <p>Open the full project and choose <strong>Jobs</strong>. Switch from <strong>Workspace validation</strong> to <strong>Weekly ride report</strong>. Inspect the earlier attempts in <strong>Runs</strong> or review sources in <strong>Tasks</strong>. Enter a fresh value with <strong>Run now</strong>. Reopening clears permission to reuse earlier successes.</p>

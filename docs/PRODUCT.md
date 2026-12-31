@@ -130,6 +130,8 @@ Build a normal project that opens in the workspace. A person can follow lineage,
 
 When a SQL run fails, follow its inputs and blocked dependents in a graph or keyboard-accessible list. Correct the current SQL, review the affected tasks, and compare the partial repair with the original. Offer a full SQL run whenever the open session cannot verify a previous success. Keep native work separately authorized.
 
+Let people clone a configured task from Graph or List. Ask only for a distinct name. Select the new task so the author can adjust it immediately. Keep the same source reference and upstream dependencies. Leave downstream connections and past results with the original.
+
 When a saved SQL job retries a task, indicate retries alongside the final outcome, even after success. Show the start, duration and outcome of each attempt in Task details with a statement or cell number when known. Keep this evidence in project history without saving input values or error text. A repair gets its own run.
 
 A person or their agent can prepare an input with trusted local Python, import supported dbt SQL and tests, then run and inspect the project. Bring the same task names, outcomes and dependencies into Jobs. Allow a dedicated [Jobs window](LAUNCHER.md) to start a reviewed local plan after confirmation. Allow Python-only, dbt-only and combined plans. Distinguish a fresh native test from a replay of compiled SQL. Preserve edits and the last successful output when a new run fails. Keep historical outcomes separate from the current SQL and make both inspectable.

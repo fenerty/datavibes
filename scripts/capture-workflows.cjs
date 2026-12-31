@@ -58,5 +58,23 @@ async function captureWorkflows({page,shot,open}){
   const attempts=host.getByRole("list",{name:"Attempts"});
   assert.match(await attempts.innerText(),/Initial.*Failed.*Statement 1.*Retry 1.*Failed.*Statement 1/s);
   await shot("jobs-matrix");
+
+  await button(host,"Tasks").click();
+  await button(host,"Filter distance").click();
+  await button(host,"Clone task").click();
+  const copy="Verify weekly totals";
+  await dialog.getByLabel("Cloned task name").fill(copy);
+  await button(dialog,"Clone").click();
+  const form=host.locator(".wfForm");
+  await button(host,copy).waitFor();
+  assert.equal(await form.getByLabel("Task name").inputValue(),copy);
+  assert.ok(await form.getByLabel("Check rides",{exact:true}).isChecked());
+  assert.equal(await form.getByLabel("Delay (ms)").inputValue(),"200");
+  await form.getByLabel("Type",{exact:true}).selectOption("sql");
+  await form.getByLabel("Source",{exact:true}).selectOption({label:"gold.weekly_miles"});
+  await button(form,"Save task").click();
+  await form.getByText(/Revision /).waitFor();
+  assert.equal(await form.getByLabel("Retry policy").inputValue(),"1");
+  await shot("jobs-clone");
 }
 module.exports={captureWorkflows};

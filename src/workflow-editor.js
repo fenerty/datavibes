@@ -1,6 +1,6 @@
-import {action,button,dismiss,field,modal,node,problem,select,textbox} from "./ui.js";
-import {jobGraph} from "./job-graph.js";
-import {conditions,workflowInputs} from "./workflow-model.js";
+import {$,action,button,dismiss,field,modal,node,problem,select,textbox} from "./ui.js";
+import {icon,jobGraph} from "./job-graph.js";
+import {cloneName,cloneTask,conditions,maxWorkflowTasks,workflowInputs} from "./workflow-model.js";
 import {parameterLabel,validateValue} from "./parameters.js";
 import {dateRangeInputs} from "./parameter-bar.js";
 
@@ -51,6 +51,33 @@ export function editJobName(job,save){
   action("Rename",()=>{save({...job,name:name.value});dismiss();},"accent");
   name.select();
 }
+function reviewClone(job,task,save,stale){
+  const name=nameBox(cloneName(job,task));
+  const message=node("p","The clone uses the same source"+(task.after.length?" and dependencies":"")+" as ");
+  message.append(node("strong",task.name),".");
+  if(job.tasks.some(t=>t.after.includes(task.id)))
+    message.append(" Downstream tasks stay connected to the original.");
+  modal("Clone task",field("Cloned task name",name),message);
+  if(stale) message.after(node("p","The source changed or is missing. Review both tasks before running.","jobFailure"));
+  action("Cancel",dismiss);
+  const submit=action("Clone",()=>{
+    try{
+      const copy=cloneTask(job,task,name.value);
+      save({...job,tasks:[...job.tasks,copy]},copy.id);
+      dismiss();
+    }catch(error){
+      name.focus();
+      throw error;
+    }
+  },"accent");
+  name.oninput=()=>{$("error").hidden=true;};
+  name.onkeydown=e=>{
+    if(e.key==="Enter" && !e.isComposing){e.preventDefault();submit.click();}
+  };
+  name.select();
+  name.scrollLeft=name.scrollWidth;
+}
+
 export function confirmDelete(name,detail,remove){
   modal("Delete "+name+"?",node("p",detail));
   action("Cancel",dismiss).focus();
@@ -59,7 +86,7 @@ export function confirmDelete(name,detail,remove){
 
 // One inspector for the first task, additions and edits. Changing an
 // upstream choice never silently repins another task in the graph.
-function taskForm({job,task,sources,save,cancel,remove,openSource}){
+function taskForm({job,task,sources,save,cancel,remove,openSource,clone}){
   const form=node("form",null,"wfForm");
   const first=!job;
   const jobName=first?nameBox(""):null;
@@ -99,7 +126,7 @@ function taskForm({job,task,sources,save,cancel,remove,openSource}){
   const actions=group("jobLine wfActions");
   if(remove) actions.append(button("Delete task",remove,"jobLink"));
   actions.append(button("Cancel",cancel),saveTask);
-  form.append(title,field("Task name",label),group("wfPair",field("Type",type),field("Source",target)),review);
+  form.append(clone?group("jobLine wfHeading",title,clone):title,field("Task name",label),group("wfPair",field("Type",type),field("Source",target)),review);
   if(upstream.length) form.append(after,conditionField);
   if(affected.length) form.append(hint("Downstream · "+affected.map(t=>t.name).join(", ")));
   form.append(retryBox,error,actions);
@@ -191,7 +218,7 @@ export function taskDesign(host,job,sources,active,{pick,dirty,save,openSource,g
   const heading=node("h3","Tasks");
   heading.append(node("span",job.tasks.length,"catalogCount"));
   const add=button("+ Add task",()=>pick("add"));
-  add.disabled=job.tasks.length>=32;
+  add.disabled=job.tasks.length>=maxWorkflowTasks;
   const switcher=node("div",null,"jobLine wfSwitch");
   const canvas=node("div");
   const draw=graph=>{
@@ -228,13 +255,23 @@ export function taskDesign(host,job,sources,active,{pick,dirty,save,openSource,g
   draw(graphMode);
   const remove=task && job.tasks.length>1?()=>confirmDelete("task",task.name+" will be removed. Delete or disconnect dependent tasks first.",
     ()=>save({...job,tasks:job.tasks.filter(t=>t!==task)},job.tasks.find(t=>t!==task).id)):null;
-  const form=taskForm({job,task,sources,save,openSource,remove,cancel:()=>pick(job.tasks[0].id)});
+  let clone;
+  if(task){
+    clone=button("Clone task",()=>reviewClone(job,task,save,stale.includes(task)),"jobLink wfClone");
+    clone.prepend(icon("M7 7h10v10H7zM13 5V3H3v10h2"));
+    clone.setAttribute("aria-haspopup","dialog");
+    clone.disabled=add.disabled;
+    if(add.disabled) clone.title=add.title="This job has reached the "+maxWorkflowTasks+"-task limit.";
+  }
+  const form=taskForm({job,task,sources,save,openSource,remove,clone,cancel:()=>pick(job.tasks[0].id)});
   form.dataset.tabDraft="";
+  const header=form.querySelector(".wfHeading,h3");
+  if(add.disabled) header.after(hint(add.title));
   const note=hint("Only in this tab. Save the task to include these changes in your project, or cancel to discard them.");
   note.setAttribute("role","status");
   form.addEventListener("input",()=>{
     form.classList.add("wfDirty");
-    form.querySelector("h3").after(note);
+    header.after(note);
     for(const el of form.querySelectorAll(".jobLink")) el.disabled=true;
     add.disabled=true;
     dirty();
@@ -248,8 +285,14 @@ export function taskDesign(host,job,sources,active,{pick,dirty,save,openSource,g
   host.replaceChildren(group("jobSplit wfDesign",left,form));
   if(adding) form.querySelector("input").select();
   else if(active){
-    canvas.querySelector("[aria-current]")?.focus({preventScroll:true});
-    if(form.getBoundingClientRect().top>innerHeight-60) form.scrollIntoView({block:"start"});
+    const selected=canvas.querySelector("[aria-current]");
+    if(!graphMode) selected?.scrollIntoView({block:"nearest"});
+    if(form.getBoundingClientRect().top>left.getBoundingClientRect().top){
+      const title=form.querySelector("h3");
+      title.tabIndex=-1;
+      title.focus({preventScroll:true});
+      form.scrollIntoView({block:"start"});
+    }else selected?.focus();
   }
 }
 

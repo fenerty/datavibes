@@ -127,6 +127,26 @@ test("two local jobs preserve task identity, reject stale pins and never reopen 
   const attempts=details.getByRole("list",{name:"Attempts"});
   await matrix.getByRole("button",{name:/Source check.*Reused/}).click();
   assert.equal(await attempts.count(),0);
+  // Clone a saved branch without giving it results for the earlier runs.
+  await action("Tasks");
+  await action("Verify Gold");
+  const clone=button(form,"Clone task");
+  const name=field(dialog,"Cloned task name");
+  await clone.click();
+  assert.equal(await name.inputValue(),"Verify Gold copy");
+  await name.fill("  read RIDES ");
+  await name.press("Enter");
+  await dialog.getByText(/already exists/).waitFor();
+  await name.fill("Audit Gold");
+  await name.press("Enter");
+  await button(jobs,"Audit Gold").waitFor();
+  assert.equal(await field(form,"Task name").inputValue(),"Audit Gold");
+  assert.ok(await field(form,"Read rides").isChecked());
+  await field(form,"Run if").selectOption("done");
+  assert.ok(await clone.isDisabled());
+  await button(form,"Save task").click();
+  await action("Runs");
+  assert.equal(await matrix.getByText("Audit Gold").count(),0);
   // Fail one real worker execution. The saved query and the retry stay intact.
   await page.evaluate(()=>{
     const post=Worker.prototype.postMessage;
@@ -174,6 +194,13 @@ test("two local jobs preserve task identity, reject stale pins and never reopen 
   assert.equal(saved.jobs.workflows.length,2);
   assert.doesNotMatch(JSON.stringify(saved.jobs),/SELECT|missing_again|missing_field|PRIVATE_TRANSIENT/);
   const failed=saved.jobs.runs.at(-1),repair=saved.jobs.runs.at(-2);
+  const [read,,original,,copy]=saved.jobs.workflows[0].tasks;
+  assert.notEqual(copy.id,original.id);
+  assert.equal(original.condition,"success");
+  assert.deepEqual(original.after,[read.id]);
+  assert.deepEqual(copy,{...original,id:copy.id,name:"Audit Gold",condition:"done"});
+  assert.ok(!repair.tasks.some(t=>t.taskId===copy.id));
+  assert.ok(saved.jobs.runs.at(-3).tasks.some(t=>t.taskId===copy.id));
   assert.equal(repair.repairOf,failed.id);
   assert.equal(failed.tasks[0].attempts,2);
   assert.deepEqual(saved.jobs.runs.at(-3).tasks[0].attemptLog.map(a=>a.status),["failed","succeeded"]);
@@ -194,6 +221,9 @@ test("two local jobs preserve task identity, reject stale pins and never reopen 
   await started(5);
   await matrix.getByRole("button",{name:/Verify Gold.*Upstream failed/}).waitFor();
   assert.equal(await matrix.getByRole("button",{name:/Show examples.*Excluded/}).count(),4);
+  assert.equal(await matrix.getByRole("button",{name:/Audit Gold.*Succeeded/}).count(),3);
+  const cells=await matrix.getByRole("row",{name:/Audit Gold/}).locator("td").allTextContents();
+  assert.deepEqual(cells.slice(0,2),["—","—"]);
   await recovered.click();
   assert.match(await attempts.innerText(),/Initial.*Failed.*Statement 1.*Retry 1.*Succeeded/s);
   await matrix.getByRole("button",{name:/Read rides.*Failed/}).click();

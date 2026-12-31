@@ -1,7 +1,7 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
 const {randomUUID}=require("node:crypto");
-const {workflowSources}=require("../src/workflow-model.js");
+const {cloneTask,workflowSources}=require("../src/workflow-model.js");
 const {executeWorkflow,workflowRepair}=require("../src/workflow-runner.js");
 const {workflowOutcome}=require("../src/workflow-outcome.js");
 const {startRun,readJobs}=require("../src/job-model.js");
@@ -209,6 +209,9 @@ test("reject stale pins and ineligible repairs before the first SQL request",asy
   const {data,query,gate,scan,audit}=await fixture();
   const {baseline}=await data.run();
   assert.equal(workflowRepair(structuredClone(baseline),data.workflow).eligible,false);
+  const {workflow}=data;
+  const copy=cloneTask(workflow,workflow.tasks[0],"Independent check");
+  assert.equal(workflowRepair(baseline,{...workflow,tasks:[...workflow.tasks,copy]}).eligible,false);
   await assert.rejects(data.run({}),/failed full run/);
   assert.deepEqual(data.calls,[]);
   data.parameters[1].value="9007199254740994";
