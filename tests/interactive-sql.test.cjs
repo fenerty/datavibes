@@ -60,6 +60,7 @@ test("interactive reads preflight batches, point to visible text and keep sessio
     const failure=await statements("SELECT 1; "+invalid);
     assert.match(failure.error,/Statement 2/);
     assert.equal(failure.location.start,10);
+    assert.equal(failure.location.statement,2);
   }
   assert.match((await statements("SELECT 1;".repeat(11))).error,/10/);
   assert.match((await statements("SELECT 1"+" ".repeat(16000))).error,/16,000/);

@@ -1,12 +1,12 @@
 import {workflowOutcome} from "./workflow-outcome.js";
 import {node,button} from "./dom.js";
-import {duration,taskType,taskStatus} from "./job-graph.js";
+import {duration,taskType,taskStatus,retries,retryMark} from "./job-graph.js";
 
 const shortTime=new Intl.DateTimeFormat(undefined,{hour:"2-digit",minute:"2-digit",second:"2-digit"});
 const labelOf=t=>["test","nativeTest"].includes(t.kind)?taskType(t)+" · "+t.name:t.name;
 const keyOf=t=>t.taskId || t.kind+":"+t.name;
 
-// Each column is one immutable attempt. Missing tasks are empty, never a pass.
+// Each column is one run, including any automatic task retries. Missing tasks are empty, never a pass.
 // Use the stable task ID across renames and keep the recorded name on hover.
 export function runMatrix(records,selected,selectedTask,runStatus,pick){
   const grid=node("div",null,"wfMatrix");
@@ -31,7 +31,7 @@ export function runMatrix(records,selected,selectedTask,runStatus,pick){
   function select(run,task,el){
     grid.querySelector("[aria-current]")?.removeAttribute("aria-current");
     el.setAttribute("aria-current","true");
-    pick(run,task);
+    pick(run,task,el);
   }
   for(const run of runs){
     const cell=node("th");
@@ -62,13 +62,24 @@ export function runMatrix(records,selected,selectedTask,runStatus,pick){
       bar.style.height=4+Math.round(19*task.durationMs/largest)+"px";
       const label=status.textContent;
       el.append(bar,status.firstChild,node("small",task.status==="skipped" || outcome==="canceled"?label:duration(task.durationMs)));
-      el.title=labelOf(task)+" · "+label+(task.status==="skipped"?"":" · "+duration(task.durationMs))+" · "+new Date(run.startedAt).toLocaleString()+" · #"+run.id.slice(0,6);
+      if(retries(task)) el.append(retryMark(task));
+      el.title=labelOf(task)+" · "+label+(retries(task)?" · "+retries(task):"")+(task.status==="skipped"?"":" · "+duration(task.durationMs))+" · "+new Date(run.startedAt).toLocaleString()+" · #"+run.id.slice(0,6);
       el.setAttribute("aria-label",el.title);
       if(run===selected && task===selectedTask) el.setAttribute("aria-current","true");
       td.append(el);
     });
   }
   grid.append(table);
+  // Sticky task names and run headers can otherwise cover a focused cell
+  // when tabbing backwards or returning from the stacked inspector.
+  grid.addEventListener("focusin",event=>{
+    const cell=event.target.getBoundingClientRect();
+    const corner=head.firstChild.getBoundingClientRect();
+    const bounds=grid.getBoundingClientRect();
+    if(cell.left<corner.right) grid.scrollLeft+=cell.left-corner.right;
+    else if(cell.right>bounds.right) grid.scrollLeft+=cell.right-bounds.right;
+    if(cell.top<corner.bottom && body.contains(event.target)) grid.scrollTop+=cell.top-corner.bottom;
+  });
   queueMicrotask(()=>{
     const active=grid.querySelector("[aria-current]");
     if(!active || selected===records[0]) grid.scrollLeft=grid.scrollWidth;

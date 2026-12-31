@@ -270,7 +270,7 @@ export function reviewWorkflow(job,sources,plan,start,edit){
   }
   const review=node("div",null,"wfRun");
   review.append(node("h3",job.name),hint(plan?
-    plan.rerun.length+" to rerun · "+plan.reuse.length+" to reuse. Enter the original values. Files will be verified again.":
+    plan.rerun.length+" to rerun · "+plan.reuse.length+" to reuse. Files will be verified again.":
     "Review the saved sources. Draft queries stay out. Parameter values are used only for this run."));
   if(job.tasks.some(t=>t.after?.length))
     review.append(hint("Run if applies to all jobs, including older projects. Tasks with only excluded dependencies are excluded. With other dependencies, exclusions count as successes. Upstream failures count as failures."));
@@ -296,6 +296,7 @@ export function reviewWorkflow(job,sources,plan,start,edit){
     review.append(field(":"+name+" · "+type,el));
     return {name,type,el};
   });
+  if(plan && parameters.length) review.append(hint("Enter the original values. To change them, cancel and choose Run now."));
   modal(plan?"Repair run":"Run job",review);
   action("Cancel",dismiss);
   action(plan?"Start repair":"Run job",async()=>{

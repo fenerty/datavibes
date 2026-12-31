@@ -1,5 +1,7 @@
 import {isRelationName} from "./schemas.js";
 import {readWorkflows} from "./workflow-model.js";
+import {canceledDetail} from "./workflow-outcome.js";
+import {maxNotebookCells} from "./workspace.js";
 // Shared, declarative records. History never supplies commands or SQL.
 const maxRuns=25, maxTasks=200, maxDependencies=32;
 export const maxHistoryBytes=500000;
@@ -21,6 +23,10 @@ function count(value) {
   requireValue(Number.isSafeInteger(value) && value>=0);
   return value;
 }
+function timestamp(value) {
+  requireValue(count(value)>0 && value<=8640000000000000);
+  return value;
+}
 function table(key) {
   requireValue(isRelationName(key));
   return key;
@@ -29,8 +35,33 @@ function identifier(value){
   requireValue(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(text(value,36)));
   return value;
 }
+// Ordinals identify failed statements or cells without storing diagnostic text.
+// A stop during the retry delay leaves the last actual execution failed.
+function attemptLog(task) {
+  const {attemptLog:entries,attempts,kind,status}=task;
+  requireValue(task.taskId && ["sql","query","notebook"].includes(kind) &&
+    Array.isArray(entries) && attempts>0 && entries.length===attempts && status!=="skipped");
+  let ended=0;
+  return Array.from(entries,(entry,index)=>{
+    shape(entry,["startedAt","durationMs","status","position"]);
+    const final=index===attempts-1;
+    requireValue(entry.status===(final?status:"failed") ||
+      (final && status==="failed" && entry.status==="canceled" && task.detail===canceledDetail));
+    const item={startedAt:timestamp(entry.startedAt),durationMs:count(entry.durationMs),status:entry.status};
+    requireValue(item.startedAt>=ended);
+    ended=timestamp(item.startedAt+item.durationMs);
+    requireValue(ended-entries[0].startedAt<=task.durationMs);
+    if(entry.position!==undefined){
+      // The worker's SQL preflight accepts up to ten statements.
+      const limit=kind==="notebook"?maxNotebookCells:kind==="query"?10:0;
+      requireValue(entry.status==="failed" && count(entry.position)>0 && entry.position<=limit);
+      item.position=entry.position;
+    }
+    return item;
+  });
+}
 function taskRecord(t) {
-  shape(t,["name","kind","status","durationMs","output","dependsOn","detail","moreDependencies","taskId","after","revision","target","reads","moreReads","attempts"]);
+  shape(t,["name","kind","status","durationMs","output","dependsOn","detail","moreDependencies","taskId","after","revision","target","reads","moreReads","attempts","attemptLog"]);
   requireValue(taskKinds.includes(t.kind) && ["succeeded","failed","skipped"].includes(t.status));
   const item={name:text(t.name,160),kind:t.kind,status:t.status,durationMs:count(t.durationMs)};
   if (t.detail!==undefined) item.detail=text(t.detail,256);
@@ -50,6 +81,7 @@ function taskRecord(t) {
     requireValue(count(t.attempts)<=3);
     item.attempts=t.attempts;
   }
+  if(t.attemptLog!==undefined) item.attemptLog=attemptLog(t);
   for(const [key,validate] of [["after",identifier],["reads",table]]){
     if(t[key]===undefined) continue;
     requireValue(Array.isArray(t[key]) && t[key].length<=maxDependencies);
@@ -68,7 +100,7 @@ function runRecord(row) {
   shape(row,["id","name","kind","trigger","startedAt","durationMs","status","tasks","omitted","workflowId","repairOf"]);
   requireValue(/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(text(row.id,36)));
   requireValue(["sql","dbt","python"].includes(row.kind) && ["CLI","Workspace"].includes(row.trigger));
-  requireValue(["succeeded","failed"].includes(row.status) && count(row.startedAt)>0 && row.startedAt<=8640000000000000);
+  requireValue(["succeeded","failed"].includes(row.status));
   requireValue(Array.isArray(row.tasks) && row.tasks.length>0 && row.tasks.length<=maxTasks);
   const tasks=row.tasks.map(taskRecord);
   requireValue((row.status==="failed")===tasks.some(t=>t.status==="failed"));
@@ -79,7 +111,7 @@ function runRecord(row) {
   }
   if(row.repairOf!==undefined) requireValue(workflowId && identifier(row.repairOf)!==row.id);
   return {...(workflowId?{workflowId}:{}),...(row.repairOf?{repairOf:row.repairOf}:{}),id:row.id,name:text(row.name,100),kind:row.kind,trigger:row.trigger,
-    startedAt:row.startedAt,durationMs:count(row.durationMs),status:row.status,tasks,
+    startedAt:timestamp(row.startedAt),durationMs:count(row.durationMs),status:row.status,tasks,
     ...(row.omitted!==undefined?{omitted:count(row.omitted)}:{})};
 }
 
@@ -87,6 +119,8 @@ export function readHistory(doc) {
   shape(doc,["version","runs"]);
   requireValue(doc.version===1 && Array.isArray(doc.runs) && doc.runs.length<=maxRuns);
   const runs=doc.runs.map(runRecord);
+  // The runner attaches workflowId after finishing its task recorder.
+  requireValue(runs.every(r=>r.workflowId || !r.tasks.some(t=>t.attemptLog)));
   requireValue(new Set(runs.map(r=>r.id)).size===runs.length && size(doc)<=maxHistoryBytes);
   return runs;
 }

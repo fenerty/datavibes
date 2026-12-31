@@ -57,6 +57,7 @@ export function workflowSession(state,{snapshot,identity,runBatch,changed}){
             baseline:record?previous.baseline:undefined,
             request:message=>engine.request(message),stopped:closed,
             onTask(task,attemptNo){started=true;progress(task,attemptNo);},
+            onRetry(task,nextAttempt){progress(task,nextAttempt,true);},
             report(task){started=true;attempt.report(task);}
           });
           if(!record && outcome.baseline) hash=await fingerprint(files,closed);

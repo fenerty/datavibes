@@ -54,11 +54,16 @@ test("dropping the last extended run restores the correct project version and ne
   const project={...base,jobs:{checks:[check],runs:[]}};
   const workspace=workspaceFor(project);
   const before=projectDocument(project,catalog,workspace);
-  project.jobs.runs.push(run(1));
+  const logged=run(1);
+  logged.workflowId=randomUUID();
+  Object.assign(logged.tasks[0],{taskId:randomUUID(),attempts:1,
+    attemptLog:[{startedAt:logged.startedAt,durationMs:1,status:"succeeded"}]});
+  project.jobs.runs.push(logged);
   const result=projectDocument(project,catalog,workspace);
   assert.equal(result.omittedRuns,1);
   assert.equal(result.spec.version,8);
   assert.equal(result.json,before.json);
+  assert.equal(logged.tasks[0].attemptLog.length,1);
   workspace.drafts.at(-1).sql+="x";
   assert.throws(()=>projectDocument(project,catalog,workspace),/exceeds 2 MB/);
   project.jobs.runs[0].tasks[0].status="invalid";

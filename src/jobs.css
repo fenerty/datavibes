@@ -75,6 +75,18 @@
 .jobBar.failed {background:var(--rust)}
 .jobBar.canceled {background:var(--quiet)}
 .jobInspector {border-left:1px solid var(--rule);padding-left:var(--jobPad);overflow:auto;max-height:clamp(285px,52vh,560px);scrollbar-width:thin}
+.jobBack {margin-bottom:8px}
+.jobRetry {display:inline-flex;align-items:center;gap:1px;color:var(--quiet);font:500 12px/16px var(--ui)}
+#jobs .jobRetry svg {width:14px;height:14px}
+.jobAttempts {margin-top:14px;font-size:13px}
+.jobAttempts>div:first-child {display:flex;justify-content:space-between;align-items:baseline}
+.jobAttempts ol {padding:0;margin:5px 0;list-style:none;border-bottom:1px solid var(--rule)}
+.jobAttempts li {display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:2px 8px;align-items:center;
+  padding:7px 0;border-top:1px solid var(--rule);font-variant-numeric:tabular-nums}
+.jobAttempts li strong {font-weight:550}
+.jobAttempts li>span:nth-child(3) {min-width:54px;text-align:right}
+.jobAttempts li>div,.jobAttempts>div>span {font-size:12px;color:var(--quiet)}
+.jobAttempts li>div {grid-column:1/-1;display:flex;justify-content:space-between;flex-wrap:wrap;gap:0 6px}
 .jobInspector h3 {margin:3px 0 12px}
 .jobInspector>strong {display:block;font-size:14px;margin-bottom:4px}
 .jobInspector dl {display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 12px;margin:13px 0}

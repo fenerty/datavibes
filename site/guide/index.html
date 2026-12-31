@@ -1484,11 +1484,12 @@ WHERE dv_status = 'accepted' GROUP BY weekday</code></pre>
             <p>If you change a task, choose <strong>Save task</strong>. A <a href="#share">project save</a> can take you back to unfinished task edits, which stay in this tab until you save the task.</p>
             <p>With <strong>Run if</strong>, a task whose dependencies are all excluded stays excluded, even with <strong>All done</strong>. If it also depends on a successful task, both count toward <strong>All succeeded</strong>. These rules apply to older jobs too. <strong>Stop run</strong> cancels the job.</p>
             <p>Jobs check every row and column returned by a saved query or SQL cell. Your own <code>LIMIT</code> still applies. A later row can fail even when the editor preview looks right. Run history keeps the outcome without the result rows.</p>
-            <p>Choose <strong>Run now</strong>, enter <code>5</code> and select <strong>Run job</strong>. Repeat with <code>10</code>, <code>15</code>, <code>20</code> and finally <code>ten</code>. Under <strong>Runs → Matrix</strong>, select the failed cell in the last column.</p>
+            <p id="job-attempts">Choose <strong>Run now</strong>, enter <code>5</code> and select <strong>Run job</strong>. Repeat with <code>10</code>, <code>15</code>, <code>20</code> and finally <code>ten</code>. Under <strong>Runs → Matrix</strong>, select the failed cell in the last column.</p>
             <figure>
-              <a href="images/jobs-matrix.png" target="_blank" rel="noopener"><img src="images/jobs-matrix.png" width="1440" height="990" loading="lazy" alt="Five job runs with the last Filter distance task selected. Daily totals shows Upstream failed while Inspect weekly view succeeded."></a>
-              <figcaption>The cast fails twice. Daily totals shows <strong>Upstream failed</strong>. The failure handler runs. In the first four columns that handler was <strong>Excluded</strong>. Choose <strong>Run now</strong> with a number for a fresh pass. Repair requires the original inputs. Save the full project to keep both the graph and run history.</figcaption>
+              <a href="images/jobs-matrix.png" target="_blank" rel="noopener"><img src="images/jobs-matrix.png" width="1440" height="990" loading="lazy" alt="Five job runs. Task details for Filter distance shows Initial and Retry 1 both failed at statement 1."></a>
+              <figcaption>Look under <strong>Task details → Attempts</strong>. Both <strong>Initial</strong> and <strong>Retry 1</strong> failed at statement 1. The task total includes the 200 ms delay. Daily totals shows <strong>Upstream failed</strong> and the failure handler runs.</figcaption>
             </figure>
+            <p>Choose <strong>Run now</strong> with a number for a fresh pass. <strong>Repair run</strong> needs the original inputs. Retries stay in the same column, even when the last try succeeds. A repair gets its own column. Save the full project to keep the graph and recent attempts.</p>
           </div>
           <div class="step">
             <h3>Return to a saved job</h3>

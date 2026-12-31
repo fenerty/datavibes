@@ -88,8 +88,21 @@ export function status(value,label=statuses[value]) {
   mark.prepend(icon("M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0"+stroke));
   return mark;
 }
-export function taskStatus(task) {
-  return status(workflowOutcome(task),wasReused(task)?"Reused":undefined);
+export function retries(task){
+  return task.attempts>1?(task.attempts-1)+(task.attempts===2?" retry":" retries"):"";
+}
+export function retryMark(task){
+  const count=node("span",task.attempts-1,"jobRetry");
+  count.prepend(icon("M3 3v6h6M3 9a7 7 0 1 1 1 5"));
+  count.title=retries(task);
+  count.setAttribute("aria-label",count.title);
+  count.setAttribute("role","img");
+  return count;
+}
+export function taskStatus(task,showRetries=false) {
+  const state=status(workflowOutcome(task),wasReused(task)?"Reused":undefined);
+  if(showRetries && retries(task)) state.append(retryMark(task));
+  return state;
 }
 const glyphs={
   query:"M3 2h14v16H3zM6 6h8M6 10h8M6 14h4",
@@ -115,7 +128,7 @@ function taskCard(task,pick,inputKeys) {
     :node("span",task.stage || (task.condition?(!count?"No dependencies":conditions[task.condition]):source?"Input table":count+(count===1?" input":" inputs")),"jobState");
   if(!task.status && task.condition==="anySuccess") footer.classList.add("longCondition");
   const inputs=task.after?count+" upstream tasks":dependsOn.length?"Depends on "+dependsOn.join(", "):"";
-  const description=[task.caption || taskType(task),footer.textContent,inputs].filter(Boolean).join(". ");
+  const description=[task.caption || taskType(task),footer.textContent,retries(task),inputs].filter(Boolean).join(". ");
   card.setAttribute("aria-label",name);
   card.setAttribute("aria-description",description);
   card.title=name+" · "+description;
@@ -124,6 +137,7 @@ function taskCard(task,pick,inputKeys) {
     if (i) title.append("_",node("wbr"));
     title.append(word);
   }
+  if(retries(task)) footer.append(retryMark(task));
   card.append(type,title,footer);
   return card;
 }

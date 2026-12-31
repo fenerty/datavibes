@@ -123,6 +123,21 @@ test("two local jobs preserve task identity, reject stale pins and never reopen 
   await matrix.getByRole("button",{name:/Read rides.*Succeeded/}).waitFor();
   await matrix.getByRole("button",{name:/Show examples.*Excluded/}).waitFor();
 
+  const details=jobs.getByRole("region",{name:"Task details"});
+  const attempts=details.getByRole("list",{name:"Attempts"});
+  await matrix.getByRole("button",{name:/Source check.*Reused/}).click();
+  assert.equal(await attempts.count(),0);
+  // Fail one real worker execution. The saved query and the retry stay intact.
+  await page.evaluate(()=>{
+    const post=Worker.prototype.postMessage;
+    Worker.prototype.postMessage=function(message,...args){
+      if(message.op==="run" && message.workflow){
+        Worker.prototype.postMessage=post;
+        message={...message,sql:"SELECT CAST('PRIVATE_TRANSIENT' AS INTEGER), :cutoff"};
+      }
+      return post.call(this,message,...args);
+    };
+  });
   for(let i=3;i<=5;i++){
     await page.click("#runNow");
     assert.equal(await input.inputValue(),"");
@@ -130,8 +145,23 @@ test("two local jobs preserve task identity, reject stale pins and never reopen 
     await cmd("Run job");
     await started(i);
   }
+  const recovered=matrix.getByRole("button",{name:/Read rides.*Succeeded.*1 retry/});
+  await page.setViewportSize({width:320,height:710});
+  await recovered.press("Enter");
+  assert.equal(await details.evaluate(el=>el===document.activeElement && el.getBoundingClientRect().top<innerHeight),true);
+  assert.match(await attempts.innerText(),/Initial.*Failed.*Statement 1.*Retry 1.*Succeeded/s);
+  await button(details,"Back to matrix").press("Enter");
+  const visibleFocus=cell=>cell.evaluate(el=>{
+    const rect=el.getBoundingClientRect();
+    return el===document.activeElement && el.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2));
+  });
+  assert.ok(await visibleFocus(recovered));
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Shift+Tab");
+  assert.ok(await visibleFocus(matrix.getByRole("button",{name:/Read rides.*Failed/})));
+  await page.setViewportSize({width:1360,height:880});
   await matrix.getByRole("button",{name:/Read rides.*Failed/}).press("Enter");
-  assert.match(await jobs.locator(".jobInspector").innerText(),/Read rides/);
+  assert.match(await details.innerText(),/Read rides.*Retry 1.*Failed/s);
   await task({job:"Weekly notebook",name:"Details",kind:"notebook",source:"Investigate"});
   await page.click("#runNow");
   await cmd("Run job");
@@ -139,13 +169,15 @@ test("two local jobs preserve task identity, reject stale pins and never reopen 
   const bytes=await download();
   assert.doesNotMatch(bytes.toString(),/4512\.00291/);
   const saved=JSON.parse(bytes);
-  assert.equal(saved.version,17);
+  assert.equal(saved.version,37);
   assert.equal(saved.jobs.runs.length,6);
   assert.equal(saved.jobs.workflows.length,2);
-  assert.doesNotMatch(JSON.stringify(saved.jobs),/SELECT|missing_again|missing_field/);
+  assert.doesNotMatch(JSON.stringify(saved.jobs),/SELECT|missing_again|missing_field|PRIVATE_TRANSIENT/);
   const failed=saved.jobs.runs.at(-1),repair=saved.jobs.runs.at(-2);
   assert.equal(repair.repairOf,failed.id);
   assert.equal(failed.tasks[0].attempts,2);
+  assert.deepEqual(saved.jobs.runs.at(-3).tasks[0].attemptLog.map(a=>a.status),["failed","succeeded"]);
+  assert.equal(repair.tasks[0].attemptLog.length,1);
   assert.notEqual(failed.tasks[0].revision,repair.tasks[0].revision);
   assert.deepEqual(repair.tasks[0].reads,["silver.rides"]);
   assert.equal(failed.tasks[0].taskId,repair.tasks[0].taskId);
@@ -162,6 +194,8 @@ test("two local jobs preserve task identity, reject stale pins and never reopen 
   await started(5);
   await matrix.getByRole("button",{name:/Verify Gold.*Upstream failed/}).waitFor();
   assert.equal(await matrix.getByRole("button",{name:/Show examples.*Excluded/}).count(),4);
+  await recovered.click();
+  assert.match(await attempts.innerText(),/Initial.*Failed.*Statement 1.*Retry 1.*Succeeded/s);
   await matrix.getByRole("button",{name:/Read rides.*Failed/}).click();
   await action("Repair run");
   await dialog.getByText("Repair unavailable",{exact:true}).waitFor();

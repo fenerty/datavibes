@@ -6,7 +6,8 @@ const {versionItems,readArchive,describeSource,dependencies}=require("../src/ver
 const {widget}=require("../src/dashboard-presets.js");
 const {gitFiles,gitChanges}=require("../src/git-files.js");
 const {objectIdentity}=require("../src/identity.js");
-const {readJobs}=require("../src/job-model.js");
+const {readJobs,readHistory}=require("../src/job-model.js");
+const {canceledDetail}=require("../src/workflow-outcome.js");
 const {parseRecipe,projectDocument,recipe}=require("../src/project.js");
 
 const task=(name,overrides={})=>({id:randomUUID(),name,kind:"sql",target:"bronze.rides",
@@ -39,6 +40,62 @@ test("Run if preserves existing root tasks and only accepts supported condition 
     assert.throws(()=>readWorkflow(job([{...root,condition}])),/upstream/);
   for(const condition of ["manual","constructor","toString","__proto__",["success"],null,{}])
     assert.throws(()=>readWorkflow(job([root,{...next,condition}])),/condition/);
+});
+
+test("only retained retry logs need version 37, including a repair after its original has aged out",()=>{
+  const catalog=[{layer:"bronze",name:"rides",columns:[["id","VARCHAR"]]}];
+  const workspace={panel:"jobs",selected:"bronze.rides",active:0,chart:null,pipeline:null,others:[],
+    drafts:[{title:"Query",sql:"",original:""}]};
+  const first={startedAt:1,durationMs:2,status:"failed",position:2};
+  const retry={startedAt:8,durationMs:1,status:"succeeded"};
+  const record={taskId:randomUUID(),name:"Read",kind:"query",status:"succeeded",durationMs:8,
+    attempts:2,attemptLog:[first,retry]};
+  const row={id:randomUUID(),workflowId:randomUUID(),repairOf:randomUUID(),name:"Daily",kind:"sql",
+    trigger:"Workspace",startedAt:1,durationMs:8,status:"succeeded",tasks:[record]};
+  const jobs={checks:[],runs:[row]};
+  const project={sources:[{name:"rides",format:"csv"}],views:[],jobs};
+  const save=()=>projectDocument(project,catalog,workspace);
+  const {spec,json}=save();
+  assert.equal(spec.version,37);
+  assert.equal(spec.inputs[0].layer,"bronze");
+  assert.deepEqual(parseRecipe(json).jobs,jobs);
+  assert.notEqual(spec.jobs.runs[0].tasks[0].attemptLog[0],first);
+  assert.throws(()=>parseRecipe(JSON.stringify({...spec,version:36})),/version 37/);
+  assert.throws(()=>parseRecipe(JSON.stringify({...spec,jobs:{checks:[],runs:[]}})),/version 37/);
+  assert.equal(recipe(project,catalog).version,1);
+  project.annotations=[{table:"bronze.rides",expectations:[{type:"nonempty",blockRefresh:true}]}];
+  assert.equal(parseRecipe(save().json).version,37);
+  delete record.attemptLog;
+  assert.equal(save().spec.version,36);
+  delete project.annotations;
+  const legacy=parseRecipe(save().json);
+  assert.equal(legacy.version,17);
+  assert.deepEqual(legacy.jobs,jobs);
+});
+
+test("imported retry history accepts only ordered, bounded outcomes and redacted positions",()=>{
+  const first={startedAt:1,durationMs:1,status:"failed",position:3};
+  const last={startedAt:3,durationMs:1,status:"canceled"};
+  const record={taskId:randomUUID(),name:"Read",kind:"notebook",status:"failed",detail:canceledDetail,
+    durationMs:3,attempts:2,attemptLog:[first,last]};
+  const row={id:randomUUID(),workflowId:randomUUID(),name:"Check",kind:"sql",trigger:"Workspace",
+    startedAt:1,durationMs:3,status:"failed",tasks:[record]};
+  const read=(changes={},run={})=>readHistory({version:1,runs:[{...row,...run,tasks:[{...record,...changes}]}]});
+  assert.deepEqual(read(),[row]);
+  // A stop during backoff records no second execution.
+  assert.deepEqual(read({attempts:1,attemptLog:[first]})[0].tasks[0].attemptLog,[first]);
+  for(const changes of [{attempts:undefined},{attempts:0},{attempts:1},{attempts:4},{attemptLog:null},{durationMs:2},
+    {attemptLog:[]},{attemptLog:[last,first]},{taskId:undefined},{kind:"sql"},{kind:"python"},{detail:"Failed"}])
+    assert.throws(()=>read(changes),/Invalid local job history/);
+  for(const changes of [{startedAt:0},{startedAt:8640000000000001},{durationMs:-1},{durationMs:0.5},{durationMs:3},
+    {status:"succeeded"},{position:0},{position:"3"},{position:101},{detail:"private"},{sql:"SELECT secret"}])
+    assert.throws(()=>read({attemptLog:[{...first,...changes},last]}),/Invalid local job history/);
+  assert.throws(()=>read({kind:"query",attemptLog:[{...first,position:11},last]}));
+  assert.throws(()=>read({attemptLog:[first,{...last,position:2}]}));
+  assert.throws(()=>read({attemptLog:[first,{...last,status:"succeeded"}]}));
+  assert.throws(()=>read({status:"skipped"},{status:"succeeded"}));
+  assert.throws(()=>read({},{workflowId:undefined}));
+  assert.throws(()=>read({},{trigger:"CLI"}));
 });
 
 test("only jobs using extended Run if conditions require version 22",()=>{
