@@ -62,6 +62,122 @@ async function fixture(){
   return {data,gate,query,diagnostics,scan,report,checkTask,audit,task};
 }
 
+async function routeFixture(){
+  const {data,task,query,scan,gate}=await fixture();
+  const source=data.items[0].source;
+  source.original="SELECT count(*) FROM daily WHERE id <= :limit";
+  source.originalQuerySchema="gold";
+  query.revision=(await workflowSources(data)).find(s=>s.kind==="query").revision;
+  data.parameters.shift();
+  const condition={id:randomUUID(),kind:"condition",name:"Busy",target:query.id,after:[query.id],operator:">",value:25};
+  const route=outcome=>task("sql",[condition],{name:String(outcome),branch:{taskId:condition.id,outcome}});
+  const yes=route(true),no=route(false);
+  data.workflow.tasks=[query,condition,yes,no];
+  const request=data.request;
+  data.request=async message=>{
+    if(message.op==="statements" && message.sql===source.original){
+      data.calls.push(message);
+      return {statements:[{sql:message.sql}]};
+    }
+    const reply=await request(message);
+    return message.comparisons?{...reply,decisions:data.decisions}:reply;
+  };
+  return {data,query,condition,yes,no,scan,gate,task};
+}
+
+test("a shared pinned query selects routes once per attempt and reevaluates them on repair",async()=>{
+  const {data,query,condition,yes,no,scan,gate,task}=await routeFixture();
+  const zero={...condition,id:randomUUID(),name:"Empty",operator:"==",value:0};
+  const cleanup=task("sql",[yes],{name:"Cleanup",condition:"done"});
+  const join=task("sql",[yes,no],{name:"Join"});
+  const alert=task("sql",[condition,gate],{name:"Alert",condition:"allFailed",branch:no.branch});
+  data.workflow.tasks.push(zero,cleanup,join,scan,gate,alert);
+  data.decisions=[false,true];
+  query.retries=1;
+  data.bad=data.items[0].source.original;
+  data.onTask=(t,n)=>{if(t.id===query.id && n===2) data.bad=null;};
+  const full=await data.run();
+  assert.equal(full.ok,false);
+  const reads=data.calls.filter(m=>m.comparisons);
+  assert.deepEqual(reads,[1,2].map(()=>({op:"run",sql:data.items[0].source.original,workflow:true,querySchema:"gold",
+    comparisons:[{operator:">",value:25},{operator:"==",value:0}],parameters:data.parameters})));
+  assert.deepEqual(full.byKind("query").attemptLog.map(a=>a.status),["failed","succeeded"]);
+  assert.deepEqual(full.row.tasks.map(workflowOutcome),["succeeded","succeeded","excluded","succeeded","succeeded",
+    "excluded","succeeded","succeeded","failed","succeeded"]);
+  assert.deepEqual(full.row.tasks.filter(t=>t.kind==="condition").map(t=>t.decision),[false,true]);
+  assert.deepEqual(full.row.tasks.filter(t=>t.branch).map(t=>t.branch),[yes.branch,no.branch,alert.branch]);
+  assert.doesNotMatch(JSON.stringify(full.row),/Private|SELECT|9007199254740993|operator|"value"/);
+
+  const plan=workflowRepair(full.baseline,data.workflow);
+  assert.deepEqual(plan.reuse,[scan.id]);
+  assert.deepEqual(plan.rerun,[query,condition,yes,no,zero,cleanup,join,gate,alert].map(t=>t.id));
+  for(const [target,key,value] of [[condition,"value",5],[condition,"operator","<"],[yes.branch,"outcome",false]]){
+    const before=target[key];
+    target[key]=value;
+    await assert.rejects(data.run(full.baseline),/graph changed/);
+    assert.deepEqual(data.calls,[]);
+    target[key]=before;
+  }
+  data.failed=0;
+  data.decisions=[true,false];
+  const repaired=await data.run(full.baseline);
+  assert.equal(repaired.ok,true);
+  assert.deepEqual(repaired.row.tasks.map(workflowOutcome),["succeeded","succeeded","succeeded","excluded","succeeded",
+    "succeeded","succeeded","skipped","succeeded","excluded"]);
+  assert.equal(data.calls.filter(m=>m.comparisons).length,1);
+});
+
+test("invalid or missing decisions cannot activate either route even for All done",async()=>{
+  const {data,query,condition,yes,no,scan}=await routeFixture();
+  yes.after.push(query.id);
+  yes.condition="done";
+  no.after.push(query.id);
+  no.condition="failed";
+  for(const [reply,detail] of [[["shape"],/one row/],[["null"],/NULL/],[["type"],/Boolean/],[["range"],/between/],
+    [undefined,/valid decision/],[["Private diagnostic"],/valid decision/],[[true,false],/valid decision/]]){
+    data.decisions=reply;
+    const result=await data.run();
+    assert.deepEqual(result.row.tasks.map(workflowOutcome),["succeeded","failed","upstreamFailed","upstreamFailed"]);
+    assert.match(result.byKind("condition").detail,detail);
+    assert.equal(result.byKind("condition").decision,undefined);
+    assert.deepEqual(data.calls.map(m=>m.op),["statements","run"]);
+    assert.doesNotMatch(JSON.stringify(result.row),/Private/);
+  }
+  data.decisions=[false];
+  const matched=await data.run();
+  assert.deepEqual(matched.row.tasks.map(workflowOutcome),["succeeded","succeeded","excluded","excluded"]);
+  assert.match(matched.row.tasks[3].detail,/failure condition/);
+
+  query.after=[scan.id];
+  query.condition="failed";
+  data.workflow.tasks.unshift(scan);
+  assert.deepEqual((await data.run()).row.tasks.map(workflowOutcome),["succeeded","excluded","excluded","excluded","excluded"]);
+  assert.deepEqual(data.calls.map(m=>m.op),["scan"]);
+  data.workflow.tasks.shift();
+  query.after=[];
+  query.condition="success";
+  no.after.pop();
+  no.condition="success";
+  data.parameters=[];
+  query.disabled=true;
+  const disabled=await data.run();
+  assert.deepEqual(disabled.row.tasks.map(workflowOutcome),["disabled","failed","upstreamFailed","upstreamFailed"]);
+  assert.match(disabled.byKind("condition").detail,/Enable/);
+  assert.deepEqual(data.calls,[]);
+  delete query.disabled;
+  data.items[0].source.original="SELECT 1; SELECT 2";
+  query.revision=(await workflowSources(data)).find(s=>s.kind==="query").revision;
+  const request=data.request;
+  data.request=message=>message.op==="statements"?{statements:[{sql:"SELECT 1"},{sql:"SELECT 2"}]}:request(message);
+  const multiple=await data.run();
+  assert.match(multiple.byKind("query").detail,/one SQL statement/);
+  assert.deepEqual(multiple.row.tasks.map(workflowOutcome),["failed","upstreamFailed","upstreamFailed","upstreamFailed"]);
+  assert.deepEqual(data.calls,[]);
+  condition.disabled=true;
+  assert.deepEqual((await data.run()).row.tasks.map(workflowOutcome),["succeeded","disabled","disabled","disabled"]);
+  assert.deepEqual(data.calls.map(m=>m.comparisons),[undefined,undefined]);
+});
+
 test("a failure-only branch excludes its own cleanup but permits a shared report",async()=>{
   const {data,task,scan}=await fixture();
   const handler=task("sql",[scan],{name:"Handle failure",condition:"failed"});
@@ -424,6 +540,15 @@ test("invalid parameters and Stop cannot leave an eligible success or trigger mo
   assert.equal(workflowOutcome(delayed[0]),"canceled");
   assert.equal(delayed[0].attempts,1);
   assert.deepEqual(delayed[0].attemptLog.map(a=>[a.status,a.position]),[["failed",2]]);
+
+  const {data:route}=await routeFixture();
+  route.decisions=[true];
+  let stop=false;
+  const canceled=[];
+  await assert.rejects(executeWorkflow({...route,stopped:()=>stop,onTask:t=>{stop=t.kind==="condition";},
+    report:t=>canceled.push(t)}),/stopped/);
+  assert.deepEqual(canceled.map(workflowOutcome),["succeeded","canceled"]);
+  assert.equal(canceled[1].decision,undefined);
 });
 
 test("saved queries and SQL notebooks validate wide results without access to session views",{timeout:90000},async()=>{

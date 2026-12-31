@@ -2,6 +2,8 @@
 // Only use these labels for display. Saved records never control execution.
 export const allExcludedDetail="All upstream tasks were excluded.";
 export const excludedDetail="The failure condition was not met.";
+export const branchExcludedDetail="The If/else condition selected the other branch.";
+export const conditionExcludedDetail="The If/else condition was excluded.";
 export const upstreamFailedDetail="An upstream failure prevented the run condition from being met.";
 export const disabledDetail="This task was disabled in the job.";
 export const upstreamDisabledDetail="A disabled upstream task prevented the run condition from being met.";
@@ -15,7 +17,7 @@ export function workflowOutcome(task){
   if(!task.taskId) return task.status;
   if(task.status==="skipped"){
     if(task.detail===disabledDetail || task.detail===upstreamDisabledDetail) return "disabled";
-    if(task.detail===allExcludedDetail || task.detail===excludedDetail) return "excluded";
+    if([allExcludedDetail,excludedDetail,branchExcludedDetail,conditionExcludedDetail].includes(task.detail)) return "excluded";
     if(task.detail===upstreamFailedDetail) return "upstreamFailed";
   }
   return task.status;

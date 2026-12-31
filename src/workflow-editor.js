@@ -1,10 +1,10 @@
 import {$,action,button,dismiss,field,modal,node,problem,select,textbox} from "./ui.js";
-import {icon,jobGraph,status} from "./job-graph.js";
-import {cloneName,cloneTask,conditions,disabledTasks,maxWorkflowTasks,workflowInputs} from "./workflow-model.js";
+import {icon,jobGraph,status,truth,comparison} from "./job-graph.js";
+import {cloneName,cloneTask,comparisonOperators,conditions,disabledTasks,maxWorkflowTasks,workflowInputs} from "./workflow-model.js";
 import {parameterLabel,validateValue} from "./parameters.js";
 import {dateRangeInputs} from "./parameter-bar.js";
 
-export const kinds={query:"SQL query",notebook:"SQL notebook",sql:"Table scan",quality:"Quality checks",check:"SQL assertion",dashboard:"Dashboard"};
+export const kinds={query:"SQL query",condition:"If/else condition",notebook:"SQL notebook",sql:"Table scan",quality:"Quality checks",check:"SQL assertion",dashboard:"Dashboard"};
 const hint=text=>node("p",text,"jobHint");
 const group=(cls,...children)=>{
   const div=node("div",null,cls);
@@ -17,6 +17,7 @@ const nameBox=value=>{
   return input;
 };
 const match=(sources,task)=>sources.find(s=>s.kind===task?.kind && s.target===task.target);
+const needsReview=(sources,t)=>t.kind!=="condition" && match(sources,t)?.revision!==t.revision;
 const path=s=>[s.folder,s.name].filter(Boolean).join(" / ");
 function code(source){
   const d=source.definition;
@@ -87,7 +88,7 @@ export function confirmDelete(name,detail,remove){
 
 // One inspector for the first task, additions and edits. Changing an
 // upstream choice never silently repins another task in the graph.
-function taskForm({job,task,sources,save,cancel,remove,openSource,tools}){
+function taskForm({job,task,from,sources,save,cancel,remove,openSource,tools}){
   const form=node("form",null,"wfForm");
   const first=!job;
   const jobName=first?nameBox(""):null;
@@ -95,23 +96,34 @@ function taskForm({job,task,sources,save,cancel,remove,openSource,tools}){
   const label=nameBox(task?.name || "");
   const source=match(sources,task);
   const preferred=Object.keys(kinds).find(k=>sources.some(s=>s.kind===k));
-  const type=select(Object.entries(kinds),task?.kind || preferred);
+  const type=select(Object.entries(kinds).filter(([k])=>!first || k!=="condition"),task?.kind || preferred);
   const target=node("select"),review=node("div",null,"wfReview");
+  const sourceField=field("Source",target);
+  const operator=select(comparisonOperators.map(op=>[op,op]),task?.operator || ">");
+  const value=textbox(String(task?.value??0));
+  value.autocomplete="off";
+  const compare=group("wfPair",field("Operator",operator),field("Value",value));
   const title=node("h3",first?"First task":task?"Task details":"New task");
   const conditionsBox=select(Object.entries(conditions),task?.condition || "success");
   const after=node("fieldset",null,"wfAfter");
   after.append(node("legend","Depends on"));
-  const upstream=[];
+  const upstream=[],routes=new Map(),queries=[];
   const affected=task?downstream(job,task.id):[];
   for(const candidate of job?.tasks || []){
     if(task===candidate || affected.includes(candidate)) continue;
     const input=node("input");
     input.type="checkbox";
-    input.checked=!!task?.after.includes(candidate.id);
+    input.checked=from===candidate.id || !!task?.after.includes(candidate.id);
+    if(candidate.kind==="query") queries.push({name:candidate.name,target:candidate.id});
     input.value=candidate.id;
     const check=node("label");
     check.append(input,node("span",candidate.name));
-    after.append(check);
+    if(candidate.kind==="condition"){
+      const route=select([["true","True"],["false","False"]],String(task?.branch?.taskId===candidate.id?task.branch.outcome:true));
+      route.setAttribute("aria-label","Outcome for "+candidate.name);
+      routes.set(input,route);
+      after.append(group("wfRoute",check,route));
+    }else after.append(check);
     upstream.push(input);
   }
   const retries=select([["0","No retries"],["1","1 retry"],["2","2 retries"]],String(task?.retries || 0));
@@ -127,16 +139,19 @@ function taskForm({job,task,sources,save,cancel,remove,openSource,tools}){
   const actions=group("jobLine wfActions");
   if(remove) actions.append(button("Delete task",remove,"jobLink"));
   actions.append(button("Cancel",cancel),saveTask);
-  form.append(tools?group("jobLine wfHeading",title,tools):title,field("Task name",label),group("wfPair",field("Type",type),field("Source",target)),review);
+  form.append(tools?group("jobLine wfHeading",title,tools):title,field("Task name",label),group("wfPair",field("Type",type),sourceField),compare,review);
   if(upstream.length) form.append(after,conditionField);
   if(affected.length) form.append(hint("Downstream · "+affected.map(t=>t.name).join(", ")));
   form.append(retryBox,error,actions);
   function behavior(){
-    delay.disabled=retries.value==="0";
-    conditionField.hidden=!upstream.some(el=>el.checked);
+    delay.disabled=retryBox.hidden || retries.value==="0";
+    const gate=type.value==="condition";
+    compare.hidden=!gate;
+    after.hidden=gate;
+    for(const [input,route] of routes) route.hidden=!input.checked;
+    conditionField.hidden=gate || !upstream.some(el=>el.checked && !routes.has(el));
   }
   after.onchange=retries.onchange=behavior;
-  behavior();
   let choice,auto=!task,available=[],confirm;
   label.oninput=()=>{auto=!label.value;};
   function update(){
@@ -145,17 +160,23 @@ function taskForm({job,task,sources,save,cancel,remove,openSource,tools}){
     confirm=null;
     choice=available.find(s=>s.target===target.value);
     retryBox.hidden=!["sql","query","notebook"].includes(type.value);
+    behavior();
     saveTask.disabled=!choice;
     if(!choice){
-      const reasons={query:"Save a named query in the SQL editor first.",notebook:"Choose a notebook with SQL and optional notes. Python cells stay out of Jobs.",
+      const reasons={condition:"Add a SQL query task to this job first.",query:"Save a named query in the SQL editor first.",notebook:"Choose a notebook with SQL and optional notes. Python cells stay out of Jobs.",
         dashboard:"Save a dashboard first.",quality:"Add an expectation in Catalog → Quality first.",check:"Open a project with a Boolean SQL check."};
       review.append(hint(available.length?"The previous source is missing. Choose a replacement.":reasons[type.value] || "Choose a source."));
       return;
     }
     if(auto){
-      const base=(choice.kind==="quality"?"Check ":"")+choice.name;
+      const base=(type.value==="condition"?"If ":choice.kind==="quality"?"Check ":"")+choice.name;
       label.value=base.slice(0,80);
       for(let n=2;job?.tasks.some(t=>t.name===label.value);n++) label.value=base.slice(0,75)+" "+n;
+    }
+    if(type.value==="condition"){
+      review.append(hint("Return one row and one column. Compare a whole number, or use == or != with True or False."));
+      if(disabledTasks(job).has(choice.target)) review.append(hint("Enable the SQL task before running or this condition will fail."));
+      return;
     }
     const stale=source===choice && task.revision!==choice.revision;
     const caption=(stale?"Changed · ":"")+"Revision "+choice.revision.slice(0,10);
@@ -178,11 +199,15 @@ function taskForm({job,task,sources,save,cancel,remove,openSource,tools}){
     }
   }
   function load(keep=false){
-    available=sources.filter(s=>s.kind===type.value).sort((a,b)=>path(a).localeCompare(path(b)));
+    const gate=type.value==="condition";
+    const caption=gate?"SQL task":"Source";
+    sourceField.firstChild.textContent=caption;
+    target.setAttribute("aria-label",caption);
+    available=gate?queries:sources.filter(s=>s.kind===type.value).sort((a,b)=>path(a).localeCompare(path(b)));
     target.replaceChildren();
-    if(keep && task && !source) target.add(new Option("Choose a replacement",""));
+    if(keep && task && !gate && !source) target.add(new Option("Choose a replacement",""));
     for(const s of available) target.add(new Option(path(s),s.target));
-    if(keep && source) target.value=task.target;
+    if(keep && (gate || source)) target.value=task.target;
     if(!available.length) target.add(new Option("None available",""));
     target.disabled=!available.length;
     update();
@@ -197,9 +222,21 @@ function taskForm({job,task,sources,save,cancel,remove,openSource,tools}){
       if(confirm && !confirm.checked) throw Error("Review the changed source and confirm the new revision.");
       const count=retryBox.hidden?0:Number(retries.value);
       const id=task?.id || crypto.randomUUID();
-      const next={id,name:label.value,kind:choice.kind,target:choice.target,revision:choice.revision,
-        after:upstream.filter(c=>c.checked).map(c=>c.value),
+      const next={id,name:label.value,kind:type.value,target:choice.target,
         condition:conditionField.hidden?"success":conditionsBox.value,retries:count,delayMs:count?Number(delay.value):0};
+      if(type.value==="condition"){
+        const raw=value.value.trim().toLowerCase();
+        next.after=[choice.target];
+        next.operator=operator.value;
+        next.value=raw==="true" || raw==="false"?raw==="true":/^[+-]?\d+$/.test(raw)?Number(raw):NaN;
+      }else{
+        next.revision=choice.revision;
+        next.after=upstream.filter(c=>c.checked).map(c=>c.value);
+        for(const [input,route] of routes) if(input.checked){
+          if(next.branch) throw Error("Choose only one If/else dependency.");
+          next.branch={taskId:input.value,outcome:route.value==="true"};
+        }
+      }
       if(task?.disabled) next.disabled=true;
       const tasks=task?job.tasks.map(t=>t===task?next:t):[...(job?.tasks || []),next];
       save({id:job?.id || crypto.randomUUID(),name:first?jobName.value:job.name,tasks},id);
@@ -227,7 +264,8 @@ function disabledNote(job,task,off,pick){
   const note=group("wfOffNote",node("strong",offLabel(off.get(task.id))));
   if(task.disabled) note.append("This task keeps its settings and skips future runs.");
   else{
-    note.append("Saved rule · "+conditions[task.condition]+". Review the disabled dependencies or change Run if.");
+    if(task.branch && off.has(task.branch.taskId)) note.append("Enable the If/else condition to reopen its branches.");
+    else note.append("Saved rule · "+conditions[task.condition]+". Review the disabled dependencies or change Run if.");
     for(const parent of job.tasks.filter(t=>task.after.includes(t.id) && off.has(t.id))){
       const link=button(parent.name,()=>pick(parent.id),"jobLink");
       link.setAttribute("aria-label","Inspect upstream task "+parent.name);
@@ -239,11 +277,11 @@ function disabledNote(job,task,off,pick){
 
 export function taskDesign(host,job,sources,active,{pick,dirty,save,openSource,graphMode,setGraph}){
   const off=disabledTasks(job);
-  const adding=active==="add";
+  const adding=active==="add" || !!active?.from;
   const task=adding?null:job.tasks.find(t=>t.id===active) || job.tasks[0];
   const heading=node("h3","Tasks");
   heading.append(node("span",job.tasks.length,"catalogCount"));
-  const add=button("+ Add task",()=>pick("add"));
+  const add=button("+ Add task",()=>pick(task?.kind==="condition"?{from:task.id}:"add"));
   add.disabled=job.tasks.length>=maxWorkflowTasks;
   const switcher=node("div",null,"jobLine wfSwitch");
   const canvas=node("div");
@@ -266,7 +304,8 @@ export function taskDesign(host,job,sources,active,{pick,dirty,save,openSource,g
       for(const t of nodes){
         const choice=button(t.name,()=>pick(t.id),"jobLink");
         if(t.id===task?.id) choice.setAttribute("aria-current","true");
-        const row=group("jobLine",choice,hint(kinds[t.kind]+" · "+t.after.length+(t.after.length===1?" dependency":" dependencies")));
+        const detail=t.kind==="condition"?comparison(t):t.after.length+(t.after.length===1?" dependency":" dependencies");
+        const row=group("jobLine",choice,hint(kinds[t.kind]+" · "+detail+(t.branch?" · "+truth(t.branch.outcome):"")));
         if(t.offLabel){
           row.append(status("disabled",t.offLabel));
           choice.setAttribute("aria-description",t.offLabel);
@@ -276,7 +315,7 @@ export function taskDesign(host,job,sources,active,{pick,dirty,save,openSource,g
       canvas.replaceChildren(list);
     }
   };
-  const stale=job.tasks.filter(t=>!off.has(t.id) && match(sources,t)?.revision!==t.revision);
+  const stale=job.tasks.filter(t=>!off.has(t.id) && needsReview(sources,t));
   const left=group("wfGraph",group("jobLine jobTaskHeading",heading,switcher,add),canvas);
   if(stale.length){
     const alert=group("jobLine wfMismatch",node("strong","Review changed or missing sources"));
@@ -297,14 +336,14 @@ export function taskDesign(host,job,sources,active,{pick,dirty,save,openSource,g
       }
     },"jobLink");
     toggle.prepend(status(task.disabled?"succeeded":"disabled").firstChild);
-    const clone=button("Clone task",()=>reviewClone(job,task,save,match(sources,task)?.revision!==task.revision),"jobLink");
+    const clone=button("Clone task",()=>reviewClone(job,task,save,needsReview(sources,task)),"jobLink");
     tools=group("jobLine",toggle,clone);
     clone.prepend(icon("M7 7h10v10H7zM13 5V3H3v10h2"));
     clone.setAttribute("aria-haspopup","dialog");
     clone.disabled=add.disabled;
     if(add.disabled) clone.title=add.title="This job has reached the "+maxWorkflowTasks+"-task limit.";
   }
-  const form=taskForm({job,task,sources,save,openSource,remove,tools,cancel:()=>pick(job.tasks[0].id)});
+  const form=taskForm({job,task,from:active?.from,sources,save,openSource,remove,tools,cancel:()=>pick(job.tasks[0].id)});
   form.dataset.tabDraft="";
   const header=form.querySelector(".wfHeading,h3");
   if(add.disabled) header.after(hint(add.title));
@@ -325,7 +364,10 @@ export function taskDesign(host,job,sources,active,{pick,dirty,save,openSource,g
     form.querySelector("input").focus({preventScroll:true});
   },true);
   host.replaceChildren(group("jobSplit wfDesign",left,form));
-  if(adding) form.querySelector("input").select();
+  if(adding){
+    form.querySelector("input").select();
+    if(active?.from) form.querySelector(".wfRoute select:not([hidden])")?.scrollIntoView({block:"nearest"});
+  }
   else if(active){
     const selected=canvas.querySelector("[aria-current]");
     if(!graphMode) selected?.scrollIntoView({block:"nearest"});
@@ -349,7 +391,7 @@ export function reviewWorkflow(job,sources,plan,start,edit){
   let inputs;
   try{inputs=workflowInputs(job,sources);}
   catch(error){
-    const changed=enabled.find(t=>match(sources,t)?.revision!==t.revision);
+    const changed=enabled.find(t=>needsReview(sources,t));
     const target=enabled.length?changed:job.tasks.find(t=>t.disabled);
     modal("Review job tasks",node("p",error.message));
     action("Cancel",dismiss);
@@ -366,6 +408,8 @@ export function reviewWorkflow(job,sources,plan,start,edit){
       (continues?"All done can run even with disabled dependencies.":"Disabled tasks skip this run.")));
   }else if(enabled.some(t=>t.after?.length))
     review.append(hint("Run if applies to all jobs, including older projects. Tasks with only excluded dependencies are excluded. With other dependencies, exclusions count as successes. Upstream failures count as failures."));
+  if(enabled.some(t=>t.kind==="condition"))
+    review.append(hint("Only the matching branch can run. Run if applies to other dependencies. History keeps the True or False decision."));
   if(enabled.some(t=>t.kind==="query" || t.kind==="notebook"))
     review.append(hint("Queries and SQL cells check all returned rows and columns. SQL limits still apply. Results stay out of run history."));
   for(const t of job.tasks){
@@ -373,10 +417,18 @@ export function reviewWorkflow(job,sources,plan,start,edit){
       review.append(node("div",offLabel(off.get(t.id))+" · "+t.name,"wfDisabled"));
       continue;
     }
+    const label=(plan?(plan.reuse.includes(t.id)?"Reuse · ":"Rerun · "):"")+t.name+" · "+kinds[t.kind];
+    if(t.kind==="condition"){
+      const query=job.tasks.find(s=>s.id===t.target);
+      const rule=group("wfRule",node("strong",label),hint(query.name+" · "+comparison(t)));
+      if(off.has(query.id)) rule.append(node("p","This condition will fail because its SQL task is disabled.","jobFailure"));
+      review.append(rule);
+      continue;
+    }
     const source=match(sources,t);
-    const text=(plan?(plan.reuse.includes(t.id)?"Reuse · ":"Rerun · "):"")+t.name+" · "+kinds[t.kind]+" · "+t.revision.slice(0,8);
+    const text=label+" · "+t.revision.slice(0,8)+(t.branch?" · "+truth(t.branch.outcome)+" from "+job.tasks.find(s=>s.id===t.branch.taskId).name:"");
     const details=reviewSource(source,text);
-    details.querySelector("summary").after(hint(path(source)+" · "+conditions[t.condition]+(t.retries?" · "+t.retries+(t.retries===1?" retry":" retries"):"")));
+    details.querySelector("summary").after(hint(path(source)+(t.branch && t.after.length===1?"":" · "+conditions[t.condition])+(t.retries?" · "+t.retries+(t.retries===1?" retry":" retries"):"")));
     review.append(details);
   }
   const parameters=inputs.map(({name,type})=>{

@@ -13,7 +13,20 @@ A job answers a practical question. After replacing last month’s files, which 
 
 ## Design a job in the workspace
 
-In **Jobs** choose **+ Create job**, name the first task and pick a saved source. Add tasks from the **Tasks** tab. The project holds up to 12 jobs with 32 tasks each. Each task pins a revision. Review changed sources and save each new pin before running. Replace missing sources explicitly. Job tasks use saved queries and SQL-only notebooks with optional notes. Unsaved query edits, Python cells and notebook session state stay out. Saved queries and SQL cells check the entire output, including columns beyond the preview. An explicit SQL LIMIT still applies. A query that previews successfully may fail here or take longer. Job history keeps no results. Dashboard tasks check their queries. These are read-only checks, with no data passed between tasks.
+In **Jobs** choose **+ Create job**, name the first task and pick a saved source. Add tasks from the **Tasks** tab. The project holds up to 12 jobs with 32 tasks each. Each task with a saved source pins a revision. Review changed sources and save each new pin before running. Replace missing sources explicitly. Job tasks use saved queries and SQL-only notebooks with optional notes. Unsaved query edits, Python cells and notebook session state stay out. Saved queries and SQL cells check the entire output, including columns beyond the preview. An explicit SQL LIMIT still applies. A query that previews successfully may fail here or take longer. Dashboard tasks check their queries. Tasks are read-only. Job history omits result rows and can record branch decisions.
+
+### Branch on a query result
+
+1. Add a **SQL query** task. Use one statement returning one row and one column, such as `SELECT count(*) FROM silver.rides WHERE dv_status = 'accepted'`.
+2. Choose **+ Add task → Type → If/else condition**. Select the **SQL task** and set **Operator** and **Value**, for example `> 0`. Save with **Add task**.
+3. Select the condition, then **+ Add task**. Under **Depends on**, keep **True** or choose **False**. Repeat for the opposite path. For an existing task, check the condition under **Depends on**. Each task can follow one condition. **Run if** applies only to additional dependencies.
+4. Choose **Run now** and inspect the comparison. In **Runs → Matrix**, either decision counts as success. The other route is **Excluded**. Select a decision to follow the links to both routes.
+
+Use an integer between −9,007,199,254,740,991 and 9,007,199,254,740,991 with `==`, `!=`, `>`, `>=`, `<` or `<=`. Use `==` or `!=` for Booleans. Match the SQL type. Cast a decimal explicitly if rounding is intended. A null, unsupported type, extra column, missing row or extra row fails the condition and opens neither path.
+
+Disabling the condition closes both paths, even for **All done**. An enabled condition fails if its query is disabled. Repair recomputes the source query and decision before selecting a route. Use **Run now** after changing the comparison or links.
+
+Projects with these tasks or their history use version 39. Comparisons are saved in plain text. A decision can disclose a Boolean result or whether a threshold was crossed. [Try both paths with Cycling](https://datavibes.apf.fyi/guide/#job-condition).
 
 ### Clone a task
 
@@ -25,7 +38,7 @@ The copy keeps the upstream tasks, **Run if**, retry policy and delay. It points
 
 In **Jobs → Tasks**, select a task in **Graph** or **List**. Save or cancel edits first. **Disable task** takes effect immediately. The task keeps its source, links, retry policy and earlier runs. A clone of a disabled task also starts disabled. Save the full project to keep the setting across sessions. Only projects with a disabled task require version 38.
 
-**Upstream disabled** means the saved **Run if** rule cannot be met. Select the task to follow its disabled dependencies. These downstream states are computed from the graph. Only the tasks you disabled directly need **Enable task**.
+**Upstream disabled** means the required condition is disabled or the saved **Run if** rule cannot be met. Select the task to follow its disabled dependencies. These downstream states are computed from the graph. Only the tasks you disabled directly need **Enable task**.
 
 | Run if | When a parent is disabled |
 | --- | --- |

@@ -15,6 +15,93 @@ const task=(name,overrides={})=>({id:randomUUID(),name,kind:"sql",target:"bronze
 const job=(tasks,name="Daily rides")=>({id:randomUUID(),name,tasks});
 const pinned=source=>task(source.name,{kind:source.kind,target:source.target,revision:source.revision});
 
+function routing(){
+  const query=task("Trip count",{kind:"query",target:randomUUID()});
+  const gate={id:randomUUID(),name:"Has trips",kind:"condition",target:query.id,after:[query.id],
+    condition:"success",retries:0,delayMs:0,operator:">",value:0};
+  const route=task("Empty",{after:[query.id,gate.id],condition:"done",branch:{taskId:gate.id,outcome:false}});
+  return {query,gate,route};
+}
+
+test("If/else accepts one query task and one typed comparison per gate",()=>{
+  const {query,gate,route}=routing();
+  const read=(g={},r={},q={})=>readWorkflow(job([{...route,...r},{...gate,...g},{...query,...q}]));
+  for(const operator of ["==","!=",">",">=","<","<="]){
+    assert.equal(read({operator,value:-15}).tasks[1].operator,operator);
+    if(["==","!="].includes(operator)) assert.equal(read({operator,value:false}).tasks[1].value,false);
+    else assert.throws(()=>read({operator,value:true}));
+  }
+  for(const invalid of [{value:"0"},{value:0.1},{value:2**53},{value:null},{value:undefined},{operator:"="},
+    {operator:["=="]},{target:query.target},{after:[]},{after:[query.id,route.id]},{revision:query.revision},
+    {retries:1},{delayMs:100},{condition:"done"},{branch:route.branch}]) assert.throws(()=>read(invalid));
+  for(const branch of [undefined,null,{}, {...route.branch,outcome:"false"},{...route.branch,data:3},
+    {...route.branch,taskId:query.id}]) assert.throws(()=>read({},{branch}));
+  assert.throws(()=>read({},{after:[query.id]}));
+  assert.throws(()=>read({},{},{kind:"notebook"}),/SQL query/);
+  assert.throws(()=>read({},{},{after:[route.id]}),/cycle/);
+  const copy=cloneTask(read(),gate,"Second decision");
+  assert.deepEqual(readWorkflow(job([copy,query])).tasks[0],copy);
+  assert.throws(()=>readWorkflow(job([query,gate,copy,{...route,after:[gate.id,copy.id]}])),/only one/);
+  assert.throws(()=>read({},{after:[gate.id]}),/Run if/);
+  assert.equal(read({},{after:[gate.id],condition:undefined}).tasks[0].condition,"success");
+  const other=cloneTask(read(),route,"Another route");
+  assert.notEqual(other.branch,route.branch);
+  assert.deepEqual(other.branch,route.branch);
+});
+
+test("a disabled gate closes All done, while an enabled gate still evaluates missing input",()=>{
+  const {query,gate,route}=routing();
+  const graph=job([route,gate,query]);
+  gate.disabled=true;
+  const input={...query,parameters:[{name:"month",type:"date"}]};
+  assert.deepEqual([...disabledTasks(graph)],[[gate.id,"direct"],[route.id,"upstream"]]);
+  assert.deepEqual(workflowInputs(graph,[input]),input.parameters);
+  delete gate.disabled;
+  query.disabled=true;
+  assert.deepEqual([...disabledTasks(graph)],[[query.id,"direct"]]);
+  assert.deepEqual(workflowInputs(graph,[{...route,parameters:[]}]),[]);
+  route.condition="anySuccess";
+  assert.equal(disabledTasks(graph).get(route.id),"upstream");
+});
+
+test("version 39 preserves a False decision after job deletion and rejects raw or conflicting history",()=>{
+  const {query,gate,route}=routing();
+  const graph=job([route,gate,{...query,disabled:true}]);
+  const catalog=[{layer:"bronze",name:"rides",columns:[["id","VARCHAR"]]}];
+  const workspace={panel:"jobs",selected:"bronze.rides",active:0,chart:null,pipeline:null,others:[],
+    drafts:[{title:"Query",sql:"",original:""}]};
+  const jobs={checks:[],runs:[],workflows:[graph]};
+  const project={sources:[{name:"rides",format:"csv"}],views:[],jobs};
+  const save=()=>projectDocument(project,catalog,workspace);
+  const {spec,json}=save();
+  assert.equal(spec.version,39);
+  assert.deepEqual(parseRecipe(json).jobs,jobs);
+  assert.throws(()=>parseRecipe(JSON.stringify({...spec,version:38})),/version 39/);
+  delete jobs.workflows;
+  const record=({id,name,kind,target,after})=>({taskId:id,name,kind,target,after,status:"succeeded",attempts:1,durationMs:1});
+  const source=record(query),decision={...record(gate),decision:false},child={...record(route),branch:route.branch};
+  const run={id:randomUUID(),workflowId:graph.id,name:graph.name,kind:"sql",trigger:"Workspace",
+    startedAt:1,durationMs:3,status:"succeeded",tasks:[source,decision,child]};
+  jobs.runs.push(run);
+  const archived=save();
+  assert.equal(archived.spec.version,39);
+  assert.deepEqual(parseRecipe(archived.json).jobs,jobs);
+  assert.throws(()=>parseRecipe(JSON.stringify({...archived.spec,version:38})),/version 39/);
+  const read=(g={},r={},row={})=>readHistory({version:1,runs:[{...run,tasks:[source,{...decision,...g},{...child,...r}],...row}]});
+  for(const invalid of [{decision:undefined},{decision:0},{decision:"false"},{decision:true},{attempts:2},
+    {status:"skipped",attempts:0},{value:10},{operator:">"},{revision:query.revision},{after:[]},{target:query.target}])
+    assert.throws(()=>read(invalid),/Invalid local job history/);
+  for(const invalid of [{branch:undefined},{branch:{...route.branch,outcome:0}},{branch:{...route.branch,value:1}},
+    {decision:true},{kind:"python"}]) assert.throws(()=>read({},invalid),/Invalid local job history/);
+  assert.throws(()=>read({},{},{workflowId:undefined}));
+  const skipped={status:"skipped",attempts:0};
+  read({...skipped,decision:undefined},skipped);
+  read({status:"failed",decision:undefined},skipped,{status:"failed"});
+  assert.throws(()=>read({status:"failed"},skipped,{status:"failed"}));
+  assert.throws(()=>read({},{},{tasks:[child]}));
+  assert.equal(read({},{},{tasks:[child],omitted:2})[0].omitted,2);
+});
+
 test("saved jobs preserve display order and validate the entire dependency graph on load",()=>{
   const ingest=task("Scan"),quality=task("Quality",{kind:"quality",after:[ingest.id]});
   const report=task("Count",{after:[quality.id]}),checks=job([report,quality,ingest]);

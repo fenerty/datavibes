@@ -659,6 +659,37 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     queryWithValues("SELECT bit_xor(hash(*COLUMNS(*)))" + from, values, source);
   }
 
+  // Decisions share one execution, including for volatile queries. Aggregate
+  // the entire input in DuckDB and never send its value back to the job UI.
+  function compareResult({from,values,source,allColumns},comparisons){
+    if(!Array.isArray(comparisons) || !comparisons.length || comparisons.length>31)
+      throw Error("Choose valid task comparisons.");
+    const type=allColumns[0]?.[1];
+    const boolean=type==="BOOLEAN";
+    if(allColumns.length!==1 || (!boolean && !/^U?(TINYINT|SMALLINT|INTEGER|BIGINT|HUGEINT)$/.test(type))){
+      scanValues(from,values,source);
+      return comparisons.map(()=>allColumns.length===1?"type":"shape");
+    }
+    const row=queryWithValues("SELECT count(*), first(dv_scalar)::VARCHAR"+from+" AS dv_input(dv_scalar)",values,source);
+    if(Number(scalar(row))!==1) return comparisons.map(()=>"shape");
+    const raw=row.getChildAt(1).get(0);
+    if(raw===null) return comparisons.map(()=>"null");
+    const result=boolean?raw==="true":Number(raw);
+    if(!boolean && !Number.isSafeInteger(result)) return comparisons.map(()=>"range");
+    return comparisons.map(({operator,value})=>{
+      if(typeof value!==typeof result || (!boolean && !Number.isSafeInteger(value))) return "type";
+      if(operator==="==") return result===value;
+      if(operator==="!=") return result!==value;
+      if(!boolean){
+        if(operator===">") return result>value;
+        if(operator===">=") return result>=value;
+        if(operator==="<") return result<value;
+        if(operator==="<=") return result<=value;
+      }
+      return "type";
+    });
+  }
+
   function scanViews(only) {
     const entries=only===undefined ? catalog.values() : [catalog.get(only)];
     for (const entry of entries) {
@@ -915,10 +946,13 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
         postMessage(goldPreview(data));
       } else if (status === "ready" && data.op === "run") {
         if (data.workflow === true) {
-          const {from, values, source, depends} = inspect(data.sql, catalogWidth,
-            {parameters:data.parameters,querySchema:data.querySchema});
-          scanValues(from, values, source);
-          postMessage({depends});
+          const query=inspect(data.sql,catalogWidth,{parameters:data.parameters,querySchema:data.querySchema});
+          const {from,values,source,depends}=query;
+          if(data.comparisons!==undefined) postMessage({depends,decisions:compareResult(query,data.comparisons)});
+          else{
+            scanValues(from,values,source);
+            postMessage({depends});
+          }
         } else postMessage(run(data));
       } else if (status === "ready" && (data.op==="notebook" || data.op==="validateNotebookTable")) {
         postMessage(notebook(data));

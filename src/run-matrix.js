@@ -61,7 +61,7 @@ export function runMatrix(records,selected,selectedTask,runStatus,pick){
       const bar=node("span",null,"wfDuration");
       bar.style.height=4+Math.round(19*task.durationMs/largest)+"px";
       const label=status.textContent;
-      el.append(bar,status.firstChild,node("small",task.status==="skipped" || outcome==="canceled"?label:duration(task.durationMs)));
+      el.append(bar,status.firstChild,node("small",typeof task.decision==="boolean" || task.status==="skipped" || outcome==="canceled"?label:duration(task.durationMs)));
       if(retries(task)) el.append(retryMark(task));
       el.title=labelOf(task)+" · "+label+(retries(task)?" · "+retries(task):"")+(task.status==="skipped"?"":" · "+duration(task.durationMs))+" · "+new Date(run.startedAt).toLocaleString()+" · #"+run.id.slice(0,6);
       el.setAttribute("aria-label",el.title);

@@ -7,7 +7,7 @@ import {runMatrix} from "./run-matrix.js";
 import { $, problem, action, button, dismiss, modal, node, select } from "./ui.js";
 import { keyOf, queryOf } from "./project.js";
 
-import {jobGraph,types,taskType,duration,icon,status,taskStatus,wasReused} from "./job-graph.js";
+import {jobGraph,types,taskType,duration,icon,status,taskStatus,truth,wasReused} from "./job-graph.js";
 import {reviewRepair,compareRuns,editTask} from "./job-actions.js";
 import {originalId} from "./job-session.js";
 import {qualityTarget} from "./job-repair.js";
@@ -265,6 +265,7 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
     }
     const isInput=catalog.has(output) && relationKind(catalog.get(output))==="table";
     if (task.status) field("Type",taskType(task));
+    if(task.branch) field("Branch",truth(task.branch.outcome));
     // A completed scan often names the same table as both its declared
     // target and an observed read. Give each table a single focus target.
     const reads=new Set(task.reads);
@@ -287,7 +288,7 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
     }));
     const downstream=task.taskId?items.filter(t=>t.after?.includes(task.taskId)):output && items.filter(t=>t.output===output).length===1 &&
       items.filter(t=>t.dependsOn?.includes(output));
-    if (downstream?.length) field("Downstream",...downstream.map(t=>button(t.name,()=>jump(t),"jobLink jobKey")));
+    if (downstream?.length) field("Downstream",...downstream.map(t=>button((t.branch && t.branch.taskId===task.taskId?truth(t.branch.outcome)+" · ":"")+t.name,()=>jump(t),"jobLink jobKey")));
     container.replaceChildren(node("h3",task.status?"Task details":"View details"),node("strong",task.name));
     if (task.status) container.append(taskStatus(task));
     if(task.attemptLog) container.append(attemptHistory(task));
@@ -426,7 +427,7 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
       const track=row("jobTrack",bar);
       track.title="Relative to the longest task in this run";
       const time=t.status==="skipped"?"—":duration(t.durationMs);
-      return [taskType(t),taskStatus(t,true),row("jobTime",track,time)];
+      return [taskType(t)+(t.branch?" · "+truth(t.branch.outcome):""),taskStatus(t,true),row("jobTime",track,time)];
     },pick);
     pick(selectedTask);
     const breakdown=row("jobBreakdown",head,toolbar);

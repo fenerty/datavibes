@@ -64,6 +64,14 @@ test("dropping the last extended run restores the correct project version and ne
   assert.equal(result.spec.version,8);
   assert.equal(result.json,before.json);
   assert.equal(logged.tasks[0].attemptLog.length,1);
+  // A retained first failure may outlive its gate and its saved definition.
+  const taskId=randomUUID();
+  logged.status="failed";
+  logged.omitted=2;
+  logged.tasks=[{...logged.tasks[0],status:"failed",after:[taskId],branch:{taskId,outcome:false}}];
+  delete logged.tasks[0].attemptLog;
+  assert.equal(recipe(project,catalog,workspace).version,39);
+  assert.equal(projectDocument(project,catalog,workspace).json,before.json);
   workspace.drafts.at(-1).sql+="x";
   assert.throws(()=>projectDocument(project,catalog,workspace),/exceeds 2 MB/);
   project.jobs.runs[0].tasks[0].status="invalid";
