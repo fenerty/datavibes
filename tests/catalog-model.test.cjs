@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const {readAnnotations, validateAnnotations, runQuality, qualitySQL, lineageFor} = require("../src/catalog-model.js");
+const {readAnnotations, validateAnnotations, validateKeys, runKeyCheck, runQuality, qualitySQL, lineageFor} = require("../src/catalog-model.js");
 const {recipe, parseRecipe} = require("../src/project.js");
 const {withSession} = require("../cli/runner.cjs");
 
@@ -33,6 +33,35 @@ test("catalog contracts are bounded data with exact targets and no executable pa
   assert.throws(()=>readAnnotations(Array.from({length:65},(_,i)=>({
     table:"silver.t"+i,expectations:[{type:"nonempty"}]}))),/64/);
   assert.throws(()=>qualitySQL(valid,{type:"range",min:"1 --"},t));
+});
+
+test("declared keys bind exact column tuples in primary key order, independent of quality rules", async () => {
+  const source = "silver.returns";
+  const catalog = [t,{layer:"silver",name:"returns",columns:[["order","VARCHAR"],["value","DECIMAL(20,2)"]]}];
+  const primaryKey = ["code","amount"];
+  const fk = {columns:["order","value"],source:table,sourceColumns:primaryKey};
+  const child = {table:source,foreignKeys:[fk]};
+  const parent = {table,primaryKey};
+  const entries = [child,parent,...annotations.slice(1)];
+  assert.deepEqual(validateAnnotations(entries,catalog),entries);
+  assert.throws(()=>validateKeys(readAnnotations([child])),/primary key/);
+  assert.throws(()=>validateKeys(entries,[t,{...catalog[1],columns:[["order","VARCHAR"]]}]),/View relationships/);
+  assert.throws(()=>validateAnnotations([child,...annotations],catalog),/primary key/);
+  assert.deepEqual(validateAnnotations([child],catalog,{partial:true}),[child]);
+  assert.deepEqual(await runQuality([child],catalog,()=>assert.fail("No implicit key scans")),[]);
+  for (const invalid of [
+    {table,column:"code",primaryKey},{table,primaryKey:[]},{table,primaryKey:["Code"]},
+    {table,primaryKey:["code","code"]},
+    {table,primaryKey:Array.from({length:17},(_,i)=>"k"+i)}
+  ]) assert.throws(()=>validateAnnotations([invalid],catalog));
+  for (const foreignKeys of [
+    [], [fk,fk], [{...fk,failed:0}], [{...fk,source:"silver.missing"}],
+    [{...fk,columns:["order","order"]}], [{...fk,columns:["value","order"]}],
+    [{...fk,columns:["order"]}], [{...fk,columns:["order"],sourceColumns:["code"]}],
+    [{...fk,columns:["value","order"],sourceColumns:["amount","code"]}]
+  ]) assert.throws(()=>validateAnnotations([parent,{table:source,foreignKeys}],catalog));
+  assert.throws(()=>readAnnotations(Array.from({length:65},(_,i)=>({...child,table:"silver.t"+i}))),/64/);
+  assert.throws(()=>validateKeys(readAnnotations([{table,primaryKey:["a".repeat(8100)]}])),/shorter/);
 });
 
 test("export and refresh requirements are independent and leave the quality SQL unchanged", () => {
@@ -207,7 +236,13 @@ test("generated checks and failed-row queries agree on quoted labels, orphans, a
         ('008', 'paid',     8.00, 0.00, 8.00),
         ('009', 'paid',     8.00, 1.00, 7.00),
         (NULL,  'paid',     5.00, 0.00, 5.00)
-      ) AS t(group_key, "odd""label", gross, expected, net)`}
+      ) AS t(group_key, "odd""label", gross, expected, net)`},
+      {layer:"silver",name:"orders",sql:`SELECT * FROM (VALUES
+        (1,'A'),(1,'A'),(2,'B'),(NULL,'C'),(3,NULL)
+      ) AS o(store,"id.""order")`},
+      {layer:"silver",name:"returns",sql:`SELECT * FROM (VALUES
+        (1,'A'),(2,'A'),(2,'B'),(NULL,'B'),(3,NULL),(NULL,NULL)
+      ) AS r(branch,"order")`}
     ];
     const table = "gold.totals", source = "silver.detail";
     const rules = [
@@ -218,12 +253,18 @@ test("generated checks and failed-row queries agree on quoted labels, orphans, a
     ];
     const bad = [["missing"],["003","005"],["002","005","006","007"],["003","004","006","009",null]];
     await withSession({sources:[],views}, async ({catalog,request})=>{
+      const pk = ["store",'id."order'];
+      const fk = {columns:["branch","order"],source:"silver.orders",sourceColumns:pk};
+      // Two copies of a duplicate key and both null keys fail. (2,A) alone
+      // is an orphan despite matching each column separately.
+      assert.deepEqual(await runKeyCheck("silver.orders",pk,request),{rows:5,failed:4,incomplete:2});
+      assert.deepEqual(await runKeyCheck("silver.returns",fk,request),{rows:6,failed:1,incomplete:3});
       const results = await runQuality(rules,catalog,request);
       for (const [i,entry] of rules.entries()) {
         const [rule] = entry.expectations;
         assert.deepEqual(results[i],{column:entry.column,table:entry.table,...rule,
           total:i===0?11:10,failed:bad[i].length,passed:false});
-        const sql = qualitySQL(entry,rule,catalog[i===0?0:1],true);
+        const sql = qualitySQL(entry,rule,catalog.find(t=>t.layer+"."+t.name===entry.table),true);
         const {rows,fields} = await request({op:"run",sql});
         assert.equal(fields.length,i===0?2:5);
         assert.deepEqual(rows.map(r=>r[0]).sort(),bad[i]);

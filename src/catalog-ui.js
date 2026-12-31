@@ -2,6 +2,7 @@ import { $, action, button, dismiss, field, modal, node, problem, select, textbo
 import { keyOf, quoted } from "./project.js";
 import { relationKind, schemaSQL } from "./schemas.js";
 import { numeric } from "./dashboard-sql.js";
+import {keyMarkers,relationships} from "./catalog-relationships.js";
 import {lineage} from "./catalog-lineage.js";
 import {renderProfile} from "./catalog-profile.js";
 import { compatibleAmount, qualitySQL } from "./catalog-model.js";
@@ -323,7 +324,13 @@ function overview(ctx, lookup, commit) {
   const header = node("div",null,"catalogRow");
   const edit = button("Edit details",()=>editDetails(details,commit,relationKind(t)),"catalogText");
   edit.prepend(icon("M3 13 14 2l4 4L7 17l-5 1zM11 5l4 4"));
-  header.append(node("h3","Description"),edit);
+  const links=button("View relationships",()=>relationships(ctx),"catalogText");
+  links.prepend(icon("M2 2h6v5H2zM12 13h6v5h-6zM5 7v7h4m6-1V6h-4"));
+  links.id="viewRelationships";
+  links.setAttribute("aria-haspopup","dialog");
+  const actions=node("div",null,"catalogControls");
+  actions.append(links,edit);
+  header.append(node("h3","Description"),actions);
   inspect.append(header,node("p",details.description || "Add a description to explain what one row represents.",
     "catalogDescription" + (details.description ? "" : " catalogHint")));
   if (details.tags?.length) inspect.append(tags(details.tags,{search:ctx.searchTag}));
@@ -345,7 +352,9 @@ function overview(ctx, lookup, commit) {
     if (key===ctx.column) row.className="catalogSelected";
     const name = button(key,()=>showPanel("lineage",key),"catalogField");
     name.title = "Trace " + key;
-    row.insertCell().append(name);
+    const column=row.insertCell();
+    column.append(name);
+    keyMarkers(details,key,column);
     row.insertCell().textContent = type;
     if (!entry.description) row.insertCell().className = "catalogMissing";
     else row.insertCell().textContent = entry.description;

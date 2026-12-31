@@ -878,7 +878,7 @@ WHERE dv_status = 'accepted' AND dv_value &lt; :max_miles</code></pre>
           <div class="step">
             <h2><span>09</span> Inspect the catalog</h2>
             <p class="lead">Why are there six Silver rows if you took five rides? Start in a fresh tab with the built-in cycling example. No terminal setup is needed.</p>
-            <p>Trace a field below, or jump to <a href="#catalog-tags">exact tags</a>, <a href="#quality">failed rows</a>, <a href="#quality-gate">blocking a refresh</a>, <a href="#view-schemas">view schemas</a> or <a href="#workspace-impact">the reports and jobs that use a column</a>.</p>
+            <p>Trace a field below, or jump to <a href="#catalog-tags">exact tags</a>, <a href="#quality">failed rows</a>, <a href="#quality-gate">blocking a refresh</a>, <a href="#view-schemas">view schemas</a>, <a href="#catalog-relationships">declared relationships</a> or <a href="#workspace-impact">the reports and jobs that use a column</a>.</p>
             <h3>Describe what each row means</h3>
             <p>Choose <strong>Catalog</strong>, then <strong>rides</strong> under Silver. In <strong>Overview → Edit details</strong>, describe the view as one row per exported entry, including repeats. Add a <code>cycling</code> tag and save.</p>
             <p>Use the pencil beside <code>ride_id</code> to explain why its leading zeros matter. Tag it <code>identifier</code>. Find it again with <strong>Filter columns</strong>. Clear the filter before continuing.</p>
@@ -1012,6 +1012,32 @@ FROM gold.accepted</code></pre>
               <a href="images/schema-replace.png" target="_blank" rel="noopener"><img src="images/schema-replace.png" width="1360" height="850" loading="lazy" alt="Replace view shows that changing gold.accepted also updates training.valid_rides."></a>
               <figcaption>Choose <strong>Replace view</strong>. Datavibes checks both views before saving. If a change creates a loop, follow the names in the error back to the reference that needs changing. Cancel to return to your SQL.</figcaption>
             </figure>
+          </div>
+          <div class="step" id="catalog-relationships">
+            <h3>Find a return without a matching order</h3>
+            <p>Both stores used order number 101. Pair the store and order number to identify one sale. Together, the two columns form a <strong>composite key</strong>.</p>
+            <p>In a fresh <a href="#build">cycling example</a>, choose <strong>New → SQL query</strong> and paste the first query. Choose <strong>Save as view</strong>, set <strong>Schema</strong> to <code>silver</code>, name it <code>orders</code> and choose <strong>Save view</strong>.</p>
+            <pre><code>SELECT * FROM (VALUES
+  ('North', 101, 15), ('North', 102, 20), ('South', 101, 40)
+) AS o(store_id, order_id, total)</code></pre>
+            <p>Choose <strong>New → SQL query</strong> again. Save this one as <code>returns</code> in the same schema.</p>
+            <pre><code>SELECT * FROM (VALUES
+  ('North', 101, 5), ('South', 101, 10), ('South', 102, 4)
+) AS r(store_id, order_id, refund)</code></pre>
+            <ol>
+              <li>In <strong>Catalog</strong>, open <code>silver.orders</code>. Choose <strong>Overview → View relationships → Add primary key</strong>. Select <code>store_id</code>, choose <strong>Add column</strong> and select <code>order_id</code>. Choose <strong>Save key → Done</strong>.</li>
+              <li>Open <code>silver.returns</code>. Choose <strong>View relationships → Add foreign key</strong>. Under <strong>Referenced table</strong>, select <code>silver.orders</code>. Match <code>store_id</code> and <code>order_id</code> in that order.</li>
+            </ol>
+            <figure>
+              <a href="images/catalog-key.png" target="_blank" rel="noopener"><img src="images/catalog-key.png" width="1360" height="850" loading="lazy" alt="The foreign key in returns pairs each store and order number with the corresponding fields in orders."></a>
+              <figcaption>The foreign key (FK) on a return points to the entire primary key (PK) of an order.</figcaption>
+            </figure>
+            <p>Choose <strong>Save key → Check keys</strong>. The orders pass. One of the three returns has no matching order. Select <code>silver.orders</code> in the diagram to open the parent view.</p>
+            <figure>
+              <a href="images/catalog-relationships.png" target="_blank" rel="noopener"><img src="images/catalog-relationships.png" width="1360" height="850" loading="lazy" alt="The relationship diagram shows three orders and one orphan row among three returns."></a>
+              <figcaption>South returned order 102, but only North sold it. Checking the two columns separately would miss the mismatch.</figcaption>
+            </figure>
+            <p>The project saves your declarations. Run <strong>Check keys</strong> again for fresh counts. These keys are informational and do not block refresh. Use <a href="#quality">Quality</a> for expectations and <a href="#lineage">Lineage</a> to trace transformations.</p>
           </div>
           <div class="step" id="workspace-impact">
             <h3>Who uses this column?</h3>

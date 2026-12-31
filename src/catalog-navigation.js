@@ -72,11 +72,14 @@ export function catalogNavigation({state,drawCatalog,showPanel,openQuery,boards,
       returnFrom($("jobsBody"),from);
     }
     function lineageTrail(){
-      if(!trail.length) return;
+      // A relationship opens Overview and should stay in Back history only.
+      const first=trail.findLastIndex(item=>item.panel!=="lineage")+1;
+      if(first===trail.length) return;
       const path=node("div",null,"lineageTrail");
       path.setAttribute("aria-label","Lineage path");
       const label=item=>item.key+(item.column?"."+item.column:"");
       trail.forEach((item,i)=>{
+        if(i<first) return;
         path.append(button(label(item),()=>{
           if(!busy()) visit(trail.splice(i)[0]);
         },"catalogText"),node("span","›"));
