@@ -1519,6 +1519,29 @@ WHERE dv_status = 'accepted' GROUP BY weekday</code></pre>
             </ol>
             <p>For a check that should continue even with disabled dependencies, choose <strong>Run if → All done</strong> on that check and save the task.</p>
           </div>
+          <div class="step" id="job-condition">
+            <h3>Branch on a query result</h3>
+            <p>Which rides need review? Try two distance limits on the same data. Save your current project first, then open <strong>Try Cycling</strong> in a fresh tab.</p>
+            <p>In <strong>Workspace</strong>, create a query named <strong>Count long rides</strong>. Enter this SQL and choose <strong>Save query</strong>.</p>
+            <pre><code>SELECT count(*) AS long_rides FROM silver.rides
+WHERE dv_status = 'accepted' AND dv_value &gt; CAST(:miles AS INTEGER)</code></pre>
+            <ol>
+              <li>Choose <strong>Jobs → + Create job</strong>. Name it <strong>Ride checks</strong>. Select <strong>SQL query</strong> and <strong>Count long rides</strong>, then choose <strong>Create job</strong>.</li>
+              <li>Choose <strong>+ Add task → Type → If/else condition</strong>. Name it <strong>Long rides?</strong> and choose <strong>Count long rides</strong> as the SQL task. Keep <code>&gt;</code> and <code>0</code>. Choose <strong>Add task</strong>.</li>
+              <li>Select <strong>Long rides?</strong> and choose <strong>+ Add task</strong>. Add a <strong>Table scan</strong> of <code>silver.rides</code> named <strong>Review rides</strong>. Under <strong>Depends on</strong>, keep <strong>True</strong>.</li>
+              <li>Select <strong>Long rides?</strong> again. Add a second scan of <code>gold.weekly_miles</code> named <strong>Check totals</strong>. Choose <strong>False</strong> beside the condition.</li>
+            </ol>
+            <figure>
+              <a href="images/jobs-condition.png" target="_blank" rel="noopener"><img src="images/jobs-condition.png" width="1440" height="990" loading="lazy" alt="Long rides? compares the count to zero. True leads to Review rides and False to Check totals."></a>
+              <figcaption>The graph labels both paths. A task can also depend on ordinary tasks. Run if applies to those dependencies.</figcaption>
+            </figure>
+            <p>Choose <strong>Run now</strong>, enter <code>30</code> for <code>:miles</code> and choose <strong>Run job</strong>. No ride exceeds 30 miles. Run again with <code>25</code>. The 30-mile ride now qualifies. Select <strong>True</strong> in <strong>Runs → Matrix</strong> to inspect both links.</p>
+            <figure>
+              <a href="images/jobs-branches.png" target="_blank" rel="noopener"><img src="images/jobs-branches.png" width="1440" height="990" loading="lazy" alt="The first run returns False and checks totals. The second returns True and reviews rides. Each run excludes the other task."></a>
+              <figcaption>Both runs succeeded. History shows the decision and the excluded task. The project also saves the comparison value.</figcaption>
+            </figure>
+            <p>Use a single SQL statement that returns one whole number or Boolean. A missing, null or ambiguous result fails the condition. Disabling the condition closes both routes. Repair recalculates the decision.</p>
+          </div>
           <div class="step">
             <h3>Return to a saved job</h3>
             <p>Open the full project and choose <strong>Jobs</strong>. Switch from <strong>Workspace validation</strong> to <strong>Weekly ride report</strong>. Inspect the earlier attempts in <strong>Runs</strong> or review sources in <strong>Tasks</strong>. Enter a fresh value with <strong>Run now</strong>. Reopening clears permission to reuse earlier successes.</p>

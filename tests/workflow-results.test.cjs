@@ -32,6 +32,15 @@ test("job statements evaluate the full result and keep rows inside the offline w
       assert.equal(await run(late+" LIMIT 10",50000,notebook),true);
       assert.equal(await run(wide,8,notebook),true);
     }
+    const decide=(sql,comparisons=[{operator:">",value:0}])=>request({op:"run",workflow:true,sql,comparisons});
+    assert.deepEqual(await decide("SELECT count(*) AS rejected FROM range(1)",
+      [{operator:">",value:0},{operator:"==",value:0}]),{depends:[],decisions:[true,false]});
+    await assert.rejects(decide(late.replace(":at_row","50000")));
+    assert.deepEqual(await decide("SELECT true",[{operator:"!=",value:false}]),{depends:[],decisions:[true]});
+    assert.deepEqual(await decide("SELECT false",[{operator:"==",value:false}]),{depends:[],decisions:[true]});
+    for(const [query,problem] of [["1 WHERE false","shape"],["1, 2","shape"],["i FROM range(2) t(i)","shape"],
+      ["NULL::INTEGER","null"],["'private'","type"],["0.1","type"],["9007199254740993::HUGEINT","range"]])
+      assert.deepEqual(await decide("SELECT "+query),{depends:[],decisions:[problem]});
     // A full result here would exceed the editor's two-million-character guard.
     const sql="SELECT repeat('x', 12000) AS payload, i FROM range(25000) t(i)";
     assert.deepEqual(await request({op:"run",workflow:true,sql}),{depends:[]});

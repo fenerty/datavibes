@@ -35,4 +35,10 @@
   border-radius:5px 5px 0 0; background:currentColor;
 }
 .jobNodeType {color:var(--quiet)}
+.jobBranch {
+  position:absolute;width:max-content;white-space:nowrap;right:calc(100% + 11px);top:calc(50% - 21px);
+  font:550 12px/17px var(--ui);padding-inline:3px;background:var(--surface);color:var(--quiet);border-radius:3px
+}
+.jobNode[aria-current] .jobBranch {color:var(--action)}
+.jobNode .jobComparison {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .jobNodeType small {margin-left:auto;flex-shrink:0;font:400 12px/17px var(--ui);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

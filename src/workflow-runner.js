@@ -1,5 +1,5 @@
-import {readWorkflow,disabledTasks,workflowOrder,workflowSources,workflowInputs,workflowRevision} from "./workflow-model.js";
-import {allExcludedDetail,excludedDetail,upstreamFailedDetail,canceledDetail,
+import {readWorkflow,disabledTasks,runIfParents,workflowOrder,workflowSources,workflowInputs,workflowRevision} from "./workflow-model.js";
+import {allExcludedDetail,excludedDetail,branchExcludedDetail,conditionExcludedDetail,upstreamFailedDetail,canceledDetail,
   disabledDetail,upstreamDisabledDetail} from "./workflow-outcome.js";
 import {validateValue,markerNames} from "./parameters.js";
 import {validateBoards} from "./dashboard-model.js";
@@ -13,6 +13,12 @@ import {needsDatasetValidation,reusedDetail,variableRead} from "./job-repair.js"
 const evidence=new WeakMap();
 const unavailable=reason=>({eligible:false,reason,reuse:[],rerun:[]});
 const changed="The task graph changed. Run the full job again.";
+const comparisonErrors=new Map([
+  ["shape","Return exactly one row and one column from the SQL task."],
+  ["null","The SQL task returned NULL. Return a non-null value."],
+  ["type","Return an integer or Boolean matching the comparison value."],
+  ["range","Return an integer between −9,007,199,254,740,991 and 9,007,199,254,740,991."]
+]);
 
 function dynamicSource({kind,definition}){
   if(kind==="query") return variableRead(definition.original);
@@ -30,6 +36,8 @@ export function workflowRepair(baseline,workflow){
   for(const task of workflowOrder(job.tasks)){
     const old=prior.job.tasks.find(t=>t.id===task.id);
     if(!old || old.disabled!==task.disabled || old.target!==task.target || old.kind!==task.kind || old.condition!==task.condition ||
+      old.operator!==task.operator || old.value!==task.value ||
+      old.branch?.taskId!==task.branch?.taskId || old.branch?.outcome!==task.branch?.outcome ||
       old.after.length!==task.after.length || task.after.some(id=>!old.after.includes(id))) return unavailable(changed);
     if(disabled.has(task.id)) continue;
     if(prior.outcomes.get(task.id)!=="succeeded" || task.revision!==old.revision ||
@@ -54,10 +62,19 @@ function bindings(job,sources,parameters){
   });
 }
 
-function blockedBy(task,outcomes,disabled){
+function blockedBy(task,outcomes,disabled,decisions){
   if(disabled) return {outcome:"disabled",detail:disabled==="direct"?disabledDetail:upstreamDisabledDetail};
   if(!task.after.length) return;
-  const upstream=task.after.map(id=>outcomes.get(id));
+  // A route is a prerequisite even for All done and failure handlers.
+  if(task.branch){
+    const {taskId,outcome}=task.branch;
+    const decision=decisions.get(taskId);
+    if(outcomes.get(taskId)==="excluded") return {outcome:"excluded",detail:conditionExcludedDetail};
+    if(outcomes.get(taskId)!=="succeeded" || typeof decision!=="boolean")
+      return {outcome:"upstreamFailed",detail:upstreamFailedDetail};
+    if(decision!==outcome) return {outcome:"excluded",detail:branchExcludedDetail};
+  }
+  const upstream=runIfParents(task).map(id=>outcomes.get(id));
   // A fully excluded branch stays closed even for All done. In a mixed
   // branch, exclusions count as successes and upstream failures propagate.
   if(upstream.every(s=>s==="excluded")) return {outcome:"excluded",detail:allExcludedDetail};
@@ -83,10 +100,11 @@ async function waitForRetry(delay,stopped){
 
 // No history-supplied SQL or native capability. Resolve a fresh saved
 // definition, then use only the normal restricted SQL worker operations.
-async function execute(source,catalog,request,values){
+async function execute(source,catalog,request,values,consumers,decisions){
   const {kind,target,definition}=source;
   const scope=kind==="query" && definition.originalQuerySchema?{querySchema:definition.originalQuerySchema}:{};
-  const run=sql=>request({op:"run",sql,workflow:true,...scope,parameters:markerNames(sql).map(name=>values.get(name))});
+  const compare=consumers.length?{comparisons:consumers.map(({operator,value})=>({operator,value}))}:{};
+  const run=sql=>request({op:"run",sql,workflow:true,...scope,...compare,parameters:markerNames(sql).map(name=>values.get(name))});
   if(kind==="query"){
     const failed=position=>({position,detail:"Statement "+position+" failed. Review the saved query and job parameters."});
     let statements;
@@ -97,9 +115,18 @@ async function execute(source,catalog,request,values){
       if(Number.isInteger(position) && position>=1 && position<=10) return failed(position);
       throw error;
     }
+    if(consumers.length && statements.length!==1)
+      return {detail:"Use exactly one SQL statement for an If/else condition."};
     for(const [i,statement] of statements.entries()){
-      try {await run(statement.sql);}
-      catch {return failed(i+1);}
+      try {
+        const reply=await run(statement.sql);
+        if(consumers.length && Array.isArray(reply.decisions) && reply.decisions.length===consumers.length){
+          consumers.forEach(({id},index)=>{
+            const value=reply.decisions[index];
+            if(typeof value==="boolean" || comparisonErrors.has(value)) decisions.set(id,value);
+          });
+        }
+      }catch {return failed(i+1);}
     }
   }else if(kind==="notebook"){
     for(const [i,cell] of definition.cells.entries()){
@@ -142,14 +169,17 @@ export async function executeWorkflow({workflow,project,catalog,items,parameters
   if(repair && evidence.get(baseline).signature!==signature)
     throw Error("Inputs, parameters or views changed. Run the full job again.");
 
-  const disabled=disabledTasks(job),outcomes=new Map(),volatile=new Set();
+  const disabled=disabledTasks(job),outcomes=new Map(),volatile=new Set(),decisions=new Map();
+  const conditions=job.tasks.filter(t=>t.kind==="condition" && !disabled.has(t.id));
   const timeDependent=views.some(v=>variableRead(v.sql));
   let ok=true;
   for(const task of workflowOrder(job.tasks)){
     if(stopped()) throw Error("Job stopped.");
-    const {id:taskId,name,kind,target,revision,after}=task;
-    const item={taskId,name,kind,target,revision,after,reads:[],dependsOn:[],attempts:0,durationMs:0};
-    const skip=repair?.reuse.includes(taskId)?{outcome:"succeeded",detail:reusedDetail}:blockedBy(task,outcomes,disabled.get(taskId));
+    const {id:taskId,name,kind,target,revision,after,branch}=task;
+    const item={taskId,name,kind,target,after,...(revision?{revision}:{}),...(branch?{branch:{...branch}}:{}),
+      reads:[],dependsOn:[],attempts:0,durationMs:0};
+    const skip=repair?.reuse.includes(taskId)?{outcome:"succeeded",detail:reusedDetail}:
+      blockedBy(task,outcomes,disabled.get(taskId),decisions);
     if(skip){
       outcomes.set(taskId,skip.outcome);
       report({...item,status:"skipped",detail:skip.detail});
@@ -157,7 +187,11 @@ export async function executeWorkflow({workflow,project,catalog,items,parameters
     }
 
     const source=sources.find(s=>s.kind===kind && s.target===target);
-    if(timeDependent || needsDatasetValidation(source) || dynamicSource(source)) volatile.add(taskId);
+    // Neither the repair token nor history supplies decisions. Recompute
+    // the input and all affected descendants even after a successful query.
+    const consumers=kind==="query"?conditions.filter(t=>t.target===taskId):[];
+    if(kind==="condition" || consumers.length || timeDependent || needsDatasetValidation(source) || dynamicSource(source))
+      volatile.add(taskId);
     const start=Date.now(),reads=new Set();
     async function activeRequest(message){
       if(stopped()) throw Error("Job stopped.");
@@ -182,7 +216,12 @@ export async function executeWorkflow({workflow,project,catalog,items,parameters
       onTask?.(task,item.attempts);
       let failure;
       try {
-        failure=await execute(source,catalog,activeRequest,values);
+        if(kind==="condition"){
+          const decision=decisions.get(taskId);
+          if(outcomes.get(target)==="disabled") failure={detail:"Enable the SQL task used by this If/else condition."};
+          else if(typeof decision!=="boolean")
+            failure={detail:comparisonErrors.get(decision) || "The SQL task did not return a valid decision."};
+        }else failure=await execute(source,catalog,activeRequest,values,consumers,decisions);
       }catch{
         failure={detail:"Could not complete the task. Review its source, inputs and parameters."};
       }
@@ -200,6 +239,7 @@ export async function executeWorkflow({workflow,project,catalog,items,parameters
     if(stopped()) item.detail=canceledDetail;
     if(item.detail) ok=false;
     item.status=item.detail?"failed":"succeeded";
+    if(kind==="condition" && item.status==="succeeded") item.decision=decisions.get(taskId);
     item.durationMs=Math.max(ended,Date.now())-start;
     item.reads=[...reads];
     item.dependsOn=kind==="sql"?source.definition.depends || []:item.reads;

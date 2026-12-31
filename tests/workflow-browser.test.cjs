@@ -272,6 +272,8 @@ test("two local jobs preserve task identity, reject stale pins and never reopen 
   await page.click("#runNow:enabled");
   assert.equal(await input.inputValue(),"");
   await cmd("Cancel");
+  const {captureConditions}=require("../scripts/capture-conditions.cjs");
+  await captureConditions({page,open:()=>openCycling(page),shot:async()=>{}});
   assert.deepEqual(await page.evaluate(async()=>[localStorage.length,sessionStorage.length,
     (await indexedDB.databases()).length]),[0,0,0]);
 });

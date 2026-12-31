@@ -7,7 +7,8 @@ const text=value=>typeof value==="string" && value.trim() && value.length<=80 &&
 export const maxWorkflowTasks=32;
 const normalized=value=>value.trim().normalize("NFC").toLowerCase();
 const key=({layer,name})=>layer+"."+name;
-const kinds=["query","notebook","sql","quality","check","dashboard"];
+export const workflowKinds=Object.freeze(["query","notebook","sql","quality","check","dashboard","condition"]);
+export const comparisonOperators=Object.freeze(["==","!=",">",">=","<","<="]);
 export const conditions=Object.freeze({
   success:"All succeeded",anySuccess:"At least one succeeded",noneFailed:"None failed",
   done:"All done",failed:"At least one failed",allFailed:"All failed"
@@ -18,13 +19,15 @@ function record(value,keys){
     throw Error("Choose a valid saved job definition.");
 }
 
-function readTask(value){
-  record(value,["id","name","kind","target","revision","after","condition","retries","delayMs","disabled"]);
-  const {name,kind,target,revision,after=[],condition="success",retries=0,delayMs=0}=value;
-  if(!id(value.id) || !text(name)) throw Error("Name each task using up to 80 characters.");
-  if(!kinds.includes(kind) || !(kind==="check"?text(target):["sql","quality"].includes(kind)?table(target):id(target)))
+function readTask(raw){
+  const gate=raw?.kind==="condition";
+  record(raw,["id","name","kind","target","after","condition","retries","delayMs","disabled",
+    ...(gate?["operator","value"]:["revision","branch"])]);
+  const {name,kind,target,revision,after=[],condition="success",retries=0,delayMs=0,operator,value}=raw;
+  if(!id(raw.id) || !text(name)) throw Error("Name each task using up to 80 characters.");
+  if(!workflowKinds.includes(kind) || !(kind==="check"?text(target):["sql","quality"].includes(kind)?table(target):id(target)))
     throw Error("Choose a supported task and source.");
-  if(typeof revision!=="string" || !/^[a-f0-9]{64}$/.test(revision))
+  if(!gate && (typeof revision!=="string" || !/^[a-f0-9]{64}$/.test(revision)))
     throw Error("Review and pin the current source revision.");
   if(!Array.isArray(after) || after.length>=maxWorkflowTasks || !after.every(id) || after.length!==new Set(after).size)
     throw Error("Choose distinct task dependencies.");
@@ -36,9 +39,27 @@ function readTask(value){
     throw Error("Use up to 2 retries and a delay of 0 to 5,000 milliseconds.");
   if((retries || delayMs) && !["query","notebook","sql"].includes(kind))
     throw Error("Retry only read-only queries, SQL notebooks or table scans.");
-  if("disabled" in value && value.disabled!==true) throw Error("Set disabled to true or omit it to enable the task.");
-  return {id:value.id,name:name.trim(),kind,target,revision,after:[...after],condition,retries,delayMs,
-    ...(value.disabled?{disabled:true}:{})};
+  if("disabled" in raw && raw.disabled!==true) throw Error("Set disabled to true or omit it to enable the task.");
+  const task={id:raw.id,name:name.trim(),kind,target,...(gate?{}:{revision}),after:[...after],condition,retries,delayMs,
+    ...(raw.disabled?{disabled:true}:{})};
+  if(gate){
+    if(after.length!==1 || after[0]!==target || condition!=="success")
+      throw Error("Choose a single SQL query task for this If/else condition.");
+    if(!comparisonOperators.includes(operator) || !(Number.isSafeInteger(value) ||
+      (typeof value==="boolean" && ["==","!="].includes(operator))))
+      throw Error("Compare a whole number, or use == or != with True or False.");
+    return {...task,operator,value};
+  }
+  if("branch" in raw){
+    record(raw.branch,["taskId","outcome"]);
+    const {taskId,outcome}=raw.branch;
+    if(!after.includes(taskId) || typeof outcome!=="boolean")
+      throw Error("Choose True or False for the If/else dependency.");
+    if(after.length===1 && condition!=="success")
+      throw Error("Add another dependency to use Run if with an If/else condition.");
+    task.branch={taskId,outcome};
+  }
+  return task;
 }
 
 export function cloneName(job,task){
@@ -58,7 +79,8 @@ export function cloneTask(job,task,name){
   if(!text(name)) throw Error("Enter a task name of up to 80 characters.");
   if(job.tasks.some(t=>normalized(t.name)===normalized(name)))
     throw Error("A task with this name already exists. Choose another name.");
-  return {...task,id:crypto.randomUUID(),name:name.trim(),after:[...task.after]};
+  return {...task,id:crypto.randomUUID(),name:name.trim(),after:[...task.after],
+    ...(task.branch?{branch:{...task.branch}}:{})};
 }
 
 function distinct(rows,kind){
@@ -79,14 +101,23 @@ export function workflowOrder(tasks){
   return result;
 }
 
-// Derive only outcomes known before a run. Mixed parents can still satisfy
-// conditional branches, and All done accepts even an entirely disabled input.
+// The gate selects a route. Other dependencies determine its Run if result.
+export function runIfParents({branch,after}){
+  return branch && after.length>1?after.filter(id=>id!==branch.taskId):after;
+}
+
+// Derive only outcomes known before a run.
 export function disabledTasks(workflow){
   const disabled=new Map();
   if(!workflow.tasks.some(t=>t.disabled)) return disabled;
-  for(const {id,disabled:direct,condition,after} of workflowOrder(workflow.tasks)){
-    if(direct) disabled.set(id,"direct");
-    else if(after.length && condition!=="done"){
+  for(const task of workflowOrder(workflow.tasks)){
+    const {id,kind,branch,condition}=task;
+    if(task.disabled) disabled.set(id,"direct");
+    // A disabled gate closes both routes even for All done. A gate with a
+    // disabled query stays enabled so the run can explain its missing input.
+    else if(branch && disabled.has(branch.taskId)) disabled.set(id,"upstream");
+    else if(kind!=="condition" && task.after.length && condition!=="done"){
+      const after=runIfParents(task);
       const needsAll=condition==="success" || condition==="allFailed";
       if(needsAll?after.some(key=>disabled.has(key)):after.every(key=>disabled.has(key)))
         disabled.set(id,"upstream");
@@ -102,8 +133,15 @@ export function readWorkflow(value){
     throw Error("Add 1 to 32 tasks to this job.");
   const tasks=value.tasks.map(readTask);
   distinct(tasks,"task");
-  const ids=new Set(tasks.map(task=>task.id));
-  if(tasks.some(t=>t.after.some(dep=>!ids.has(dep)))) throw Error("A dependency is missing from this job.");
+  const byId=new Map(tasks.map(task=>[task.id,task]));
+  for(const {kind,target,after,branch} of tasks){
+    if(after.some(dep=>!byId.has(dep))) throw Error("A dependency is missing from this job.");
+    if(kind==="condition" && byId.get(target).kind!=="query")
+      throw Error("Choose a SQL query task for this If/else condition.");
+    const gates=after.filter(dep=>byId.get(dep).kind==="condition");
+    if(gates.length>1) throw Error("Choose only one If/else dependency per task.");
+    if(gates[0]!==branch?.taskId) throw Error("Choose True or False for the If/else dependency.");
+  }
   workflowOrder(tasks);
   return {id:value.id,name:value.name.trim(),tasks};
 }
@@ -176,7 +214,7 @@ export function workflowInputs(workflow,sources){
   const job=readWorkflow(workflow),disabled=disabledTasks(job);
   if(disabled.size===job.tasks.length) throw Error("Enable at least one task before running this job.");
   for(const task of job.tasks){
-    if(disabled.has(task.id)) continue;
+    if(task.kind==="condition" || disabled.has(task.id)) continue;
     const source=sources.find(s=>s.kind===task.kind && s.target===task.target);
     if(!source) throw Error("Task “"+task.name+"” needs a source. Choose a saved definition or an SQL-only notebook.");
     if(source.revision!==task.revision)

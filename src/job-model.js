@@ -1,12 +1,12 @@
 import {isRelationName} from "./schemas.js";
-import {readWorkflows} from "./workflow-model.js";
+import {readWorkflows,workflowKinds} from "./workflow-model.js";
 import {canceledDetail} from "./workflow-outcome.js";
 import {maxNotebookCells} from "./workspace.js";
 // Shared, declarative records. History never supplies commands or SQL.
 const maxRuns=25, maxTasks=200, maxDependencies=32;
 export const maxHistoryBytes=500000;
 const size=value=>new TextEncoder().encode(JSON.stringify(value)).length;
-const taskKinds=["sql","dbt","python","nativeTest","query","notebook","check","test","dashboard","quality"];
+const taskKinds=[...workflowKinds,"dbt","python","nativeTest","test"];
 
 function requireValue(value) {
   if (!value) throw Error("Invalid local job history or SQL checks.");
@@ -61,7 +61,7 @@ function attemptLog(task) {
   });
 }
 function taskRecord(t) {
-  shape(t,["name","kind","status","durationMs","output","dependsOn","detail","moreDependencies","taskId","after","revision","target","reads","moreReads","attempts","attemptLog"]);
+  shape(t,["name","kind","status","durationMs","output","dependsOn","detail","moreDependencies","taskId","after","revision","target","reads","moreReads","attempts","attemptLog","decision","branch"]);
   requireValue(taskKinds.includes(t.kind) && ["succeeded","failed","skipped"].includes(t.status));
   const item={name:text(t.name,160),kind:t.kind,status:t.status,durationMs:count(t.durationMs)};
   if (t.detail!==undefined) item.detail=text(t.detail,256);
@@ -88,6 +88,24 @@ function taskRecord(t) {
     item[key]=t[key].map(validate);
   }
   if(t.moreReads!==undefined) item.moreReads=count(t.moreReads);
+  if(t.kind==="condition"){
+    requireValue(item.taskId && item.after?.length===1 && item.after[0]===item.target && item.taskId!==item.target &&
+      !item.revision && !item.output && !item.reads?.length && !item.dependsOn?.length && !item.moreReads && !item.moreDependencies &&
+      item.attempts===(t.status==="skipped"?0:1) && t.branch===undefined);
+    if(t.status==="succeeded"){
+      requireValue(typeof t.decision==="boolean");
+      item.decision=t.decision;
+    }else requireValue(t.decision===undefined);
+  }else{
+    requireValue(t.decision===undefined);
+    if(t.branch!==undefined){
+      shape(t.branch,["taskId","outcome"]);
+      const {taskId,outcome}=t.branch;
+      requireValue(workflowKinds.includes(t.kind) && item.taskId && item.taskId!==taskId &&
+        item.after?.includes(taskId) && typeof outcome==="boolean");
+      item.branch={taskId,outcome};
+    }
+  }
   return item;
 }
 
@@ -108,6 +126,21 @@ function runRecord(row) {
   if(workflowId){
     const ids=tasks.map(t=>t.taskId).filter(Boolean);
     requireValue(row.kind==="sql" && row.trigger==="Workspace" && ids.length===new Set(ids).size);
+    // Compare edges only to this run. The saved job can change or disappear,
+    // and a retained first failure can reference omitted upstream records.
+    const byId=new Map(tasks.map(task=>[task.taskId,task]));
+    for(const task of tasks){
+      if(task.kind==="condition"){
+        const source=byId.get(task.target);
+        requireValue(source?source.kind==="query" && (task.status!=="succeeded" || source.status==="succeeded"):row.omitted);
+      }
+      if(task.branch){
+        const gate=byId.get(task.branch.taskId);
+        requireValue(gate?gate.kind==="condition" && (task.status==="skipped" || gate.decision===task.branch.outcome):row.omitted);
+      }
+      for(const id of task.after || [])
+        if(byId.get(id)?.kind==="condition") requireValue(task.branch?.taskId===id);
+    }
   }
   if(row.repairOf!==undefined) requireValue(workflowId && identifier(row.repairOf)!==row.id);
   return {...(workflowId?{workflowId}:{}),...(row.repairOf?{repairOf:row.repairOf}:{}),id:row.id,name:text(row.name,100),kind:row.kind,trigger:row.trigger,
@@ -120,7 +153,7 @@ export function readHistory(doc) {
   requireValue(doc.version===1 && Array.isArray(doc.runs) && doc.runs.length<=maxRuns);
   const runs=doc.runs.map(runRecord);
   // The runner attaches workflowId after finishing its task recorder.
-  requireValue(runs.every(r=>r.workflowId || !r.tasks.some(t=>t.attemptLog)));
+  requireValue(runs.every(r=>r.workflowId || !r.tasks.some(t=>t.attemptLog || t.kind==="condition" || t.branch)));
   requireValue(new Set(runs.map(r=>r.id)).size===runs.length && size(doc)<=maxHistoryBytes);
   return runs;
 }

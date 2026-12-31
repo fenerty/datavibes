@@ -53,7 +53,7 @@ const width=148,height=98,gapX=30,gapY=16,pad=18;
 const svgNode=tag=>document.createElementNS("http://www.w3.org/2000/svg",tag);
 
 export const types={
-  query:"SQL query", notebook:"SQL notebook", python:"Python", dbt:"dbt", sql:"SQL", test:"dbt test", nativeTest:"Fresh dbt test",
+  condition:"If/else condition", query:"SQL query", notebook:"SQL notebook", python:"Python", dbt:"dbt", sql:"SQL", test:"dbt test", nativeTest:"Fresh dbt test",
   check:"SQL check", quality:"Quality", dashboard:"Dashboard"
 };
 export function taskType(t){
@@ -99,12 +99,15 @@ export function retryMark(task){
   count.setAttribute("role","img");
   return count;
 }
+export const truth=value=>value?"True":"False";
+export const comparison=t=>"Result "+t.operator+" "+(typeof t.value==="boolean"?truth(t.value):t.value);
 export function taskStatus(task,showRetries=false) {
-  const state=status(workflowOutcome(task),wasReused(task)?"Reused":undefined);
+  const state=status(workflowOutcome(task),typeof task.decision==="boolean"?truth(task.decision):wasReused(task)?"Reused":undefined);
   if(showRetries && retries(task)) state.append(retryMark(task));
   return state;
 }
 const glyphs={
+  condition:"M10 2l8 8-8 8-8-8zM8 10h4",
   query:"M3 2h14v16H3zM6 6h8M6 10h8M6 14h4",
   notebook:"M4 2h13v16H4zM2 6h4M2 10h4M2 14h4M8 6h6",
   sql:"M2 3h16v14H2zM2 8h16M8 8v9",
@@ -122,17 +125,20 @@ function taskCard(task,pick,inputKeys) {
   const source=kind==="sql" && inputKeys?.has(output);
   const type=node("span",task.caption || (kind==="nativeTest"?"dbt test":taskType(task)),"jobNodeType");
   type.prepend(icon(source?glyphs.source:glyphs[kind] || glyphs.check));
-  if (task.status && task.status!=="skipped") type.append(node("small",duration(task.durationMs)));
+  if (task.status && task.status!=="skipped" && kind!=="condition") type.append(node("small",duration(task.durationMs)));
   const count=task.after?.length??dependsOn.length;
   if(task.offLabel){
     card.classList.add("wfOff");
     type.append(status("disabled").firstChild);
   }
+  if(task.branch) card.append(node("span",truth(task.branch.outcome),"jobBranch"));
+  const route=task.branch && count===1?truth(task.branch.outcome)+" branch":null;
   const footer=task.status?taskStatus(task):task.offLabel?node("span",task.offLabel,"jobState")
-    :node("span",task.stage || (task.condition?(!count?"No dependencies":conditions[task.condition]):source?"Input table":count+(count===1?" input":" inputs")),"jobState");
+    :node("span",kind==="condition"?comparison(task):route || task.stage || (task.condition?(!count?"No dependencies":conditions[task.condition]):source?"Input table":count+(count===1?" input":" inputs")),"jobState");
+  if(kind==="condition" && !task.status && !task.offLabel) footer.classList.add("jobComparison");
   if(!task.status && task.condition==="anySuccess") footer.classList.add("longCondition");
   const inputs=task.after?count+" upstream tasks":dependsOn.length?"Depends on "+dependsOn.join(", "):"";
-  const description=[task.caption || taskType(task),footer.textContent,retries(task),inputs].filter(Boolean).join(". ");
+  const description=[task.caption || taskType(task),task.branch && truth(task.branch.outcome)+" branch",footer.textContent,retries(task),inputs].filter(Boolean).join(". ");
   card.setAttribute("aria-label",name);
   card.setAttribute("aria-description",description);
   card.title=name+" · "+description;
@@ -170,7 +176,8 @@ export function jobGraph(tasks,selected,select,{title="Task dependencies",trace=
   frame.setAttribute("aria-label",title);
   const stage=node("div",null,"jobStage");
   const rows=Math.max(...layers.map(layer=>layer.length));
-  stage.style.width=2*pad+layers.length*(width+gapX)-gapX+"px";
+  const spacing=tasks.some(t=>t.branch)?66:gapX;
+  stage.style.width=2*pad+layers.length*(width+spacing)-spacing+"px";
   stage.style.height=2*pad+rows*(height+gapY)-gapY+"px";
   stage.style.setProperty("--nodeWidth",width+"px");
   stage.style.setProperty("--nodeHeight",height+"px");
@@ -190,6 +197,13 @@ export function jobGraph(tasks,selected,select,{title="Task dependencies",trace=
     stage.onlostpointercapture=()=>{stage.onpointermove=null;};
   };
 
+  // Arrow keys can focus a card outside a narrow scrolled viewport. Keep
+  // the incoming branch label in frame without moving the whole page.
+  function center(item){
+    const label=item.task.branch?52:0;
+    frame.scrollLeft=item.x+(width-label-frame.clientWidth)/2;
+    frame.scrollTop=item.y+(height-frame.clientHeight)/2;
+  }
   let current,longEdges=0;
   const edges=[];
   // Use only resolved graph links. Horizontal arrows move along a path.
@@ -226,11 +240,11 @@ export function jobGraph(tasks,selected,select,{title="Task dependencies",trace=
   }
   for (const [i,layer] of layers.entries()) {
     for (const [j,item] of layer.entries()) {
-      item.x=pad+i*(width+gapX);
+      item.x=pad+i*(width+spacing);
       item.y=pad+(j+(rows-layer.length)/2)*(height+gapY);
       item.links=[];
       for (const source of item.inputs) {
-        const adjacent=item.x-source.x===width+gapX;
+        const adjacent=item.x-source.x===width+spacing;
         const path=connector(source,item,adjacent?null:longEdges++%3);
         edges.push({source,target:item,path});
         links.append(path);
@@ -242,6 +256,11 @@ export function jobGraph(tasks,selected,select,{title="Task dependencies",trace=
         select(item.task);
       },inputs);
       item.card=card;
+      card.onfocus=()=>requestAnimationFrame(()=>{
+        if(card!==document.activeElement) return;
+        const x=item.x-frame.scrollLeft;
+        if(x<(item.task.branch?52:0) || x+width>frame.clientWidth) center(item);
+      });
       if(item.task.caption) card.classList.add("pipe-"+item.task.kind);
       card.style.left=item.x+"px";
       card.style.top=item.y+"px";
@@ -255,8 +274,7 @@ export function jobGraph(tasks,selected,select,{title="Task dependencies",trace=
     const resize=new ResizeObserver(()=>{
       if (!frame.isConnected) return resize.disconnect();
       stage.classList.toggle("pan",frame.scrollWidth>frame.clientWidth || frame.scrollHeight>frame.clientHeight);
-      frame.scrollLeft=current.x+(width-frame.clientWidth)/2;
-      frame.scrollTop=current.y+(height-frame.clientHeight)/2;
+      center(layers.flat().find(item=>item.card===document.activeElement) || current);
     });
     resize.observe(frame);
   }

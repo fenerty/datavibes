@@ -95,6 +95,8 @@ export async function workspaceUses({workspace,identity,project,catalog,trace,ta
     const byId=new Map(links.map(s=>[byTarget(s),s]));
     const boardIds=workspace.boards?.items.map(board=>identity.id(board)) ?? [];
     for(const job of jobs) for(const task of job.tasks){
+      // Conditions read a decision from the query task already tracked here.
+      if(task.kind==="condition") continue;
       const key=byTarget(task);
       const source=byId.get(key);
       const entry={title:job.name+" / "+task.name,job,task,kind:"task"};

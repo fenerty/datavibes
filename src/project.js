@@ -9,7 +9,7 @@ import { validatePattern } from "./folder-files.js";
 import { readAnnotations, validateAnnotations } from "./catalog-model.js";
 
 export const maxProjectBytes = 2_000_000;
-export const maxProjectVersion = 38;
+export const maxProjectVersion = 39;
 export const keyOf = t => t.layer + "." + t.name;
 export const quoted = name => '"' + name.replaceAll('"', '""') + '"';
 export const queryOf = t => "SELECT " + (t.columns.length > 150
@@ -65,6 +65,9 @@ const hasFormulas=p=>p?.steps?.[1]?.formulas!==undefined;
 const calculatedColumns=w=>hasFormulas(w?.pipeline) || (Array.isArray(w?.others) && w.others.some(hasFormulas));
 const jsonLines=inputs=>inputs.some(input=>input?.format==="jsonl");
 const loggedAttempts=run=>run.tasks.some(task=>task.attemptLog);
+const loggedBranches=run=>run.tasks.some(task=>task.kind==="condition" || task.branch);
+const hasBranches=jobs=>!!(jobs?.workflows?.some(job=>job.tasks.some(task=>task.kind==="condition")) ||
+  jobs?.runs.some(loggedBranches));
 const hasAttemptLogs=jobs=>!!jobs?.runs.some(loggedAttempts);
 const hasDisabledTasks=jobs=>!!jobs?.workflows?.some(job=>job.tasks.some(task=>task.disabled));
 const extendedConditions=jobs=>!!jobs?.workflows?.some(job=>
@@ -83,7 +86,7 @@ export function recipe(project, catalog, workspace) {
   const jobs=saved && (project.jobs || saved.panel==="jobs")?
     readJobs(project.jobs || {runs:[],checks:[]}):null;
   const boardVersion=dashboardVersion(saved?.boards,project.views);
-  const qualified=hasDisabledTasks(jobs) || hasAttemptLogs(jobs) || catalogVersion(annotations)===36 ||
+  const qualified=hasBranches(jobs) || hasDisabledTasks(jobs) || hasAttemptLogs(jobs) || catalogVersion(annotations)===36 ||
     jsonLines(project.sources) || calculatedColumns(saved) || !!saved?.snippets ||
     hasParameters(saved,"dateRange") || hasCellCharts(saved) ||
     needsVersion27(schemas,saved) || boardVersion>=26 || scopedQueries(saved) ||
@@ -110,6 +113,7 @@ export function recipe(project, catalog, workspace) {
 function projectVersion(base,saved,boardVersion=dashboardVersion(saved?.boards,base.views)) {
   const {inputs,jobs,annotations=[]}=base;
   return Math.max(
+    hasBranches(jobs)?39:0,
     hasDisabledTasks(jobs)?38:0,
     hasAttemptLogs(jobs)?37:0,
     jsonLines(inputs)?35:0,
@@ -141,10 +145,10 @@ export function projectDocument(project,catalog,workspace) {
     // Keep the longest prefix of the newest-first log that fits alongside
     // all editable work. Mutate only the validated copy, never live history
     // or repair evidence. Removing the final extended run can lower the version.
-    const full=spec,firstLog=runs.findIndex(loggedAttempts);
+    const full=spec,firstLog=runs.findIndex(run=>loggedAttempts(run) || loggedBranches(run));
     let withoutLogs;
     function keep(count) {
-      // The last attempt log may be the only reason to include a schema
+      // The last retry or branch log may be the only reason to include a schema
       // registry and qualified inputs. Account for both layouts when sizing.
       if(firstLog>=0 && count<=firstLog){
         withoutLogs??=recipe({...project,jobs:{...project.jobs,runs:[]}},catalog,workspace);
@@ -280,7 +284,9 @@ export function parseRecipe(text) {
   const base = {version:data.version,sample:data.sample,inputs,views};
   if (registered) base.schemas=targets;
   if (data.version===8 || hasJobs) base.jobs=readJobs(data.jobs);
-  if ((data.version===38)!==hasDisabledTasks(base.jobs))
+  if ((data.version===39)!==hasBranches(base.jobs))
+    throw Error("If/else conditions and their history require version 39. Earlier versions cannot include them.");
+  if (data.version<39 && (data.version===38)!==hasDisabledTasks(base.jobs))
     throw Error("Disabled tasks require version 38. Earlier versions cannot include them.");
   if (data.version<38 && (data.version===37)!==hasAttemptLogs(base.jobs))
     throw Error("Task attempt logs require version 37. Earlier versions cannot include them.");
