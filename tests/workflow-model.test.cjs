@@ -95,6 +95,8 @@ test("version 39 preserves a False decision after job deletion and rejects raw o
     {decision:true},{kind:"python"}]) assert.throws(()=>read({},invalid),/Invalid local job history/);
   assert.throws(()=>read({},{},{workflowId:undefined}));
   const skipped={status:"skipped",attempts:0};
+  assert.equal(read({startedAt:2})[0].tasks[1].startedAt,2);
+  assert.throws(()=>read({...skipped,decision:undefined,startedAt:2},skipped),/Invalid local job history/);
   read({...skipped,decision:undefined},skipped);
   read({status:"failed",decision:undefined},skipped,{status:"failed"});
   assert.throws(()=>read({status:"failed"},skipped,{status:"failed"}));
@@ -220,6 +222,8 @@ test("imported retry history accepts only ordered, bounded outcomes and redacted
   assert.deepEqual(read(),[row]);
   // A stop during backoff records no second execution.
   assert.deepEqual(read({attempts:1,attemptLog:[first]})[0].tasks[0].attemptLog,[first]);
+  assert.throws(()=>read({attempts:1,attemptLog:[first],startedAt:first.startedAt}),/Invalid local job history/);
+  assert.throws(()=>read({attempts:0,attemptLog:undefined,startedAt:1}),/Invalid local job history/);
   for(const changes of [{attempts:undefined},{attempts:0},{attempts:1},{attempts:4},{attemptLog:null},{durationMs:2},
     {attemptLog:[]},{attemptLog:[last,first]},{taskId:undefined},{kind:"sql"},{kind:"python"},{detail:"Failed"}])
     assert.throws(()=>read(changes),/Invalid local job history/);

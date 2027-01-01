@@ -235,8 +235,9 @@ test("one rides project from overlapping files through failed quality, repair, f
   await counters(91,2,18.2);
   const bytes=await save();
   const project=JSON.parse(bytes);
-  assert.equal(project.version,17);
+  assert.equal(project.version,45);
   const scan=project.jobs.runs[0].tasks.find(t=>t.kind==="sql" && t.output==="gold.ride_log");
+  assert.ok(Number.isSafeInteger(scan.startedAt));
   assert.match(scan.revision,/^[a-f0-9]{64}$/);
   assert.deepEqual(scan.reads,["gold.ride_log"]);
   assert.deepEqual(project.inputs[0].renames,[["miles","distance"]]);

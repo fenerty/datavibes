@@ -234,6 +234,7 @@ export async function executeWorkflow({workflow,project,catalog,items,parameters
       }
       if(stopped()) break;
       const startedAt=attempt?Math.max(ended,Date.now()):start;
+      if(!task.retries) item.startedAt=startedAt;
       item.attempts++;
       onTask?.(task,item.attempts);
       let failure;

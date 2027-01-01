@@ -3,7 +3,7 @@ import {workflowOutcome} from "./workflow-outcome.js";
 import {workflowSession} from "./workflow-session.js";
 import {newWorkflow,taskDesign,reviewWorkflow,editJobName,confirmDelete} from "./workflow-editor.js";
 import {attemptHistory} from "./job-attempts.js";
-import {runMatrix} from "./run-matrix.js";
+import {matrixTime,runMatrix,taskTiming} from "./run-matrix.js";
 import { $, problem, action, button, dismiss, modal, node, select } from "./ui.js";
 import { keyOf, queryOf } from "./project.js";
 
@@ -269,7 +269,14 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
       fields.append(node("dt",name),value);
     }
     const isInput=catalog.has(output) && relationKind(catalog.get(output))==="table";
-    if (task.status) field("Type",taskType(task));
+    if (task.status) {
+      field("Type",taskType(task));
+      if(matrix || task.attemptLog || task.startedAt!==undefined){
+        const {start,elapsed}=taskTiming(task);
+        field("Task start",start);
+        if(elapsed) field("Duration",elapsed);
+      }
+    }
     if(task.branch) field("Branch",truth(task.branch.outcome));
     // A completed scan often names the same table as both its declared
     // target and an observed read. Give each table a single focus target.
@@ -382,7 +389,8 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
     if (!tasks.length) return;
     const title=node("h3",record?"Tasks":"Tables and views");
     title.append(node("span",tasks.length,"catalogCount"));
-    const caption=node("span",record ? runName(record)+" · "+stamp.format(record.startedAt) : "Current workspace","jobHint");
+    const caption=node("span",record?runName(record)+(matrix?" · Run start · "+matrixTime.format(record.startedAt):
+      " · "+stamp.format(record.startedAt)):"Current workspace","jobHint");
     const head=row("jobLine jobTaskHeading",title,caption);
     if (record) head.append(copyId(record.id));
     const switches=row("jobLine jobSwitch");

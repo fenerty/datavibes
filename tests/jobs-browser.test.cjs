@@ -65,6 +65,12 @@ test("Jobs reviews CLI history, reruns checks, links to current SQL and restores
   await page.getByRole("button",{name:"Failure <img>"}).click();
   assert.equal(await page.locator("#jobs img").count(),0);
   assert.match(await page.locator(".jobInspector pre").innerText(),/sum\(miles\) = 91/);
+  await page.getByRole("button",{name:"Matrix",exact:true}).click();
+  const imported=page.locator(".wfMatrix").getByRole("button",{name:/Five rides and 91 miles.*Failed/});
+  await imported.hover();
+  assert.match(await imported.getAttribute("aria-label"),/Task start · Not recorded · Duration · 3 ms/);
+  assert.match(await page.locator(".wfTiming:popover-open").innerText(),/Not recorded/);
+  await page.getByRole("button",{name:"Table",exact:true}).click();
   const full=await save();
   const spec=parseRecipe(full.buffer.toString());
   assert.equal(spec.workspace.panel,"jobs");

@@ -89,6 +89,9 @@ export async function executeTasks({project,catalog,request,report,stopped=()=>f
       status="skipped";
       detail="An upstream table failed its scan.";
     } else {
+      // Only browser validation and repair supply a task plan. Keep the
+      // existing CLI and native job records independent of browser timing.
+      if (tasks) item.startedAt=start;
       try {
         detail=await run(item,definition);
         if (detail) status="failed";

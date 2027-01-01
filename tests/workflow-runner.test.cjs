@@ -124,6 +124,10 @@ test("a shared pinned query selects routes once per attempt and reevaluates them
   assert.equal(repaired.ok,true);
   assert.deepEqual(repaired.row.tasks.map(workflowOutcome),["succeeded","succeeded","succeeded","excluded","succeeded",
     "succeeded","succeeded","skipped","succeeded","excluded"]);
+  for(const {row} of [full,repaired]) for(const task of row.tasks){
+    if(task.attemptLog || task.status==="skipped") assert.ok(!("startedAt" in task));
+    else assert.ok(Number.isSafeInteger(task.startedAt));
+  }
   assert.equal(data.calls.filter(m=>m.comparisons).length,1);
 });
 
@@ -505,6 +509,7 @@ test("bounded retries track only successful statement references, including with
   assert.deepEqual(first.byKind("query").attemptLog,[0,8,16].map(offset=>({
     startedAt:first.row.startedAt+offset,durationMs:7,status:"failed",position:2
   })));
+  assert.equal(first.byKind("sql").startedAt,first.row.startedAt+23);
   assert.deepEqual(first.byKind("query").reads,["bronze.rides"]);
   assert.equal(first.byKind("query").status,"failed");
   assert.match(first.byKind("query").detail,/Statement 2/);
@@ -633,6 +638,7 @@ test("invalid parameters and Stop cannot leave an eligible success or trigger mo
     report:t=>canceled.push(t)}),/stopped/);
   assert.deepEqual(canceled.map(workflowOutcome),["succeeded","canceled"]);
   assert.equal(canceled[1].decision,undefined);
+  assert.ok(Number.isSafeInteger(canceled[1].startedAt));
 });
 
 test("saved queries and SQL notebooks validate wide results without access to session views",{timeout:90000},async()=>{

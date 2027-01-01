@@ -38,7 +38,10 @@ test("two local jobs preserve task identity, reject stale pins and never reopen 
     await field(form,"Task name").fill(name);
     if(after) await form.getByRole("checkbox",{name:after,exact:true}).check();
     if(condition) await form.getByRole("combobox",{name:"Run if"}).selectOption(condition);
-    if(retry) await form.getByRole("combobox",{name:"Retry policy"}).selectOption(String(retry));
+    if(retry){
+      await form.getByRole("combobox",{name:"Retry policy"}).selectOption(String(retry));
+      await field(form,"Delay (ms)").fill("200");
+    }
     await button(form,job?"Create job":"Add task").click();
     await button(form,"Save task").waitFor();
     assert.equal(await field(form,"Task name").inputValue(),name);
@@ -100,6 +103,34 @@ test("two local jobs preserve task identity, reject stale pins and never reopen 
   await matrix.getByRole("button",{name:/Read rides.*Failed/}).waitFor();
   await matrix.getByRole("button",{name:/Show examples.*Succeeded/}).waitFor();
   await matrix.getByRole("button",{name:/Verify Gold.*Upstream failed/}).waitFor();
+
+  const timing=jobs.locator(".wfTiming:popover-open");
+  const runHeader=matrix.locator("thead button").first();
+  await runHeader.hover();
+  await timing.getByText("Run start",{exact:true}).waitFor();
+  const firstCell=matrix.getByRole("button",{name:/Read rides.*Failed/});
+  await firstCell.hover();
+  await timing.getByText("Task start",{exact:true}).waitFor();
+  const firstStart=await timing.locator("dd").first().innerText();
+  assert.ok((await firstCell.getAttribute("aria-label")).includes(firstStart));
+  await page.keyboard.press("Escape");
+  await timing.waitFor({state:"hidden"});
+  const nextCell=matrix.getByRole("button",{name:/Show examples.*Succeeded/});
+  await firstCell.focus();
+  await page.keyboard.press("Tab");
+  await timing.getByText("Show examples",{exact:true}).waitFor();
+  // The floating timing card must never intercept the adjacent task.
+  assert.ok(await firstCell.evaluate(el=>{
+    const r=el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+  }));
+  const nextStart=await timing.locator("dd").first().innerText();
+  assert.notEqual(nextStart,firstStart);
+  await nextCell.press("Enter");
+  assert.ok((await jobs.locator(".jobInspector").innerText()).includes(nextStart));
+  const skipped=matrix.getByRole("button",{name:/Verify Gold.*Upstream failed/});
+  assert.match(await skipped.getAttribute("aria-label"),/Did not run/);
+  assert.doesNotMatch(await skipped.getAttribute("aria-label"),/Duration/);
 
   // Save the correction, then leave a different invalid, unsaved edit.
   await page.click("#workspaceNav");
@@ -174,6 +205,9 @@ test("two local jobs preserve task identity, reject stale pins and never reopen 
   }
   const recovered=matrix.getByRole("button",{name:/Read rides.*Succeeded.*1 retry/});
   await page.setViewportSize({width:320,height:710});
+  await recovered.hover();
+  await timing.waitFor();
+  assert.ok(await timing.evaluate(el=>el.getBoundingClientRect().right<=document.body.clientWidth));
   await recovered.press("Enter");
   assert.equal(await details.evaluate(el=>el===document.activeElement && el.getBoundingClientRect().top<innerHeight),true);
   assert.match(await attempts.innerText(),/Initial.*Failed.*Statement 1.*Retry 1.*Succeeded/s);
@@ -229,7 +263,7 @@ test("two local jobs preserve task identity, reject stale pins and never reopen 
   const bytes=await download();
   assert.doesNotMatch(bytes.toString(),/4512\.00291/);
   const saved=JSON.parse(bytes);
-  assert.equal(saved.version,38);
+  assert.equal(saved.version,45);
   assert.equal(saved.jobs.runs.length,7);
   assert.equal(saved.jobs.workflows.length,2);
   assert.doesNotMatch(JSON.stringify(saved.jobs),/SELECT|missing_again|missing_field|PRIVATE_TRANSIENT/);
@@ -248,6 +282,12 @@ test("two local jobs preserve task identity, reject stale pins and never reopen 
   assert.ok(saved.jobs.runs.at(-3).tasks.some(t=>t.taskId===copy.id));
   assert.equal(repair.repairOf,failed.id);
   assert.equal(failed.tasks[0].attempts,2);
+  const clock=ms=>page.evaluate(at=>new Intl.DateTimeFormat(undefined,{
+    month:"short",day:"numeric",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit",fractionalSecondDigits:3
+  }).format(at),ms);
+  assert.equal(firstStart,await clock(failed.tasks[0].attemptLog[0].startedAt));
+  assert.equal(nextStart,await clock(failed.tasks[1].startedAt));
+  assert.ok(failed.tasks[1].startedAt>=failed.tasks[0].attemptLog[1].startedAt);
   assert.deepEqual(saved.jobs.runs.at(-3).tasks[0].attemptLog.map(a=>a.status),["failed","succeeded"]);
   assert.equal(repair.tasks[0].attemptLog.length,1);
   assert.notEqual(failed.tasks[0].revision,repair.tasks[0].revision);
