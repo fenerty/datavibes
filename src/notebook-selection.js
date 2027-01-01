@@ -12,7 +12,8 @@ export function notebookSelection({book,view,focus,running,execute,mod}) {
     bar.hidden=!picked.size;
     if (!picked.size) return;
     const count=picked.size;
-    $("nbSelectionCount").textContent=count+(count===1?" cell":" cells")+" selected";
+    const hidden=ordered().filter(c=>view(c).root.hidden).length;
+    $("nbSelectionCount").textContent=count+(count===1?" cell":" cells")+" selected"+(hidden?" · "+hidden+" collapsed":"");
     const code=ordered().some(c=>c.type!=="text" && c.source.trim());
     run.disabled=running() || !code;
     reset.disabled=running();
@@ -35,7 +36,7 @@ export function notebookSelection({book,view,focus,running,execute,mod}) {
     anchor=undefined;
   }
   function extend(cell) {
-    const list=book().cells,start=anchor || current();
+    const list=book().cells.filter(c=>!view(c).root.hidden),start=list.includes(anchor)?anchor:current();
     const a=list.indexOf(start),b=list.indexOf(cell);
     replace(list.slice(Math.min(a,b),Math.max(a,b)+1),start);
     focus(cell,true);

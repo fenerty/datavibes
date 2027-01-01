@@ -41,6 +41,7 @@ export function projectName(name) {
 }
 
 export const maxNotebookCells=100;
+export const maxCellTitle=128;
 export const maxCellCharts=6;
 export const maxNotebooks=12;
 export const maxFolders=100;
@@ -66,6 +67,12 @@ export function notebookName(name) {
   if (typeof name!=="string" || !name.trim() || name.length>80 || /[\x00-\x1f\x7f-\x9f]/.test(name))
     throw Error("Enter a notebook name of up to 80 characters.");
   return name.trim();
+}
+
+export function cellTitle(value) {
+  if (typeof value!=="string" || !value.trim() || value.length>maxCellTitle || /[\x00-\x1f\x7f-\x9f\u2028\u2029]/.test(value))
+    throw Error("Enter a cell title on one line of up to "+maxCellTitle+" characters.");
+  return value.trim();
 }
 
 // Only types and names cross the project boundary, never widget values.
@@ -123,19 +130,19 @@ export function enhanced(w) {
   return !!w && (w.identity!==undefined || w.drafts.some(d=>d.viz) || versionedObjects(w).some(item=>item.viz));
 }
 
-export function hasPython(w) {
-  return !!w && [w.notebook,...(w.organizer?.notebooks || [])].some(b=>b?.cells.some(c=>c.type==="python"));
+function someCell(w,match) {
+  return !!w && [w.notebook,...(w.organizer?.notebooks || [])].some(b=>b?.cells.some(match));
 }
-
-export function hasCellCharts(w) {
-  return !!w && [w.notebook,...(w.organizer?.notebooks || [])].some(b=>b?.cells.some(c=>c.viz?.items));
-}
+export const hasPython=w=>someCell(w,c=>c.type==="python");
+export const hasCellCharts=w=>someCell(w,c=>c.viz?.items);
+export const hasCellTitles=w=>someCell(w,c=>c.title!==undefined);
 
 export function readNotebook(value) {
   const book=record(value);
   const cells=list(book.cells,maxNotebookCells,1).map(cell=>{
     record(cell);
     const next={type:choice(cell.type,["sql","text","python"]),source:text(cell.source)};
+    if (cell.title!==undefined) next.title=cellTitle(cell.title);
     return readViz(cell,next);
   });
   const notebook={name:notebookName(book.name),cells,active:position(book.active,cells.length)};

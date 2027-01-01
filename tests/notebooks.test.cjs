@@ -44,7 +44,16 @@ test("a manual copy needs a new download after editing cell structure, not when 
   const tabs=page.locator("#openTabs .item-select");
   const query=tabs.filter({hasText:"New query"});
   await create("Review");
-  await editor(0).fill("SELECT 1");
+  await editor(0).pressSequentially("SELECT 1");
+  await cellAction(sql.first(),"Add title");
+  const title=page.getByRole("textbox",{name:"Cell title"});
+  // Chromium may send native Undo from a pristine title to the SQL editor.
+  await title.press("Control+z");
+  assert.equal(await editor(0).inputValue(),"SELECT 1");
+  await title.pressSequentially("Distance");
+  await title.press("Control+z");
+  assert.equal(await title.inputValue(),"");
+  await title.press("Escape");
   await page.click("#addSql");
   await editor(1).fill("SELECT 2");
   const status=page.locator("#queryStatus");
@@ -57,6 +66,19 @@ test("a manual copy needs a new download after editing cell structure, not when 
     await tabs.filter({hasText:"Review"}).click();
   }
   await check(()=>editor(0).focus(),/Download requested/);
+  await check(async()=>{
+    await cellAction(sql.first(),"Add title");
+    await title.fill("First ride");
+    await title.press("Enter");
+  },/Download again/);
+  const desktop=page.viewportSize();
+  await page.setViewportSize({width:320,height:740});
+  await sql.first().locator(".nb-title").click();
+  await title.fill("");
+  await editor(0).click();
+  await title.waitFor({state:"hidden"});
+  assert.ok(await editor(0).evaluate(el=>document.activeElement===el));
+  await page.setViewportSize(desktop);
   await check(()=>cellAction(sql.first(),"Move down"),/Download again/);
   await check(()=>cellAction(sql.first(),"Delete cell"),/Download again/);
   await check(()=>page.click("#addSql"),/Download again/);
@@ -112,6 +134,15 @@ test("source import stays inert, a failed cell in a long outline can resume with
   assert.equal(await page.locator(".nb-note img").count(),0);
   assert.deepEqual(await page.evaluate(()=>window.statements),[]);
   const cells=page.locator(".nb-cell"),problem=cells.nth(29);
+  const parent=cells.first(),nested=cells.nth(1);
+  await nested.locator(".nb-fold").click();
+  await parent.locator(".nb-fold").click();
+  assert.equal(await cells.filter({visible:true}).count(),1);
+  await parent.locator(".nb-fold-count").click();
+  assert.equal(await cells.filter({visible:true}).count(),2);
+  assert.equal(await nested.locator(".nb-fold").getAttribute("aria-expanded"),"false");
+  await menu("#nbCollapse");
+  assert.deepEqual(await page.evaluate(()=>window.statements),[]);
   await page.click("#runAll");
   await problem.locator(".nb-error").waitFor();
   const editor=problem.locator("textarea");
@@ -119,6 +150,9 @@ test("source import stays inert, a failed cell in a long outline can resume with
   assert.match(await problem.locator(".nb-status").innerText(),/Line 1/);
   assert.equal(await editor.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),"missing_field");
   assert.equal(await page.evaluate(()=>window.statements.length),28);
+  assert.equal(await cells.filter({visible:true}).count(),50);
+  await parent.locator(".nb-fold").click();
+  assert.match(await parent.locator(".nb-fold-count").innerText(),/failed/i);
   await page.click("#nbOutline");
   const jump=page.locator("#nbSteps [data-state=failed]");
   assert.equal(await jump.count(),1);
@@ -168,6 +202,17 @@ test("source import stays inert, a failed cell in a long outline can resume with
   assert.equal(doc.cells.length,50);
   assert.equal(doc.cells[29].source,"SELECT 30 AS n");
   assert.deepEqual(doc.cells[29].outputs,[]);
+});
+
+test("Markdown section boundaries keep nested siblings and separate top-level headings",()=>{
+  const {sectionTree}=require("../src/notebook-sections.js");
+  const {noteHeading}=require("../src/notebook-notes.js");
+  const notes=["Intro","Details\n# A","## Nested","SQL","###### Extra","## Sibling","SQL","# B","SQL"];
+  const tree=sectionTree(notes.map(text=>noteHeading(text)?.level || 0));
+  assert.deepEqual(noteHeading(notes[1]),{level:1,text:"A"});
+  assert.deepEqual(tree.map(row=>row.parent?.index),[undefined,undefined,1,2,2,1,5,undefined,7]);
+  assert.deepEqual(tree.filter(row=>row.level).map(row=>row.end),[7,5,5,7,9]);
+  assert.equal(noteHeading("# Missing\n".repeat(201)),undefined);
 });
 
 test("Markdown retains source and inline charts retain only their settings", {timeout:90000},async t=>{
@@ -338,6 +383,20 @@ test("Run all stops at an error, marks skipped results and reopens only the sour
   await result(2,91);
   await result(0,104);
   await result(1,78);
+  const title="<img src=x> Count each ride once";
+  const titled=sql.nth(2),field=titled.getByRole("textbox",{name:"Cell title"});
+  await cellAction(titled,"Add title");
+  await field.fill(title);
+  await field.press("Enter");
+  await titled.locator(".nb-title").click();
+  await field.fill("Discard me");
+  await field.press("Escape");
+  assert.equal(await titled.locator(".nb-title").innerText(),title);
+  assert.equal(await titled.getAttribute("data-state"),"done");
+  await result(2,91);
+  await page.click("#nbOutline");
+  assert.equal(await page.locator("#nbSteps button").last().locator("span").last().innerText(),title);
+  await page.click("#nbHideIndex");
   assert.equal(await page.locator(".nb-cell img").count(),0);
 
   await editor(1).fill("SELECT 10; SELECT 20");
@@ -366,6 +425,8 @@ test("Run all stops at an error, marks skipped results and reopens only the sour
   assert.equal(spec.workspace.panel,"notebook");
   assert.deepEqual(spec.views,[]);
   const cells=queries.map(source=>({type:"sql",source}));
+  cells[2].title=title;
+  assert.equal(spec.version,48);
   cells.unshift({type:"text",source:note});
   assert.deepEqual(spec.workspace.notebook,{name,cells,active:2});
   assert.doesNotMatch(buffer.toString(),/Trail|Road/);
@@ -390,6 +451,11 @@ test("Run all stops at an error, marks skipped results and reopens only the sour
   assert.equal(await page.locator("#notebookName").inputValue(),name);
   await editor(1).and(page.locator(":focus")).waitFor();
   assert.deepEqual(await page.locator(".nb-cell textarea").evaluateAll(nodes=>nodes.map(n=>n.value)),cells.map(c=>c.source));
+  assert.equal(await titled.locator(".nb-title").innerText(),title);
+  await cellAction(titled,"Edit title");
+  await field.fill("");
+  await field.press("Enter");
+  assert.ok(await titled.locator(".nb-title").isHidden());
   assert.equal(await page.locator(".nb-result td, .nb-cell img").count(),0);
   assert.equal(await page.evaluate(()=>window.cellRuns),0);
   await runAll.click();

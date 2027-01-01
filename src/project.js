@@ -4,12 +4,12 @@ import {advancedBoard,dashboardInputs} from "./dashboard-data.js";
 import {readJobs,extendedJobs} from "./job-model.js";
 import {readRenames} from "./field-map.js";
 import { silverSQL } from "./transforms.js";
-import { enhanced, hasCellCharts, hasParameters, hasPython, projectName, readWorkspace } from "./workspace.js";
+import { enhanced, hasCellCharts, hasCellTitles, hasParameters, hasPython, projectName, readWorkspace } from "./workspace.js";
 import { folderRowOptions, validatePattern } from "./folder-files.js";
 import { readAnnotations, validateAnnotations, validateKeys } from "./catalog-model.js";
 
 export const maxProjectBytes = 2_000_000;
-export const maxProjectVersion = 47;
+export const maxProjectVersion = 48;
 export const keyOf = t => t.layer + "." + t.name;
 export const quoted = name => '"' + name.replaceAll('"', '""') + '"';
 export const queryOf = t => "SELECT " + (t.columns.length > 150
@@ -100,7 +100,7 @@ export function recipe(project, catalog, workspace) {
     hasTaskBindings(jobs) || hasBranches(jobs) || hasDisabledTasks(jobs) ||
     hasAttemptLogs(jobs) || catalogVersion(annotations)>=36 ||
     jsonLines(project.sources) || calculatedColumns(saved) || !!saved?.snippets ||
-    hasParameters(saved,"dateRange") || hasCellCharts(saved) ||
+    hasParameters(saved,"dateRange") || hasCellCharts(saved) || hasCellTitles(saved) ||
     needsVersion27(schemas,saved) || boardVersion>=26 || scopedQueries(saved) ||
     project.sources.some(s=>sourceLayer(s)!=="bronze");
   const tables=new Map(catalog.filter(t=>t.kind!=="view").map(t=>[keyOf(t),t]));
@@ -125,6 +125,7 @@ export function recipe(project, catalog, workspace) {
 function projectVersion(base,saved,boardVersion=dashboardVersion(saved?.boards,base.views)) {
   const {inputs,jobs,annotations=[]}=base;
   return Math.max(
+    hasCellTitles(saved)?48:0,
     inputs.some(s=>s.fileCount)?47:0,hasTSV(inputs)?46:0,
     hasTaskStarts(jobs)?45:0,
     hasSelections(jobs)?43:0,
@@ -224,6 +225,8 @@ export function parseRecipe(text) {
     throw Error("Version 32 requires a dashboard with dataset parameters.");
   if (data.version===33 && !data.workspace?.boards)
     throw Error("Version 33 requires a dashboard with calculations.");
+  if (data.version===48 && !data.workspace?.notebook)
+    throw Error("Version 48 requires a notebook with cell titles.");
   const targets=registered?schemaNames(data):["silver","gold"];
   const w=data.workspace;
   if (data.version<36 && (data.version===35)!==jsonLines(data.inputs))
@@ -306,7 +309,7 @@ export function parseRecipe(text) {
   const base = {version:data.version,sample:data.sample,inputs,views};
   if (registered) base.schemas=targets;
   if (data.version===8 || hasJobs) base.jobs=readJobs(data.jobs);
-  if ((data.version===47)!==inputs.some(s=>s.fileCount))
+  if (data.version<48 && (data.version===47)!==inputs.some(s=>s.fileCount))
     throw Error("Combined tables require version 47. Earlier versions cannot include them.");
   if (data.version<47 && (data.version===46)!==hasTSV(inputs))
     throw Error("TSV inputs require version 46. Earlier versions cannot include them.");
@@ -360,6 +363,8 @@ export function parseRecipe(text) {
   if (data.version===14 && !("workspace" in data) && !hasJobs) return base;
   if (data.version===1 || (data.version===3 && !("workspace" in data))) return base;
   const workspace=readWorkspace(data.workspace);
+  if ((data.version===48)!==hasCellTitles(workspace))
+    throw Error("Notebook cell titles require version 48. Earlier versions cannot include them.");
   if (data.version<31 && (data.version===30)!==hasParameters(workspace,"dateRange"))
     throw Error("Date range parameters require version 30. Earlier versions cannot include them.");
   if (data.version<29 && (data.version===28)!==hasCellCharts(workspace))

@@ -833,7 +833,7 @@ FROM range(250) t(i) ORDER BY i</code></pre>
           <div class="step">
             <h2><span>08</span> Use a notebook</h2>
             <p class="lead">Which rule gets you to 91 miles? Put each idea in its own cell so you can compare the results and keep your reasoning with the SQL.</p>
-            <p>Work with SQL and notes in the browser. You can also <a href="#notebook-inputs">share an input between cells</a> or <a href="#native-python">run Python in a separate local window</a>.</p>
+            <p>Work with SQL and notes in the browser. You can also <a href="#notebook-sections">title cells and fold sections</a>, <a href="#notebook-inputs">share an input between cells</a> or <a href="#native-python">run Python in a separate local window</a>.</p>
             <p>Start in the <a href="#build">cycling example</a>. Choose <strong>New → Notebook</strong>. Name it <strong>How far did I ride?</strong> and press Enter. Change the first cell from <strong>SQL</strong> to <strong>Text</strong>. Try this Markdown heading and list. The note formats when you leave the cell. Choose <strong>Edit text</strong> to revise it.</p>
             <pre><code># Count each ride once
 - Thursday appears in both files.
@@ -900,7 +900,7 @@ ORDER BY ride_id</code></pre>
               <a href="images/notebook-chart.png" target="_blank" rel="noopener"><img src="images/notebook-chart.png" width="1460" height="1310" loading="lazy" alt="Distance and Running total appear beside Table. The Distance chart includes both 13-mile rides."></a>
               <figcaption>Switch tabs with ← and →. Use Home to return to Table. Filters and sorting apply to all three views of the preview. Use Edit visualization to rename, change the measure or remove a chart.</figcaption>
             </figure>
-            <p>To move one notebook, use <strong>⋯ → Export notebook</strong> beside the name. Review SQL, Python and notes for private values first. In the same menu, <strong>Import notebook</strong> adds a new copy from an <code>.ipynb</code> file with SQL, Python and Markdown. You can also <a href="#import-notebook">import a Databricks SQL notebook</a>. Results, chart settings and parameter definitions stay out of this exchange. Nothing runs on import.</p>
+            <p>To move one notebook, use <strong>⋯ → Export notebook</strong> beside the name. Review cell titles, SQL, Python and notes for private values first. In the same menu, <strong>Import notebook</strong> adds a new copy from an <code>.ipynb</code> file with SQL, Python and Markdown. You can also <a href="#import-notebook">import a Databricks SQL notebook</a>. Results, chart settings and parameter definitions stay out of this exchange. Nothing runs on import.</p>
             <aside>
               <strong>Keep your work.</strong> Choose <strong>Save → Workspace and SQL drafts → Download project</strong> to retain charts and parameter definitions. A project can hold up to 12 notebooks. Reopen from <strong>Project</strong> and find your notebook by name in <a href="#objects">Workspace</a>. Results stay out of the file and cells wait for you to run them.</aside>
           </div>
@@ -919,7 +919,7 @@ ORDER BY miles DESC</code></pre>
             <p>Go to <strong>Workspace</strong>, open a folder and choose <strong>Create → Import notebook</strong>. Select the file and choose <strong>Import</strong>. In an open notebook, use <strong>⋯ → Import notebook</strong> to put a new copy beside it.</p>
             <figure>
               <a href="images/notebook-source.png" target="_blank" rel="noopener"><img src="images/notebook-source.png" width="1360" height="770" loading="lazy" alt="Weekly rides opens with a Markdown question above an editable SQL cell. Neither cell has run."></a>
-              <figcaption>Review the SQL before you run it. Choose <strong>Run all</strong>. Wednesday comes first with 24 miles. Change Saturday’s 18 to 30 and try it again.</figcaption>
+              <figcaption>Review the SQL before you run it. Choose <strong>Run all</strong>. Wednesday comes first with 24 miles. Try changing Saturday’s 18 to 30. Restore 18 and run again before continuing.</figcaption>
             </figure>
             <p>SQL source supports SQL and wrapped Markdown. Other language commands stop the import. Queries run in DuckDB, so Spark SQL may need editing. To move SQL, Markdown or Python between workspaces, use <strong>⋯ → Export notebook</strong>. The .ipynb download includes the source without results.</p>
           </div>
@@ -931,6 +931,23 @@ ORDER BY miles DESC</code></pre>
               <figcaption>Open <strong>Run options</strong> beside <strong>Run all</strong>. Choose <strong>Clear all cell outputs</strong> to remove previews and errors from Weekly rides. Your cells, chart definitions, inputs and the other notebook stay intact.</figcaption>
             </figure>
             <p>Browser previews stay in memory while the tab is open. Large runs can release the oldest results. Closing the tab or reopening your project clears them. In the native Python window, switching notebooks resets the session.</p>
+          </div>
+          <div class="step" id="notebook-sections">
+            <h3>Title cells and fold a section</h3>
+            <p>Use the <a href="#import-notebook">Weekly rides notebook</a>. Give the daily ranking and the weekly total their own names so you can find either one in the outline.</p>
+            <ol>
+              <li>In the SQL cell, choose <strong>⋯ → Add title</strong>. Enter <strong>Rank daily rides</strong> and press <strong>Enter</strong>.</li>
+              <li>Choose <strong>+ Text</strong> and type <code>## Check the week</code>. Two # signs put this heading inside <strong>Miles by day</strong>.</li>
+              <li>Choose <strong>+ Code</strong>. Title the cell <strong>Three-day total</strong>. Paste the query below. Leave <code>Saturday</code> in place for now.</li>
+            </ol>
+            <pre><code>SELECT 12 + 24 + Saturday AS miles</code></pre>
+            <p>Open <strong>Notebook outline</strong>. Click the arrow beside <strong>Check the week</strong> to collapse just the total. The daily query stays visible.</p>
+            <figure>
+              <a href="images/notebook-sections.png" target="_blank" rel="noopener"><img src="images/notebook-sections.png" width="1360" height="770" loading="lazy" alt="Rank daily rides stays open while Check the week hides one cell. Both SQL titles appear in the outline."></a>
+              <figcaption>Click a title in the outline to reveal its cell. To rename a cell, click its title above the code. Press Escape to cancel or clear the title and press Enter to remove it.</figcaption>
+            </figure>
+            <p>Now collapse <strong>Miles by day</strong> and choose <strong>Run all</strong>. Folded cells still run in order. Both sections open when the last query fails because SQL treats <code>Saturday</code> as a column name. Replace it with <code>18</code> and choose <strong>Run from here</strong>. You should see <strong>54 miles</strong>.</p>
+            <p>For longer notebooks, choose <strong>Notebook file → Collapse all headings</strong> or <strong>Expand all headings</strong>. Folding lasts only in the open tab. Full projects and <code>.ipynb</code> exports keep cell titles. Projects with titles require a workspace that reads project format 48.</p>
           </div>
           <div class="step" id="notebook-inputs">
             <h3>Give two cells the same distance limit</h3>

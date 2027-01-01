@@ -368,21 +368,24 @@ test("pin only saved source with its typed inputs and stable object identity",as
   assert.throws(()=>workflowInputs(config,mixed),/SQL-only/);
 });
 
-test("named charts appear in notebook history and Git without changing the SQL task pin",async()=>{
+test("cell titles and charts appear in notebook history and Git without changing the SQL task pin",async()=>{
   const identity=objectIdentity();
   const cell={type:"sql",source:"SELECT 1 AS day, 5 AS miles",output:"PRIVATE"};
   const notebook={name:"Rides",active:0,cells:[cell]};
   const snapshot=()=>versionItems({drafts:[],notebook},identity);
   const revision=async items=>(await workflowSources({project:{},catalog:[],items}))[0].revision;
   const before=snapshot();
+  cell.title="Miles by day";
   cell.viz={items:[{name:"Trend",kind:"Line",dimension:"day",field:"miles"}],active:0};
   const after=snapshot(),archive=JSON.stringify({format:"datavibes-source-v1",items:after});
   assert.doesNotMatch(archive,/PRIVATE/);
   assert.deepEqual(readArchive(archive),after);
+  assert.match(describeSource(after[0]),/Cell 1 · SQL · Miles by day/);
   assert.match(describeSource(after[0]),/Trend · Line chart · miles by day · Selected/);
   assert.equal(await revision(before),await revision(after));
   const index="datavibes/notebooks/"+after[0].id+"/notebook.json";
   assert.deepEqual(gitChanges(gitFiles(before),gitFiles(after)).map(c=>c.path),[index]);
+  assert.equal(JSON.parse(gitFiles(after).get(index)).cells[0].title,cell.title);
   assert.deepEqual(JSON.parse(gitFiles(after).get(index)).cells[0].viz,cell.viz);
   cell.viz.active=null;
   assert.match(describeSource(snapshot()[0]),/Table selected/);

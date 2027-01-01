@@ -1,4 +1,4 @@
-import {maxNotebookCells,notebookName} from "./workspace.js";
+import {cellTitle,maxNotebookCells,notebookName} from "./workspace.js";
 import {maxProjectBytes} from "./project.js";
 import {sqlNotebookCells} from "./notebook-sql.js";
 
@@ -13,8 +13,7 @@ export function readNotebookSource(text,filename) {
   return {name,cells,active:0};
 }
 
-// A deliberately small nbformat 4 subset. No kernel, display objects,
-// commands, outputs, attachments, IDs or vendor metadata cross the boundary.
+// Only source, language and our optional title cross the nbformat 4 boundary.
 function jupyterCells(text) {
   let doc;
   try { doc=JSON.parse(text); } catch { throw Error("Choose a notebook in .ipynb format."); }
@@ -32,20 +31,23 @@ function jupyterCells(text) {
     source=source.replace(/\r\n?/g,"\n");
     const magic=code && /^%%?(sql|python)[ \t]*\n/i.exec(source);
     if (source.length-(magic?magic[0].length:0)>16000) throw invalid();
-    if (!code) return {type:"text",source};
+    const title=item.metadata?.datavibes?.title;
+    const label=title===undefined?{}:{title:cellTitle(title)};
+    if (!code) return {type:"text",source,...label};
     const type=magic?magic[1].toLowerCase():typeof language==="string"?language.toLowerCase():"";
     if(!["sql","python"].includes(type) || (!magic && source.trimStart().startsWith("%")))
       throw Error("Cell "+(i+1)+" needs a SQL or Python notebook or an explicit language line.");
-    return {type,source:magic?source.slice(magic[0].length):source};
+    return {type,source:magic?source.slice(magic[0].length):source,...label};
   });
 }
 
 export function writeNotebookSource(book) {
   const name=book.cells.some(c=>c.type==="python")?"python":"sql";
-  const cells=book.cells.map(({type,source})=>{
-    if(type==="text") return {cell_type:"markdown",metadata:{},source};
+  const cells=book.cells.map(({type,source,title})=>{
+    const metadata=title===undefined?{}:{datavibes:{title:cellTitle(title)}};
+    if(type==="text") return {cell_type:"markdown",metadata,source};
     if(type!==name || source.trimStart().startsWith("%")) source="%%"+type+"\n"+source;
-    return {cell_type:"code",metadata:{},source,execution_count:null,outputs:[]};
+    return {cell_type:"code",metadata,source,execution_count:null,outputs:[]};
   });
   return size(JSON.stringify({nbformat:4,nbformat_minor:4,metadata:{language_info:{name}},cells},null,2));
 }
