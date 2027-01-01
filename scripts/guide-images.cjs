@@ -24,7 +24,7 @@ module.exports = {
   python: ["notebook-python"],
   impact: ["catalog-uses"],
   conditions: ["jobs-condition","jobs-branches","jobs-shared","jobs-repair-input","jobs-binding","jobs-bound"],
-  workflows: ["jobs-design","jobs-matrix","jobs-clone","jobs-disabled"],
+  workflows: ["jobs-design","jobs-matrix","jobs-clone","jobs-disabled","jobs-selection"],
   repair: ["repair-failed","repair-plan"],
   jobs: ["jobs-python","jobs-dbt","jobs-failure","jobs-repair","jobs-compare","jobs-confirm","jobs-result","jobs-python-plan","jobs-dbt-replay"],
   workspace: ["workspace", "prepare", "gold", "dashboard", "edit", "export", "project"],

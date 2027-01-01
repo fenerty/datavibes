@@ -1,7 +1,8 @@
 import {$,action,button,dismiss,field,modal,node,problem,select,textbox} from "./ui.js";
 import {icon,jobGraph,status,truth,comparison} from "./job-graph.js";
-import {cloneName,cloneTask,comparisonOperators,conditions,disabledTasks,inputName,maxWorkflowTasks,workflowInputs} from "./workflow-model.js";
+import {cloneName,cloneTask,comparisonOperators,conditions,disabledTasks,inputName,maxWorkflowTasks,runIfParents,workflowInputs} from "./workflow-model.js";
 import {parameterLabel,validateValue,validName} from "./parameters.js";
+import {related,taskPicker} from "./workflow-picker.js";
 import {dateRangeInputs} from "./parameter-bar.js";
 
 export const kinds={query:"SQL query",condition:"If/else condition",notebook:"SQL notebook",sql:"Table scan",quality:"Quality checks",check:"SQL assertion",dashboard:"Dashboard"};
@@ -35,16 +36,6 @@ function reviewSource(source,heading){
   detail.append(text);
   return detail;
 }
-function downstream(workflow,id){
-  const affected=new Set([id]);
-  for(let i=0;i<workflow.tasks.length;i++){
-    const size=affected.size;
-    for(const task of workflow.tasks) if(task.after.some(key=>affected.has(key))) affected.add(task.id);
-    if(size===affected.size) break;
-  }
-  return workflow.tasks.filter(t=>t.id!==id && affected.has(t.id));
-}
-
 export function editJobName(job,save){
   const name=nameBox(job.name);
   modal("Rename job",field("Job name",name));
@@ -158,7 +149,7 @@ function taskForm({job,task,from,sources,save,cancel,remove,openSource,tools}){
   const after=node("fieldset",null,"wfAfter");
   after.append(node("legend","Depends on"));
   const upstream=[],routes=new Map(),queries=[];
-  const affected=task?downstream(job,task.id):[];
+  const affected=task?related(job,task.id):[];
   for(const candidate of job?.tasks || []){
     if(task===candidate || affected.includes(candidate)) continue;
     const input=node("input");
@@ -491,30 +482,18 @@ function runInput({name,type},tasks,plan,index){
   return {name,type,el,field:group("field",label,scope,el)};
 }
 
-export function reviewWorkflow(job,sources,plan,start,edit){
-  if(plan && !plan.eligible){
-    modal("Repair unavailable",node("p",plan.reason));
-    action("Close",dismiss);
-    return;
-  }
-  const off=disabledTasks(job);
-  const enabled=job.tasks.filter(t=>!off.has(t.id));
-  let inputs;
-  try{inputs=workflowInputs(job,sources);}
-  catch(error){
-    const changed=enabled.find(t=>needsReview(sources,t));
-    const target=enabled.length?changed??enabled.find(t=>t.id===error.taskId):job.tasks.find(t=>t.disabled);
-    modal("Review job tasks",node("p",error.message));
-    action("Cancel",dismiss);
-    action("Review tasks",()=>{dismiss();edit(target?.id);},"accent");
-    return;
-  }
+function runFields(job,sources,plan,selection){
+  const off=selection?new Map():disabledTasks(job);
+  const enabled=job.tasks.filter(t=>selection?selection.includes(t.id):!off.has(t.id));
+  const inputs=workflowInputs(job,sources,selection);
   const users=new Map(inputs.map(({name})=>[name,[]]));
   const review=node("div",null,"wfRun");
-  review.append(node("h3",job.name),hint(plan?
+  if(!selection) review.append(node("h3",job.name),hint(plan?
     plan.rerun.length+" to rerun · "+plan.reuse.length+" to reuse. Files will be verified again.":
     "Review the saved sources. Draft queries stay out."+(off.size && !inputs.length?"":" Parameter values are used only for this run.")));
-  if(off.size){
+  if(selection){
+    review.append(node("h4","Selected sources"),hint("Review saved sources and enter values for this run only. Partial runs cannot be repaired."));
+  }else if(off.size){
     const continues=enabled.some(t=>t.condition==="done" && t.after.some(id=>off.has(id)));
     review.append(hint(off.size+" disabled · "+enabled.length+" enabled. "+
       (continues?"All done can run even with disabled dependencies.":"Disabled tasks skip this run.")));
@@ -522,9 +501,10 @@ export function reviewWorkflow(job,sources,plan,start,edit){
     review.append(hint("Run if applies to all jobs, including older projects. Tasks with only excluded dependencies are excluded. With other dependencies, exclusions count as successes. Upstream failures count as failures."));
   if(enabled.some(t=>t.kind==="condition"))
     review.append(hint("Only the matching branch can run. Run if applies to other dependencies. History keeps the True or False decision."));
-  if(enabled.some(t=>t.kind==="query" || t.kind==="notebook"))
+  if(!selection && enabled.some(t=>t.kind==="query" || t.kind==="notebook"))
     review.append(hint("Queries and SQL cells check all returned rows and columns. SQL limits still apply. Results stay out of run history."));
   for(const t of job.tasks){
+    if(selection && !selection.includes(t.id)) continue;
     if(off.has(t.id)){
       review.append(node("div",offLabel(off.get(t.id))+" · "+t.name,"wfDisabled"));
       continue;
@@ -550,15 +530,80 @@ export function reviewWorkflow(job,sources,plan,start,edit){
     }
     const text=label+" · "+t.revision.slice(0,8)+(t.branch?" · "+truth(t.branch.outcome)+" from "+job.tasks.find(s=>s.id===t.branch.taskId).name:"");
     const details=reviewSource(source,text);
-    details.querySelector("summary").after(hint(path(source)+(t.branch && t.after.length===1?"":" · "+conditions[t.condition])+(t.retries?" · "+t.retries+(t.retries===1?" retry":" retries"):"")));
+    const independent=selection && !runIfParents(t).some(id=>selection.includes(id));
+    const rule=t.branch && (t.after.length===1 || independent)?"":independent?" · Runs independently":" · "+conditions[t.condition];
+    details.querySelector("summary").after(hint(path(source)+rule+(t.retries?" · "+t.retries+(t.retries===1?" retry":" retries"):"")));
     review.append(details);
   }
   if(plan && inputs.length) review.append(hint("Enter the original values to verify the repair. To change them, cancel and choose Run now."));
   const parameters=inputs.map((input,index)=>runInput(input,users.get(input.name),plan,index));
   for(const parameter of parameters) review.append(parameter.field);
-  modal(plan?"Repair run":"Run job",review);
+  return {review,parameters};
+}
+
+export function reviewWorkflow(job,sources,plan,start,edit,chooseTasks){
+  if(plan && !plan.eligible){
+    modal("Repair unavailable",node("p",plan.reason));
+    action("Close",dismiss);
+    return;
+  }
+  const review=node("div");
+  let selection,parameters;
+  if(chooseTasks){
+    const fields=node("div"),draft=new Map();
+    review.append(node("h3",job.name));
+    modal("Run now with different settings",review);
+    const jump=action("",()=>{
+      parameters[0].el.focus();
+      parameters[0].field.scrollIntoView({block:"nearest"});
+    },"wfInputJump");
+    const picker=taskPicker(job,ids=>{
+      // Keep edits for unchanged parameter names and types in this dialog only.
+      for(const p of parameters || []) draft.set(p.name,{type:p.type,value:p.el.value,end:p.end?.value});
+      $("actions").before($("error"));
+      $("error").hidden=true;
+      selection=ids;
+      parameters=null;
+      try{
+        if(!ids.length) throw Error("Choose at least one task to run.");
+        const next=runFields(job,sources,null,ids);
+        parameters=next.parameters;
+        for(const p of parameters){
+          const prior=draft.get(p.name);
+          if(prior?.type!==p.type) continue;
+          p.el.value=prior.value;
+          if(p.end) p.end.value=prior.end;
+        }
+        fields.replaceChildren(next.review);
+      }catch(error){
+        fields.replaceChildren(node("p",error.message,ids.length?"jobFailure":"jobHint"));
+      }
+      jump.hidden=!parameters?.length;
+      jump.textContent=parameters?.length===1?"1 input ↓":(parameters?.length || 0)+" inputs ↓";
+      const run=$("actions").querySelector(".accent");
+      if(run) run.disabled=!parameters;
+    });
+    review.append(picker,fields);
+  }else{
+    try{
+      const next=runFields(job,sources,plan);
+      parameters=next.parameters;
+      review.append(next.review);
+    }catch(error){
+      const off=disabledTasks(job);
+      const enabled=job.tasks.filter(t=>!off.has(t.id));
+      const changed=enabled.find(t=>needsReview(sources,t));
+      const target=enabled.length?changed??enabled.find(t=>t.id===error.taskId):job.tasks.find(t=>t.disabled);
+      modal("Review job tasks",node("p",error.message));
+      action("Cancel",dismiss);
+      action("Review tasks",()=>{dismiss();edit(target?.id);},"accent");
+      return;
+    }
+    modal(plan?"Repair run":"Run job",review);
+  }
   action("Cancel",dismiss);
-  action(plan?"Start repair":"Run job",async()=>{
+  const submit=action(plan?"Start repair":chooseTasks?"Run":"Run job",async()=>{
+    if(!parameters) return;
     const values=[];
     for(const {name,type,el,end,field} of parameters){
       const value=end?{min:el.value,max:end.value}:el.value;
@@ -582,9 +627,10 @@ export function reviewWorkflow(job,sources,plan,start,edit){
       values.push({name,type,value});
     }
     dismiss();
-    await start(values);
+    await start(values,selection);
   },"accent");
-  if(parameters.length){
+  submit.disabled=!parameters;
+  if(!chooseTasks && parameters.length){
     parameters[0].el.focus();
     parameters[0].field.scrollIntoView({block:"nearest"});
   }

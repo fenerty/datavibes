@@ -2,6 +2,8 @@ const test=require("node:test");
 const assert=require("node:assert/strict");
 const {randomUUID}=require("node:crypto");
 const {maxProjectBytes,parseRecipe,projectDocument,recipe}=require("../src/project.js");
+const {readHistory,startRun}=require("../src/job-model.js");
+const {canceledRunDetail,notSelectedDetail,notStartedDetail,workflowOutcome}=require("../src/workflow-outcome.js");
 
 const catalog=[{layer:"bronze",name:"trips",columns:[["id","VARCHAR"]]}];
 const base={sources:[{name:"trips",format:"csv"}],views:[]};
@@ -34,6 +36,48 @@ test("only full workspaces with custom task bindings require version 40",()=>{
   const previous=save().spec;
   assert.equal(previous.version,39);
   assert.throws(()=>parseRecipe(JSON.stringify({...previous,version:40})),/version 40/);
+});
+
+test("version 43 retains the exact selection in wide and interrupted runs without a saved job",()=>{
+  const workflowId=randomUUID();
+  const ids=Array.from({length:32},()=>randomUUID());
+  const selected=ids.slice(1).reverse();
+  const reads=ids.map((_,i)=>"a".repeat(63)+"."+"b".repeat(60)+i);
+  const runScope=stopped=>{
+    const recorder=startRun("sql","Selected trips","Workspace",selected);
+    ids.forEach((taskId,i)=>recorder.report({taskId,name:"Read "+i,kind:"query",
+      ...(!i || stopped?{status:"skipped",attempts:0,durationMs:0,detail:i?notStartedDetail:notSelectedDetail}:
+        {status:"succeeded",attempts:1,durationMs:1,reads,dependsOn:reads})}));
+    return {...recorder.finish(stopped?canceledRunDetail:undefined),workflowId,selected};
+  };
+  const wide=runScope(false),stopped=runScope(true);
+  assert.equal(wide.tasks.length,32);
+  assert.equal(stopped.tasks.length,33);
+  const project={...base,jobs:{checks:[],runs:[wide,stopped]}};
+  const workspace={panel:"jobs",selected:"bronze.trips",drafts:[{title:"Query",sql:"",original:""}],
+    active:0,chart:null,pipeline:null,others:[]};
+  const {json,spec}=projectDocument(project,catalog,workspace);
+  assert.equal(spec.version,43);
+  assert.notEqual(spec.jobs.runs[0].selected,selected);
+  const saved=parseRecipe(json);
+  assert.deepEqual(saved.jobs,project.jobs);
+  assert.equal(workflowOutcome(saved.jobs.runs[1].tasks[0]),"notSelected");
+  assert.equal(workflowOutcome(saved.jobs.runs[1].tasks.at(-1)),"canceled");
+  assert.deepEqual(recipe(project,catalog),recipe(base,catalog));
+  assert.throws(()=>parseRecipe(JSON.stringify({...spec,jobs:{checks:[],runs:[]}})),/version 43/);
+  project.sources=[{...base.sources[0],pattern:"trips-*.csv",recordKey:null,rowMode:"append"}];
+  const combined=projectDocument(project,catalog,workspace);
+  assert.equal(parseRecipe(combined.json).inputs[0].rowMode,"append");
+  assert.throws(()=>parseRecipe(JSON.stringify({...combined.spec,version:42})),/version 43/);
+
+  const read=changes=>readHistory({version:1,runs:[{...stopped,...changes}]});
+  for(const value of [undefined,null,[],ids[1],ids,[ids[1],...selected],[randomUUID(),...selected],selected.slice(1)])
+    assert.throws(()=>read({selected:value}),/Invalid local job history/);
+  for(const changes of [{workflowId:undefined},{repairOf:randomUUID()},{omitted:1},{trigger:"CLI"},
+    {status:"succeeded",tasks:stopped.tasks.slice(0,-1)}])
+    assert.throws(()=>read(changes),/Invalid local job history/);
+  for(const changes of [{status:"succeeded"},{attempts:1},{reads:["bronze.trips"]},{kind:"python"}])
+    assert.throws(()=>read({tasks:[{...stopped.tasks[0],...changes},...stopped.tasks.slice(1)]}),/Invalid local job history/);
 });
 
 // Reach an exact UTF-8 size without exceeding any individual editor limit.
@@ -88,12 +132,16 @@ test("dropping the last extended run restores the correct project version and ne
   assert.equal(result.spec.version,8);
   assert.equal(result.json,before.json);
   assert.equal(logged.tasks[0].attemptLog.length,1);
+  delete logged.tasks[0].attemptLog;
+  logged.selected=[logged.tasks[0].taskId];
+  assert.equal(recipe(project,catalog,workspace).version,43);
+  assert.equal(projectDocument(project,catalog,workspace).json,before.json);
+  delete logged.selected;
   // A retained first failure may outlive its gate and its saved definition.
   const taskId=randomUUID();
   logged.status="failed";
   logged.omitted=2;
   logged.tasks=[{...logged.tasks[0],status:"failed",after:[taskId],branch:{taskId,outcome:false}}];
-  delete logged.tasks[0].attemptLog;
   assert.equal(recipe(project,catalog,workspace).version,39);
   assert.equal(projectDocument(project,catalog,workspace).json,before.json);
   workspace.drafts.at(-1).sql+="x";

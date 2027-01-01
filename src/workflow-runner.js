@@ -1,6 +1,6 @@
-import {readWorkflow,disabledTasks,runIfParents,workflowOrder,workflowSources,workflowInputs,workflowRevision,inputName} from "./workflow-model.js";
+import {readWorkflow,disabledTasks,runIfParents,workflowOrder,workflowSources,workflowInputs,workflowSelection,workflowRevision,inputName} from "./workflow-model.js";
 import {allExcludedDetail,excludedDetail,branchExcludedDetail,conditionExcludedDetail,upstreamFailedDetail,canceledDetail,
-  disabledDetail,upstreamDisabledDetail} from "./workflow-outcome.js";
+  disabledDetail,upstreamDisabledDetail,notSelectedDetail} from "./workflow-outcome.js";
 import {validateValue,markerNames} from "./parameters.js";
 import {validateBoards} from "./dashboard-model.js";
 import {validateCheck,validateDashboard} from "./job-runner.js";
@@ -49,8 +49,8 @@ export function workflowRepair(baseline,workflow){
   return {eligible:true,reuse,rerun};
 }
 
-function bindings(job,sources,parameters){
-  const inputs=workflowInputs(job,sources);
+function bindings(job,sources,parameters,selected){
+  const inputs=workflowInputs(job,sources,selected);
   if(!Array.isArray(parameters) || inputs.length!==parameters.length)
     throw Error("Supply one value for each job parameter.");
   return inputs.map(({name,type})=>{
@@ -64,7 +64,7 @@ function bindings(job,sources,parameters){
   });
 }
 
-function blockedBy(task,outcomes,disabled,decisions){
+function blockedBy(task,outcomes,disabled,decisions,selected){
   if(disabled) return {outcome:"disabled",detail:disabled==="direct"?disabledDetail:upstreamDisabledDetail};
   if(!task.after.length) return;
   // A route is a prerequisite even for All done and failure handlers.
@@ -76,7 +76,10 @@ function blockedBy(task,outcomes,disabled,decisions){
       return {outcome:"upstreamFailed",detail:upstreamFailedDetail};
     if(decision!==outcome) return {outcome:"excluded",detail:branchExcludedDetail};
   }
-  const upstream=runIfParents(task).map(id=>outcomes.get(id));
+  // Omitted dependencies do not participate. A task with no remaining
+  // Run if parents runs as a root, still subject to its branch above.
+  const upstream=runIfParents(task).filter(id=>!selected || selected.includes(id)).map(id=>outcomes.get(id));
+  if(!upstream.length) return;
   // A fully excluded branch stays closed even for All done. In a mixed
   // branch, exclusions count as successes and upstream failures propagate.
   if(upstream.every(s=>s==="excluded")) return {outcome:"excluded",detail:allExcludedDetail};
@@ -150,17 +153,24 @@ async function execute(source,catalog,request,values,consumers,decisions){
   }else throw Error("Choose a supported SQL task.");
 }
 
-export async function executeWorkflow({workflow,project,catalog,items,parameters=[],request,report,
+export function workflowTaskRecord({id:taskId,name,kind,target,revision,after=[],branch}){
+  return {taskId,name,kind,target,after:[...after],...(revision?{revision}:{}),...(branch?{branch:{...branch}}:{}),
+    reads:[],dependsOn:[],attempts:0,durationMs:0};
+}
+
+export async function executeWorkflow({workflow,project,catalog,items,parameters=[],request,report,selected,
   stopped=()=>false,baseline,onTask,onRetry}){
   const job=readWorkflow(workflow);
+  const scope=workflowSelection(job,selected);
+  if(scope && baseline!=null) throw Error("Repair uses the full job. Start a new run to select tasks.");
   // Snapshot the source, never the input files, before awaiting the digests.
   const definitions=structuredClone({items,project:{views:project.views || [],annotations:project.annotations,
     jobs:{checks:project.jobs?.checks}}});
   const {views}=definitions.project;
   const sources=await workflowSources({...definitions,catalog});
-  const bound=bindings(job,sources,parameters);
+  const bound=bindings(job,sources,parameters,scope);
   const byInput=new Map(bound.map(p=>[p.name,p]));
-  const signature=await workflowRevision({
+  const signature=scope?null:await workflowRevision({
     bound,views:views.map(({layer,name,sql})=>({layer,name,sql})),
     schema:catalog.map(({layer,name,columns})=>({layer,name,columns})),
     inputs:project.sources?.map(({layer,name,format,pattern,recordKey,rowMode,renames,csv,ignoredColumns,files})=>
@@ -171,17 +181,20 @@ export async function executeWorkflow({workflow,project,catalog,items,parameters
   if(repair && evidence.get(baseline).signature!==signature)
     throw Error("Inputs, parameters or views changed. Run the full job again.");
 
-  const disabled=disabledTasks(job),outcomes=new Map(),volatile=new Set(),decisions=new Map();
-  const conditions=job.tasks.filter(t=>t.kind==="condition" && !disabled.has(t.id));
+  const disabled=scope?new Map():disabledTasks(job),outcomes=new Map(),volatile=new Set(),decisions=new Map();
+  const conditions=job.tasks.filter(t=>t.kind==="condition" && (scope?scope.includes(t.id):!disabled.has(t.id)));
   const timeDependent=views.some(v=>variableRead(v.sql));
   let ok=true;
   for(const task of workflowOrder(job.tasks)){
     if(stopped()) throw Error("Job stopped.");
-    const {id:taskId,name,kind,target,revision,after,branch}=task;
-    const item={taskId,name,kind,target,after,...(revision?{revision}:{}),...(branch?{branch:{...branch}}:{}),
-      reads:[],dependsOn:[],attempts:0,durationMs:0};
+    const {id:taskId,kind,target}=task;
+    const item=workflowTaskRecord(task);
+    if(scope && !scope.includes(taskId)){
+      report({...item,status:"skipped",detail:notSelectedDetail});
+      continue;
+    }
     const skip=repair?.reuse.includes(taskId)?{outcome:"succeeded",detail:reusedDetail}:
-      blockedBy(task,outcomes,disabled.get(taskId),decisions);
+      blockedBy(task,outcomes,disabled.get(taskId),decisions,scope);
     if(skip){
       outcomes.set(taskId,skip.outcome);
       report({...item,status:"skipped",detail:skip.detail});
@@ -257,7 +270,7 @@ export async function executeWorkflow({workflow,project,catalog,items,parameters
     if(stopped()) throw Error("Job stopped.");
   }
   let token=null;
-  if(!ok && !repair){
+  if(!ok && !repair && !scope){
     token=Object.freeze({});
     evidence.set(token,{signature,job,outcomes,volatile});
   }

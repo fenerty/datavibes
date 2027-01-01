@@ -49,6 +49,14 @@ In **Jobs → Tasks**, select a task in **Graph** or **List**. Save or cancel ed
 
 **Run now** omits inputs used only by disabled tasks. It requires at least one eligible task. Select a **Disabled** cell in the matrix to see why it skipped. Enabling keeps the saved revision, so review a changed source or replace a missing one before running. When the disabled settings differ from a failed run, run the full job again. A local repair cannot override disabled tasks. [Try this in the weekly ride report](../site/guide/index.html#disable-task).
 
+### Run selected tasks once
+
+Open the arrow next to **Run now** on a saved workspace job. Choose **Deselect all**, select the task to test, then choose **Add upstream**, **Add downstream** or both. Each action expands from the same task. Use **Undo** to step back. The graph and list share the selection. **Select enabled** restores the initial selection.
+
+Only selected tasks need current sources and input values. Review the unselected dependencies. **Run if** uses only selected parents. With none, a task runs independently. To run an If/else branch include its condition and SQL query. Expansion skips explicitly disabled tasks. Select one by hand to include it once. A disabled parent does not block an independently selected task.
+
+Choose **Run**. The saved job stays unchanged. In **Runs**, a successful selection is **Partial**, even if you select every task. Look for **Not selected** in the task list or matrix. This differs from a condition that excluded a branch. Starting a new run replaces the previous opportunity to repair. Only a failed full run can start a repair.
+
 ### Review job inputs
 
 Choose **Run now** and check the task names above each field. By default, a saved query and a SQL notebook using the same parameter name and type share one value, even after cloning. Expand **Shared by** for lists of five or more tasks.

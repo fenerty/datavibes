@@ -24,15 +24,15 @@ function row(cls,...children) {
 
 // Successful repairs are useful evidence about the tasks rerun, never
 // proof of a complete pass. Preserve the original execution log as-is.
-const partial=r=>r.workflowId?!!r.repairOf:originalId(r) || r.name==="Stopped repair · Partial" ||
+const partial=r=>r.workflowId?!!(r.repairOf || r.selected):originalId(r) || r.name==="Stopped repair · Partial" ||
   (r.status==="succeeded" && r.tasks.some(t=>t.status==="skipped"));
 const runStatus=r=>r.workflowId && r.tasks.some(t=>workflowOutcome(t)==="canceled")?"canceled":
   r.status==="succeeded" && partial(r)?"partial":r.status;
 
 function taskCounts(record) {
-  const counts={succeeded:0,failed:0,canceled:0,excluded:0,upstreamFailed:0,disabled:0,reused:0,skipped:0};
+  const counts={succeeded:0,failed:0,canceled:0,excluded:0,upstreamFailed:0,disabled:0,notSelected:0,reused:0,skipped:0};
   for (const task of record.tasks) counts[wasReused(task)?"reused":workflowOutcome(task)]++;
-  return Object.entries(counts).filter(([,n])=>n).map(([label,n])=>n+" "+(label==="upstreamFailed"?"upstream failed":label)).join(" · ");
+  return Object.entries(counts).filter(([,n])=>n).map(([label,n])=>n+" "+(label==="upstreamFailed"?"upstream failed":label==="notSelected"?"not selected":label)).join(" · ");
 }
 
 function copyId(id) {
@@ -202,13 +202,13 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
     show();
     details.querySelector(".jobInspector")?.focus();
   }
-  function runSaved(record){
+  function runSaved(record,chooseTasks=false){
     const job=current();
-    return withSources(sources=>reviewWorkflow(job,sources,record && flow.repair(job,record),async values=>{
+    return withSources(sources=>reviewWorkflow(job,sources,record && flow.repair(job,record),async (values,selection)=>{
       try{
         const row=await flow.run(job,values,record,(task,n,waiting)=>{
           progress.textContent=task.name+" · "+(waiting?"Waiting for retry "+(n-1):n>1?"Retry "+(n-1):"Attempt 1");
-        });
+        },selection);
         if(row) switchJob(job.id);
       }catch(error){
         problem(error);
@@ -218,7 +218,7 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
           notice.focus();
         }
       }
-    },id=>switchJob(job.id,true,id)));
+    },id=>switchJob(job.id,true,id),chooseTasks));
   }
   const runName=record=>originalId(record)?"Repair run":record.name;
   const verify=local?"Check workspace":"Run now";
@@ -245,6 +245,11 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
     nav.inert=active;
     const picker=body.querySelector('.jobTitle select');
     if(picker) picker.disabled=active || start.disabled;
+    const settings=body.querySelector(".wfSettings");
+    if(settings){
+      settings.hidden=active;
+      settings.disabled=start.disabled;
+    }
     progress.hidden=!active;
     if(!active) progress.textContent="";
     list.setAttribute("aria-busy",String(active));
@@ -397,7 +402,7 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
     const parent=record?.repairOf || originalId(record);
     const original=parent && history().find(r=>r.id===parent && r!==record);
     if (original) toolbar.append(button("Compare runs",()=>compareRuns(original,record,state.catalog.length?verify:null)));
-    if(record && runStatus(record)==="failed" && current()) toolbar.append(button("Repair run",guard(()=>runSaved(record)),"jobRepair"));
+    if(record && !record.selected && runStatus(record)==="failed" && current()) toolbar.append(button("Repair run",guard(()=>runSaved(record)),"jobRepair"));
     if (!record?.workflowId && record?.status==="failed" && record.kind==="sql" && record.trigger==="Workspace" && state.catalog.length)
       toolbar.append(button("Repair run",()=>reviewRepair(run,record),"jobRepair"));
     const inspector=node("section",null,"jobInspector");
@@ -416,6 +421,7 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
     if (!record) selectedTask=tasks.find(t=>t.output===selectedTask?.output);
     if (!tasks.includes(selectedTask)) selectedTask=tasks.find(t=>t.status==="failed")
       || tasks.find(t=>t.attempts>1)
+      || tasks.find(t=>record?.selected?.includes(t.taskId))
       || tasks.find(t=>t.kind==="dbt" && t.output)
       || tasks.find(t=>t.kind==="sql" && t.output && !inputs.has(t.output)) || tasks[0];
     const longest=Math.max(1,...tasks.map(t=>t.durationMs || 0));
@@ -434,7 +440,8 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
     if (record) {
       const scope=row("jobLine jobScope",node("span",taskCounts(record)));
       if (record.omitted) scope.append(node("span",record.omitted+" more tasks omitted from history.","jobHint"));
-      if (partial(record)) scope.append(node("span",record.workflowId?"Partial repair · Run now evaluates all enabled tasks.":state.catalog.length?
+      if (record.selected) scope.append(node("span",record.selected.length+" selected for this run · Repair requires a failed full run.","jobHint"));
+      else if (partial(record)) scope.append(node("span",record.workflowId?"Partial repair · Run now evaluates all enabled tasks.":state.catalog.length?
         "Partial run · Choose "+verify+" to verify all SQL.":"Partial run · Open the project to verify all SQL.","jobHint"));
       breakdown.append(scope);
     }
@@ -518,7 +525,8 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
         if(task) revealTask(details.querySelector(".jobInspector"),origin,"Back to matrix");
       }));
       else rows.replaceChildren(table("jobRuns","Runs",["Run name","Type","Start time","Duration","Trigger","Status","Tasks"],
-        items,selected,r=>[r.trigger==="Workspace" && r.kind==="dbt"?"Local dbt":types[r.kind],stamp.format(r.startedAt),duration(r.durationMs),r.trigger,status(runStatus(r)),String(r.tasks.length+(r.omitted || 0))],
+        items,selected,r=>[r.trigger==="Workspace" && r.kind==="dbt"?"Local dbt":types[r.kind],stamp.format(r.startedAt),duration(r.durationMs),r.trigger,status(runStatus(r)),
+          r.selected?r.selected.length+" / "+r.tasks.filter(t=>t.taskId).length:String(r.tasks.length+(r.omitted || 0))],
         inspectRun,runName));
       if (selected) inspectRun(selected);
       else details.replaceChildren();
@@ -579,6 +587,14 @@ export function createJobs(state,{local,openSource,snapshot,identity,runBatch,ru
     progress=node("span",null,"jobHint");
     progress.setAttribute("role","status");
     const top=row("jobLine jobHead",title,controls,progress,start);
+    if(job && !local){
+      const more=button("",guard(()=>runSaved(null,true)),"jobPrimary wfSettings");
+      more.title="Run now with different settings";
+      more.setAttribute("aria-label",more.title);
+      more.setAttribute("aria-haspopup","dialog");
+      more.append(icon("M5 8l5 5 5-5"));
+      top.append(row("wfStart",start,more));
+    }
     const note=node("p",(state.catalog.length?"Run now scans your tables, tests the data and validates dashboards.":
       "Jobs use saved sources in this project.")+" Use the local Jobs window for Python and dbt.","jobHint");
     list=node("section",null,"jobList");

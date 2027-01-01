@@ -1,6 +1,6 @@
 import {isRelationName} from "./schemas.js";
-import {readWorkflows,workflowKinds} from "./workflow-model.js";
-import {canceledDetail} from "./workflow-outcome.js";
+import {maxWorkflowTasks,readWorkflows,workflowKinds} from "./workflow-model.js";
+import {canceledDetail,canceledRunDetail,notSelectedDetail,notStartedDetail} from "./workflow-outcome.js";
 import {maxNotebookCells} from "./workspace.js";
 // Shared, declarative records. History never supplies commands or SQL.
 const maxRuns=25, maxTasks=200, maxDependencies=32;
@@ -114,8 +114,40 @@ export function extendedJobs(jobs){
     r.tasks.some(t=>t.reads || t.revision || t.taskId || t.target || t.after || t.attempts!==undefined || t.moreReads!==undefined ||
       ["query","notebook","nativeTest"].includes(t.kind))));
 }
+// Validate the snapshot against its own records, never today's editable job.
+function selectedTasks(row,tasks,byId){
+  requireValue(row.repairOf===undefined && row.omitted===undefined &&
+    Array.isArray(row.selected) && row.selected.length>0 && row.selected.length<=maxWorkflowTasks);
+  const selected=Array.from(row.selected,identifier);
+  const ids=new Set(selected);
+  requireValue(ids.size===selected.length && selected.every(id=>byId.has(id)));
+  let count=0;
+  for(const task of tasks){
+    if(!task.taskId){
+      // A stop without an earlier failure adds a final run-level marker.
+      shape(task,["name","kind","status","detail","durationMs"]);
+      requireValue(task===tasks.at(-1) && task.name===row.name && task.kind==="sql" &&
+        task.status==="failed" && task.detail===canceledRunDetail && task.durationMs===0);
+      continue;
+    }
+    count++;
+    requireValue(workflowKinds.includes(task.kind) && task.detail!==canceledRunDetail);
+    if(task.after) requireValue(task.after.every(id=>id!==task.taskId && byId.has(id)));
+    const included=ids.has(task.taskId);
+    requireValue(included===(task.detail!==notSelectedDetail));
+    if(!included || task.detail===notStartedDetail){
+      requireValue(task.status==="skipped" && task.attempts===0 && task.durationMs===0 &&
+        !task.output && !task.reads?.length && !task.dependsOn?.length && !task.moreReads && !task.moreDependencies);
+      if(included) requireValue(row.status==="failed");
+    }
+    if(included && task.kind==="condition") requireValue(ids.has(task.target));
+    if(included && task.branch) requireValue(ids.has(task.branch.taskId));
+  }
+  requireValue(count<=maxWorkflowTasks);
+  return selected;
+}
 function runRecord(row) {
-  shape(row,["id","name","kind","trigger","startedAt","durationMs","status","tasks","omitted","workflowId","repairOf"]);
+  shape(row,["id","name","kind","trigger","startedAt","durationMs","status","tasks","omitted","workflowId","repairOf","selected"]);
   requireValue(/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(text(row.id,36)));
   requireValue(["sql","dbt","python"].includes(row.kind) && ["CLI","Workspace"].includes(row.trigger));
   requireValue(["succeeded","failed"].includes(row.status));
@@ -123,12 +155,15 @@ function runRecord(row) {
   const tasks=row.tasks.map(taskRecord);
   requireValue((row.status==="failed")===tasks.some(t=>t.status==="failed"));
   const workflowId=row.workflowId===undefined?undefined:identifier(row.workflowId);
+  let selected;
+  if(row.selected!==undefined) requireValue(workflowId);
   if(workflowId){
     const ids=tasks.map(t=>t.taskId).filter(Boolean);
     requireValue(row.kind==="sql" && row.trigger==="Workspace" && ids.length===new Set(ids).size);
     // Compare edges only to this run. The saved job can change or disappear,
     // and a retained first failure can reference omitted upstream records.
     const byId=new Map(tasks.map(task=>[task.taskId,task]));
+    if(row.selected!==undefined) selected=selectedTasks(row,tasks,byId);
     for(const task of tasks){
       if(task.kind==="condition"){
         const source=byId.get(task.target);
@@ -145,6 +180,7 @@ function runRecord(row) {
   if(row.repairOf!==undefined) requireValue(workflowId && identifier(row.repairOf)!==row.id);
   return {...(workflowId?{workflowId}:{}),...(row.repairOf?{repairOf:row.repairOf}:{}),id:row.id,name:text(row.name,100),kind:row.kind,trigger:row.trigger,
     startedAt:timestamp(row.startedAt),durationMs:count(row.durationMs),status:row.status,tasks,
+    ...(selected?{selected}:{}),
     ...(row.omitted!==undefined?{omitted:count(row.omitted)}:{})};
 }
 
@@ -154,6 +190,7 @@ export function readHistory(doc) {
   const runs=doc.runs.map(runRecord);
   // The runner attaches workflowId after finishing its task recorder.
   requireValue(runs.every(r=>r.workflowId || !r.tasks.some(t=>t.attemptLog || t.kind==="condition" || t.branch)));
+  requireValue(runs.every(r=>r.selected || !r.tasks.some(t=>t.taskId && (t.detail===notSelectedDetail || t.detail===notStartedDetail))));
   requireValue(new Set(runs.map(r=>r.id)).size===runs.length && size(doc)<=maxHistoryBytes);
   return runs;
 }
@@ -192,7 +229,7 @@ function limitRuns(records) {
   return runs;
 }
 
-export function startRun(kind,name,trigger) {
+export function startRun(kind,name,trigger,selected) {
   const startedAt=Date.now(),id=crypto.randomUUID();
   let failed=false, total=0, bytes=0;
   const tasks=[];
@@ -211,7 +248,10 @@ export function startRun(kind,name,trigger) {
     const firstFailure=!failed && t.status==="failed";
     if (firstFailure) failed=true;
     // Reserve a slot and space for the first failure even on a large graph.
-    if (firstFailure || (tasks.length<maxTasks-1 && bytes<maxHistoryBytes/3)) {
+    // Scoped history must account for every task, even on a wide graph.
+    // The 32-task workflow cap and bounded reads keep it under the log limit.
+    const fits=selected?tasks.length<maxWorkflowTasks:tasks.length<maxTasks-1 && bytes<maxHistoryBytes/3;
+    if (firstFailure || fits) {
       tasks.push(t);
       bytes+=size(t);
     }

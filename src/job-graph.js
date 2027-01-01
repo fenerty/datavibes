@@ -76,14 +76,14 @@ export function icon(path) {
   return svg;
 }
 const statuses={succeeded:"Succeeded",failed:"Failed",skipped:"Skipped",partial:"Partial",
-  disabled:"Disabled",canceled:"Canceled",excluded:"Excluded",upstreamFailed:"Upstream failed"};
+  notSelected:"Not selected",disabled:"Disabled",canceled:"Canceled",excluded:"Excluded",upstreamFailed:"Upstream failed"};
 export function wasReused(task) {
   return task.status==="skipped" && task.detail===reusedDetail;
 }
 export function status(value,label=statuses[value]) {
   const mark=node("span",label,"jobState "+value);
   const path={succeeded:"M6 10l3 3 5-6",failed:"M7 7l6 6m0-6-6 6",skipped:"M7 10h6",
-    disabled:"M4.5 4.5l11 11",canceled:"M6 10h8",excluded:"M6 10h8",upstreamFailed:"M10 6v5m0 2v1"};
+    notSelected:"M6 10h8",disabled:"M4.5 4.5l11 11",canceled:"M6 10h8",excluded:"M6 10h8",upstreamFailed:"M10 6v5m0 2v1"};
   const stroke=label==="Reused" || value==="partial"?"M10 5v5l3 2":path[value];
   mark.prepend(icon("M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0"+stroke));
   return mark;
@@ -165,7 +165,7 @@ function connector(source,target,lane) {
   return path;
 }
 
-export function jobGraph(tasks,selected,select,{title="Task dependencies",trace=false,inputs}={}) {
+export function jobGraph(tasks,selected,select,{title="Task dependencies",trace=false,inputs,decorate}={}) {
   const root=node("div",null,"jobGraph");
   const {layers,note}=taskLayers(tasks);
   if (note) root.append(node("p",note,"jobHint"));
@@ -255,6 +255,7 @@ export function jobGraph(tasks,selected,select,{title="Task dependencies",trace=
         mark(item);
         select(item.task);
       },inputs);
+      decorate?.(card,item.task);
       item.card=card;
       card.onfocus=()=>requestAnimationFrame(()=>{
         if(card!==document.activeElement) return;
