@@ -80,6 +80,47 @@ test("version 43 retains the exact selection in wide and interrupted runs withou
     assert.throws(()=>read({tasks:[{...stopped.tasks[0],...changes},...stopped.tasks.slice(1)]}),/Invalid local job history/);
 });
 
+test("version 45 stores observed starts separately from run time and keeps only supported browser executions",()=>{
+  const validation={...run(0),durationMs:8,tasks:["sql","quality","check","dashboard"].map((kind,i)=>
+    ({name:kind,kind,status:"succeeded",durationMs:i%2,startedAt:124+i}))};
+  const job={...run(1),workflowId:randomUUID()};
+  const task=job.tasks[0];
+  Object.assign(task,{taskId:randomUUID(),attempts:1,startedAt:job.startedAt});
+  const project={...base,jobs:{checks:[],runs:[validation,job]}};
+  const workspace={panel:"jobs",selected:"bronze.trips",drafts:[{title:"Query",sql:"",original:""}],
+    active:0,chart:null,pipeline:null,others:[]};
+  const save=()=>projectDocument(project,catalog,workspace);
+  const {spec,json}=save();
+  assert.equal(spec.version,45);
+  assert.equal(spec.inputs[0].layer,"bronze");
+  assert.deepEqual(parseRecipe(json).jobs,project.jobs);
+  assert.deepEqual(recipe(project,catalog),recipe(base,catalog));
+  assert.throws(()=>parseRecipe(JSON.stringify({...spec,version:44})),/version 45/);
+  assert.throws(()=>parseRecipe(JSON.stringify({...spec,jobs:{checks:[],runs:[]}})),/version 45/);
+
+  const read=(changes={},row={})=>readHistory({version:1,runs:[{...validation,...row,tasks:[{...validation.tasks[1],...changes}]}]});
+  for(const changes of [{status:"skipped"},{attempts:0},{kind:"python"},{kind:"query"},
+    ...[0,-1,1.5,"123",null,8640000000000000,8640000000000001].map(startedAt=>({startedAt}))])
+    assert.throws(()=>read(changes),/Invalid local job history/);
+  for(const row of [{trigger:"CLI"},{kind:"dbt"},{workflowId:randomUUID()}])
+    assert.throws(()=>read({},row),/Invalid local job history/);
+
+  // A single record can coexist with dynamic page filters, a partial run
+  // and event folders. Keep the oldest applicable version as history ages.
+  project.sources=[{...base.sources[0],pattern:"trips-*.csv",recordKey:null,rowMode:"append"}];
+  job.selected=[task.taskId];
+  const source="bronze.trips";
+  workspace.boards={active:0,items:[{name:"Trips",source,pages:["First"],widgets:[],filters:[{source,column:"id",page:0}]}]};
+  project.jobs.runs.shift();
+  assert.equal(parseRecipe(save().json).version,45);
+  delete task.startedAt;
+  assert.equal(parseRecipe(save().json).version,44);
+  delete workspace.boards;
+  assert.equal(parseRecipe(save().json).version,43);
+  project.jobs.runs.pop();
+  assert.equal(parseRecipe(save().json).version,42);
+});
+
 // Reach an exact UTF-8 size without exceeding any individual editor limit.
 function workspaceFor(project) {
   const drafts=Array.from({length:64},(_,i)=>({title:"Query "+i,sql:"SELECT 1 --",original:"SELECT 2 --"}));
@@ -137,6 +178,10 @@ test("dropping the last extended run restores the correct project version and ne
   assert.equal(recipe(project,catalog,workspace).version,43);
   assert.equal(projectDocument(project,catalog,workspace).json,before.json);
   delete logged.selected;
+  logged.tasks[0].startedAt=logged.startedAt;
+  assert.equal(recipe(project,catalog,workspace).version,45);
+  assert.equal(projectDocument(project,catalog,workspace).json,before.json);
+  delete logged.tasks[0].startedAt;
   // A retained first failure may outlive its gate and its saved definition.
   const taskId=randomUUID();
   logged.status="failed";

@@ -1562,9 +1562,16 @@ WHERE dv_status = 'accepted' GROUP BY weekday</code></pre>
             <p>Jobs check every row and column returned by a saved query or SQL cell. Your own <code>LIMIT</code> still applies. A later row can fail even when the editor preview looks right. Run history keeps the outcome without the result rows.</p>
             <p id="job-attempts">Choose <strong>Run now</strong>, enter <code>5</code> and select <strong>Run job</strong>. Repeat with <code>10</code>, <code>15</code>, <code>20</code> and finally <code>ten</code>. Under <strong>Runs → Matrix</strong>, select the failed cell in the last column.</p>
             <figure>
-              <a href="images/jobs-matrix.png" target="_blank" rel="noopener"><img src="images/jobs-matrix.png" width="1440" height="990" loading="lazy" alt="Five job runs. Task details for Filter distance shows Initial and Retry 1 both failed at statement 1."></a>
+              <a href="images/jobs-matrix.png" target="_blank" rel="noopener"><img src="images/jobs-matrix.png" width="1440" height="1090" loading="lazy" alt="Five job runs. Task details for Filter distance shows Initial and Retry 1 both failed at statement 1."></a>
               <figcaption>Look under <strong>Task details → Attempts</strong>. Both <strong>Initial</strong> and <strong>Retry 1</strong> failed at statement 1. The task total includes the 200 ms delay. Daily totals shows <strong>Upstream failed</strong> and the failure handler runs.</figcaption>
             </figure>
+            <h4 id="task-start">When did the next task start?</h4>
+            <p>Hover over the last column header for <strong>Run start</strong>. Then point to <strong>Inspect weekly view</strong> in that column or reach its cell with Tab. Compare <strong>Task start</strong> with the two attempts above. The failure handler starts after the retry finishes.</p>
+            <figure>
+              <a href="images/jobs-task-start.png" target="_blank" rel="noopener"><img src="images/jobs-task-start.png" width="1440" height="1090" loading="lazy" alt="A timing card for Inspect weekly view shows its local start and duration. Filter distance shows two failed attempts in the task inspector."></a>
+              <figcaption>Press Escape to close the timing card. On touch, tap a cell to see its start in <strong>Task details</strong>. Times include milliseconds, so two tasks in the same second can still have different starts.</figcaption>
+            </figure>
+            <p>Check <strong>Daily totals</strong>. It says <strong>Did not run</strong> because its prerequisite failed. <strong>Not recorded</strong> means the task lacks a start time in this history, as can happen with older projects or imported runs.</p>
             <p>Choose <strong>Run now</strong> with a number for a fresh pass. <strong>Repair run</strong> needs the original inputs. Retries stay in the same column, even when the last try succeeds. A repair gets its own column. Save the full project to keep the graph and recent attempts.</p>
           </div>
           <div class="step" id="clone-task">

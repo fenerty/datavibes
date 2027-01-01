@@ -61,7 +61,7 @@ function attemptLog(task) {
   });
 }
 function taskRecord(t) {
-  shape(t,["name","kind","status","durationMs","output","dependsOn","detail","moreDependencies","taskId","after","revision","target","reads","moreReads","attempts","attemptLog","decision","branch"]);
+  shape(t,["name","kind","status","startedAt","durationMs","output","dependsOn","detail","moreDependencies","taskId","after","revision","target","reads","moreReads","attempts","attemptLog","decision","branch"]);
   requireValue(taskKinds.includes(t.kind) && ["succeeded","failed","skipped"].includes(t.status));
   const item={name:text(t.name,160),kind:t.kind,status:t.status,durationMs:count(t.durationMs)};
   if (t.detail!==undefined) item.detail=text(t.detail,256);
@@ -82,6 +82,15 @@ function taskRecord(t) {
     item.attempts=t.attempts;
   }
   if(t.attemptLog!==undefined) item.attemptLog=attemptLog(t);
+  if(t.startedAt!==undefined){
+    // A retry log already records the first start. Workspace validation
+    // has no task ID or attempt counter, unlike a saved job.
+    requireValue(t.status!=="skipped" && !item.attemptLog && (item.taskId?
+      workflowKinds.includes(t.kind) && item.attempts===1:
+      ["sql","quality","check","dashboard"].includes(t.kind) && item.attempts===undefined));
+    item.startedAt=timestamp(t.startedAt);
+    timestamp(item.startedAt+item.durationMs);
+  }
   for(const [key,validate] of [["after",identifier],["reads",table]]){
     if(t[key]===undefined) continue;
     requireValue(Array.isArray(t[key]) && t[key].length<=maxDependencies);
@@ -189,6 +198,8 @@ export function readHistory(doc) {
   requireValue(doc.version===1 && Array.isArray(doc.runs) && doc.runs.length<=maxRuns);
   const runs=doc.runs.map(runRecord);
   // The runner attaches workflowId after finishing its task recorder.
+  requireValue(runs.every(r=>r.tasks.every(t=>t.startedAt===undefined ||
+    (r.trigger==="Workspace" && r.kind==="sql" && !!r.workflowId===!!t.taskId))));
   requireValue(runs.every(r=>r.workflowId || !r.tasks.some(t=>t.attemptLog || t.kind==="condition" || t.branch)));
   requireValue(runs.every(r=>r.selected || !r.tasks.some(t=>t.taskId && (t.detail===notSelectedDetail || t.detail===notStartedDetail))));
   requireValue(new Set(runs.map(r=>r.id)).size===runs.length && size(doc)<=maxHistoryBytes);

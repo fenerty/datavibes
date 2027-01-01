@@ -49,10 +49,15 @@ async function execute(job,baseline) {
   return {...result,repair,row:run.finish()};
 }
 
-test("repair reruns failures, blocked descendants and cross-table validations only",async()=>{
+test("repair reruns failures, blocked descendants and cross-table validations only",async t=>{
   const job=workspace();
+  const request=job.request;
+  let now=Date.UTC(2026,0,1);
+  t.mock.method(Date,"now",()=>now);
+  job.request=message=>{now+=3;return request(message);};
   const {baseline,row,quality}=await execute(job);
   assert.equal(row.status,"failed");
+  assert.equal(row.tasks[1].startedAt,row.startedAt+3);
   assert.equal(quality.length,1);
   assert.deepEqual(baseline.outcomes,row.tasks.map(t=>t.status));
   assert.deepEqual(row.tasks.find(t=>t.kind==="check").dependsOn,["gold.totals"]);
@@ -72,6 +77,10 @@ test("repair reruns failures, blocked descendants and cross-table validations on
     "check:Four orders","dashboard:Orders"]);
   assert.deepEqual(success.repair.reuse,["sql:bronze.orders","sql:bronze.items","sql:gold.stock","quality:gold.stock"]);
   assert.deepEqual(success.row.tasks.filter(t=>t.status==="skipped").map(t=>t.durationMs),[0,0,0,0]);
+  for(const run of [row,repeat.row,success.row]) for(const task of run.tasks){
+    if(task.status==="skipped") assert.ok(!("startedAt" in task));
+    else assert.ok(Number.isSafeInteger(task.startedAt));
+  }
   assert.ok(success.row.tasks.filter(t=>t.status==="skipped").every(t=>t.detail.startsWith("Reused")));
   assert.deepEqual(job.calls.filter(c=>c.op==="scan").map(c=>c.key),["silver.sales","gold.totals"]);
   assert.deepEqual(success.quality.map(q=>q.type),["relationship"]);
@@ -284,9 +293,11 @@ test("completed, serialized or stale attempts cannot grant repair, full CLI resu
   await assert.rejects(executeTasks({...job,tasks,repair}),/changed/);
   job.fail=null;
   assert.equal((await execute(job)).baseline,null);
-  const cli=await executeTasks({...job,report:()=>{}});
+  const records=[];
+  const cli=await executeTasks({...job,report:record=>records.push(record)});
   assert.deepEqual(Object.keys(cli),["ok","quality","checks"]);
   assert.equal(cli.ok,true);
+  assert.ok(records.length && records.every(task=>!("startedAt" in task)));
 });
 
 test("stopping during dependency lookup or the very last worker request cannot certify success",async()=>{
@@ -391,6 +402,7 @@ test("stopping a confirmed repair during file verification records the interrupt
   const [stopped,parent]=state.project.jobs.runs;
   assert.equal(stopped.status,"failed");
   assert.match(stopped.name,/Stopped repair/);
+  assert.ok(!("startedAt" in stopped.tasks[0]));
   assert.equal(parent,original);
   assert.deepEqual(state.quality,[]);
   assert.equal((await session.perform(stopped,true)).eligible,false);

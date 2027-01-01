@@ -57,7 +57,16 @@ async function captureWorkflows({page,shot,open}){
   assert.match(await host.locator(".jobInspector").innerText(),/Statement 1 failed/);
   const attempts=host.getByRole("list",{name:"Attempts"});
   assert.match(await attempts.innerText(),/Initial.*Failed.*Statement 1.*Retry 1.*Failed.*Statement 1/s);
+  await page.setViewportSize({width:1440,height:1090});
   await shot("jobs-matrix");
+  // Compare the next executed task with the preceding failed retry.
+  const handler=host.locator(".wfMatrix tbody tr:last-child td:last-child button");
+  await page.keyboard.press("Tab");
+  await handler.focus();
+  await host.locator(".wfTiming:popover-open").getByText("Inspect weekly view").waitFor();
+  await shot("jobs-task-start");
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({width:1440,height:990});
 
   await button(host,"Tasks").click();
   await button(host,"Filter distance").click();

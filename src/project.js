@@ -9,7 +9,7 @@ import { folderRowOptions, validatePattern } from "./folder-files.js";
 import { readAnnotations, validateAnnotations, validateKeys } from "./catalog-model.js";
 
 export const maxProjectBytes = 2_000_000;
-export const maxProjectVersion = 44;
+export const maxProjectVersion = 45;
 export const keyOf = t => t.layer + "." + t.name;
 export const quoted = name => '"' + name.replaceAll('"', '""') + '"';
 export const queryOf = t => "SELECT " + (t.columns.length > 150
@@ -69,6 +69,8 @@ const hasFormulas=p=>p?.steps?.[1]?.formulas!==undefined;
 const calculatedColumns=w=>hasFormulas(w?.pipeline) || (Array.isArray(w?.others) && w.others.some(hasFormulas));
 const jsonLines=inputs=>inputs.some(input=>input?.format==="jsonl");
 const appendsEvents=inputs=>inputs.some(input=>input.rowMode==="append");
+const loggedStarts=run=>run.tasks.some(task=>task.startedAt!==undefined);
+const hasTaskStarts=jobs=>!!jobs?.runs.some(loggedStarts);
 const loggedAttempts=run=>run.tasks.some(task=>task.attemptLog);
 const loggedBranches=run=>run.tasks.some(task=>task.kind==="condition" || task.branch);
 const hasSelections=jobs=>!!jobs?.runs.some(run=>run.selected);
@@ -93,7 +95,8 @@ export function recipe(project, catalog, workspace) {
   const jobs=saved && (project.jobs || saved.panel==="jobs")?
     readJobs(project.jobs || {runs:[],checks:[]}):null;
   const boardVersion=dashboardVersion(saved?.boards,project.views);
-  const qualified=hasSelections(jobs) || appendsEvents(project.sources) || hasTaskBindings(jobs) || hasBranches(jobs) || hasDisabledTasks(jobs) ||
+  const qualified=hasTaskStarts(jobs) || hasSelections(jobs) || appendsEvents(project.sources) ||
+    hasTaskBindings(jobs) || hasBranches(jobs) || hasDisabledTasks(jobs) ||
     hasAttemptLogs(jobs) || catalogVersion(annotations)>=36 ||
     jsonLines(project.sources) || calculatedColumns(saved) || !!saved?.snippets ||
     hasParameters(saved,"dateRange") || hasCellCharts(saved) ||
@@ -121,6 +124,7 @@ export function recipe(project, catalog, workspace) {
 function projectVersion(base,saved,boardVersion=dashboardVersion(saved?.boards,base.views)) {
   const {inputs,jobs,annotations=[]}=base;
   return Math.max(
+    hasTaskStarts(jobs)?45:0,
     hasSelections(jobs)?43:0,
     appendsEvents(inputs)?42:0,
     hasTaskBindings(jobs)?40:0,
@@ -156,7 +160,7 @@ export function projectDocument(project,catalog,workspace) {
     // Keep the longest prefix of the newest-first log that fits alongside
     // all editable work. Mutate only the validated copy, never live history
     // or repair evidence. Removing the final extended run can lower the version.
-    const full=spec,firstLog=runs.findIndex(run=>run.selected || loggedAttempts(run) || loggedBranches(run));
+    const full=spec,firstLog=runs.findIndex(run=>run.selected || loggedStarts(run) || loggedAttempts(run) || loggedBranches(run));
     let withoutLogs;
     function keep(count) {
       // The last extended run may be the only reason to include a schema
@@ -218,8 +222,6 @@ export function parseRecipe(text) {
     throw Error("Version 32 requires a dashboard with dataset parameters.");
   if (data.version===33 && !data.workspace?.boards)
     throw Error("Version 33 requires a dashboard with calculations.");
-  if ((data.version===44)!==pageFilters(data.workspace?.boards))
-    throw Error("Page filters require version 44. Earlier versions cannot include them.");
   const targets=registered?schemaNames(data):["silver","gold"];
   const w=data.workspace;
   if (data.version<36 && (data.version===35)!==jsonLines(data.inputs))
@@ -297,6 +299,10 @@ export function parseRecipe(text) {
   const base = {version:data.version,sample:data.sample,inputs,views};
   if (registered) base.schemas=targets;
   if (data.version===8 || hasJobs) base.jobs=readJobs(data.jobs);
+  if ((data.version===45)!==hasTaskStarts(base.jobs))
+    throw Error("Recorded task start times require version 45. Earlier versions cannot include them.");
+  if (data.version<45 && (data.version===44)!==pageFilters(data.workspace?.boards))
+    throw Error("Page filters require version 44. Earlier versions cannot include them.");
   if (data.version<44 && (data.version===43)!==hasSelections(base.jobs))
     throw Error("Selected task history requires version 43. Earlier versions cannot include it.");
   if (data.version<43 && (data.version===42)!==appendsEvents(inputs))

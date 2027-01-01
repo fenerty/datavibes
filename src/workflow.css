@@ -70,6 +70,16 @@
 .wfList .jobLine+.jobLine {border-top:1px solid var(--rule)}
 .wfList .jobLine:has([aria-current]) {box-shadow:inset 2px 0 var(--action);background:var(--fog)}
 .wfMatrix {border:1px solid var(--rule);border-radius:6px;overflow:auto;max-height:300px;scrollbar-width:thin;position:relative}
+.wfTiming {
+  position:fixed;inset:auto;margin:0;width:max-content;pointer-events:none;
+  padding:11px 14px;border:1px solid var(--edge);border-radius:6px;
+  color:var(--ink);background:var(--surface);box-shadow:0 4px 14px #0002;
+  font:13px/19px var(--ui);overflow-wrap:anywhere;font-variant-numeric:tabular-nums
+}
+.wfTiming strong {display:block;max-width:300px}
+.wfTiming span,.wfTiming dt {color:var(--quiet);font-size:12px}
+.wfTiming dl {display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 16px;margin:8px 0 0}
+.wfTiming dd {margin:0;text-align:right}
 .wfMatrix table {width:max-content;min-width:100%;border-spacing:0;border-collapse:separate}
 .wfMatrix th,.wfMatrix td {font:500 12px/17px var(--ui);padding:0;text-align:center;vertical-align:bottom;color:var(--quiet);min-width:89px}
 .wfMatrix th {background:var(--surface);position:sticky;top:0;z-index:1}
