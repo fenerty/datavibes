@@ -12,6 +12,8 @@ This project grew out of the [SQL workspace in Present on Admission: Standard Er
 
 ## Try it
 
+The landing page and visual guide start in your device’s light or dark mode. Use the moon or sun in either header to switch that page. The workspace has its own control. These choices stay on the current page.
+
 **[Launch datavibes](https://datavibes.apf.fyi/app/)** · [Visual guide](https://datavibes.apf.fyi/guide/) · [Download for offline use](https://github.com/fenerty/datavibes/releases/latest/download/datavibes.html) · [Interactive example](https://datavibes.apf.fyi/)
 
 Open the web app or download **datavibes.html** and open it in a desktop browser. The file includes the engine, extensions, fonts, and notices. For a fixed version and SHA-256 checksum, see [GitHub Releases](https://github.com/fenerty/datavibes/releases). The web app follows main and may include newer changes.

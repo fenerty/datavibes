@@ -7,7 +7,7 @@ const {chromium} = require("playwright");
 
 const dist = path.resolve(__dirname, "../dist");
 const pages = path.join(dist, "pages");
-const landing = ["index.html","site.css","datavibes.svg","dm-sans-latin.woff2","dm-mono-latin.woff2"];
+const landing = ["index.html","site.css","theme.css","datavibes.svg","dm-sans-latin.woff2","dm-mono-latin.woff2"];
 const sample = "cycling.html";
 const images = Object.values(require("../scripts/guide-images.cjs")).flat().map(name=>"images/"+name+".png");
 const guide = ["index.html","guide.css",...images].map(file=>"guide/"+file);
@@ -60,6 +60,21 @@ test("the project page has working local assets, keyboard demo, and distribution
   });
   const page = await context.newPage();
   page.on("pageerror",e=>unexpected.push(e.message));
+  async function checkTheme(){
+    const background=()=>page.locator("html").evaluate(el=>getComputedStyle(el).backgroundColor);
+    for(const scheme of ["dark","light"]){
+      const dark=scheme==="dark";
+      await page.emulateMedia({colorScheme:scheme});
+      const toggle=page.getByRole("switch",{name:dark?"Use light mode":"Use dark mode"});
+      const lightPaper="rgb(255, 255, 255)",darkPaper="rgb(17, 23, 28)";
+      assert.equal(await background(),dark?darkPaper:lightPaper);
+      await toggle.press("Space");
+      assert.equal(await background(),dark?lightPaper:darkPaper);
+      assert.ok(await page.locator(dark?".theme .moon":".theme .sun").isVisible());
+      await toggle.click();
+      assert.equal(await background(),dark?darkPaper:lightPaper);
+    }
+  }
   await page.goto(root);
   await page.evaluate(()=>document.fonts.ready);
   assert.ok(await page.evaluate(()=>document.images[0].naturalWidth>0 && [...document.fonts].every(f=>f.status==="loaded")));
@@ -94,6 +109,7 @@ test("the project page has working local assets, keyboard demo, and distribution
   }
   assert.equal(await link("command line"),root+"guide/#cli");
   assert.equal(await link("Privacy and limits"),"https://github.com/fenerty/datavibes/blob/main/SECURITY.md");
+  await checkTheme();
   for (const width of [320,390,768,921,1101,1440]) {
     await page.setViewportSize({width,height:850});
     await page.emulateMedia({colorScheme:width%2 ? "dark" : "light"});
@@ -138,6 +154,7 @@ test("the project page has working local assets, keyboard demo, and distribution
   // Check the published guide in the existing Pages test. Real screenshot
   // capture is an opt-in local command, never a pixel comparison in CI.
   await page.getByRole("link",{name:"Guide",exact:true}).click();
+  await checkTheme();
   assert.equal(await link("landing page sample"),root+"#cycling");
   assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"),"https://datavibes.apf.fyi/guide/");
   const chapters = await page.locator(".chapters section").evaluateAll(sections=>sections.map(s=>s.id));
@@ -200,6 +217,7 @@ test("the project page has working local assets, keyboard demo, and distribution
   for (const width of [320,768,1440]) {
     await page.setViewportSize({width,height:850});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"guide overflow at "+width);
+    assert.ok(await page.locator("header").evaluate(el=>el.offsetHeight<=80),"header wrapped at "+width);
   }
   assert.deepEqual(unexpected,[]);
 });

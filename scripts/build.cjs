@@ -168,7 +168,7 @@ async function build() {
   fs.writeFileSync(path.join(pages, "cycling.html"), report);
   fs.writeFileSync(path.join(pages, "index.html"), landingPage(html, assets, report));
   for (const file of [
-    "site/site.css", "assets/datavibes.svg",
+    "site/site.css", "site/theme.css", "assets/datavibes.svg",
     "assets/dm-sans-latin.woff2", "assets/dm-mono-latin.woff2"
   ]) fs.copyFileSync(path.join(root, file), path.join(pages, path.basename(file)));
   const captures = Object.values(require("./guide-images.cjs")).flat();

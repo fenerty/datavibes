@@ -1,0 +1,25 @@
+/* Only the device preference and this page's native switch choose the scheme. */
+:root {color-scheme:light}
+.theme {
+  display:grid; place-items:center; position:relative; flex:none;
+  width:36px; height:36px; border-radius:6px; color:var(--body);
+}
+.theme input {position:absolute; inset:0; margin:0; width:100%; height:100%; opacity:0; cursor:pointer}
+.theme span {position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%)}
+.theme svg {width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:1.65; stroke-linecap:round; stroke-linejoin:round}
+.theme:hover {color:var(--action); background:var(--fog)}
+.theme:has(:focus-visible) {outline:2px solid var(--action); outline-offset:1px}
+.theme .light-label, .theme .sun, .theme input:checked ~ .moon {display:none}
+.theme input:checked ~ .sun {display:block}
+@media screen {
+  :root:has(.theme input:checked) {color-scheme:dark}
+}
+@media screen and (prefers-color-scheme:dark) {
+  :root {color-scheme:dark}
+  :root:has(.theme input:checked) {color-scheme:light}
+  .theme .dark-label, .theme .moon, .theme input:checked ~ .sun {display:none}
+  .theme .light-label, .theme .sun, .theme input:checked ~ .moon {display:block}
+}
+@media print {
+  .theme {display:none}
+}
