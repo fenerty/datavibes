@@ -492,7 +492,7 @@ function header({state, t, inspect, view, source, createDashboard, startPipeline
   title.prepend(relationIcon(t));
   info.append(title);
   const fields = t.columns.length + (t.columns.length===1 ? " column" : " columns");
-  const detail = source?.pattern ? source.pattern + " · " + source.files.length +
+  const detail = source?.files ? (source.pattern || "Combined") + " · " + source.files.length +
       (source.files.length===1 ? " file" : " files") + " · " + source.stats.kept.toLocaleString() + " rows · Read only" :
     source ? source.file.name + " · " + source.file.size.toLocaleString() + " bytes · Read only" :
     "Saved view · Recomputed from its inputs";
@@ -503,7 +503,7 @@ function header({state, t, inspect, view, source, createDashboard, startPipeline
   if (view) {
     controls.append(button("Edit definition",()=>openQuery({...view,title:"Edit "+state.selected,target:state.selected})));
   }
-  const removeTitle=source?.pattern ? "Remove table" : source ? "Remove file" : "Remove view";
+  const removeTitle=source?.files ? "Remove table" : source ? "Remove file" : "Remove view";
   const menu=node("div",null,"catalogMenu");
   const options=node("div");
   const more=button("•••",()=>toggle(options.hidden),"catalogMore");
@@ -538,6 +538,15 @@ function header({state, t, inspect, view, source, createDashboard, startPipeline
   row.append(controls);
   if (back) inspect.append(back);
   inspect.append(row);
+  if (source?.fileCount) {
+    const details=node("details",null,"projectReview");
+    details.append(node("summary","Combined files · All rows"),
+      node("pre",source.files.map((file,i)=>{
+        const n=source.stats.contributions[i].kept;
+        return file.name+" · "+n.toLocaleString()+(n===1?" row":" rows");
+      }).join("\n"),"readout"));
+    inspect.append(details);
+  }
   if (source?.pattern) {
     const details = node("details",null,"projectReview");
     details.append(node("summary","Folder inputs · "+rowLabel(source)),

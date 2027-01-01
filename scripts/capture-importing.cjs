@@ -32,16 +32,49 @@ async function captureTabs({page,shot,open}) {
   assert.deepEqual(await page.locator("#results tbody td").allTextContents(),expected("7"));
 }
 
+async function captureCombined({page,shot,open},files) {
+  const dialog=page.locator("#dialog");
+  const command=name=>dialog.getByRole("button",{name,exact:true}).click();
+  const ids=page.locator("#results tbody td:first-child");
+  await open("home");
+  await page.click("#import");
+  await dialog.getByLabel("Choose files",{exact:true}).setInputFiles(files.slice(0,2));
+  await dialog.getByRole("radio",{name:"Combine into one table"}).check();
+  await dialog.getByRole("textbox",{name:"Table name"}).fill("rides");
+  await dialog.getByText(/6 rows/).first().waitFor();
+  await shot("import-combined",dialog);
+  await command("Import table");
+  await dialog.waitFor({state:"hidden"});
+  await page.locator("#next:enabled").waitFor();
+  assert.deepEqual((await ids.allTextContents()).sort(),["001","002","003","003","004","005"]);
+
+  await page.click("#refresh");
+  await dialog.getByLabel(/default\.rides/).setInputFiles(files);
+  await command("Review files");
+  await dialog.getByText(/9 rows/).waitFor();
+  await shot("refresh-combined",dialog);
+  await command("Apply refresh");
+  await dialog.waitFor({state:"hidden"});
+  await page.locator("#next:enabled").waitFor();
+  assert.deepEqual((await ids.allTextContents()).sort(),["001","002","003","003","004","005","005","006","007"]);
+  await page.click('[data-panel="columns"]');
+  await page.getByText("Combined files · All rows",{exact:true}).click();
+  assert.equal(await page.locator("#inspect .projectReview pre").innerText(),
+    files.map(file=>file.name+" · 3 rows").join("\n"));
+}
+
 async function captureImporting({page,shot,open}) {
   await page.setViewportSize({width:1360,height:940});
   await captureTabs({page,shot,open});
+  const files=Object.entries(practiceFiles).map(([name,text])=>({
+    name,mimeType:"text/csv",buffer:Buffer.from(text)
+  }));
+  await captureCombined({page,shot,open},files);
   await open("home");
   await page.click("#import");
   const dialog=page.locator("#dialog");
-  const files=["rides-01.csv","rides-02.csv"].map(name=>({
-    name,mimeType:"text/csv",buffer:Buffer.from(practiceFiles[name])
-  }));
-  await dialog.locator("input[type=file]").setInputFiles(files);
+  await dialog.getByLabel("Choose files",{exact:true}).setInputFiles(files.slice(0,2));
+  assert.ok(await dialog.getByRole("radio",{name:"Separate tables"}).isChecked());
   await dialog.locator(".import-preview .grid").waitFor();
   assert.equal(await dialog.locator(".destinationSchema").first().inputValue(),"default");
   await dialog.getByRole("button",{name:"Import tables"}).click();

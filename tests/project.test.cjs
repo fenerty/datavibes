@@ -55,6 +55,24 @@ test("version 1 stays readable and excludes all workspace edits",()=>{
   assert.doesNotMatch(JSON.stringify(old),/EXCLUDED|SELECT/);
 });
 
+test("combined tables keep the size of the selection and the shared reader, never file metadata",()=>{
+  const batch={name:"orders",format:"tsv",fileCount:2,csv:{delimiter:";"},
+    files:["EXCLUDED_PATH","EXCLUDED_FILE"],stats:{kept:"EXCLUDED_COUNT"}};
+  const read=doc=>parseRecipe(JSON.stringify(doc));
+  for(const saved of [workspace,null]){
+    const spec=recipe({...project,sources:[batch,project.sources[1]]},[a,b],saved);
+    assert.equal(spec.version,47);
+    assert.deepEqual(spec.inputs[0],{layer:"bronze",name:"orders",columns:a.columns,format:"tsv",fileCount:2,csv:{delimiter:";"}});
+    assert.deepEqual(read(spec),spec);
+    assert.throws(()=>read({...spec,version:46}),/version 47/);
+    assert.throws(()=>read({...spec,inputs:spec.inputs.slice(1)}),/version 47/);
+    for(const change of [{fileCount:1},{fileCount:11},{fileCount:2.1},{fileCount:"2"},{fileCount:null},
+      {renames:[["id","identifier"]]},{pattern:"*.tsv",recordKey:null}]){
+      assert.throws(()=>read({...spec,inputs:[{...spec.inputs[0],...change},spec.inputs[1]]}));
+    }
+  }
+});
+
 test("tab exports keep their reader and folder suffix only in projects that need v46",()=>{
   const tsv={name:"orders",format:"tsv",csv:{delimiter:","},pattern:"orders-*.TAB",recordKey:null};
   for(const saved of [workspace,null]){

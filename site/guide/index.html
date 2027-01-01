@@ -171,7 +171,7 @@
           <div class="step">
             <h2><span>03</span> Import your files</h2>
             <p class="lead">Start on a blank Home screen. Use two overlapping monthly exports to check which rows count. You can do the whole exercise without typing SQL.</p>
-            <p>Already have data? Use <strong>Import files</strong> for CSV, <a href="#tab-files">TSV or TAB</a>, <a href="#json-lines">JSON Lines</a> or Parquet. For one table, you can <a href="#direct-dashboard">make a dashboard directly</a>. To update an existing project, <a href="#refresh">refresh the inputs</a>.</p>
+            <p>Use <strong>Import files</strong> for CSV, <a href="#tab-files">TSV or TAB</a>, <a href="#json-lines">JSON Lines</a> or Parquet. Keep tables separate to trace each row to its source in Pipeline, or <a href="#combine-files">combine files into one table</a> for a <a href="#direct-dashboard">dashboard</a>. To update an existing project, <a href="#refresh">refresh the inputs</a>.</p>
             <aside class="samples" id="ride-files">
               <strong>Practice files · Synthetic rides</strong>
               <p>Save the first two files in a new folder called <strong>Cycling exports</strong>. Leave the third out until the refresh step. Keep the filenames as shown.</p>
@@ -179,7 +179,7 @@
             </aside>
             <h3>Which file is in the total?</h3>
             <p>Coming from Cycling? Open the <a href="../app/" target="_blank" rel="noopener">workspace in a new tab</a>. Returning to Home in the same tab keeps your current project. If a project opens automatically, save it before choosing <strong>Project → Clear workspace</strong> in the practice tab.</p>
-            <p>Choose <strong>Import files</strong> and select January and February together. Select each filename to inspect the sample and schema. Keep <code>ride_id</code> as text to preserve the zeros. Leave both tables in <code>default</code> and choose <strong>Import tables</strong>.</p>
+            <p>Choose <strong>Import files</strong> and select January and February together. Leave <strong>Separate tables</strong> selected. Select each filename to inspect the sample and schema. Keep <code>ride_id</code> as text to preserve the zeros. Leave both tables in <code>default</code> and choose <strong>Import tables</strong>.</p>
             <p>Check <strong>Pipeline type → Flexible views</strong>. You imported two tables, but the preview has only three rows. Look for <strong>1 of 2 inputs selected</strong>. On a narrow screen, open the Source settings.</p>
             <figure>
               <a href="images/home-two-files.png" target="_blank" rel="noopener"><img src="images/home-two-files.png" alt="The default schema contains two tables. The first is selected, the second unused, and the output has three rides." width="1360" height="940" loading="lazy"></a>
@@ -205,16 +205,32 @@
             </figure>
             <p>Choose <strong>Save project</strong> and <a href="#private-project">download the workspace</a>. Keep the two CSVs. To see why another table might change a total, <a href="#join-sales">try a join</a>. If you use Bronze, Silver and Gold, try the <a href="#starter">Medallion starter</a>.</p>
           </div>
+          <div class="step" id="combine-files">
+            <h3>Combine two months into one table</h3>
+            <p>Try the same <a href="#ride-files">practice files</a> a different way. Use this shortcut when you always read the exports together. Every row counts, including repeats.</p>
+            <ol>
+              <li>From a blank Home screen, choose <strong>Import files → Choose files</strong>. Select <code>rides-01.csv</code> and <code>rides-02.csv</code> together.</li>
+              <li>Choose <strong>Combine into one table</strong>. Leave <strong>Destination schema</strong> on <code>default</code> and enter <code>rides</code> for <strong>Table name</strong>.</li>
+              <li>Check that each file contributes three rows. Choose <strong>Import table</strong>. In Pipeline, look for six rows in <code>default.rides</code>.</li>
+            </ol>
+            <figure>
+              <a href="images/import-combined.png" target="_blank" rel="noopener"><img src="images/import-combined.png" width="781" height="768" loading="lazy" alt="Combine into one table sends both monthly exports to default.rides. Three rows from each file make six in total."></a>
+              <figcaption>Ride 003 appears twice. Both entries contribute 13 miles until you check for repeats.</figcaption>
+            </figure>
+            <p>Follow <a href="#checked-rides">Check repeats</a> to count ride 003 once. If the exports overlap every month, try <a href="#monthly-folder">matching by ID in a folder</a>.</p>
+            <p>Choose 2–10 files in one format, up to 256 MiB total. Columns can change order. Their names and types must match. <strong>CSV options · All files</strong> applies the same settings to both months. For different settings, choose <strong>Separate tables</strong>.</p>
+            <p>Keep both files. When you reopen the project, select them together. To add March, <a href="#refresh-combined">refresh the set</a>.</p>
+          </div>
           <div class="step" id="file-schemas">
             <h3>Use the same table name in two schemas</h3>
-            <p>Save your project, then start a fresh Cycling example. Open <strong>Import files</strong> and choose the first two <a href="#ride-files">practice files</a> together. You can give both tables the name <code>rides</code>.</p>
+            <p>Save your project, then start a fresh Cycling example. Open <strong>Import files</strong> and choose the first two <a href="#ride-files">practice files</a> together. Keep <strong>Separate tables</strong> selected. You can give both tables the name <code>rides</code>.</p>
             <ol>
               <li>For <code>rides-01.csv</code>, open <strong>Destination schema → + Create schema</strong>. Enter <code>january</code> and choose <strong>Create</strong>.</li>
               <li>Repeat for <code>rides-02.csv</code> with <code>february</code>. Set both <strong>Table name</strong> fields to <code>rides</code>. Select each filename to check the ride IDs.</li>
               <li>Choose <strong>Import tables</strong>. In Catalog, expand each schema. Try <code>SELECT * FROM february.rides</code> in the SQL editor. Expect rides 003, 004 and 005.</li>
             </ol>
             <figure>
-              <a href="images/schema-files.png" target="_blank" rel="noopener"><img src="images/schema-files.png" width="781" height="626" loading="lazy" alt="January and February each have a rides table. The second file is selected and shows rides 003 through 005."></a>
+              <a href="images/schema-files.png" target="_blank" rel="noopener"><img src="images/schema-files.png" width="781" height="660" loading="lazy" alt="Separate tables is selected. January and February each have a rides table. The second file shows rides 003 through 005."></a>
               <figcaption>Save the project and keep both files. Reopen in the same or a newer build and match each month to its full table name. File rows stay outside the project.</figcaption>
             </figure>
           </div>
@@ -532,6 +548,7 @@ WHERE dv_status = 'accepted'</code></pre>
               <li>Choose <strong>Remember</strong> or <strong>Save preferences</strong>. While read permission lasts, reopening can read these inputs without asking again, including on startup.</li>
               <li>If <strong>Reconnect workspace</strong> appears, review any changes. Allow access or select the missing inputs, then choose <strong>Open workspace</strong>. Check new files in <strong>Review folder changes</strong> before continuing.</li>
             </ol>
+            <p>For <a href="#combine-files">files combined at import</a>, select the same number of files together each time you reopen. The browser does not remember access to these groups.</p>
             <aside>Opening <code>datavibes.html</code> directly or leaving connections off means choosing your inputs again. The hosted site, launcher and downloaded file use separate browser storage. A project download lets you move between them.</aside>
           </div>
           <div class="step split" id="protect">
@@ -1367,18 +1384,25 @@ ORDER BY borough</code></pre>
             <h2><span>11</span> Refresh your data</h2>
             <p class="lead">For a corrected file, replace just that input. When each month brings another export, <a href="#monthly-folder">connect a folder</a>. Use a separate folder to practice <a href="#reader-options">changed columns and date formats</a>.</p>
             <p>Already have a project? Choose <strong>Refresh</strong>. If the project also has a folder, choose <strong>Project → Refresh files</strong> for individual tables. Review the replacements together. Leave a table blank to keep its current file. Cancel or correct a mismatch to keep the last working data in place.</p>
+            <h3 id="refresh-combined">Add another month to a combined table</h3>
+            <p>For the <a href="#combine-files">combined rides table</a>, download <a href="#ride-files">rides-03.csv</a>. Choose <strong>Refresh</strong> and select all three monthly files together for <code>default.rides</code>. Choose <strong>Review files</strong> and check for nine rows.</p>
+            <figure>
+              <a href="images/refresh-combined.png" target="_blank" rel="noopener"><img src="images/refresh-combined.png" width="581" height="328" loading="lazy" alt="Review file changes shows the switch from two files to three. All three monthly exports contribute three rows each."></a>
+              <figcaption>Choose <strong>Apply refresh</strong>. Each refresh replaces the whole set. Include every month you want to keep. Save the project again so it asks for all three files next time.</figcaption>
+            </figure>
+            <p>To check the counts later, open <code>default.rides</code> in <strong>Catalog</strong> and expand <strong>Combined files · All rows</strong>. You should see three rows for each month.</p>
             <h3 id="starter">Set up two standalone files</h3>
             <p>A <a href="#pipeline">blank workspace</a> starts with Flexible views. In this exercise, replacing the Cycling example keeps its Bronze, Silver and Gold starter. Follow this setup once, or <a href="#changed-header">skip to the revised February file</a> with an equivalent project.</p>
             <p>In your own project, <strong>Add to workspace</strong> keeps your other tables. To replace the project, save your work first and choose <strong>Start new workspace</strong> before selecting files. The cycling demo opens directly in replacement mode.</p>
             <p>The preview shows a sample. Import checks each new file through its last row before switching projects. If a file fails, your current project stays open. Check the separator, quotes and number of fields, then select the corrected file.</p>
             <p>Download <code>rides-01.csv</code> and <code>rides-02.csv</code> from the <a href="#ride-files">practice files</a>. Keep the filenames as shown. Save any open work and start from the <a href="#build">cycling example</a>.</p>
             <ol>
-              <li>Choose <strong>Workspace → Create → Folder</strong> and name it <strong>Field rides</strong>. Then choose <strong>New → Add data → Choose files</strong>. Select both files together.</li>
+              <li>Choose <strong>Workspace → Create → Folder</strong> and name it <strong>Field rides</strong>. Then choose <strong>New → Add data → Choose files</strong>. Select both files together and keep <strong>Separate tables</strong> selected.</li>
               <li>Select each filename to preview its rows. Scroll sideways for more columns. Open <strong>Schema</strong> to compare the column names and types. Both files have <code>ride_id</code>, <code>miles</code> and <code>route</code>.</li>
               <li>Check <strong>Keep workspace folders</strong> and choose <strong>Import tables</strong>. This replaces the demo with your two tables. <strong>Field rides</strong> stays selected in Workspace.</li>
             </ol>
             <figure>
-              <a href="images/pipeline-schema.png" target="_blank" rel="noopener"><img src="images/pipeline-schema.png" width="781" height="644" loading="lazy" alt="Two CSV files have separate Bronze table names. The schema for rides-02.csv shows three VARCHAR columns."></a>
+              <a href="images/pipeline-schema.png" target="_blank" rel="noopener"><img src="images/pipeline-schema.png" width="781" height="678" loading="lazy" alt="Separate tables is selected. Each CSV has a Bronze table name. The schema for rides-02.csv shows three VARCHAR columns."></a>
               <figcaption>VARCHAR means text, so 003 keeps its zeros. Keeping folders carries over the folder names and hierarchy only. Save the entire example project first if you need its queries, notebooks or dashboards.</figcaption>
             </figure>
           </div>
@@ -1442,7 +1466,7 @@ ORDER BY borough</code></pre>
               <div>
                 <h3>Start with one file</h3>
                 <p>Save your current work and start with the <a href="#build">cycling example</a>. Choose <strong>Import files → Choose files</strong> and select <code>rides-01.csv</code>. Check the three rides in <strong>Sample data</strong>. Leave <strong>Destination schema</strong> on <code>bronze</code>. Set <strong>Table name</strong> to <code>rides</code> and choose <strong>Import tables</strong>. This replaces the cycling demo.</p>
-                <p>Already have a folder of exports? Select <strong>Choose folder</strong> to choose a schema, table name and filename pattern for each new table. You can also <a href="#pipeline">combine two files without connecting a folder</a>.</p>
+                <p>Already have a folder of exports? Select <strong>Choose folder</strong> to choose a schema, table name and filename pattern for each new table. You can also <a href="#combine-files">combine files without connecting a folder</a>.</p>
               </div>
               <figure>
                 <a href="images/import.png" target="_blank" rel="noopener"><img src="images/import.png" width="781" height="584" loading="lazy" alt="Import local files shows rides-01.csv mapped to bronze.rides and a preview of ride IDs 001, 002 and 003."></a>

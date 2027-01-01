@@ -11,6 +11,27 @@ export const formatLabel=format=>formats.get(format)?.label;
 export const delimitedInput=format=>format==="csv" || format==="tsv";
 export const defaultSeparator=(format,folder=false)=>format==="tsv"?"\t":folder?",":"";
 export const inputExtensions=format=>formats.get(format)?.extensions.join(",");
+export function checkFileCount(count){
+  if(!Number.isInteger(count) || count<2 || count>10)
+    throw Error("Choose 2 to 10 files to combine into one table.");
+  return count;
+}
+
+export function combinedFiles(selection,format,expectedCount){
+  const files=Array.from(selection);
+  if(expectedCount!==undefined && files.length!==checkFileCount(expectedCount))
+    throw Error("Choose all "+expectedCount+" files for this combined table.");
+  checkFileCount(files.length);
+  let bytes=0;
+  for(const file of files){
+    if(!formatLabel(format) || inputFormat(file.name)!==format)
+      throw Error(file.name+" has a different format. Choose files of one format or import separate tables.");
+    if(!file.size) throw Error(file.name+" is empty. Choose a nonempty file.");
+    bytes+=file.size;
+  }
+  if(bytes>256*1024*1024) throw Error("Choose up to 256 MiB in total for a combined table.");
+  return files;
+}
 export function inputFormat(filename){
   if(typeof filename!=="string") return;
   const extension=filename.slice(filename.lastIndexOf(".")).toLowerCase();

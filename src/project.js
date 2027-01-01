@@ -1,5 +1,5 @@
 import {hasLegacySchemas,schemaNames,schemaSQL,sourceKey,sourceLayer} from "./schemas.js";
-import {formatLabel,inputOptions} from "./input-options.js";
+import {checkFileCount,formatLabel,inputOptions} from "./input-options.js";
 import {advancedBoard,dashboardInputs} from "./dashboard-data.js";
 import {readJobs,extendedJobs} from "./job-model.js";
 import {readRenames} from "./field-map.js";
@@ -9,7 +9,7 @@ import { folderRowOptions, validatePattern } from "./folder-files.js";
 import { readAnnotations, validateAnnotations, validateKeys } from "./catalog-model.js";
 
 export const maxProjectBytes = 2_000_000;
-export const maxProjectVersion = 46;
+export const maxProjectVersion = 47;
 export const keyOf = t => t.layer + "." + t.name;
 export const quoted = name => '"' + name.replaceAll('"', '""') + '"';
 export const queryOf = t => "SELECT " + (t.columns.length > 150
@@ -96,7 +96,7 @@ export function recipe(project, catalog, workspace) {
   const jobs=saved && (project.jobs || saved.panel==="jobs")?
     readJobs(project.jobs || {runs:[],checks:[]}):null;
   const boardVersion=dashboardVersion(saved?.boards,project.views);
-  const qualified=hasTSV(project.sources) || hasTaskStarts(jobs) || hasSelections(jobs) || appendsEvents(project.sources) ||
+  const qualified=project.sources.some(s=>s.fileCount) || hasTSV(project.sources) || hasTaskStarts(jobs) || hasSelections(jobs) || appendsEvents(project.sources) ||
     hasTaskBindings(jobs) || hasBranches(jobs) || hasDisabledTasks(jobs) ||
     hasAttemptLogs(jobs) || catalogVersion(annotations)>=36 ||
     jsonLines(project.sources) || calculatedColumns(saved) || !!saved?.snippets ||
@@ -110,7 +110,7 @@ export function recipe(project, catalog, workspace) {
     if (!table || !schemas.includes(sourceLayer(s))) throw Error("Missing input table "+sourceKey(s)+".");
     const {columns}=table;
     return {...(qualified?{layer:sourceLayer(s)}:{}),name,format,columns,...(pattern?{pattern,recordKey}:{}),...(renames?{renames}:{}),
-      ...folderRowOptions(s),...inputOptions({...s,columns})};
+      ...(s.fileCount!==undefined?{fileCount:checkFileCount(s.fileCount)}:{}),...folderRowOptions(s),...inputOptions({...s,columns})};
   });
   const base={sample:!!project.demo, inputs,
     views:project.views.map(({layer,name,sql,reuse})=>({layer,name,sql,...(reuse?{reuse:true}:{})}))};
@@ -125,7 +125,7 @@ export function recipe(project, catalog, workspace) {
 function projectVersion(base,saved,boardVersion=dashboardVersion(saved?.boards,base.views)) {
   const {inputs,jobs,annotations=[]}=base;
   return Math.max(
-    hasTSV(inputs)?46:0,
+    inputs.some(s=>s.fileCount)?47:0,hasTSV(inputs)?46:0,
     hasTaskStarts(jobs)?45:0,
     hasSelections(jobs)?43:0,
     appendsEvents(inputs)?42:0,
@@ -270,6 +270,11 @@ export function parseRecipe(text) {
     const spec={...(qualified?{layer:input.layer}:{}),name,format,columns,...folderRowOptions(input),...options};
     if ((data.sample || data.version<18) && (options.csv || options.ignoredColumns))
       throw Error("Reader settings require a version 18 project with local files.");
+    if ("fileCount" in input) {
+      if (data.sample || "pattern" in input || "recordKey" in input || "renames" in input)
+        throw Error("Combined tables require local files with shared column names.");
+      return {...spec,fileCount:checkFileCount(input.fileCount)};
+    }
     if ("renames" in input) {
       if (data.version<12 || data.sample || "pattern" in input || "recordKey" in input)
         throw Error("Renamed fields require standalone inputs in a version 12 or later project.");
@@ -301,7 +306,9 @@ export function parseRecipe(text) {
   const base = {version:data.version,sample:data.sample,inputs,views};
   if (registered) base.schemas=targets;
   if (data.version===8 || hasJobs) base.jobs=readJobs(data.jobs);
-  if ((data.version===46)!==hasTSV(inputs))
+  if ((data.version===47)!==inputs.some(s=>s.fileCount))
+    throw Error("Combined tables require version 47. Earlier versions cannot include them.");
+  if (data.version<47 && (data.version===46)!==hasTSV(inputs))
     throw Error("TSV inputs require version 46. Earlier versions cannot include them.");
   if (data.version<46 && (data.version===45)!==hasTaskStarts(base.jobs))
     throw Error("Recorded task start times require version 45. Earlier versions cannot include them.");

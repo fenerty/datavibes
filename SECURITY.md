@@ -94,6 +94,8 @@ The editor checks a batch of up to ten read-only statements before executing eac
 
 ## Import and replacement
 
+**Combine into one table** reads all selected files in an isolated preview and keeps all rows, even identical copies. Inspect filenames and contributions before importing. A saved project records the number of files and shared settings. Select the complete set again when reopening, including from remembered workspaces. The count and schema alone cannot establish that the same files were chosen. No combined-file handles, names, hashes or rows are saved by this feature. Table names can still be derived from filenames.
+
 The JSON Lines reader limits raw and prepared bytes, cells, fields, line size and nesting in the existing worker. Review the [limits](README.md#import-json-lines) before opening untrusted files. A malformed record reports the filename, line and reason. Filenames, field names and query results may themselves be sensitive. Keep logs private. Ordinary project JSON is handled separately.
 
 The file preview reads one selected file in a temporary local worker. The sample displays at most ten rows. A sample cannot establish that later rows are valid. The app closes the preview worker when you switch files, dismiss the dialog or import. A standalone file stays under the control of its original storage provider. Keep a separate original when replacing files. A disk change outside the app can make a previously selected file unreadable.

@@ -192,6 +192,8 @@ A learner gets a self-contained local workspace, a starter with Bronze tables, c
 
 ## Design direction
 
+When a single export arrives in pieces, let people review one combined table, its destination and each file’s row count before importing. Make repeated rows explicit. Keep separate tables available for unrelated inputs. On refresh, replace the complete selection together so replaying it cannot add rows to a previous import.
+
 Start from the familiar Databricks workflow for each supported task. Use the [workspace navigation](https://docs.databricks.com/aws/en/workspace/navigate-workspace), [catalog hierarchy](https://docs.databricks.com/aws/en/database-objects) and [SQL editor](https://docs.databricks.com/aws/en/sql/user/sql-editor/write-queries) as references. Compare names, density, placement, defaults, keyboard commands and what happens to the user's work after each action. Keep the datavibes name and visual identity. Describe local execution accurately.
 
 A difference should protect the user, solve a concrete local problem or reflect a real technical boundary. For example, a separate review before running native code protects files on the user's machine. Retain useful teaching tools by choice. A past layout, a familiar example or a color convention alone cannot justify a restriction. Record gaps honestly until the workflow has been tested.

@@ -284,6 +284,14 @@ Use the same profiling query in the CLI. Return only counts by default. Exposing
 
 Share the impact walk between the CLI and Catalog. Follow qualified references through saved views, then attach catalog expectations and dashboard bindings, including indirect and reference-side uses. Distinguish known value inputs from potential effects on which rows survive. Show incomplete traces and stop at files, including outputs of native jobs. Never infer how Python or a materialized dbt step produced those files. Navigation to checks and dashboards uses current project objects. Derive these links on demand without executing the dependent assets or introducing a project version.
 
+## Combining selected files
+
+Offer one table while reviewing multiple local files. Keep separate destinations as the default for unrelated tables. Follow [Databricks file upload](https://docs.databricks.com/aws/en/ingestion/create-or-modify-table) for a shared reader and append every row, including repeated rows and copies. Use a folder rule for overlap detection or matching by ID. Bound a combined table to 2–10 nonempty files of one format and 256 MiB total to limit local materialization.
+
+In an isolated preview worker, use the same direct append path as folder event tables. Match fields by exact name and type, project into first-file order and count contributions before approval. Apply standalone delimiter and quoting rules. Never allow folder exclusions on combined tables. Rebuild in the candidate session from the same selected Files. A failure leaves the active session intact.
+
+Project version 47 adds only a fileCount to the qualified input and retains the shared format, schema and optional conversions. Files and per-file counts stay in the tab. Reconnect the saved number together on open or resume. No remembered handles for combined tables. Refresh replaces a whole group and can change its size. Required checks protect every member and apply atomically with the other inputs. Keep single-file projects on their existing versions.
+
 ## Folder refresh
 
 Version 3 adds `pattern` and `recordKey` only to folder inputs. By default a null key means compare all columns. A named key must exist in the saved input schema. Support definitions alone or a full workspace and allow single-file inputs alongside the rules. Continue to emit versions 1 and 2 for projects without folder tables.

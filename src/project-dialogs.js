@@ -1,5 +1,5 @@
 import {rowLabel} from "./folder-rows.js";
-import {inputFormat, inputExtensions, formatLabel} from "./input-options.js";
+import {combinedFiles, inputFormat, inputExtensions, formatLabel} from "./input-options.js";
 import { $, action, button, dismiss, download, field, modal, node, picker, problem, select, textbox } from "./ui.js";
 import { examples, maxProjectBytes, parseRecipe, projectDocument } from "./project.js";
 import { projectName, hasPython } from "./workspace.js";
@@ -158,14 +158,15 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
           ...rules.map(t=>node("div",sourceKey(t)+" · "+t.pattern+" · "+rowLabel(t),"savedRule")),
           directory.root,matches);
       }
-      if (!intro && spec.inputs.length>rules.length) mapping.append(
-        note("Choose a file for each table. Column order can change. If a header changed, match it when opening. Check files with identical columns carefully."));
+      if (!intro && spec.inputs.length>rules.length) mapping.append(note(spec.inputs.some(t=>t.fileCount)?
+        "Choose all files for each combined table together. Column order can change. Names and types must match. Repeated rows are included.":
+        "Choose a file for each table. Column order can change. If a header changed, match it when opening. Check files with identical columns carefully."));
       for (const t of spec.inputs.filter(t=>!t.pattern)) {
-        const input=picker(inputExtensions(t.format));
+        const input=picker(inputExtensions(t.format),!!t.fileCount);
         const status=node("small",count(t.columns.length,"column")+" expected");
         const row=node("div",null,"mappingRow");
         const title=sourceKey(t);
-        const label=field(title+" · "+(intro?t.name+".csv":formatLabel(t.format)),input);
+        const label=field(title+" · "+(intro?t.name+".csv":formatLabel(t.format))+(t.fileCount?" · "+t.fileCount+" files":""),input);
         const schema=node("details",null,"projectReview");
         const mapped=new Map(t.renames);
         schema.append(node("summary","Expected columns"),node("pre",t.columns.map(([key,type])=>
@@ -180,7 +181,9 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
           item.review=undefined;
           row.classList.remove("mismatch");
           input.removeAttribute("aria-invalid");
-          status.textContent=file?"Selected · "+count(t.columns.length,"column")+" expected":"Choose a file";
+          status.textContent=t.fileCount?input.files.length+" of "+t.fileCount+" files"+
+            (input.files.length===t.fileCount?" · "+Array.from(input.files,f=>f.name).join(", "):""):
+            file?"Selected · "+count(t.columns.length,"column")+" expected":"Choose a file";
           $("error").hidden=true;
         };
         rows.push(item);
@@ -222,6 +225,10 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
         if (t.pattern) return t;
         const item=rows.find(row=>row.t===t);
         const {input}=item;
+        if (t.fileCount) {
+          try { return {...t,files:combinedFiles(input.files,t.format,t.fileCount)}; }
+          catch (error) { markInput(item); throw error; }
+        }
         const file=input.files[0];
         if (!file || !file.size || inputFormat(file.name)!==t.format) {
           markInput(item);
@@ -237,6 +244,7 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
       } catch(e) {
         const item=e.mismatch && rows.find(({t})=>sourceKey(t)===sourceKey(e.mismatch));
         if (item) {
+          if (item.t.fileCount) { markInput(item); throw e; }
           const review=reviewHeaders(item.t,e.mismatch.columns);
           item.review?.fields.remove();
           item.review=review.read?review:undefined;

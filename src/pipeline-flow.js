@@ -62,7 +62,7 @@ function inputDetails(table,source,tag) {
   const item=node("details");
   const row=node("summary");
   const name=node("div",keyOf(table));
-  const file=source?.file?.name || source?.pattern;
+  const file=source?.file?.name || source?.pattern || (source?.fileCount && source.fileCount+" combined files");
   if (file) name.append(node("small",file));
   row.append(name,node("span",tag));
   item.append(row);

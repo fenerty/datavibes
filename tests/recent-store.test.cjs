@@ -186,10 +186,13 @@ test("a legacy file grant only binds bronze even when another schema uses the sa
       const duplicate=await rejected([old,{...old,layer:"bronze"}]);
       spec.inputs.pop();
       const stale=await rejected([old]);
-      return {both,duplicate,stale,one:await read([sales])};
+      const one=await read([sales]);
+      spec.version=47;
+      spec.inputs.push({...table,layer:"bronze",fileCount:2});
+      return {both,duplicate,stale,one,combined:await rejected([old]),mixed:await read([sales])};
     },project("Duplicate aliases"));
     assert.deepEqual(result,{both:[[undefined,"old.csv"],["sales","sales.csv"]],
-      duplicate:true,stale:true,one:[["sales","sales.csv"]]});
+      duplicate:true,stale:true,one:[["sales","sales.csv"]],combined:true,mixed:[["sales","sales.csv"]]});
   });
 
 test("capacity, interrupted commits and blocked storage leave prior entries and startup preference intact",

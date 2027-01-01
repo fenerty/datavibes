@@ -4,7 +4,7 @@ module.exports = {
   threshold: ["dataset-default","dataset-parameter"],
   home: ["home"],
   jsonl: ["jsonl-repair","jsonl-preview"],
-  importing: ["import-tabs","home-two-files","home-checked","home-total"],
+  importing: ["import-tabs","import-combined","refresh-combined","home-two-files","home-checked","home-total"],
   taxi: ["taxi-files","taxi-night","taxi-audit","taxi-notebook"],
   branches: ["pipeline-pairs","pipeline-conditions","pipeline-dimensions","pipeline-branches","pipeline-compare","pipeline-path"],
   parsing: ["import-options","folder-fields"],

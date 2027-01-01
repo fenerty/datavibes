@@ -1,4 +1,4 @@
-import {inputFormat, inputExtensions, formatLabel} from "./input-options.js";
+import {combinedFiles, inputFormat, inputExtensions, formatLabel} from "./input-options.js";
 import {$,action,dialogSignal,dismiss,field,modal,node,picker,select} from "./ui.js";
 import {Session} from "./engine.js";
 import {readWorkspace} from "./workspace.js";
@@ -88,11 +88,18 @@ export function refreshFiles(project,install,snapshot) {
   review.hidden=true;
   const pickers=[];
   form.append(node("p","Choose replacements for one or more tables. Leave a file blank to keep its current rows."));
+  if (project.sources.some(s=>s.fileCount))
+    form.append(node("p","For a combined table, select the entire new set of 2–10 files together. Include any older files you still need."));
   for (const source of project.sources.filter(s=>!s.pattern)) {
-    const input=picker(inputExtensions(source.format));
+    const input=picker(inputExtensions(source.format),!!source.fileCount);
     const row=field(sourceKey(source),input);
-    row.prepend(node("small",source.file.name));
+    row.prepend(node("small",source.fileCount?source.fileCount+" "+formatLabel(source.format)+" files":source.file.name));
     form.append(row);
+    if (source.fileCount) {
+      const details=node("details",null,"projectReview");
+      details.append(node("summary","Current files"),node("pre",source.files.map(f=>f.name).join("\n"),"readout"));
+      form.append(details);
+    }
     pickers.push({source,input});
   }
   modal("Refresh files",form,review);
@@ -105,6 +112,10 @@ export function refreshFiles(project,install,snapshot) {
     const selected=pickers.filter(p=>p.input.files.length);
     if (!selected.length) throw Error("Choose at least one replacement file.");
     const files=selected.map(({source,input})=>{
+      if (source.fileCount) {
+        const files=combinedFiles(input.files,source.format);
+        return {...source,files,fileCount:files.length};
+      }
       const file=input.files[0];
       if (!file.size || inputFormat(file.name)!==source.format)
         throw Error("Choose a nonempty "+formatLabel(source.format)+" for "+sourceKey(source)+".");
@@ -117,22 +128,34 @@ export function refreshFiles(project,install,snapshot) {
     form.inert=inspect.disabled=true;
     inspect.textContent="Checking files…";
     try {
-      const {catalog}=await session.start({sources:files,schemas:project.schemas,views:[]});
+      const {catalog,folderStats}=await session.start({sources:files,schemas:project.schemas,views:[]});
       review.replaceChildren();
       updates=[];
       for (const [i,file] of files.entries()) {
         const {source}=selected[i];
         const table=catalog.find(t=>sourceKey(t)===sourceKey(file));
-        const result=await session.request({op:"run",sql:"SELECT count(*) FROM "+relation(table)});
         const section=node("section");
         section.setAttribute("aria-label",sourceKey(source));
-        section.append(node("h3",sourceKey(source)),
-          node("p",source.file.name+" → "+file.file.name),
-          node("strong",count(result.rows[0][0],"row")+" · "+count(table.columns.length,"column")));
-        updates.push({source,file,read:fieldMapping(section,source,table.columns)});
+        section.append(node("h3",sourceKey(source)));
+        if (file.fileCount) {
+          // Combined tables were fully read against the saved schema. Reuse
+          // those counts and never offer single-file header remapping here.
+          const stats=folderStats.find(t=>sourceKey(t)===sourceKey(file));
+          section.append(node("p",source.fileCount+" files → "+file.fileCount+" files · Includes repeated rows"),
+            ...file.files.map((f,j)=>node("div",f.name+" · "+count(stats.contributions[j].kept,"row"))),
+            node("strong",count(stats.kept,"row")+" · "+count(table.columns.length,"column")));
+          updates.push({source,read:()=>file});
+        } else {
+          const result=await session.request({op:"run",sql:"SELECT count(*) FROM "+relation(table)});
+          section.append(node("p",source.file.name+" → "+file.file.name),
+            node("strong",count(result.rows[0][0],"row")+" · "+count(table.columns.length,"column")));
+          const mapping=fieldMapping(section,source,table.columns);
+          updates.push({source,read:mapping && (()=>({...source,file:file.file,renames:mapping()}))});
+        }
         review.append(section);
       }
-      review.append(node("p","Apply refresh replaces these tables after checking all saved views. Replaced files need to be linked again if you remember connections."));
+      review.append(node("p","Apply refresh replaces these tables after checking all saved views."+
+        (files.some(file=>!file.fileCount)?" Replaced files need to be linked again if you remember connections.":"")));
       if(project.annotations.some(a=>a.expectations?.some(rule=>rule.blockRefresh)))
         review.append(node("p","Required quality checks run before these files replace current data."));
       display(true);
@@ -148,7 +171,7 @@ export function refreshFiles(project,install,snapshot) {
   const apply=action("Apply refresh",async()=>{
     const sources=project.sources.map(source=>{
       const item=updates.find(u=>u.source===source);
-      return item?{...source,file:item.file.file,renames:item.read()}:source;
+      return item?item.read():source;
     });
     const fileRefresh={
       targets:updates.map(u=>sourceKey(u.source)),

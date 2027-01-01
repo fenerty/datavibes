@@ -24,6 +24,77 @@ async function workspace(t) {
 
 const csv=(name,text)=>({name,mimeType:"text/csv",buffer:Buffer.from(text)});
 
+test("one reviewed table matches headers by name, counts repeats and replaces its complete set on refresh",async t=>{
+  const {page,dialog,files,button,cells}=await workspace(t);
+  const jan=csv("jan.csv","id,qty\n001,2\n002,8\n");
+  const feb=csv("feb.csv","qty,id\n2,001\n");
+  const bad=csv("feb.csv","qty,sku\n3,PRIVATE_ROW\n");
+  const combine=dialog.getByRole("radio",{name:"Combine into one table"});
+  const apply=button("Import table");
+  await page.click("#import");
+  await files.setInputFiles([jan,bad]);
+  await dialog.getByLabel(/jan\.csv →/).fill("orders");
+  await combine.press("Space");
+  const warning=dialog.locator(".batch-warning");
+  await warning.waitFor();
+  assert.match(await warning.innerText(),/File 2.*feb.csv.*missing id.*extra sku/);
+  assert.ok(await apply.isDisabled());
+  await dialog.getByLabel("Table name",{exact:true}).fill("all_orders");
+  await dialog.getByLabel("Replace feb.csv").setInputFiles(csv("feb.csv","id,id\n3,PRIVATE_ROW\n"));
+  await warning.waitFor();
+  assert.match(await warning.innerText(),/File 2.*unique, nonempty header/);
+  assert.ok(await apply.isDisabled());
+  await dialog.getByLabel("Replace feb.csv").setInputFiles(feb);
+  await cells.first().waitFor();
+  assert.deepEqual(await cells.allTextContents(),["001","2","002","8","001","2"]);
+  assert.equal(await dialog.locator(".combined-total").innerText(),"3 rows");
+  assert.match(await dialog.locator(".import-contributions").innerText(),/jan.csv\s+2 rows.*feb.csv\s+1 row/s);
+  await button("CSV options · All files").click();
+  await dialog.getByRole("combobox",{name:"Column",exact:true}).selectOption("qty");
+  await dialog.getByLabel("Read as").selectOption("integer");
+  await cells.first().waitFor();
+  await dialog.getByRole("radio",{name:"Separate tables"}).check();
+  assert.equal(await dialog.getByLabel(/jan\.csv →/).inputValue(),"orders");
+  await combine.check();
+  await apply.click();
+  await dialog.waitFor({state:"hidden"});
+  await page.click("#saveProject");
+  const [file]=await Promise.all([page.waitForEvent("download"),button("Download project").click()]);
+  const buffer=fs.readFileSync(await file.path());
+  const doc=JSON.parse(buffer);
+  assert.equal(doc.version,47);
+  assert.equal(doc.inputs.length,1);
+  assert.deepEqual(doc.inputs[0],{layer:"bronze",name:"all_orders",format:"csv",fileCount:2,
+    csv:{types:[["qty","integer"]]},columns:[["id","VARCHAR"],["qty","BIGINT"]]});
+  assert.doesNotMatch(buffer.toString(),/jan\.csv|feb\.csv|PRIVATE_ROW/);
+  await page.click("#project");
+  await button("Open project").click();
+  const pick=dialog.locator("input[type=file]");
+  await pick.setInputFiles({name:"orders.json",mimeType:"application/json",buffer});
+  await button("Review project").click();
+  await dialog.getByRole("heading",{name:"Review project"}).waitFor();
+  await pick.setInputFiles([jan]);
+  await button("Open and run").click();
+  await dialog.locator("#error").waitFor();
+  assert.match(await dialog.locator("#error").innerText(),/all 2 files/);
+  await pick.setInputFiles([feb,jan]);
+  await button("Open and run").click();
+  await dialog.waitFor({state:"hidden"});
+  await page.click("#refresh");
+  await pick.setInputFiles([jan,bad]);
+  await button("Review files").click();
+  await dialog.locator("#error").waitFor();
+  assert.match(await dialog.locator("#error").innerText(),/missing id/);
+  await pick.setInputFiles([jan,jan,feb]);
+  await button("Review files").click();
+  await dialog.getByRole("heading",{name:"Review file changes"}).waitFor();
+  assert.match(await dialog.innerText(),/2 files → 3 files.*5 rows/s);
+  await button("Apply refresh").click();
+  await dialog.waitFor({state:"hidden"});
+  await page.locator("#results tbody tr").nth(4).waitFor();
+  assert.equal(await page.locator("#results tbody tr").count(),5);
+});
+
 test("local preview follows the selected file, preserves editable aliases and imports only on confirmation",
   {timeout:90000},async t=>{
   const {page,dialog,files,button,cells}=await workspace(t);

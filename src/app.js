@@ -464,7 +464,7 @@ async function install(project,{
     // Validate every new standalone input before retiring the live session.
     // Folder snapshots are already read in full by the folder loader.
     if (fileRefresh || (imported && !folderPlan)) for (const source of project.sources) {
-      if (!state.project.sources.includes(source)) await candidate.request({op:"scan",key:sourceKey(source)});
+      if (!source.files && !state.project.sources.includes(source)) await candidate.request({op:"scan",key:sourceKey(source)});
     }
     const annotations=validateAnnotations(project.annotations,catalog);
     const quality=preview && (expected || folderPlan || fileRefresh) ?
@@ -473,7 +473,7 @@ async function install(project,{
     const targets=fileRefresh?.targets ?? (sameProject ? project.sources.filter(s=>s.pattern &&
       state.project.sources.some(old=>sourceKey(old)===sourceKey(s))).map(sourceKey) : []);
     const sources=project.sources.map(s=>({...s,columns:catalog.find(t=>keyOf(t)===sourceKey(s)).columns,
-      ...(s.pattern?{stats:folderStats.find(t=>sourceKey(t)===sourceKey(s))}:{})}));
+      ...(s.files?{stats:folderStats.find(t=>sourceKey(t)===sourceKey(s))}:{})}));
     const failed=quality.filter(rule=>rule.blockRefresh && !rule.passed);
     if(targets.length && failed.length){
       if(job!==candidate || scan.signal.aborted) return;
