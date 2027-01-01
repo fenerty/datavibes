@@ -197,6 +197,7 @@ export function recentWorkspaces(state,{objects,saving,form,snapshot,install,que
           if (sample) return sample.find(s=>sourceKey(s)===sourceKey(t));
           if (t.pattern) return t;
           const item=inputs.find(r=>r.input===t);
+          if (t.fileCount) return {...t,files:item.files};
           return {...t,file:item.file,renames:item.review?item.review.read():t.renames};
         });
         const links=record.connections?{
@@ -213,7 +214,7 @@ export function recentWorkspaces(state,{objects,saving,form,snapshot,install,que
         } catch (error) {
           if (before.aborted) return;
           const item=error.mismatch && inputs.find(r=>sourceKey(r.input)===sourceKey(error.mismatch));
-          if (!item) return repair(error.message);
+          if (!item || item.input.fileCount) return repair(error.message);
           const review=reviewHeaders(item.input,error.mismatch.columns);
           item.review=review.read?review:undefined;
           repair(review.read?review.message:error.message+" "+review.message);

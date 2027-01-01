@@ -126,7 +126,7 @@ function kind(handle) {
 function connections(value,spec) {
   if (value==null) return null;
   const {folder,files,fingerprint}=value;
-  const standalone=new Set(spec.inputs.filter(input=>!input.pattern).map(sourceKey));
+  const standalone=new Set(spec.inputs.filter(input=>!input.pattern && !input.fileCount).map(sourceKey));
   if (spec.sample || !Array.isArray(files) || files.length>standalone.size) throw Error();
   if (folder!==null && (kind(folder)!=="directory" || !spec.inputs.some(input=>input.pattern))) throw Error();
   const result={folder,files:[]};

@@ -492,14 +492,16 @@ test("reconnect and refresh bind same-named orders to their own files and releas
   const page=await session(t);
   const dialog=page.locator("#dialog");
   const layers=["bronze","sales"];
-  const sql="SELECT a.amount,b.amount FROM bronze.orders a CROSS JOIN sales.orders b";
+  const sql="SELECT a.amount,b.amount,(SELECT count(*) FROM silver.orders) FROM bronze.orders a CROSS JOIN sales.orders b";
   const project={
-    version:36,name:"Orders",sample:false,schemas:[...layers,"silver","gold"],
+    version:47,name:"Orders",sample:false,schemas:[...layers,"silver","gold"],
     annotations:[{table:"bronze.orders",column:"id",expectations:[{type:"not_null",blockRefresh:true}]}],
     inputs:layers.map(layer=>({layer,name:"orders",format:"csv",columns:[["id","VARCHAR"],["amount","VARCHAR"]]})),
     views:[],workspace:{drafts:[{title:"Check both",sql,original:sql}],
       active:0,selected:"sales.orders",panel:"editor",pipeline:null,others:[],chart:null}
   };
+  project.inputs.push({...project.inputs[0],layer:"silver",fileCount:2});
+  const parts=["first.csv","second.csv"].map(name=>({name,mimeType:"text/csv",buffer:Buffer.from("id,amount\nPRIVATE,42\n")}));
   await write(page,{"bronze.csv":"id,amount\n001,10\n","sales.csv":"id,net\n001,20\n"});
   await page.click("#project");
   await command(page,"Open project");
@@ -516,6 +518,7 @@ test("reconnect and refresh bind same-named orders to their own files and releas
       input.dispatchEvent(new Event("change",{bubbles:true}));
     },layer);
   }
+  await dialog.getByLabel("silver.orders · CSV").setInputFiles(parts);
   await command(page,"Open without preview");
   await dialog.getByRole("group",{name:"sales.orders"}).getByLabel(/File field for amount/).selectOption("net");
   assert.equal(await dialog.getByLabel("bronze.orders · CSV").getAttribute("aria-invalid"),null);
@@ -532,7 +535,18 @@ test("reconnect and refresh bind same-named orders to their own files and releas
   }
   await command(page,"Remember");
   await remembered(page);
+  const [mixed]=await entries(page);
+  assert.deepEqual(mixed.files,["bronze.csv","sales.csv"]);
+  assert.doesNotMatch(mixed.json,/first\.csv|second\.csv|PRIVATE/);
   await page.reload();
+  await reconnect(page);
+  const batch=dialog.locator(".repair-connections input[multiple]");
+  await batch.setInputFiles(parts[0]);
+  assert.match(await page.locator("#error").innerText(),/Choose all 2 files/);
+  await command(page,"Open workspace");
+  assert.ok(await batch.evaluate(el=>el===document.activeElement));
+  await batch.setInputFiles(parts);
+  await command(page,"Open workspace");
   await remembered(page);
   assert.deepEqual(await page.evaluate(()=>activity.reads),["bronze.csv","sales.csv"]);
   await page.click("#saveStatus");
@@ -543,7 +557,7 @@ test("reconnect and refresh bind same-named orders to their own files and releas
   await write(page,{"sales.csv":"id,net\n001,99\n002,10\n"});
   await page.click("#run");
   await page.locator("#results tbody tr").first().waitFor();
-  assert.deepEqual(await page.locator("#results td").allTextContents(),["10","20"]);
+  assert.deepEqual(await page.locator("#results td").allTextContents(),["10","20","2"]);
 
   await page.click("#project");
   await command(page,"Refresh files");
@@ -563,9 +577,10 @@ test("reconnect and refresh bind same-named orders to their own files and releas
   await dialog.waitFor({state:"hidden"});
   const saved=await committed(page,entry=>entry.files.length===1);
   assert.deepEqual(saved.files,["bronze.csv"]);
-  assert.deepEqual(JSON.parse(saved.json).inputs.map(s=>s.renames),[undefined,undefined]);
+  assert.deepEqual(JSON.parse(saved.json).inputs.map(s=>s.renames),[undefined,undefined,undefined]);
   await page.reload();
   await reconnect(page);
   assert.deepEqual(await page.evaluate(()=>activity.reads),["bronze.csv"]);
+  assert.ok(await batch.isVisible());
   assert.match(await dialog.locator(".link-source").filter({hasText:"sales.orders"}).innerText(),/Choose a CSV/);
 });

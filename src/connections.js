@@ -1,4 +1,4 @@
-import {inputFormat, inputExtensions, formatLabel} from "./input-options.js";
+import {combinedFiles, inputFormat, inputExtensions, formatLabel} from "./input-options.js";
 import { $, action, button, dialogSignal, modal, node, picker, problem } from "./ui.js";
 import { folderPicker, listFiles } from "./folder-picker.js";
 import { sameSelection } from "./refresh-snapshot.js";
@@ -30,7 +30,7 @@ export function bindings(project,links) {
   const files=[];
   const byTable=new Map(links.files.map(t=>[sourceKey(t),t]));
   for (const source of project.sources) {
-    if (source.pattern) continue;
+    if (source.pattern || source.fileCount) continue;
     const link=byTable.get(sourceKey(source));
     if (link && sameSelection(source.file,link.file)) files.push({layer:source.layer,name:source.name,
       handle:link.handle,size:source.file.size,lastModified:source.file.lastModified});
@@ -59,7 +59,7 @@ export function connectionSettings(project,existing) {
   const files=[];
   const linked=new Map(existing?.files.map(t=>[sourceKey(t),t]));
   const folder=project.folder?.handle || null;
-  const available=!!folder || (reusable && project.sources.some(s=>!s.pattern));
+  const available=!!folder || (reusable && project.sources.some(s=>!s.pattern && !s.fileCount));
   const label=node("label",null,"recent-check");
   label.append(enabled,"Remember data connections");
   enabled.disabled=!isolated || !available;
@@ -80,6 +80,10 @@ export function connectionSettings(project,existing) {
   for (const source of project.sources) {
     if (source.pattern) continue;
     const {layer,name,file,format}=source, key=sourceKey(source);
+    if (source.fileCount) {
+      box.append(node("p",key+" · Choose all "+source.fileCount+" files together each time you open this combined table."));
+      continue;
+    }
     const old=linked.get(key);
     const entry={layer,name,file,handle:sameSelection(file,old?.file)?old.handle:undefined};
     files.push(entry);
@@ -134,7 +138,7 @@ export async function inspectConnections(spec,connections,signal) {
       directory??={handle:known?.folder};
       continue;
     }
-    const link=linked.get(sourceKey(input));
+    const link=input.fileCount?undefined:linked.get(sourceKey(input));
     const row={input,handle:link?.handle,link};
     inputs.push(row);
     if (!link) continue;
@@ -193,9 +197,29 @@ export function repairConnections(spec,selection,open,back,message) {
     }
   }
   for (const row of inputs) {
-    const {format}=row.input;
+    const {format,fileCount}=row.input;
     const group=node("div",null,"link-source");
     const label=node("span");
+    label.id="input-"+linkId(row.input);
+    if (fileCount) {
+      // Keep the native selection visible when another input needs repair.
+      const choose=row.picker??=picker(inputExtensions(format),true);
+      const title=sourceKey(row.input)+" · Choose "+fileCount+" "+formatLabel(format)+" files together";
+      const render=()=>label.textContent=title+(row.files?" · "+row.files.map(f=>f.name).join(", "):"");
+      choose.setAttribute("aria-label",title);
+      choose.onchange=()=>{
+        row.files=null;
+        try {
+          row.files=combinedFiles(choose.files,format,fileCount);
+          $("error").hidden=true;
+        } catch (error) { problem(error); }
+        render();
+      };
+      render();
+      group.append(label,choose);
+      box.append(group);
+      continue;
+    }
     const render=()=>label.textContent=sourceKey(row.input)+" · "+(row.file?
       (row.changed?"File changed · ":"")+row.file.name:"Choose a "+formatLabel(format)+" file");
     const set=(file,handle)=>{
@@ -244,7 +268,6 @@ export function repairConnections(spec,selection,open,back,message) {
     if (row.prompt) group.append(grant);
     if (reusable && row.handle) group.append(button("Choose file",()=>load(()=>pickFile(format))));
     else group.append(once);
-    label.id="input-"+linkId(row.input);
     for (const control of group.querySelectorAll("button,input")) control.setAttribute("aria-describedby",label.id);
     render();
     box.append(group);
@@ -259,7 +282,7 @@ export function repairConnections(spec,selection,open,back,message) {
       choose.root.querySelector("button").focus();
       throw Error("Reconnect the source folder first.");
     }
-    const missing=inputs.find(row=>!row.file);
+    const missing=inputs.find(row=>!row.file && !row.files);
     if (missing) {
       $("input-"+linkId(missing.input)).nextElementSibling.focus();
       throw Error("Reconnect "+sourceKey(missing.input)+" to open this workspace.");

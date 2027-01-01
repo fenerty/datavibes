@@ -44,14 +44,18 @@ export async function protectInputs(project,signal) {
   let size=0;
   for (const source of project.sources) {
     if (source.pattern) continue; // Folder inputs already have immutable snapshots.
-    size+=source.file.size;
+    for(const file of source.files || [source.file]) size+=file.size;
     if (size>limit) throw Error("Required refresh checks support up to 256 MiB of individual files in total.");
   }
   let sources=project.sources;
   for (const [i,source] of project.sources.entries()) {
-    if (source.pattern || captured.has(source.file)) continue;
+    if (source.pattern || (source.files || [source.file]).every(file=>captured.has(file))) continue;
     if (sources===project.sources) sources=sources.slice();
-    sources[i]={...source,file:await snapshot(source.file,signal)};
+    if (source.files) {
+      const files=[];
+      for (const file of source.files) files.push(captured.has(file)?file:await snapshot(file,signal));
+      sources[i]={...source,files};
+    } else sources[i]={...source,file:await snapshot(source.file,signal)};
   }
   return sources===project.sources?project:{...project,sources};
 }

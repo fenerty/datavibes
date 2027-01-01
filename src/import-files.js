@@ -1,4 +1,4 @@
-import {defaultSeparator,delimitedInput,formatLabel,inputAccept,inputFormat} from "./input-options.js";
+import {combinedFiles,defaultSeparator,delimitedInput,formatLabel,inputAccept,inputFormat} from "./input-options.js";
 import {sourceKey,sourceLayer} from "./schemas.js";
 import {destinations,replacementProject} from "./destinations.js";
 import { $, action, button, dialogSignal, dismiss, field, grid, modal, node, picker, select as choose, textbox } from "./ui.js";
@@ -24,6 +24,12 @@ function options(item){
   return item.delimiter || types.length?{csv:{
     ...(item.delimiter?{delimiter:item.delimiter}:{}),...(types.length?{types}:{})
   }}:{};
+}
+
+function sourceFor(item,layer,name){
+  const format=formatOf(item.file);
+  const input=item.group?{files:combinedFiles(item.group.map(row=>row.file),format),fileCount:item.group.length}:{file:item.file};
+  return {layer,name,format,...input,...options(item)};
 }
 
 // Re-reading the preview is explicit per choice. Keep the controls mounted
@@ -79,9 +85,9 @@ function csvControls(box,item,reload){
   return fields;
 }
 
-// Only the selected file is read. A preview has no access to the workspace
+// Only the selected file or combined set is read. A preview has no access to the workspace
 // catalog, and no worker or cached rows survive a change of selection.
-function filePreview(root,validityChanged,replace) {
+function filePreview(root,validityChanged,replace,batchWarning) {
   const bar=node("div",null,"import-tabs");
   const caption=node("span");
   caption.setAttribute("role","status");
@@ -104,8 +110,8 @@ function filePreview(root,validityChanged,replace) {
     showSchema=asSchema;
     schema.setAttribute("aria-pressed",String(asSchema));
     sample.setAttribute("aria-pressed",String(!asSchema));
-    caption.textContent=current.pick.textContent;
-    caption.title=current.file.name;
+    caption.textContent=current.group?"Combined preview":current.pick.textContent;
+    caption.title=current.group?"All selected files":current.file.name;
     if (asSchema && columns) {
       output.replaceChildren(grid(["Column","Type"],columns));
     } else if (!asSchema && rows) {
@@ -119,10 +125,17 @@ function filePreview(root,validityChanged,replace) {
       const part=rows.fields.length===columns.length?"":"First "+rows.fields.length+" of ";
       output.replaceChildren(data,node("small",shown+" · "+part+columns.length+(columns.length===1?" column":" columns")));
     } else {
-      const status=node("div",warning || "Reading file…",warning?"warning":"");
+      if(warning && current.group){
+        output.replaceChildren();
+        batchWarning.textContent=warning;
+        batchWarning.hidden=false;
+        batchWarning.scrollIntoView({block:"nearest"});
+        return;
+      }
+      const status=node("div",warning || (current.group?"Checking all files…":"Reading file…"),warning?"warning":"");
       status.setAttribute("role","status");
       output.replaceChildren(status);
-      if(warning) {
+      if(warning && !current.group) {
         const item=current;
         const format=inputFormat(item.file.name);
         if(format==="tsv" || format==="jsonl" || !format){
@@ -144,6 +157,7 @@ function filePreview(root,validityChanged,replace) {
     session?.close();
     session=null;
     current=columns=rows=warning=null;
+    batchWarning.hidden=true;
     box.replaceChildren();
     fields=null;
     output.replaceChildren();
@@ -158,13 +172,13 @@ function filePreview(root,validityChanged,replace) {
     // explicit settings change or a replacement, even across preview tabs.
     if(failure || reload) item.failure=failure;
     if (!reload) {
-      current?.pick.setAttribute("aria-pressed","false");
+      current?.pick?.setAttribute("aria-pressed","false");
       clear();
       current=item;
       const format=inputFormat(item.file.name);
       hint.hidden=format!=="jsonl";
       settings.hidden=!delimitedInput(format);
-      if(!settings.hidden) settings.textContent=formatLabel(format)+" options";
+      if(!settings.hidden) settings.textContent=formatLabel(format)+" options"+(item.group?" · All files":"");
       box.hidden=settings.hidden || !item.expanded;
       settings.setAttribute("aria-expanded",String(!box.hidden));
       if(!settings.hidden) fields=csvControls(box,item,()=>select(item,true));
@@ -174,15 +188,20 @@ function filePreview(root,validityChanged,replace) {
       columns=rows=warning=null;
       $("error").hidden=true;
     }
-    item.pick.setAttribute("aria-pressed","true");
+    item.pick?.setAttribute("aria-pressed","true");
+    if(item.group){
+      batchWarning.hidden=true;
+      item.counts=null;
+      validityChanged();
+    }
     show(showSchema);
     let reader;
     try {
       if (item.failure) throw item.failure;
-      const file=item.file,format=formatOf(file);
-      const name=item.name,layer=item.schema.value;
+      const name=item.group?"combined":item.name,layer=item.schema.value;
+      const source=sourceFor(item,layer,name);
       session=reader=new Session();
-      const {catalog}=await reader.start({schemas:[layer],sources:[{layer,name,file,format,...options(item)}],views:[]});
+      const {catalog,folderStats}=await reader.start({schemas:[layer],sources:[source],views:[]});
       if (session!==reader) return;
       columns=catalog[0].columns;
       item.columns=columns;
@@ -191,10 +210,13 @@ function filePreview(root,validityChanged,replace) {
       // One extra row distinguishes a complete file from a sample.
       const sql=queryOf(catalog[0]).slice(0,-1)+" LIMIT 11";
       const result=await reader.request({op:"run",sql});
-      if (session===reader) rows=result;
+      if (session===reader) {
+        rows=result;
+        if(item.group) item.counts=folderStats[0];
+      }
     } catch (error) {
       if (!reader || session===reader)
-        warning=(item.failure?"Import blocked. ":"Preview unavailable. ")+error.message;
+        warning=(item.group?"":item.failure?"Import blocked. ":"Preview unavailable. ")+error.message;
     } finally {
       reader?.close();
       if (!reader || session===reader) {
@@ -202,8 +224,10 @@ function filePreview(root,validityChanged,replace) {
         // A known invalid selection stays marked when previewing another file.
         const format=inputFormat(item.file.name);
         item.invalid=!!warning && (!!options(item).csv || format==="tsv" || format==="jsonl" || !format);
-        item.pick.classList.toggle("invalidFile",item.invalid);
-        item.pick.title=item.invalid?warning:"Preview "+item.file.name;
+        if(item.pick){
+          item.pick.classList.toggle("invalidFile",item.invalid);
+          item.pick.title=item.invalid?warning:"Preview "+item.file.name;
+        }
         validityChanged();
         show(showSchema);
         if(failure) output.querySelector("input")?.focus();
@@ -238,6 +262,7 @@ export function folderChoice(form,project,organizer,keep=!project.name) {
 }
 
 export function importDialog(state,{install,saving,organizer},folder,initial=[]) {
+  let rows=[],batch,combined=false;
   let replacing=state.project.demo;
   const replacement=replacementProject(state.project);
   const base=()=>replacing?replacement:state.project;
@@ -250,6 +275,7 @@ export function importDialog(state,{install,saving,organizer},folder,initial=[])
       return used.get(layer);
     };
     for(const t of [...sources,...views])inSchema(sourceLayer(t)).add(t.name);
+    if(batch && !batch.edited) batch.input.value=suggest(batch.file.name,new Set(inSchema(batch.schema.value)));
     for(const item of rows)if(item.edited)inSchema(item.schema.value).add(item.input.value.trim());
     for(const [i,item] of rows.entries()){
       const {schema,input,file}=item;
@@ -265,13 +291,32 @@ export function importDialog(state,{install,saving,organizer},folder,initial=[])
   const folderButton=button(base().folder?"Manage folder":"Choose folder",()=>folder(false,choice?.input.checked,replacing));
   controls.append(choose,folderButton);
   const details=node("div",null,"import-details");
+  const mode=node("fieldset",null,"importScope fileMode");
+  mode.setAttribute("aria-label","Import as");
+  for(const [label,join] of [["Separate tables",false],["Combine into one table",true]]){
+    const option=node("label"),radio=node("input");
+    radio.type="radio";
+    radio.name="fileMode";
+    radio.onchange=()=>{
+      destination.reset();
+      $("error").hidden=true;
+      display(join);
+    };
+    option.append(radio,label);
+    mode.append(option);
+  }
   const header=node("div",null,"import-files-head");
   const total=node("strong");
   header.append(total,node("strong","Destination schema"),node("strong","Table name"));
   const list=node("div",null,"import-files-list");
+  const contributions=node("div",null,"import-contributions");
+  const count=node("strong",null,"combined-total");
+  count.setAttribute("role","status");
+  const batchWarning=node("p",null,"warning batch-warning");
+  batchWarning.setAttribute("role","alert");
   const summary=node("p");
   const preview=node("div",null,"import-preview");
-  details.append(header,list,destination.editor,summary,preview);
+  details.append(mode,header,list,destination.editor,batchWarning,contributions,summary,preview);
   const help=node("p","CSV and TSV (.tsv or .tab) need a header. JSON Lines (.jsonl or .ndjson) needs one object per line. Choose a folder for monthly refreshes.");
   const drop=node("div","Drop CSV, TSV, JSON Lines or Parquet files here","import-drop");
   if (!replacing && state.project.sources.length) {
@@ -284,7 +329,7 @@ export function importDialog(state,{install,saving,organizer},folder,initial=[])
       notice.textContent=replacing?"Save your work first. Importing closes the current project and disconnects autosave.":
         "Keep the current project and its "+n+" "+(n===1?"table.":"tables.");
       notice.classList.toggle("loss",replacing);
-      submit.textContent=replacing?"Start new and import":"Import tables";
+      submit.textContent=submitLabel();
       $("error").hidden=true;
     }
     for(const [title,replace] of [["Add to workspace",false],["Start new workspace",true]]){
@@ -299,7 +344,7 @@ export function importDialog(state,{install,saving,organizer},folder,initial=[])
         alternate??=destinations(base());
         destination.editor.replaceWith(alternate.editor);
         [destination,alternate]=[alternate,destination];
-        for (const [i,item] of rows.entries()) {
+        for (const [i,item] of (batch?[...rows,batch]:rows).entries()) {
           const previous=item.schema;
           item.schema=item.alternate ?? schemaPicker(item,i+1);
           previous.replaceWith(item.schema);
@@ -320,38 +365,106 @@ export function importDialog(state,{install,saving,organizer},folder,initial=[])
   form.append(details,node("small","Use public or synthetic data while testing. Files are read locally. Cloud folders may sync separately."));
   modal("Import local files",form);
   list.after($("error"));
-  const viewer=filePreview(preview,()=>{
-    submit.disabled=rows.some(item=>item.invalid);
+  function submitLabel(){
+    return replacing && !state.project.demo?"Start new and import":combined?"Import table":"Import tables";
+  }
+  function rowCount(n){
+    return n.toLocaleString()+(n===1?" row":" rows");
+  }
+  function validityChanged(){
+    if(combined){
+      const stats=batch.counts;
+      submit.disabled=!stats;
+      count.textContent=stats?rowCount(stats.kept):"—";
+      for(const [i,item] of rows.entries())
+        item.credit.textContent=stats?rowCount(stats.contributions[i].kept):"—";
+      return;
+    }
     const invalid=rows.find(item=>item.invalid);
+    submit.disabled=!!invalid;
     if(invalid) submit.title="Review "+invalid.file.name+".";
     else submit.removeAttribute("title");
-  },(item,file)=>{
+  }
+  const viewer=filePreview(preview,validityChanged,replaceFile,batchWarning);
+  function replaceFile(item,file){
     // Repair one file without losing sibling settings, aliases or the destination.
     viewer.clear();
     $("error").hidden=true;
     item.file=file;
     item.failure=null;
+    item.invalid=false;
+    item.pick.classList.remove("invalidFile");
+    item.pick.title="Preview "+file.name;
     item.delimiter="";
     item.types.clear();
     item.expanded=false;
     item.name=suggest(file.name,new Set());
     item.columns=null;
+    if(item===rows[0] && batch){
+      if(inputFormat(file.name)!==inputFormat(batch.file.name)){
+        batch.delimiter="";
+        batch.types.clear();
+      }
+      Object.assign(batch,{file,name:item.name,columns:null});
+    }
     labelFiles();
     suggestNames();
+    if(combined){
+      item.swap.focus();
+      reviewBatch();
+      return;
+    }
     item.pick.focus();
     viewer.select(item);
-  });
-  let rows=[];
-  function schemaPicker(item,index) {
-    const schema=destination.picker(undefined,()=>{
+  }
+  function reviewBatch(){
+    if(!batch){
+      // Seed from the first destination once. Switching back must leave
+      // each individual table and its reader settings intact.
+      const first=rows[0],input=textbox(first.input.value);
+      batch={group:rows,file:first.file,name:first.name,input,edited:first.edited,
+        delimiter:first.delimiter,types:new Map(first.types)};
+      batch.schema=schemaPicker(batch,null,first.schema.value);
+      input.setAttribute("aria-label","Table name");
+      input.oninput=()=>{batch.edited=true;};
+      const target=node("div",null,"import-files-row combined-target");
+      target.append(count,batch.schema,input);
+      list.prepend(target);
+    }
+    viewer.select(batch);
+  }
+  function display(join){
+    combined=join;
+    viewer.clear();
+    mode.hidden=rows.length<2;
+    mode.querySelectorAll("input")[join?1:0].checked=true;
+    details.classList.toggle("combining",join);
+    contributions.hidden=!join;
+    labelFiles();
+    suggestNames();
+    total.textContent=join?"Total rows":rows.length===1?"Source file":rows.length+" source files";
+    summary.textContent=join?"Columns match by name. All rows count, including repeats and identical files.":
+      rows.length===1?"CSV and TSV default to text. Parquet types are preserved.":
+      "Each file creates a separate table. Pipeline starts with the first table.";
+    submit.textContent=submitLabel();
+    submit.removeAttribute("title");
+    if(join) reviewBatch();
+    else {
+      validityChanged();
+      viewer.select(rows[0]);
+    }
+  }
+  function schemaPicker(item,index,initial) {
+    const schema=destination.picker(initial,()=>{
       $("error").hidden=true;
       suggestNames();
-      viewer.select(item);
+      if(!combined) viewer.select(item);
     },()=>{
+      if(combined) return "New schema for the combined table";
       viewer.select(item);
       return "New schema for "+item.pick.textContent;
     });
-    schema.setAttribute("aria-label","Destination schema for "+item.file.name+" ("+index+")");
+    schema.setAttribute("aria-label",item.group?"Destination schema":"Destination schema for "+item.file.name+" ("+index+")");
     return schema;
   }
   function labelFiles(){
@@ -361,6 +474,10 @@ export function importDialog(state,{install,saving,organizer},folder,initial=[])
     for(const [i,item] of rows.entries()){
       const name=item.file.name;
       item.pick.textContent=counts.get(name)>1?name+" ("+(i+1)+")":name;
+      if(item.swap){
+        item.label.textContent=item.pick.textContent;
+        item.swap.setAttribute("aria-label","Replace "+item.label.textContent);
+      }
       for(const schema of [item.schema,item.alternate])
         schema?.setAttribute("aria-label","Destination schema for "+name+" ("+(i+1)+")");
     }
@@ -369,7 +486,9 @@ export function importDialog(state,{install,saving,organizer},folder,initial=[])
     viewer.clear();
     $("error").hidden=true;
     destination.reset();
+    batch=null;
     rows=[];
+    contributions.replaceChildren();
     list.replaceChildren();
     for (const file of files) {
       const name=suggest(file.name,new Set());
@@ -381,22 +500,33 @@ export function importDialog(state,{install,saving,organizer},folder,initial=[])
       pick.setAttribute("aria-pressed","false");
       const item={file,name,input,pick,delimiter:"",types:new Map()};
       item.schema=schemaPicker(item,index);
-      input.onfocus=()=>viewer.select(item);
+      input.onfocus=()=>{if(!combined) viewer.select(item);};
       input.oninput=()=>{item.edited=true;};
       row.append(pick,item.schema,input);
       list.append(row);
       rows.push(item);
     }
-    labelFiles();
-    suggestNames();
+    if(rows.length>1){
+      for (const item of rows){
+        const row=node("div"),swap=node("label","Replace","import-choose");
+        item.swap=picker(inputAccept);
+        item.swap.onchange=()=>{
+          const file=item.swap.files[0];
+          item.swap.value="";
+          if(file) replaceFile(item,file);
+        };
+        swap.append(item.swap);
+        item.label=node("span");
+        item.credit=node("span");
+        row.append(item.label,item.credit,swap);
+        contributions.append(row);
+      }
+    }
     submit.removeAttribute("title");
     submit.disabled=details.hidden=!rows.length;
     help.hidden=drop.hidden=!!rows.length;
     if (!rows.length) return;
-    total.textContent=rows.length===1?"Source file":rows.length+" source files";
-    summary.textContent=rows.length===1?"CSV and TSV default to text. Parquet types are preserved.":
-      "Each file creates a separate table. Pipeline starts with the first table. Choose Append rows or a join to combine them.";
-    viewer.select(rows[0]);
+    display(false);
   }
   fileInput.onchange=()=>load(fileInput.files);
   list.oninput=()=>{
@@ -417,8 +547,8 @@ export function importDialog(state,{install,saving,organizer},folder,initial=[])
       return;
     }
     const used=new Set([...base().sources,...base().views].map(sourceKey));
-    const added=rows.map(item=>{
-      const {file,input}=item;
+    const added=(combined?[batch]:rows).map(item=>{
+      const {input}=item;
       const name=input.value.trim(),layer=item.schema.value;
       const key=layer+"."+name;
       try {
@@ -430,7 +560,7 @@ export function importDialog(state,{install,saving,organizer},folder,initial=[])
         throw error;
       }
       used.add(key);
-      return {layer,name,file,format:formatOf(file),...options(item)};
+      return sourceFor(item,layer,name);
     });
     let resume=viewer.pause();
     try {
@@ -441,7 +571,7 @@ export function importDialog(state,{install,saving,organizer},folder,initial=[])
     } catch (error) {
       const index=added.findIndex(source=>sourceKey(source)===error.invalidSource &&
         (source.format==="jsonl" || source.format==="tsv"));
-      if(index<0 || !form.isConnected) throw error;
+      if(combined || index<0 || !form.isConnected) throw error;
       resume=null;
       await viewer.select(rows[index],false,error);
     } finally {

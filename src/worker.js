@@ -2,7 +2,7 @@ import { runTrial } from "./eval-trial.js";
 import { createColumnTracer, sqlReferences } from "./column-lineage.js";
 import { parameterPlaceholders, prepareParameters, validName } from "./parameters.js";
 import { engineError, locate, preflight, qualifyTables, statementAt } from "./interactive-sql.js";
-import { defaultSeparator, delimitedInput, formatLabel, inputOptions } from "./input-options.js";
+import { combinedFiles, defaultSeparator, delimitedInput, formatLabel, inputOptions } from "./input-options.js";
 import { jsonLinesReader } from "./json-lines.js";
 import { isRelationName, isSchemaName, schemaNames, sourceKey, sourceLayer } from "./schemas.js";
 import { viewOrder } from "./view-order.js";
@@ -277,6 +277,8 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
   }
 
   function changed(source, detail, columns) {
+    if (source.fileCount)
+      throw Error(detail+". Match the column names and types across all files.");
     const error=Error("Input changed for " + sourceKey(source) + ": " + detail +
       ". Choose a file matching the saved format, column names, and types.");
     if (columns) error.mismatch={...inputRef(source),columns};
@@ -312,6 +314,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
       const spec = byKey.get(key);
       if (!spec) changed(source, "extra input");
       if (spec.format !== source.format) changed(source, "expected " + spec.format + ", received " + source.format);
+      if (spec.fileCount !== source.fileCount) changed(source, "check the number of selected files");
       byKey.delete(key);
       return spec.columns;
     });
@@ -402,7 +405,8 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     const counts=connection.query("SELECT "+invalid.join(", ")+from);
     for (const [i,[key]] of csv.types.entries()) {
       const n=Number(counts.getChildAt(i).get(0));
-      if (n) throw Error("Cannot convert "+n.toLocaleString()+(n===1?" value":" values")+" in "+key+" on "+sourceKey(source)+
+      if (n) throw Error("Cannot convert "+n.toLocaleString()+(n===1?" value":" values")+" in "+key+
+        (source.fileCount?"":" on "+sourceKey(source))+
         ". Choose another type or keep the column as text.");
     }
     return "SELECT * REPLACE ("+casts.join(", ")+")"+from;
@@ -442,7 +446,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
       const key=sourceKey(source);
       const batch = files === undefined ? [file] : files;
       if (!Array.isArray(batch) || !batch.length) throw Error("No files selected for " + key + ".");
-      return batch.map(input => {
+      return batch.map((input,index) => {
         if (!(input instanceof File)) throw Error("Select a CSV, TSV, Parquet or JSON Lines file.");
         const path = "input_" + paths.length + "." + format;
         paths.push(path);
@@ -453,6 +457,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
             // Point the import review to the right selection even when two
             // files have the same name. Never parse the diagnostic text.
             error.invalidSource=key;
+            if(source.fileCount) error.message="File "+(index+1)+" · "+error.message;
             throw error;
           }
         }
@@ -468,21 +473,25 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
         }
         if (format === "parquet") return {sql:"read_parquet('" + path + "', hive_partitioning=false)"};
         let dialect,multi;
-        try { ({dialect,multi} = csvDialect(input, key, files !== undefined, source)); }
-        catch(error){ throw Object.assign(error,{invalidSource:key}); }
-        return {sql:"read_csv('" + path + "', header=true, all_varchar=true, parallel=false, strict_mode=true" +
-          dialect + ")", multi};
+        try { ({dialect,multi} = csvDialect(input, key, files !== undefined && !source.fileCount, source)); }
+        catch(error){
+          if(source.fileCount) error.message="File "+(index+1)+" · "+input.name+" · Check the header and quotes.";
+          throw Object.assign(error,{invalidSource:key});
+        }
+        const csv=header=>"read_csv('" + path + "', header="+header+", all_varchar=true, parallel=false, strict_mode=true" +
+          dialect + ")";
+        return {sql:csv(true),multi,header:source.fileCount?csv(false):null};
       });
     });
     lockEngine(paths, schemas);
     return readers;
   }
 
-  function addFolder(source, readers, expected, review) {
+  function addFiles(source, readers, expected, review) {
     const {name,format,recordKey,files,ignoredColumns}=source;
     const layer=sourceLayer(source), table=sourceKey(source);
-    const extras=expected && {ignored:new Map(ignoredColumns),additions:new Map(),review};
-    const direct=recordKey===null && (readers.length===1 || source.rowMode==="append");
+    const extras=expected && !source.fileCount?{ignored:new Map(ignoredColumns),additions:new Map(),review}:null;
+    const direct=!!source.fileCount || (recordKey===null && (readers.length===1 || source.rowMode==="append"));
     const contributions=review ? readers.map(()=>({raw:0,kept:0})) : null;
     function folderCounts(raw,kept) {
       const additions=extras?.additions.size?[...extras.additions]:null;
@@ -499,6 +508,16 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     // Loading one file at a time avoids a deep UNION for long histories.
     for (const [i, reader] of readers.entries()) {
       try {
+        // DuckDB can invent names for empty or duplicate headers. Compare
+        // its parsed first record with the exposed labels before matching
+        // any fields, even if another file has those exact generated names.
+        if (reader.header) {
+          const fields=describe("SELECT * FROM "+reader.sql,catalogWidth,source);
+          const raw=connection.query("SELECT * FROM "+reader.header+" LIMIT 1");
+          if (!raw.numRows || raw.numCols!==fields.length ||
+              fields.some(([name],n)=>!name.trim() || name!==raw.getChildAt(n).get(0)))
+            throw Error("Give each column a unique, nonempty header. Check for extra spaces.");
+        }
         const sql = typedCSV(source,inputQuery(source,reader.sql,columns,extras));
         if (reader.multi && !columns && describe(sql,catalogWidth,source).length===1)
           throw Error("Invalid Input Error: ambiguous CSV separator.");
@@ -529,6 +548,12 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
         // DuckDB's full parser diagnostics may echo records and suggest
         // disabling strict mode. Give a correction the user can make instead.
         error=engineError(error);
+        if(source.fileCount){
+          const reason=/^(Invalid Input|Conversion|IO) Error/i.test(error.message)
+            ?"Check the "+formatLabel(format)+" file"+(delimitedInput(format)?", separator, quotes and field counts":"")+"."
+            :error.message;
+          throw Error("File "+(i+1)+" · "+files[i].name+" · "+reason);
+        }
         if (delimitedInput(format) && /^(Invalid Input|Conversion|IO) Error/i.test(error.message))
           throw Error("Could not read " + files[i].name + " for " + table +
             ". Check the "+formatLabel(format)+" header, separator, field counts, quotes, and line endings.");
@@ -627,6 +652,11 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     }
     const schemas = expectedSchemas(sources, expected, registered);
     for (const source of sources) {
+      if (source.fileCount!==undefined) {
+        if (!Array.isArray(source.files) || source.recordKey!==undefined || source.ignoredColumns!==undefined)
+          changed(source,"choose the complete set of files without folder rules");
+        combinedFiles(source.files,source.format,source.fileCount);
+      }
       if (source.files !== undefined && source.renames !== undefined)
         changed(source, "renamed fields apply only to standalone files");
       if (source.rowMode !== undefined && (source.rowMode!=="append" || source.files===undefined || source.recordKey!==null))
@@ -637,7 +667,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     const readers = registerInputs(sources, registered);
     const folderStats = [];
     sources.forEach((source, i) => {
-      if (source.files !== undefined) folderStats.push(addFolder(source, readers[i], schemas[i], data.reviewAdditions===true));
+      if (source.files !== undefined) folderStats.push(addFiles(source, readers[i], schemas[i], !!source.fileCount || data.reviewAdditions===true));
       else {
         const {sql,multi} = readers[i][0];
         try {

@@ -95,6 +95,7 @@ export function reviewFolder(project,{previous=[],confirm,editRules},quality=[],
     section.setAttribute("aria-label",target);
     section.append(node("h3",target),node("code",source.pattern));
     if (old?.file) section.append(node("p","Replaces the single file "+old.file.name+".","loss"));
+    if (old?.fileCount) section.append(node("p","Replaces the "+old.fileCount+" files previously combined in this table.","loss"));
     const preview=node("div");
     preview.append(counts(source,old),changes(source,old));
     if (editRules) {
