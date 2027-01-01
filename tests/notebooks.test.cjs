@@ -444,6 +444,30 @@ test("notebook keyboard execution, cancellation and retry stay in the current do
   assert.equal(await editor(2).inputValue(),"");
   assert.equal(await sql.nth(1).locator(".nb-result tbody tr").count(),200);
   assert.match(await sql.nth(1).locator(".nb-status").innerText(),/first 200/i);
+
+  await editor(2).press("Alt+Shift+ArrowDown");
+  assert.match(await page.locator("#nbFeedback").innerText(),/No code to run/);
+  // Run both ranges from the middle. A one-cell range must not move the next command.
+  for (const i of [0,1,2]) await editor(i).fill("SELECT "+(311+i));
+  await editor(1).press("Alt+Shift+ArrowUp");
+  await result(0,311);
+  assert.ok(await editor(1).evaluate(el=>document.activeElement===el));
+  assert.equal(await sql.nth(1).locator(".nb-result td").filter({hasText:/^312$/}).count(),0);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Alt+Shift+ArrowDown");
+  await result(1,312);
+  await result(2,313);
+  assert.ok(await sql.nth(1).evaluate(el=>document.activeElement===el));
+  await page.keyboard.press("Control+Alt+ArrowDown");
+  assert.equal(await editor(2).inputValue(),"SELECT 312");
+  await editor(2).press("Control+Alt+ArrowUp");
+  assert.equal(await editor(1).inputValue(),"SELECT 312");
+  await editor(0).fill("SELECT 21");
+  await editor(2).fill("SELECT 23");
+  await editor(1).press("Alt+Shift+Enter");
+  await result(0,21);
+  await result(2,23);
+  assert.equal(await sql.count(),3);
 });
 
 test("replacing a view from a notebook invalidates the SQL editor preview and its export",
