@@ -124,6 +124,18 @@ ORDER BY miles DESC`;
   await page.click("#runAll");
   await page.locator(".nb-cell td").first().waitFor();
   assert.deepEqual(await page.locator(".nb-cell td").allTextContents(),["Wed","24","Sat","18","Mon","12"]);
+  const time=page.locator(".nb-status time"),when=await time.getAttribute("datetime");
+  const tab=name=>page.locator("#openTabs .item-select").filter({hasText:name}).click();
+  await tab("How far did I ride?");
+  await last.locator(".bars b").nth(4).waitFor();
+  await tab("Weekly rides");
+  assert.equal(await time.getAttribute("datetime"),when);
+  await page.click("#nbRunOptions");
+  await shot("notebook-clear");
+  await page.click("#nbClearOutputs");
+  assert.equal(await page.locator(".nb-result:visible").count(),0);
+  await tab("How far did I ride?");
+  await last.locator(".bars b").nth(4).waitFor();
 }
 
 module.exports={captureNotebook};

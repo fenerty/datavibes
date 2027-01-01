@@ -19,7 +19,7 @@ module.exports = {
   resume: ["remember-workspace","recent-workspaces"],
   objects: ["workspace-objects","workspace-search","query-saving","compare-query","version-history"],
   git: ["git-changes"],
-  notebook: ["notebook","notebook-batch","notebook-find","notebook-error","notebook-selection","notebook-chart","notebook-source"],
+  notebook: ["notebook","notebook-batch","notebook-find","notebook-error","notebook-selection","notebook-chart","notebook-source","notebook-clear"],
   inputs: ["shared-input"],
   python: ["notebook-python"],
   impact: ["catalog-uses"],

@@ -51,18 +51,21 @@ async function fresh(t) {
     const [download]=await Promise.all([page.waitForEvent("download"),command("Download project")]);
     return fs.readFileSync(await download.path());
   };
-  const reopen=async buffer=>{
-    await openHome(page);
-    // A named query can exactly match the built-in lesson. Observe the real
-    // worker so a hidden or discarded preview cannot pass as an idle reopen.
-    await page.evaluate(()=>{
+  // Observe the real worker so a hidden or discarded preview cannot pass
+  // as an idle tab switch or project reopen. Reset without wrapping twice.
+  const watchRuns=()=>page.evaluate(()=>{
+    if (window.runs===undefined) {
       const send=Worker.prototype.postMessage;
-      window.runs=0;
       Worker.prototype.postMessage=function(message,...args) {
         if (message.op==="run" || message.op==="dashboard") window.runs++;
         return send.call(this,message,...args);
       };
-    });
+    }
+    window.runs=0;
+  });
+  const reopen=async buffer=>{
+    await openHome(page);
+    await watchRuns();
     await page.click("#project");
     await command("Open project");
     await dialog.locator('input[accept=".json"]').setInputFiles({name:"weekly.json",mimeType:"application/json",buffer});
@@ -71,7 +74,7 @@ async function fresh(t) {
     await dialog.waitFor({state:"hidden"});
     assert.equal(await page.evaluate(()=>window.runs),0);
   };
-  return {page,dialog,command,sql,tab,browse,create,nameObject,row,open,action,save,reopen};
+  return {page,dialog,command,sql,tab,browse,create,nameObject,row,open,action,save,reopen,watchRuns};
 }
 
 test("first import keeps nested workspace folders and location without carrying example documents",
@@ -431,10 +434,12 @@ test("native undo follows a reopened query but cannot cross into its duplicate o
   assert.equal(await sql.inputValue(),"SELECT 42");
 });
 
-test("notebook tabs retain distinct cells and reopen by name without results",
+test("notebook tabs retain results until cleared, closed or reopened from a project",
   {timeout:60000},async t=>{
-  const {page,tab,create,open,save,reopen}=await fresh(t);
-  const cell=page.locator(".nb-cell textarea").first();
+  const {page,tab,create,open,save,reopen,watchRuns}=await fresh(t);
+  const inputs=page.locator(".nb-cell textarea"),cell=inputs.first();
+  const result=page.locator(".nb-result td"),error=page.locator(".nb-error").first();
+  const status=page.locator(".nb-status").first(),stamp=page.locator(".nb-status time");
   async function notebook(name,source) {
     await create("Notebook");
     await page.locator("#notebookName").fill(name);
@@ -443,17 +448,58 @@ test("notebook tabs retain distinct cells and reopen by name without results",
   }
   await notebook("Mileage","SELECT 91");
   await cell.press("Control+Enter");
-  await page.locator(".nb-result td").waitFor();
+  await result.waitFor();
+  const completed=await stamp.getAttribute("datetime");
+  assert.ok(completed);
   await notebook("Exceptions","SELECT ride_id FROM");
+  await cell.press("Control+Enter");
+  await error.waitFor();
+  const diagnostic=await error.innerText();
+  assert.ok(diagnostic);
+  await page.click("#addSql");
+  await inputs.nth(1).fill("SELECT 7");
+  await inputs.nth(1).press("Control+Enter");
+  await result.waitFor();
+  await inputs.nth(1).fill("SELECT 8");
+  await watchRuns();
   await tab("Mileage");
   assert.equal(await cell.inputValue(),"SELECT 91");
+  assert.deepEqual(await result.allTextContents(),["91"]);
+  assert.equal(await stamp.getAttribute("datetime"),completed);
   await tab("Exceptions");
   assert.equal(await cell.inputValue(),"SELECT ride_id FROM");
+  assert.ok(await error.isVisible());
+  assert.equal(await error.innerText(),diagnostic);
+  assert.match(await status.innerText(),/failed/i);
+  assert.match(await page.locator(".nb-status").nth(1).innerText(),/stale/i);
+  assert.deepEqual(await result.allTextContents(),["7"]);
+  await page.click("#nbRunOptions");
+  await page.click("#nbClearOutputs");
+  assert.equal(await result.count(),0);
+  assert.equal(await stamp.count(),0);
+  assert.equal(await error.textContent(),"");
+  assert.equal(await page.locator(".nb-error:visible,.nb-cell.stale").count(),0);
+  assert.equal(await cell.inputValue(),"SELECT ride_id FROM");
+  assert.equal(await inputs.nth(1).inputValue(),"SELECT 8");
+  await tab("Mileage");
+  assert.deepEqual(await result.allTextContents(),["91"]);
+  await page.getByRole("button",{name:"Close Mileage",exact:true}).click();
+  await open("Mileage");
+  assert.equal(await cell.inputValue(),"SELECT 91");
+  assert.equal(await result.count(),0);
+  assert.equal(await stamp.count(),0);
+  assert.equal(await page.evaluate(()=>window.runs),0);
+  await cell.press("Control+Enter");
+  await result.waitFor();
+  await tab("Exceptions");
+  assert.equal(await result.count(),0);
+  assert.equal(await error.textContent(),"");
   await reopen(await save());
   assert.equal(await cell.inputValue(),"SELECT ride_id FROM");
   await open("Mileage");
   assert.equal(await cell.inputValue(),"SELECT 91");
-  assert.equal(await page.locator(".nb-result td").count(),0);
+  assert.equal(await result.count(),0);
+  assert.equal(await stamp.count(),0);
   assert.equal(await page.evaluate(()=>window.runs),0);
 });
 

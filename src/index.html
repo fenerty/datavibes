@@ -252,7 +252,13 @@
             <button id="nbPython" hidden>Python</button>
             <button id="nbOutline" title="Notebook outline" aria-label="Notebook outline" aria-controls="nbIndex" aria-expanded="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 4h2m3 0h11M2 10h2m3 0h11M2 16h2m3 0h11"/></svg></button>
             <button id="nbHelp" aria-label="Notebook shortcuts" title="Notebook shortcuts"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="1.5" y="4" width="17" height="12" rx="2"/><path d="M4 8h1m2 0h1m2 0h1m2 0h2M4 10.5h1m2 0h1m2 0h1m2 0h2M6 13h8"/></svg></button>
-            <button id="runAll" class="primary">Run all</button>
+            <div class="nb-menu nb-run-group">
+              <button id="runAll" class="primary">Run all</button>
+              <button id="nbRunOptions" class="primary" title="Run options" aria-label="Run options" aria-expanded="false" aria-controls="nbRunMenu"></button>
+              <div id="nbRunMenu" class="popList" hidden>
+                <button id="nbClearOutputs">Clear all cell outputs</button>
+              </div>
+            </div>
           </div>
           <div id="nbParameters" class="parameter-bar" role="group" aria-label="Notebook parameters" hidden></div>
           <div id="nbSelection" role="group" aria-label="Selected cells" hidden>

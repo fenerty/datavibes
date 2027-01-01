@@ -256,7 +256,7 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
       if (active!==item) {
         inactive=inactive.filter(b=>b!==item);
         if (active) inactive.push(active);
-        notebook.restore(item);
+        notebook.switchTo(item);
       }
       return showPanel("notebook");
     }
@@ -451,7 +451,8 @@ export function workspaceObjects(state,{notebook,boards,showPanel,selectDraft,ch
         folders=folders.filter(f=>f!==item);
         expanded.delete(item.id);
       } else if (type==="Notebook") {
-        if (notebook.snapshot()===item) notebook.restore(inactive.shift());
+        notebook.closeTab(item);
+        if (notebook.snapshot()===item) notebook.switchTo(inactive.shift());
         else inactive=inactive.filter(book=>book!==item);
       } else if (type==="Dashboard") {
         const active=dashboards()[state.boards.active];
