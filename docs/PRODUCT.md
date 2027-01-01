@@ -48,6 +48,8 @@ Keep a reusable SQL snippet library inside each full project. Offer the same tem
 
 Treat one date interval as a single parameter with two labeled calendar inputs. Let queries and SQL notebook cells share that pair within a document. Accept same-day ranges. Explain incomplete or reversed dates at the relevant control. Keep the last successful rows visible while any input changes and prevent stale exports. History and jobs ask for fresh values.
 
+Allow people using large SQL text and long parameter names to run a query and reach its results by keyboard on compact screens. Keep both names legible and preserve focus on the field that needs attention.
+
 Make failed and successful work easy to find in Query history. Combine search, run status, SQL editor or notebook origin, elapsed time and exact SQL. Keep resetting the filters separate from clearing the session's history. A person should be able to inspect a run, open exactly what ran in a new tab, repair an error, or measure a fresh plan against current inputs. Identify preview limits and separate estimates from actual operator counts. Keep input values and history out of project files and local checkpoints.
 
 ## Jobs and lineage
