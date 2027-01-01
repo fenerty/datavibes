@@ -136,6 +136,40 @@ ORDER BY miles DESC`;
   assert.equal(await page.locator(".nb-result:visible").count(),0);
   await tab("How far did I ride?");
   await last.locator(".bars b").nth(4).waitFor();
+  await tab("Weekly rides");
+  async function title(cell,name) {
+    await cell.getByRole("button",{name:"Cell actions"}).click();
+    await cell.getByRole("button",{name:"Add title"}).click();
+    const field=cell.getByRole("textbox",{name:"Cell title"});
+    await field.fill(name);
+    await field.press("Enter");
+    assert.equal(await cell.locator(".nb-title").innerText(),name);
+  }
+  await title(sql.first(),"Rank daily rides");
+  await page.click("#addText");
+  const notes=page.locator('.nb-cell[data-type="text"]');
+  await notes.last().locator("textarea").fill("## Check the week");
+  await page.click("#addSql");
+  const total=sql.last();
+  await title(total,"Three-day total");
+  await total.locator("textarea").fill("SELECT 12 + 24 + Saturday AS miles");
+  await page.click("#nbOutline");
+  assert.match(await page.locator("#nbSteps").innerText(),/Rank daily rides[\s\S]+Three-day total/);
+  await notes.last().getByRole("button",{name:"Collapse section"}).click();
+  assert.ok(await total.isHidden());
+  assert.ok(await sql.first().isVisible());
+  await page.locator("#nbBody").evaluate(body=>body.scrollTop=0);
+  await shot("notebook-sections");
+  await notes.first().getByRole("button",{name:"Collapse section"}).click();
+  assert.equal(await page.locator(".nb-cell:visible").count(),1);
+  await page.click("#runAll");
+  await total.locator(".nb-error").waitFor();
+  assert.match(await total.locator(".nb-error").innerText(),/Saturday/);
+  assert.equal(await sql.first().locator("td").nth(1).innerText(),"24");
+  await total.locator("textarea").fill("SELECT 12 + 24 + 18 AS miles");
+  await page.locator("#nbFeedback").getByText("Run from here").click();
+  await total.locator("td").waitFor();
+  assert.equal(await total.locator("td").innerText(),"54");
 }
 
 module.exports={captureNotebook};

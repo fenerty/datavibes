@@ -25,6 +25,7 @@
 #nbSteps button[aria-current=true] {box-shadow:inset 2px 0 var(--blue)}
 #nbSteps span:first-child {text-align:center;color:var(--quiet)}
 #nbSteps span+span {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#nbSteps .heading span+span {font-weight:600}
 #nbSteps small {grid-column:2;color:var(--quiet);font-size:12px}
 #nbSteps small:empty {display:none}
 #nbSteps [data-state=failed] small {color:var(--rust);font-weight:600}
@@ -57,6 +58,7 @@
 .nb-cell.active {border-color:var(--focus)}
 .nb-cell:focus-visible {outline:2px solid var(--focus);outline-offset:2px}
 .nb-strip {padding:5px 7px;gap:5px;border-radius:7px 7px 0 0;position:relative}
+.nb-strip > :is(.nb-fold,.nb-run,.nb-edit-note,.nb-menu,.nb-number) {flex:none}
 .nb-strip select {margin-left:auto;color:var(--ink);font-size:12px;font-weight:500}
 .nb-number {position:absolute;left:50%;transform:translateX(-50%);color:var(--quiet);font:12px var(--mono);
  min-width:28px;height:28px;padding:0 6px;border:1px solid transparent;background:none;border-radius:5px}
@@ -64,6 +66,17 @@
 .nb-cell.picked {box-shadow:inset 3px 0 var(--blue);border-color:var(--blue)}
 .nb-cell.picked .nb-strip {background:var(--wash);margin-left:3px}
 .nb-number[aria-pressed=true] {background:var(--action);color:var(--on-action)}
+.nb-title,.nb-title-edit {font-size:13px;font-weight:600;min-width:0;padding:3px 7px;height:28px}
+.nb-title {background:none;border-color:transparent;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nb-title:hover,.nb-fold:hover,.nb-edit-note:hover,.nb-fold-count:hover {background:var(--wash);color:var(--blue)}
+.nb-title-edit {flex:1;max-width:440px}
+.nb-strip:has(:is(.nb-title,.nb-title-edit):not([hidden])) .nb-number {position:static;transform:none;flex:none;margin-left:auto}
+.nb-fold {display:grid;place-items:center;background:none;border:0;color:var(--quiet);width:28px;height:28px;padding:0}
+.nb-fold::before {content:"";width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin-top:-3px}
+.nb-fold[aria-expanded=false]::before {transform:rotate(-45deg);margin:0 3px 0 0}
+.nb-fold-count {margin:0 10px 10px;background:none;border:0;font-size:12px;padding:4px 7px;color:var(--blue)}
+.nb-fold-count.failed {color:var(--rust)}
+.nb-edit-note {color:var(--blue);background:none;border:0;font-size:12px;padding:4px;white-space:nowrap}
 #nbSelection {display:flex;align-items:center;gap:8px;padding:5px var(--gutter-x);font-size:13px;
  background:var(--wash);border-bottom:1px solid var(--rule)}
 #nbSelectionCount {margin-right:auto;font-weight:600}
@@ -99,7 +112,7 @@
 .nb-cell[data-type="python"] .nb-strip {min-height:36px}
 .nb-cell .nb-status {overflow-wrap:anywhere;min-width:0}
 @media(min-width:651px) {
- .nb-status {max-width:calc(50% - 62px)}
+ .nb-status {max-width:calc(50% - 62px);flex:none}
 }
 .nb-cell .nb-strip select {flex:none}
 @media(max-width:760px) {
@@ -117,7 +130,6 @@
 .nb-cell[data-type="text"] textarea {position:static;display:block;white-space:pre-wrap;overflow-wrap:anywhere;
  font:14px/22px var(--ui);color:var(--ink);padding:2px 16px 12px;min-height:44px}
 .nb-note {padding:0 16px 12px;font:14px/22px var(--ui);overflow-wrap:anywhere}
-.nb-note button {position:absolute;top:5px;left:9px;color:var(--blue);background:none;border:0;font-size:12px;padding:4px}
 .nb-note :is(h3,h4,h5,h6,p,ul,ol) {margin:6px 0}
 .nb-note h3 {font-size:18px}
 .nb-note h4 {font-size:16px}
@@ -165,12 +177,8 @@
  #notebookPanel {height:max(380px,100dvh - 170px - var(--nbTabs,0px))}
  .nb-head {gap:3px;padding:8px}
  .nb-head>svg,#nbEngine {display:none}
- .nb-note button {left:43px}
  #notebookName {font-size:15px}
  #nbCells {padding:12px 9px 0}
- .nb-number {position:static;transform:none;order:-1;padding:0 4px}
- .nb-strip {gap:2px}
- .nb-status {font-size:11px;line-height:14px}
  .nb-lines {min-width:30px}
  .nb-cell .codebox pre,.nb-cell textarea {padding-inline:6px}
  .nb-result {padding:6px}
@@ -178,6 +186,13 @@
  .workbench nav .workspaceViews {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px}
  .workbench nav .workspaceViews button {width:100%;padding-inline:1px;font-size:12px}
  .workbench nav #newMenu {height:64px}
+}
+@container notebook (max-width:650px) {
+ .nb-number {position:static;transform:none;order:-1;padding:0 4px}
+ .nb-strip {gap:2px;flex-wrap:wrap}
+ .nb-strip:has(:is(.nb-title,.nb-title-edit):not([hidden])) .nb-number {margin-left:0}
+ .nb-title,.nb-title-edit {order:1;flex:1 0 100%;max-width:100%;text-align:left}
+ .nb-status {flex:1 1 0;max-width:none;font-size:11px;line-height:14px}
 }
 @media (max-width:370px) {
  .workbench nav .workspaceViews button {font-size:11px}

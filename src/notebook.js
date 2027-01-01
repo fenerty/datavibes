@@ -5,7 +5,9 @@ import {formatInput,formatShortcut} from "./format-action.js";
 import { $, node, button, select, paint, modal, disclosure, action, dismiss, download } from "./ui.js";
 import { insertText } from "./dom.js";
 import { writeNotebookSource } from "./notebook-source.js";
-import { noteBlocks } from "./notebook-notes.js";
+import { noteHeading,noteBlocks } from "./notebook-notes.js";
+import {notebookSections} from "./notebook-sections.js";
+import {titleControls} from "./notebook-title.js";
 import { gotoError, diagnosticAtLine } from "./editor-error.js";
 import { notebookPreviews } from "./notebook-previews.js";
 import { notebookName, maxNotebookCells } from "./workspace.js";
@@ -30,6 +32,14 @@ export function createNotebook({getSnippets,openSnippets,runBatch,stop,saveView,
     changed(true);
   },setStatus);
   const outline=$("nbIndex"), steps=$("nbSteps"), toggle=$("nbOutline");
+  // Chromium may send Undo to the last edited field when the focused
+  // title or editor has no native history. Never change a different cell.
+  document.addEventListener("beforeinput",event=>{
+    const active=document.activeElement;
+    if ((event.inputType==="historyUndo" || event.inputType==="historyRedo") &&
+        active!==event.target && (cells.contains(event.target) || active?.matches(".nb-title-edit")))
+      event.preventDefault();
+  });
   let book,running=false,undoButton;
   function invalidateUndo(){
     if (undoButton && feedback.contains(undoButton)) feedback.replaceChildren();
@@ -46,6 +56,7 @@ export function createNotebook({getSnippets,openSnippets,runBatch,stop,saveView,
     if (!book || running) return;
     invalidateUndo();
     for(const cell of book.cells){results.clear(view(cell));markOld(view(cell));}
+    sections.layout();
     feedback.replaceChildren();
   }
   function markStale(){
@@ -56,14 +67,18 @@ export function createNotebook({getSnippets,openSnippets,runBatch,stop,saveView,
     markStale();
     stop();
   }
-  // Formatting changes cell height. Keep the source in place until the
-  // pointer action that moved focus (including + Code) can finish.
-  let pressing=false,pendingNote;
+  // Rendering Markdown and removing an empty title can change cell
+  // height. Keep the click target in place through pointer release.
+  let pressing=false,pendingLayout;
   $("nbBody").addEventListener("pointerdown",()=>{pressing=true;},true);
+  function afterPress(update) {
+    if (pressing) pendingLayout=update;
+    else update();
+  }
   function release() {
     pressing=false;
-    if (pendingNote) requestAnimationFrame(pendingNote);
-    pendingNote=null;
+    if (pendingLayout) requestAnimationFrame(pendingLayout);
+    pendingLayout=null;
   }
   document.addEventListener("pointerup",release,true);
   document.addEventListener("pointercancel",release,true);
@@ -85,6 +100,7 @@ export function createNotebook({getSnippets,openSnippets,runBatch,stop,saveView,
   const mod=mac?"⌘":"Ctrl", alt=mac?"Option":"Alt";
   const picks=notebookSelection({book:()=>book,view,focus,running:()=>running,mod,
     execute:items=>run(items,{subset:true})});
+  const sections=notebookSections({book:()=>book,view,focus,selection:picks});
   function setStatus(ui,text,state="") {
     ui.label=text;
     ui.status.textContent=text;
@@ -112,9 +128,14 @@ export function createNotebook({getSnippets,openSnippets,runBatch,stop,saveView,
         entry.append(node("span"),node("span"),node("small"));
         ui.step=entry;
       }
-      const line=cell.source.trim().split("\n",1)[0].replace(/^#{1,6}\s+/,"") || languageName(cell);
+      const heading=ui.heading?.text;
+      const line=cell.title || heading || cell.source.trim().split("\n",1)[0] || languageName(cell);
       ui.step.firstChild.textContent=i+1;
-      ui.step.children[1].textContent=line.slice(0,120);
+      const caption=line.slice(0,128)+(heading && heading!==line?" · "+heading.slice(0,128):"");
+      ui.step.children[1].textContent=caption;
+      ui.step.children[1].title=caption;
+      ui.step.children[1].style.paddingLeft=ui.depth*8+"px";
+      ui.step.classList.toggle("heading",!!ui.heading);
       ui.step.lastChild.textContent=ui.status.textContent;
       ui.step.dataset.state=ui.root.dataset.state || "";
       ui.step.setAttribute("aria-current",String(i===book.active));
@@ -151,6 +172,7 @@ export function createNotebook({getSnippets,openSnippets,runBatch,stop,saveView,
 
   function focus(cell,command=false) {
     if (!outline.hidden && getComputedStyle(outline).position==="absolute") toggleOutline(false);
+    sections.reveal(cell);
     selectCell(cell);
     const ui=view(cell);
     if (!command) ui.edit();
@@ -160,7 +182,7 @@ export function createNotebook({getSnippets,openSnippets,runBatch,stop,saveView,
 
   function refresh() {
     inputs.show(book);
-    picks.update();
+    sections.layout();
     $("nbParameters").inert=running;
     const full=book.cells.length>=maxNotebookCells;
     $("addSql").disabled=$("addText").disabled=running || full;
@@ -175,6 +197,7 @@ export function createNotebook({getSnippets,openSnippets,runBatch,stop,saveView,
       const ui=view(cell);
       ui.ordinal.textContent=i+1;
       ui.ordinal.disabled=running;
+      ui.title.disabled=running;
       ui.ordinal.setAttribute("aria-label","Select cell "+(i+1));
       if (!ui.output.hidden) ui.output.firstChild.setAttribute("aria-label","Cell "+(i+1)+" results");
       ui.root.setAttribute("aria-label","Cell "+(i+1));
@@ -243,7 +266,7 @@ export function createNotebook({getSnippets,openSnippets,runBatch,stop,saveView,
     focus(current(),true);
     feedback.replaceChildren("Cell deleted. ",button("Undo",()=>{
       if (running) return;
-      if (placeholder && current()===placeholder && !placeholder.source) {
+      if (placeholder && current()===placeholder && !placeholder.source && !placeholder.title) {
         view(placeholder).root.remove();
         book.cells.pop();
       }
@@ -265,6 +288,7 @@ export function createNotebook({getSnippets,openSnippets,runBatch,stop,saveView,
     if (!book) return;
     feedback.replaceChildren();
     for (const cell of book.cells) markOld(view(cell));
+    sections.layout();
   }
 
   function runText(cell) {
@@ -462,8 +486,10 @@ export function createNotebook({getSnippets,openSnippets,runBatch,stop,saveView,
     else if (command && key==="enter") focus(cell);
     else if ((command || e.altKey) && arrow) {
       const step=key==="arrowup"?-1:1;
-      if (e.shiftKey && command && book.cells[at+step]) picks.extend(book.cells[at+step]);
-      else if (book.cells[at+step]) focus(book.cells[at+step],command);
+      let target=at+step;
+      while (book.cells[target] && view(book.cells[target]).root.hidden) target+=step;
+      if (e.shiftKey && command && book.cells[target]) picks.extend(book.cells[target]);
+      else if (book.cells[target]) focus(book.cells[target],command);
     } else if (!e.ctrlKey && !e.metaKey && !e.altKey && command && ["a","b"].includes(key)) {
       insert(at+(key==="b"?1:0));
     } else return;
@@ -502,11 +528,21 @@ export function createNotebook({getSnippets,openSnippets,runBatch,stop,saveView,
     const add=offset=>insert(index(cell)+offset);
     const format=button("Format SQL",()=>formatInput(input));
     format.title=mod+" + Shift + F";
-    list.append(selected,above,below,bind,save,format,button("Insert above",()=>add(0)),button("Insert below",()=>add(1)),up,down,
+    const label=titleControls(cell,more,afterPress,title=>{
+      if (!book?.cells.includes(cell) || running) return;
+      validateChanges({...book,cells:book.cells.map(c=>c===cell?{...c,title}:c)});
+      if (title) cell.title=title;
+      else delete cell.title;
+      drawOutline();
+      changed(true);
+    },message=>{feedback.textContent=message;});
+    const {fold,count}=sections.controls(cell);
+    const editNote=button("Edit text",()=>focus(cell),"nb-edit-note");
+    list.append(selected,above,below,bind,save,format,label.action,button("Insert above",()=>add(0)),button("Insert below",()=>add(1)),up,down,
       button("Delete cell",()=>remove(cell)));
     menu.append(more,list);
     disclosure(more,list);
-    strip.append(play,status,ordinal,kind,menu);
+    strip.append(fold,play,editNote,status,ordinal,label.title,kind,menu);
 
     const box=node("div",null,"codebox"), code=node("div",null,"code");
     const lines=node("pre",null,"nb-lines"), syntax=node("pre",null,"nb-syntax");
@@ -532,34 +568,33 @@ export function createNotebook({getSnippets,openSnippets,runBatch,stop,saveView,
     root.tabIndex=0;
     const note=node("div",null,"nb-note");
     note.hidden=true;
-    root.append(strip,box,note,error,output,gap);
-    const ui={cell,root,input,ordinal,kind,run:play,up,down,above,below,more,status,error,output,save,bind,insert:gap,note};
+    root.append(strip,box,note,count,error,output,gap);
+    const ui={cell,root,input,ordinal,kind,run:play,up,down,above,below,more,status,error,output,save,bind,insert:gap,note,
+      fold,count,title:label.title};
     views.set(cell,ui);
 
     function renderNote() {
       const formatted=cell.type==="text" && cell.source && noteBlocks(cell.source);
-      note.hidden=!formatted;
+      editNote.hidden=note.hidden=!formatted;
       box.hidden=!!formatted;
-      if (formatted) {
-        note.replaceChildren(formatted);
-        note.append(button("Edit text",()=>focus(cell)));
-      } else note.replaceChildren();
+      if (formatted) note.replaceChildren(formatted);
+      else note.replaceChildren();
     }
     note.ondblclick=()=>focus(cell);
     input.onblur=()=>{
       if (cell.type!=="text") return;
-      if (!pressing) return renderNote();
-      pendingNote=()=>{if (root.isConnected && input!==document.activeElement) renderNote();};
+      afterPress(()=>{if (root.isConnected && input!==document.activeElement) renderNote();});
     };
     ui.edit=()=>{
       if (!note.hidden) {
-        note.hidden=true;
+        note.hidden=editNote.hidden=true;
         box.hidden=false;
         update();
       }
     };
     function update() {
       const sql=cell.type==="sql";
+      ui.heading=cell.type==="text"?noteHeading(cell.source):undefined;
       root.dataset.type=cell.type;
       selected.hidden=save.hidden=format.hidden=!sql;
       input.setAttribute("aria-keyshortcuts","Control+Enter Meta+Enter Shift+Enter Alt+Enter"+
@@ -807,8 +842,8 @@ export function createNotebook({getSnippets,openSnippets,runBatch,stop,saveView,
   $("nbExport").onclick=()=>{
     const filename=book.name.replace(/[^a-z0-9 _.-]/gi,"_")+".ipynb";
     modal("Export notebook",node("h3",filename,"projectName"),
-      node("p","Download just the SQL, Python and Markdown source, including unfinished edits. Results, chart settings, parameter definitions and input files stay here."),
-      node("p","Check notes, SQL and Python for private values before sharing."));
+      node("p","Download SQL, Python, Markdown and cell titles, including collapsed sections and unfinished edits. Results, chart settings, parameter definitions and input files stay here."),
+      node("p","Check titles, notes, SQL and Python for private values before sharing."));
     action("Cancel",dismiss);
     action("Download .ipynb",()=>{
       download(new Blob([writeNotebookSource(book)],{type:"application/json"}),filename);
@@ -858,6 +893,7 @@ export function createNotebook({getSnippets,openSnippets,runBatch,stop,saveView,
   return {show,restore,invalidate,reveal,get language(){return python.language;},snapshot:()=>book,remember,session,resume,
     switchTo:item=>restore(item,true),
     closeTab(item) {
+      sections.forget(item);
       if (item===book) clearOutputs();
       else results.forget(item);
       inputs.forget(item);

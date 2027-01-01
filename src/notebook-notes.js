@@ -1,5 +1,11 @@
 import {node} from "./dom.js";
 
+export function noteHeading(source) {
+  const heading=/^(#{1,6})[ \t]+(\S.*)/m.exec(source);
+  if (heading && source.split("\n").length<=200)
+    return {level:heading[1].length,text:heading[2].trimEnd()};
+}
+
 // Markdown headings and flat lists only. Render source as text nodes,
 // including embedded markup, image and link syntax. Bound DOM expansion.
 export function noteBlocks(source) {

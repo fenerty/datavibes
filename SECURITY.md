@@ -50,6 +50,8 @@ Choose **Home → Forget** to remove a remembered workspace and its links. This 
 
 ## Version history and source files
 
+Treat notebook cell titles as source. They can appear in projects, local version history, Git files and exported Jupyter notebook metadata. Review them before sharing. Collapsing a section only changes what you see. Its cells still run with the notebook and are included in exports.
+
 **Version history** is a separate opt-in for the current workspace. The browser stores source definitions in IndexedDB under this origin and profile, with a 25-version and 10 MiB limit per history. This is local plaintext. The same origin can access the contents. Older unpinned versions can expire, including deleted objects visible in Trash. **Manage → Disconnect** stops new saves. **Manage → Delete history** removes that history. Forgetting a workspace or clearing query history leaves it intact.
 
 A full project can contain document IDs, favorites and recents. Opening it does not connect a history. Review the selected history and choose **Reconnect** yourself. The temporary native Jobs window has no persistent history option.

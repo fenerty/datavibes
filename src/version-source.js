@@ -89,7 +89,8 @@ export function describeSource(item) {
     return (viz.active===null?"\nTable selected":"")+viz.items.map(({name,kind,dimension,field},i)=>
       "\n"+name+" · "+kind+" chart · "+field+" by "+dimension+(viz.active===i?" · Selected":"")).join("");
   }
-  const contents=type==="Notebook"?s.cells.map((c,i)=>"Cell "+(i+1)+" · "+c.type.toUpperCase()+"\n"+c.source+chart(c)).join("\n\n"):
+  const contents=type==="Notebook"?s.cells.map((c,i)=>
+    "Cell "+(i+1)+" · "+c.type.toUpperCase()+(c.title?" · "+c.title:"")+"\n"+c.source+chart(c)).join("\n\n"):
     type==="Query"?s.original+chart(s):JSON.stringify(s,null,2);
   const scope=type==="Query" && s.originalQuerySchema?["Query schema · "+s.originalQuerySchema]:[];
   return [title,...scope,...parameters,"",contents].join("\n");

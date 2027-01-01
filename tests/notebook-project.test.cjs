@@ -92,6 +92,38 @@ test("version 16 preserves Python source in active or filed notebooks without ru
   assert.throws(()=>parseRecipe(JSON.stringify({...previous.spec,version:16})),/Python/);
 });
 
+test("version 48 keeps only cell titles and drops back to the previous format on removal",()=>{
+  const w=structuredClone(workspace),cell=w.notebook.cells[0];
+  Object.assign(cell,{title:"  <b>Read first</b>  ",collapsed:true});
+  const active=projectDocument(empty,[],w).spec;
+  assert.equal(active.version,48);
+  assert.deepEqual(active.workspace.notebook.cells[0],{...notebook.cells[0],title:"<b>Read first</b>"});
+  assert.throws(()=>parseRecipe(JSON.stringify({...active,version:27})),/version 48/);
+  assert.throws(()=>parseRecipe(JSON.stringify({...active,workspace:undefined})),/Version 48/);
+  for(const title of [null,{},42,"  ","a\nb","a\rb","a\u2028b","a\0b","x".repeat(129)]){
+    cell.title=title;
+    assert.throws(()=>readWorkspace(w),/cell title/);
+  }
+  delete cell.title;
+  assert.equal(projectDocument(empty,[],w).spec.version,9);
+
+  // A title in an inactive notebook can be the sole reason to upgrade
+  // an existing project with combined file inputs.
+  const project={sources:[{name:"orders",format:"csv",fileCount:2}],views:[]};
+  const catalog=[{name:"orders",layer:"bronze",columns:[["id","VARCHAR"]]}];
+  const filed={type:"sql",source:"SELECT 1",title:"x".repeat(128)};
+  w.organizer={current:0,folders:[],notebooks:[{name:"Orders",active:0,cells:[filed]}]};
+  w.selected="bronze.orders";
+  const {spec,json}=projectDocument(project,catalog,w);
+  assert.equal(spec.version,48);
+  assert.deepEqual(parseRecipe(json).workspace.organizer.notebooks[0].cells,[filed]);
+  assert.throws(()=>parseRecipe(JSON.stringify({...spec,version:47})),/version 48/);
+  delete filed.title;
+  const previous=projectDocument(project,catalog,w).spec;
+  assert.equal(previous.version,47);
+  assert.throws(()=>parseRecipe(JSON.stringify({...previous,version:48})),/version 48/);
+});
+
 const chart={name:"By day",kind:"Bar",dimension:"Ride day",field:"Miles"};
 
 test("version 28 keeps named charts in active and filed notebooks, including unfinished SQL",()=>{

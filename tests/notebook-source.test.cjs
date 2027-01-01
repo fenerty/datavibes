@@ -21,9 +21,9 @@ test("notebook exchange round trips only SQL and Markdown source",()=>{
 });
 test("mixed notebook exchange preserves source and cell languages while dropping execution state",()=>{
   const cells=[
-    {type:"text",source:"## Rides\n%python"},
-    {type:"sql",source:"SELECT '003' AS zone\n"},
-    {type:"python",source:"from decimal import Decimal\nfare = Decimal('100.25')"},
+    {type:"text",source:"## Rides\n%python",title:"Rides"},
+    {type:"sql",source:"SELECT '003' AS zone\n",title:"__proto__"},
+    {type:"python",source:"from decimal import Decimal\nfare = Decimal('100.25')",title:"Trip fare"},
     {type:"python",source:"%%sql\nunfinished Python edit"},
     {type:"sql",source:"SELECT * FROM python.result"}
   ];
@@ -40,9 +40,12 @@ test("mixed notebook exchange preserves source and cell languages while dropping
     assert.equal(cell.execution_count,null);
   }
   doc.metadata.kernelspec={name:"PRIVATE_KERNEL",argv:["PRIVATE_COMMAND"]};
-  Object.assign(doc.cells[2],{metadata:{trusted:true},execution_count:99,
+  assert.deepEqual(doc.cells[2].metadata,{datavibes:{title:"Trip fare"}});
+  Object.assign(doc.cells[2],{metadata:{trusted:true,datavibes:{title:"Trip fare",runOnOpen:true}},execution_count:99,
     outputs:[{data:{"text/html":"<script>PRIVATE_OUTPUT</script>"}}]});
   assert.deepEqual(read(doc),{name:"Review",active:0,cells});
+  doc.cells[2].metadata.datavibes.title="Two\nlines";
+  assert.throws(()=>read(doc),/cell title/);
   const imported=read({nbformat:4,metadata:{kernelspec:{language:"Python"}},
     cells:[code(["x = 1\r\n","x + 2"]),code("%sql\r\nSELECT 91")]});
   assert.deepEqual(imported.cells,[{type:"python",source:"x = 1\nx + 2"},{type:"sql",source:"SELECT 91"}]);

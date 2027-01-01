@@ -68,11 +68,11 @@ export function gitFiles(items){
       if(cellIds!==undefined && (!Array.isArray(cellIds) || cellIds.length!==doc.cells.length))
         throw Error("Check the notebook cell IDs.");
       const root="datavibes/notebooks/"+id+"/";
-      const cells=doc.cells.map(({type,source,viz},i)=>{
+      const cells=doc.cells.map(({type,source,title,viz},i)=>{
         const key=cellIds?unique(cellIds[i]):String(i+1).padStart(3,"0");
         const file=key+"."+extensions[type];
         add(root+file,code(source));
-        return {file,viz};
+        return {file,title,viz};
       });
       add(root+"notebook.json",json({...meta,cells}));
     }else{

@@ -224,6 +224,10 @@ Keep quick navigation by name. Under **Names & catalog**, let people choose a co
 
 Choose **Code & notes** in the same dialog to search saved queries and notebook cells, including those without open tabs. Show the matching line and location. Keep any unsaved SQL, and never run code on navigation.
 
+### Organize a notebook
+
+Give SQL, Python and text cells short titles without changing their source or results. Show titles in the outline and keep the cell number available for group selection. Fold a section under a Markdown heading to skim a long notebook. Preserve execution order, disclose hidden selections, and open the relevant section when someone jumps to a match or a cell fails.
+
 ### Review notebook edits together
 
 Find text across the current notebook with Ctrl/⌘+F or the notebook menu. Show each match in its cell, with a preview of literal replacements. Let the user exclude cells and occurrences, apply one change or a selected group, and undo the whole group once. Show which existing results need a rerun. Never run a cell as part of a search, edit or undo.
