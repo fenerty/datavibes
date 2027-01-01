@@ -201,6 +201,57 @@ ORDER BY ride_id;`;
     assert.ok(await value(prefix+"b").evaluate(e=>document.activeElement===e));
   }
 
+  // Width alone misses clipped fields. Hit-test both edges after Enter.
+  await page.setViewportSize({width:320,height:740});
+  for (let i=0;i<10;i++) await editor.press("Alt+=");
+  assert.equal(await editor.evaluate(e=>getComputedStyle(e).fontSize),"24px");
+  const first=value(prefix+"a"),last=value(prefix+"b");
+  await first.fill("east");
+  await last.fill("west");
+  const visible=async locator=>assert.ok(await locator.evaluate(el=>{
+    const r=el.getBoundingClientRect(),hit=y=>el.contains(document.elementFromPoint(r.x+4,y));
+    return r.top>2 && r.bottom<innerHeight-2 && hit(r.top+1) && hit(r.bottom-1);
+  }));
+  for (const field of [first,last]) {
+    await field.press("Enter");
+    await result(["east","west"]);
+    assert.ok(await field.evaluate(el=>el===document.activeElement));
+    await visible(field);
+    await visible(rows.first());
+  }
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  assert.ok(await editor.evaluate(el=>el===document.activeElement));
+  await editor.press("Tab");
+  await page.locator("#jumpResults:focus").waitFor();
+  await page.keyboard.press("Enter");
+  await page.locator("#results td:focus").waitFor();
+  await page.keyboard.press("Tab");
+  await page.locator("#jumpSQL:focus").waitFor();
+  await page.keyboard.press("Enter");
+  assert.ok(await editor.evaluate(el=>el===document.activeElement));
+  await visible(editor);
+  // A selection grows a sticky summary. Advancing near the lower edge
+  // must keep the focused cell above it, including when the footer wraps.
+  await last.press("Enter");
+  await result(["east","west"]);
+  await rows.first().locator("td").first().focus();
+  await page.keyboard.press("Shift+ArrowRight");
+  assert.ok(await page.locator("#results td:focus").evaluate(cell=>{
+    const footer=cell.closest(".previewPane").querySelector(".selectionStatus");
+    return footer.offsetHeight>12 &&
+      parseFloat(getComputedStyle(cell).scrollMarginBottom)>=footer.offsetHeight &&
+      cell.getBoundingClientRect().bottom<=footer.getBoundingClientRect().top+1;
+  }));
+  await type(prefix+"b").selectOption("number");
+  await last.fill("invalid");
+  await first.press("Enter");
+  await page.locator("#notice:visible").waitFor();
+  assert.ok(await last.evaluate(el=>el===document.activeElement));
+  await visible(last);
+  await visible(page.locator("#notice"));
+  await editor.press("Alt+0");
+
   const before="SELECT DATE '2024-02-29' BETWEEN";
   await editor.fill(before);
   await editor.press("End");

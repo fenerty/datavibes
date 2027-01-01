@@ -1263,12 +1263,45 @@ for (const event of ["select","selectionchange","keyup","pointerup","focus"])
   editor.addEventListener(event,updateRunLabel);
 $("querySnippets").onclick=()=>openSnippets(editor);
 $("insertParameter").onclick=()=>inputs.insert(editor);
-$("queryParameters").onkeydown=async e=>{
+const revealControl=el=>el.scrollIntoView({block:"nearest",inline:"nearest"});
+$("queryParameters").addEventListener("focusin",e=>revealControl(e.target));
+editor.addEventListener("focus",()=>revealControl(editor));
+$("jumpResults").onclick=()=>{
+  const target=$("results").querySelector('tbody td[tabindex="0"]') ||
+    $("results").querySelector(".previewTools input");
+  target?.focus();
+  target?.scrollIntoView({block:"center",inline:"nearest"});
+};
+$("jumpSQL").onclick=()=>{
+  editor.focus({preventScroll:true});
+  editor.scrollIntoView({block:"center",inline:"nearest"});
+};
+
+// Inert parameter controls lose focus during execution. Respect any
+// validation target or new focus chosen while the worker was running.
+async function runFromField(field,once) {
+  await runEditor(once);
+  if (!field.isConnected || document.querySelector("dialog[open]")) return;
+  if (document.activeElement===document.body && field!==editor) field.focus({preventScroll:true});
+  const active=document.activeElement,notice=$("notice");
+  if (active!==editor && !$("queryParameters").contains(active)) return;
+  revealControl(active);
+  const bounds=active.getBoundingClientRect();
+  const margin=parseFloat(getComputedStyle(active).scrollMarginTop) || 0;
+  if (!notice.hidden) {
+    const up=Math.min(margin+8-notice.getBoundingClientRect().top,innerHeight-10-bounds.bottom);
+    if (up>0) window.scrollBy(0,-up);
+  } else if (active===field && !previous()) {
+    const row=$("results").querySelector("tbody tr");
+    if (!row) return;
+    const down=Math.min(row.getBoundingClientRect().bottom+10-innerHeight,bounds.top-margin-8);
+    if (down>0) window.scrollBy(0,down);
+  }
+}
+$("queryParameters").onkeydown=e=>{
   if (!e.isComposing && e.key==="Enter" && e.target.matches("input") && !job) {
     e.preventDefault();
-    await runEditor((e.ctrlKey || e.metaKey) && e.shiftKey);
-    if (e.target.isConnected && document.activeElement===document.body && !document.querySelector("dialog[open]"))
-      e.target.focus({preventScroll:true});
+    runFromField(e.target,(e.ctrlKey || e.metaKey) && e.shiftKey);
   }
 };
 $("formatSQL").onclick=()=>formatInput(editor);
@@ -1288,7 +1321,10 @@ editor.onkeydown = e => {
   }
   if ((e.ctrlKey || e.metaKey) && e.key==="Enter") {
     e.preventDefault();
-    if (!job && !$("run").disabled) runEditor(e.shiftKey);
+    if (!job && !$("run").disabled) {
+      if (builder.active) runEditor(e.shiftKey);
+      else runFromField(editor,e.shiftKey);
+    }
   }
 };
 $("run").onclick = () => job?job.close():runEditor();

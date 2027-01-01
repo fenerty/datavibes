@@ -65,6 +65,24 @@
 .param-controls :focus {z-index:1}
 
 #queryParameters label {white-space:normal;overflow-wrap:anywhere}
+#queryParameters :is(input,select),#sql,#results .grid,#editor .paneJump {scroll-margin-bottom:12px}
+@media(max-width:650px) {
+  .workbench .workspace #editor :is(#queryParameters :focus,#sql,.paneJump:focus) {scroll-margin-top:8px}
+}
+#jumpSQL {margin-top:6px}
+#queryParameters {scroll-padding-block:3px}
+#editor .paneJump {display:none}
+.workbench:not(.building) #editor:has(#results .previewPane) .paneJump {
+  display:inline-flex;align-items:center;color:var(--blue);border:0;padding:0 3px;font-size:12px;white-space:nowrap
+}
+/* A keyboard skip control on desktop, always in reach on compact screens. */
+@container (min-width:641px) {
+  #editor .paneJump:not(:focus-visible) {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+}
+@container (max-width:640px) {
+  #queryParameters .param-field {flex:1 1 215px}
+  #queryParameters label {font-size:13px;line-height:17px}
+}
 
 /* Group each parameter with its type and value. Reserve the extra code lines
    for desktop SQL work, leaving compact screens and pipeline previews alone. */
