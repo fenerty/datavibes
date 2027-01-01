@@ -41,7 +41,14 @@
  height:28px;min-width:28px;font-size:12px;color:var(--quiet);display:grid;place-items:center}
 #nbHelp:hover,#nbFile:hover,#nbOutline:hover,#nbHideIndex:hover,#nbOutline[aria-expanded=true],.nb-run:hover,.nb-more:hover,.nb-strip select:hover {background:var(--wash);color:var(--ink)}
 #nbFile,#nbHideIndex {font-size:18px}
-#runAll {white-space:nowrap}
+.nb-run-group {display:flex;flex:none}
+#runAll {white-space:nowrap;border-radius:4px 0 0 4px}
+#nbRunOptions {display:grid;place-items:center;min-width:30px;padding:0;border-radius:0 4px 4px 0;border-left:1px solid #ffffff70}
+#nbRunOptions::before {content:"";display:block;width:6px;height:6px;transform:rotate(45deg);
+ border:solid currentColor;border-width:0 1.5px 1.5px 0;margin:-3px 1px 0}
+.nb-head .popList {z-index:8}
+#nbRunMenu {min-width:max-content}
+.nb-status time {white-space:nowrap}
 #nbFeedback:not(:empty) {padding:8px var(--gutter-x);color:var(--blue);overflow-wrap:anywhere;background:var(--fog)}
 #nbFeedback button {border:none;background:none;color:var(--blue);padding:1px 6px;text-decoration:underline}
 #nbCells {padding:17px var(--gutter-x) 0}
@@ -131,7 +138,13 @@
 .nb-keys {display:grid;grid-template-columns:auto 1fr;gap:8px 14px}
 .nb-keys dt {font:13px/20px var(--mono)}
 .nb-keys dd {margin:0}
+@media (min-width:461px) and (max-width:650px) {
+  .nb-files .popList {right:auto;left:-45px}
+}
 @media (max-width:460px) {
+  .nb-head {flex-wrap:wrap}
+  #notebookName {flex-basis:calc(100% - 40px)}
+  #nbOutline {margin-left:auto}
   .nb-keys {grid-template-columns:1fr;row-gap:2px}
   .nb-keys dd {margin-bottom:8px}
 }
@@ -152,7 +165,6 @@
  #notebookPanel {height:max(380px,100dvh - 170px - var(--nbTabs,0px))}
  .nb-head {gap:3px;padding:8px}
  .nb-head>svg,#nbEngine {display:none}
- .nb-files .popList {right:auto;left:-45px}
  .nb-note button {left:43px}
  #notebookName {font-size:15px}
  #nbCells {padding:12px 9px 0}

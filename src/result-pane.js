@@ -47,7 +47,9 @@ export function resultPane(data,owner,changed,options={}) {
   const editable=()=>!options.previous?.() && owner && owner.source===source && owner.sql===sql &&
     (owner.folder===undefined || owner.sql===owner.original && owner.querySchema===owner.originalQuerySchema);
   const unique=i=>fields.indexOf(fields[i])===fields.lastIndexOf(fields[i]);
-  const saved=editable()?owner.viz:null;
+  // A restored stale notebook preview may display its saved tabs. The
+  // existing editable guard still prevents changing their definitions.
+  const saved=options.saveChart || editable()?owner.viz:null;
   const tabs=options.saveChart?notebookCharts({fields,series,unique,saved,body,editable,commit:options.saveChart,render}):null;
   if (tabs) options.onDispose(tabs.dispose);
   const restored=series.find(i=>saved?.field===fields[i] && unique(i));

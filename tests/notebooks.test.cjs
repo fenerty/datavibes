@@ -277,6 +277,20 @@ test("Markdown retains source and inline charts retain only their settings", {ti
   await page.click("#newMenu");
   await page.click("#newNotebook");
   assert.equal(await page.evaluate(()=>window.chartObservers()),0);
+  await page.locator("#openTabs .item-select").filter({hasText:"Distance"}).click();
+  await tab("Adjusted").waitFor();
+  assert.ok(await edit.isHidden() && await add.isHidden());
+  assert.equal(await page.evaluate(()=>window.chartObservers()),1);
+  await page.setViewportSize({width:320,height:740});
+  assert.ok((await page.locator("#notebookName").boundingBox()).width>90);
+  await page.click("#nbFile");
+  const menu=await page.locator("#nbFileMenu").boundingBox();
+  assert.ok(menu.x>=0 && menu.x+menu.width<=320);
+  await page.keyboard.press("Escape");
+  await page.click("#nbOutline");
+  await page.click("#nbRunOptions");
+  await page.click("#nbClearOutputs");
+  assert.equal(await page.evaluate(()=>window.chartObservers()),0);
 });
 
 test("Run all stops at an error, marks skipped results and reopens only the source offline",
@@ -468,6 +482,11 @@ test("notebook keyboard execution, cancellation and retry stay in the current do
   await result(0,21);
   await result(2,23);
   assert.equal(await sql.count(),3);
+  await editor(0).fill("SELECT FROM");
+  await editor(0).press("Control+Enter");
+  await page.locator("#nbFeedback [data-retry]").waitFor();
+  await sql.first().locator(".nb-strip select").selectOption("text");
+  assert.equal(await page.locator("#nbFeedback").textContent(),"");
 });
 
 test("replacing a view from a notebook invalidates the SQL editor preview and its export",

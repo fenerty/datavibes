@@ -865,6 +865,15 @@ ORDER BY miles DESC</code></pre>
             </figure>
             <p>SQL source supports SQL and wrapped Markdown. Other language commands stop the import. Queries run in DuckDB, so Spark SQL may need editing. To move SQL, Markdown or Python between workspaces, use <strong>⋯ → Export notebook</strong>. The .ipynb download includes the source without results.</p>
           </div>
+          <div class="step" id="notebook-outputs">
+            <h3>Compare two notebooks and clear one</h3>
+            <p>Switch to <strong>How far did I ride?</strong> and back to <strong>Weekly rides</strong>. Wednesday still shows 24 miles with the original run time. Editing the SQL marks its previous result stale until you run it again.</p>
+            <figure>
+              <a href="images/notebook-clear.png" target="_blank" rel="noopener"><img src="images/notebook-clear.png" width="1360" height="770" loading="lazy" alt="Weekly rides with Wednesday at 24 miles and Clear all cell outputs in the Run options menu."></a>
+              <figcaption>Open <strong>Run options</strong> beside <strong>Run all</strong>. Choose <strong>Clear all cell outputs</strong> to remove previews and errors from Weekly rides. Your cells, chart definitions, inputs and the other notebook stay intact.</figcaption>
+            </figure>
+            <p>Browser previews stay in memory while the tab is open. Large runs can release the oldest results. Closing the tab or reopening your project clears them. In the native Python window, switching notebooks resets the session.</p>
+          </div>
           <div class="step" id="notebook-inputs">
             <h3>Give two cells the same distance limit</h3>
             <p>In Cycling, choose <strong>New → Notebook</strong> and name it <strong>Short rides</strong>. Paste the first query into a SQL cell. Choose <strong>+ Code</strong> for the second.</p>
