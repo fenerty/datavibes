@@ -1,8 +1,40 @@
 const assert=require("node:assert/strict");
 const {practiceFiles}=require("./capture-folder.cjs");
 
+const inventory=units=>'item_id\titem\tunits\n001\t"Green\ttea"\t'+units+'\n002\tCoffee, dark\t6\n';
+const stock={"stock.tsv":inventory(4),"stock.tab":inventory(7)};
+
+async function captureTabs({page,shot,open}) {
+  const file=name=>({name,mimeType:"text/tab-separated-values",buffer:Buffer.from(stock[name])});
+  const expected=units=>["001","Green\ttea",units,"002","Coffee, dark","6"];
+  const dialog=page.locator("#dialog");
+  const command=name=>dialog.getByRole("button",{name,exact:true}).click();
+  const cells=dialog.locator(".import-preview tbody td");
+  await open("home");
+  await page.click("#import");
+  await dialog.getByLabel("Choose files",{exact:true}).setInputFiles(file("stock.tsv"));
+  await command("TSV options");
+  assert.equal(await dialog.getByLabel("Separator").inputValue(),"\t");
+  await cells.first().waitFor();
+  await dialog.getByRole("combobox",{name:"Column",exact:true}).selectOption("units");
+  await dialog.getByLabel("Read as").selectOption("integer");
+  await dialog.locator(".import-preview th",{hasText:"BIGINT"}).waitFor();
+  assert.deepEqual(await cells.allTextContents(),expected("4"));
+  await shot("import-tabs",dialog);
+  await command("Import tables");
+  await dialog.waitFor({state:"hidden"});
+  await page.click("#refresh");
+  await dialog.getByLabel(/default\.stock/).setInputFiles(file("stock.tab"));
+  await command("Review files");
+  await command("Apply refresh");
+  await dialog.waitFor({state:"hidden"});
+  await page.locator("#next:enabled").waitFor();
+  assert.deepEqual(await page.locator("#results tbody td").allTextContents(),expected("7"));
+}
+
 async function captureImporting({page,shot,open}) {
   await page.setViewportSize({width:1360,height:940});
+  await captureTabs({page,shot,open});
   await open("home");
   await page.click("#import");
   const dialog=page.locator("#dialog");
@@ -54,4 +86,4 @@ async function captureImporting({page,shot,open}) {
   await shot("home-total");
 }
 
-module.exports={captureImporting};
+module.exports={captureImporting,stock};

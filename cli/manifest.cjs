@@ -134,7 +134,7 @@ function read(dir, text = source(dir), {allowEmpty=false,generatedInputs=[],bare
     const identity=layer==="bronze"?{name}:{layer,name};
     unique(sourceKey(identity));
     const format = inputFormat(item.file);
-    if (!format) throw Error("Map each input to a CSV, Parquet or JSON Lines (.jsonl or .ndjson) file.");
+    if (!format) throw Error("Map each input to a CSV, TSV (.tsv or .tab), Parquet or JSON Lines (.jsonl or .ndjson) file.");
     return {...identity,format,path:files.input(dir, item.file, Number.MAX_SAFE_INTEGER)};
   });
   // Native steps may refresh an input or create one. Reserve the approved

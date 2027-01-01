@@ -1,5 +1,5 @@
 import {hasLegacySchemas,schemaNames,schemaSQL,sourceKey,sourceLayer} from "./schemas.js";
-import {inputOptions} from "./input-options.js";
+import {formatLabel,inputOptions} from "./input-options.js";
 import {advancedBoard,dashboardInputs} from "./dashboard-data.js";
 import {readJobs,extendedJobs} from "./job-model.js";
 import {readRenames} from "./field-map.js";
@@ -9,7 +9,7 @@ import { folderRowOptions, validatePattern } from "./folder-files.js";
 import { readAnnotations, validateAnnotations, validateKeys } from "./catalog-model.js";
 
 export const maxProjectBytes = 2_000_000;
-export const maxProjectVersion = 45;
+export const maxProjectVersion = 46;
 export const keyOf = t => t.layer + "." + t.name;
 export const quoted = name => '"' + name.replaceAll('"', '""') + '"';
 export const queryOf = t => "SELECT " + (t.columns.length > 150
@@ -68,6 +68,7 @@ const aggregateLists=w=>hasAggregates(w?.pipeline) || (Array.isArray(w?.others) 
 const hasFormulas=p=>p?.steps?.[1]?.formulas!==undefined;
 const calculatedColumns=w=>hasFormulas(w?.pipeline) || (Array.isArray(w?.others) && w.others.some(hasFormulas));
 const jsonLines=inputs=>inputs.some(input=>input?.format==="jsonl");
+const hasTSV=inputs=>inputs.some(input=>input?.format==="tsv");
 const appendsEvents=inputs=>inputs.some(input=>input.rowMode==="append");
 const loggedStarts=run=>run.tasks.some(task=>task.startedAt!==undefined);
 const hasTaskStarts=jobs=>!!jobs?.runs.some(loggedStarts);
@@ -95,7 +96,7 @@ export function recipe(project, catalog, workspace) {
   const jobs=saved && (project.jobs || saved.panel==="jobs")?
     readJobs(project.jobs || {runs:[],checks:[]}):null;
   const boardVersion=dashboardVersion(saved?.boards,project.views);
-  const qualified=hasTaskStarts(jobs) || hasSelections(jobs) || appendsEvents(project.sources) ||
+  const qualified=hasTSV(project.sources) || hasTaskStarts(jobs) || hasSelections(jobs) || appendsEvents(project.sources) ||
     hasTaskBindings(jobs) || hasBranches(jobs) || hasDisabledTasks(jobs) ||
     hasAttemptLogs(jobs) || catalogVersion(annotations)>=36 ||
     jsonLines(project.sources) || calculatedColumns(saved) || !!saved?.snippets ||
@@ -124,6 +125,7 @@ export function recipe(project, catalog, workspace) {
 function projectVersion(base,saved,boardVersion=dashboardVersion(saved?.boards,base.views)) {
   const {inputs,jobs,annotations=[]}=base;
   return Math.max(
+    hasTSV(inputs)?46:0,
     hasTaskStarts(jobs)?45:0,
     hasSelections(jobs)?43:0,
     appendsEvents(inputs)?42:0,
@@ -261,7 +263,7 @@ export function parseRecipe(text) {
     unique(sourceLayer(input),name);
     if (data.sample && (sourceLayer(input)!=="bronze" || !["rides_a","rides_b"].includes(name) || format!=="csv"))
       throw Error("Unknown cycling example input.");
-    if (!["csv","parquet","jsonl"].includes(format) || !Array.isArray(columns) || !columns.length ||
+    if (!formatLabel(format) || !Array.isArray(columns) || !columns.length ||
         columns.length > 1024 || columns.some(c => !Array.isArray(c) || c.length !== 2 || c.some(s => typeof s !== "string")))
       throw Error("Invalid input specification.");
     const options=inputOptions(input);
@@ -299,7 +301,9 @@ export function parseRecipe(text) {
   const base = {version:data.version,sample:data.sample,inputs,views};
   if (registered) base.schemas=targets;
   if (data.version===8 || hasJobs) base.jobs=readJobs(data.jobs);
-  if ((data.version===45)!==hasTaskStarts(base.jobs))
+  if ((data.version===46)!==hasTSV(inputs))
+    throw Error("TSV inputs require version 46. Earlier versions cannot include them.");
+  if (data.version<46 && (data.version===45)!==hasTaskStarts(base.jobs))
     throw Error("Recorded task start times require version 45. Earlier versions cannot include them.");
   if (data.version<45 && (data.version===44)!==pageFilters(data.workspace?.boards))
     throw Error("Page filters require version 44. Earlier versions cannot include them.");

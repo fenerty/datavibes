@@ -55,6 +55,17 @@ test("version 1 stays readable and excludes all workspace edits",()=>{
   assert.doesNotMatch(JSON.stringify(old),/EXCLUDED|SELECT/);
 });
 
+test("tab exports keep their reader and folder suffix only in projects that need v46",()=>{
+  const tsv={name:"orders",format:"tsv",csv:{delimiter:","},pattern:"orders-*.TAB",recordKey:null};
+  for(const saved of [workspace,null]){
+    const spec=recipe({...project,sources:[tsv,project.sources[1]]},[a,b],saved);
+    assert.equal(spec.version,46);
+    assert.deepEqual(parseRecipe(JSON.stringify(spec)),spec);
+    assert.throws(()=>parseRecipe(JSON.stringify({...spec,version:45})),/version 46/);
+    assert.throws(()=>parseRecipe(JSON.stringify({...spec,inputs:[spec.inputs[1]]})),/version 46/);
+  }
+});
+
 test("JSON Lines uses a text-only v35 contract for both definitions and full projects",()=>{
   const source={...project.sources[0],format:"jsonl",pattern:"orders-*.ndjson",recordKey:"id",
     ignoredColumns:[["notes","VARCHAR"]]};

@@ -2,7 +2,7 @@ import { runTrial } from "./eval-trial.js";
 import { createColumnTracer, sqlReferences } from "./column-lineage.js";
 import { parameterPlaceholders, prepareParameters, validName } from "./parameters.js";
 import { engineError, locate, preflight, qualifyTables, statementAt } from "./interactive-sql.js";
-import { formatLabel, inputOptions } from "./input-options.js";
+import { defaultSeparator, delimitedInput, formatLabel, inputOptions } from "./input-options.js";
 import { jsonLinesReader } from "./json-lines.js";
 import { isRelationName, isSchemaName, schemaNames, sourceKey, sourceLayer } from "./schemas.js";
 import { viewOrder } from "./view-order.js";
@@ -287,7 +287,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     function checkedKey(input) {
       if (!input || !registered.includes(sourceLayer(input)) || typeof input.name!=="string" ||
           !isRelationName(sourceKey(input))) throw Error("Choose an existing project schema and a valid table name.");
-      if (!formatLabel(input.format)) throw Error("Select a CSV, Parquet or JSON Lines file.");
+      if (!formatLabel(input.format)) throw Error("Select a CSV, TSV, Parquet or JSON Lines file.");
       return sourceKey(input);
     }
     const keys=new Set();
@@ -411,7 +411,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
   // A malformed row can make automatic dialect detection skip the header
   // or fall back to one text column. Pin unambiguous header separators and
   // leave quoted commas, embedded newlines and escaped quotes to DuckDB.
-  function csvDialect(input, key, folder, csv) {
+  function csvDialect(input, key, folder, {format,csv}) {
     const prefix = new FileReaderSync().readAsText(input.slice(0, 65536));
     const separators = new Set();
     let quoted = false, named = false, complete = input.size <= 65536;
@@ -422,10 +422,11 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
       else if (c.trim()) named = true;
     }
     if (complete && (!named || quoted))
-      throw Error("Check the CSV header for " + key + ". Use a nonempty first row and close any quoted fields.");
+      throw Error("Check the "+formatLabel(format)+" header for " + key + ". Use a nonempty first row and close any quoted fields.");
     // A standalone export may use another common delimiter. For a mixed
     // or unusually long header keep detection, but reject a collapsed row.
-    const delimiter = csv?.delimiter ?? (folder ? "," : complete && separators.size <= 1 ? [...separators][0] || "," : null);
+    const delimiter = csv?.delimiter || defaultSeparator(format,folder) ||
+      (complete && separators.size <= 1 ? [...separators][0] || "," : null);
     const dialect = ", comment='', skip=0, quote='\"', escape='\"', null_padding=false" +
       (delimiter ? ", delim='" + delimiter + "'" : "") + (folder ? ", allow_quoted_nulls=false" : "");
     return {dialect, multi:separators.size>0};
@@ -435,12 +436,12 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     const paths = [];
     const jsonLines=jsonLinesReader(catalogWidth);
     const readers = sources.map(source => {
-      const {format,file,files,csv}=source;
+      const {format,file,files}=source;
       const key=sourceKey(source);
       const batch = files === undefined ? [file] : files;
       if (!Array.isArray(batch) || !batch.length) throw Error("No files selected for " + key + ".");
       return batch.map(input => {
-        if (!(input instanceof File)) throw Error("Select a CSV, Parquet or JSON Lines file.");
+        if (!(input instanceof File)) throw Error("Select a CSV, TSV, Parquet or JSON Lines file.");
         const path = "input_" + paths.length + "." + format;
         paths.push(path);
         let records;
@@ -453,7 +454,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
             throw error;
           }
         }
-        if (!input.size) throw Error("A selected file for " + key + " is empty.");
+        if (!input.size) throw Object.assign(Error("A selected file for " + key + " is empty."),{invalidSource:key});
         db.registerFileHandle(path, records?.file ?? input, duckdb.DuckDBDataProtocol.BROWSER_FILEREADER, true);
         if (records) {
           // Only generated field IDs reach the JSON reader. No inference,
@@ -464,7 +465,9 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
             "auto_detect=false, records=true, maximum_object_size=4194304, columns={"+columns+"}))"};
         }
         if (format === "parquet") return {sql:"read_parquet('" + path + "', hive_partitioning=false)"};
-        const {dialect,multi} = csvDialect(input, key, files !== undefined, csv);
+        let dialect,multi;
+        try { ({dialect,multi} = csvDialect(input, key, files !== undefined, source)); }
+        catch(error){ throw Object.assign(error,{invalidSource:key}); }
         return {sql:"read_csv('" + path + "', header=true, all_varchar=true, parallel=false, strict_mode=true" +
           dialect + ")", multi};
       });
@@ -524,9 +527,9 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
         // DuckDB's full parser diagnostics may echo records and suggest
         // disabling strict mode. Give a correction the user can make instead.
         error=engineError(error);
-        if (format === "csv" && /^(Invalid Input|Conversion) Error/i.test(error.message))
+        if (delimitedInput(format) && /^(Invalid Input|Conversion|IO) Error/i.test(error.message))
           throw Error("Could not read " + files[i].name + " for " + table +
-            ". Check the CSV header, separator, field counts, quotes, and line endings.");
+            ". Check the "+formatLabel(format)+" header, separator, field counts, quotes, and line endings.");
         if (format === "parquet" && /^(Invalid Input|Conversion|IO) Error/i.test(error.message))
           throw Error("Could not read " + files[i].name + " for " + table + ". Check the Parquet file.");
         if (format === "jsonl" && /^(Invalid Input|Conversion|IO) Error/i.test(error.message))
@@ -641,9 +644,10 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
           if (multi && table.columns.length===1) throw Error("Invalid Input Error: ambiguous CSV separator.");
         } catch (error) {
           error=engineError(error);
-          if (source.format === "csv" && /^(Invalid Input|Conversion) Error/i.test(error.message))
-            throw Error("Cannot parse " + sourceKey(source) +
-              ". Check the CSV header, separators, quoting, column count, and consistent line endings.");
+          if (delimitedInput(source.format) && /^(Invalid Input|Conversion|IO) Error/i.test(error.message))
+            error=Error("Cannot parse " + sourceKey(source) +
+              ". Check the "+formatLabel(source.format)+" header, separators, quoting, column count, and consistent line endings.");
+          if (source.format==="tsv") error.invalidSource=sourceKey(source);
           if (source.format === "parquet" && /^(Invalid Input|Conversion|IO) Error/i.test(error.message))
             throw Error("Cannot parse " + sourceKey(source) + ". Check the Parquet file.");
           if (source.format === "jsonl" && /^(Invalid Input|Conversion|IO) Error/i.test(error.message))
@@ -726,7 +730,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
       } catch (error) {
         // Parser diagnostics may include the entire offending record.
         if (kind==="table") throw Error("Could not read "+layer+"."+name+
-          ". Check the file format and, for CSV, the separator, field counts, quotes, and line endings.");
+          ". Check the file format and, for CSV or TSV, the separator, field counts, quotes, and line endings.");
         // A failed cast can include the entire value in the engine error.
         const hint=String(engineError(error).message).startsWith("Conversion Error") ?
           "Type conversion failed. Check the input types and casts." :
@@ -1038,6 +1042,9 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
       }
       if (data?.op==="start" && data.reviewHeaders && err.mismatch) failure.mismatch=err.mismatch;
       if (data?.op==="start" && err.invalidSource) failure.invalidSource=err.invalidSource;
+      // A late parse failure can be invisible in the sample. Only the worker
+      // can confirm a failed scan, as opposed to cancellation or timeout.
+      if (data?.op==="scan" && catalog.get(data.key)?.kind==="table") failure.invalidSource=data.key;
       postMessage(failure);
     }
   };

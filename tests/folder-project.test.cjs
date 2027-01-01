@@ -14,6 +14,8 @@ test("switch an existing table to a folder, reopen multiple rules once and prese
   const jan="id,amount\n001,5\n001,5\n002,15\n";
   write("orders-01.csv",jan);
   write("stores-01.ndjson",'{"code":"01","store":"Shop"}\n');
+  write("zones-01.TAB",'id\tzone\n001\t"East\tWing"\n');
+  write("zones-01.tsv","ignored\nother\n");
   fs.mkdirSync(path.join(dir,"archive"));
   write("archive/orders-old.csv","id,amount\n999,900\n");
 
@@ -79,6 +81,11 @@ test("switch an existing table to a folder, reopen multiple rules once and prese
   assert.match(await dialog.innerText(),/matches both/);
   await field("Filename pattern").last().fill("stores-*.ndjson");
   assert.ok(await field("CSV separator").last().isHidden());
+  await command("Add table");
+  await field("Table name").last().fill("zones");
+  await field("Filename pattern").last().fill("zones-*.csv");
+  await field("Filename pattern").last().fill("zones-*.tab");
+  assert.equal(await field("TSV separator").inputValue(),"\t");
   await command("Review files");
   await dialog.locator(".folderReview").waitFor();
   assert.match(await dialog.innerText(),/3 kept/);
@@ -86,8 +93,10 @@ test("switch an existing table to a folder, reopen multiple rules once and prese
   await field("Combine rows").first().selectOption("key");
   assert.ok(await dialog.getByRole("button",{name:"Recheck rows"}).isDisabled());
   await field("Match records by").first().selectOption("id");
-  await field("Combine rows").last().selectOption("append");
-  assert.equal(await dialog.locator(".folderTotals:visible").count(),0);
+  await field("Combine rows").nth(1).selectOption("append");
+  // Only the unchanged rule still has current totals before rechecking.
+  assert.deepEqual(await dialog.locator("section:has(.folderTotals:visible)").evaluateAll(
+    nodes=>nodes.map(node=>node.getAttribute("aria-label"))),["bronze.zones"]);
   await command("Recheck rows");
   await dialog.getByRole("button",{name:"Connect folder",exact:true}).waitFor();
   assert.match(await dialog.innerText(),/2 kept/);
@@ -101,6 +110,8 @@ test("switch an existing table to a folder, reopen multiple rules once and prese
   assert.equal(JSON.parse(json).inputs[0].recordKey,"id");
   assert.equal(JSON.parse(json).inputs[1].format,"jsonl");
   assert.equal(JSON.parse(json).inputs[1].rowMode,"append");
+  assert.equal(JSON.parse(json).inputs[2].pattern,"zones-*.tab");
+  write("zones-02.tab","zone\tid\nWest\t002\n");
   write("stores-copy.ndjson",fs.readFileSync(path.join(dir,"stores-01.ndjson")));
   write("stores-02.ndjson",'{"store":"Shop","code":"01"}\n{"store":"Home","code":"02"}\n');
 
@@ -136,10 +147,10 @@ test("switch an existing table to a folder, reopen multiple rules once and prese
   await ready();
   await click("#newMenu");
   await click("#newQuery");
-  await page.locator("#sql").fill("SELECT count(*), sum(amount::INTEGER), (SELECT count(*) FROM bronze.stores) FROM bronze.orders");
+  await page.locator("#sql").fill("SELECT count(*), sum(amount::INTEGER), (SELECT count(*) FROM bronze.stores), (SELECT count(*) FROM bronze.zones) FROM bronze.orders");
   await click("#run");
   await ready();
-  assert.deepEqual(await page.locator("#results tbody td").allTextContents(),["3","40","3"]);
+  assert.deepEqual(await page.locator("#results tbody td").allTextContents(),["3","40","3","2"]);
 
   // Refresh the folder twice with the notebook in front. A preview from
   // the previous month must never survive or trigger an automatic rerun.

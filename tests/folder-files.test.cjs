@@ -14,7 +14,11 @@ test("patterns require a visible basename and a matching format", () => {
   for (const pattern of [null, 7, "", "x".repeat(252)+".csv", ".csv", ".hidden*.csv", "~$data.csv",
     "../*.csv", "input\\*.csv", "C:*.csv", "a\0.csv", "bad\n.csv", "bad?.csv", "*.txt", "*.csv*", "*.parquet"])
     assert.throws(() => validatePattern(pattern, "csv"));
-  assert.throws(() => validatePattern("*.json", "json"), /CSV, JSON Lines or Parquet/);
+  assert.throws(() => validatePattern("*.json", "json"), /CSV, TSV, JSON Lines or Parquet/);
+  const tabs=["a.TSV","b.tab","c.tmp.tsv","d.partial.TAB","e.csv"].map(n=>file(n));
+  const rules=["tsv","tab"].map(name=>({name,format:"tsv",pattern:"*."+name}));
+  assert.deepEqual(matchFiles(tabs,rules).map(names),[["a.TSV"],["b.tab"]]);
+  assert.throws(()=>validatePattern("*.csv","tsv"),/\.tsv or \.tab/);
   const events={name:"events",format:"jsonl",pattern:"events-*.ndjson"};
   const batch=["events-live.NDJSON","events-next.part.ndjson","events-x.jsonl","events-y.json"].map(n=>file(n));
   assert.deepEqual(names(matchFiles(batch,[events])[0]),["events-live.NDJSON"]);

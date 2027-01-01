@@ -70,7 +70,9 @@ Let people compare a table and named charts from one SQL cell. Keep the same pre
 
 ## File review
 
-Let someone inspect an export one file at a time and fix a bad record without restarting a batch. Keep JSON Lines in the same [file review](https://docs.databricks.com/aws/en/ingestion/create-or-modify-table) workflow as CSV and Parquet. Start with [one object per line](https://docs.databricks.com/aws/en/query/formats/json). Keep every value as text until the user chooses a conversion, so changing samples cannot change an identifier. Expose the missing field as NULL and point to the physical line for a bad record without displaying its contents.
+Accept tab-delimited exports directly alongside CSV in [file review](https://docs.databricks.com/aws/en/ingestion/create-or-modify-table). Both .tsv and .tab start with Tab selected. Show the actual column split and let people correct the separator or convert individual fields before import. Keep identifiers such as 0012 as text by default. Carry the choices through folder refreshes and project reopen.
+
+Let someone inspect an export one file at a time and fix a bad record without restarting a batch. Keep JSON Lines in the same [file review](https://docs.databricks.com/aws/en/ingestion/create-or-modify-table) workflow as CSV, TSV and Parquet. Start with [one object per line](https://docs.databricks.com/aws/en/query/formats/json). Keep every value as text until the user chooses a conversion, so changing samples cannot change an identifier. Expose the missing field as NULL and point to the physical line for a bad record without displaying its contents.
 
 ## Pipeline builder
 
@@ -78,7 +80,7 @@ Let a person calculate a new field from two columns or one column and a fixed nu
 
 A user can compare a step’s inputs and output, match two keys, combine two conditions and group by two fields. Let one saved Silver preparation feed several independently editable Gold summaries. Make replacing a shared step an explicit, reviewed choice. Keep an editable draft when the proposed update fails. Graph edges represent data inputs. Job edges control execution. Only show custom SQL dependencies the engine can verify.
 
-Default CSV fields to text. Offer explicit separators, numeric types and date formats. Explain the effect of excluding new folder fields on downstream results and repeat detection. Never silently discard an unexpected field. Keep named reuse local and opt-in. A saved project can request a fresh build of an eligible Gold result and must never carry its cached rows.
+Default CSV and TSV fields to text. Offer explicit separators, numeric types and date formats. Explain the effect of excluding new folder fields on downstream results and repeat detection. Never silently discard an unexpected field. Keep named reuse local and opt-in. A saved project can request a fresh build of an eligible Gold result and must never carry its cached rows.
 
 Make the first decision visible. Let the user inspect one file's rows and types at a time before import, see how many tables are selected, and append compatible exports in one explicit action. Let them revisit each built step and see which inputs feed it. Show how a join changes the row count, including multiple matches and misses. Offer an explicit right-side sum to avoid repeating left-side amounts. Keep unmatched and invalid totals distinguishable.
 

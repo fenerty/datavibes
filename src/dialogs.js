@@ -121,7 +121,7 @@ export function dialogs(state, options) {
   function about() {
     modal("About datavibes",note("A local SQL workspace by Austin P. Fenerty. Inspired by the Databricks SQL editor. Independent of Databricks."),
       node("h3","Start with your files"),
-      note("Import CSV, JSON Lines or Parquet into a schema. Use Pipeline to prepare data, save a view or summarize results. Run previews after making changes. Save the project to keep your settings, drafts, and views."),
+      note("Import CSV, TSV, JSON Lines or Parquet into a schema. Use Pipeline to prepare data, save a view or summarize results. Run previews after making changes. Save the project to keep your settings, drafts, and views."),
       node("h3","Privacy and limits"),
       note((window.localJobs || window.localNotebook)?"This temporary window has no crash recovery. Save edits to a file. Reviewed Python and dbt code runs with your permissions. Check where your job folder syncs.":"This early build is for public or synthetic data. The app runs in your browser without a remote query service. Autosave and crash recovery start off. Manage plain-text browser copies under Project → Recovery copies. Extensions, device caches and folder sync are outside the app’s control."),
       note("Queries have a 60-second timeout. Large scans, sorts, and exports may exceed memory. Exports run the full SQL again, so time-dependent results can change."),

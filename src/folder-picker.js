@@ -41,7 +41,7 @@ export function folderPicker(onPick) {
     $("error").scrollIntoView({block:"center"});
   }
   function set(files,binding) {
-    if (!files.some(f=>inputFormat(f.name))) throw Error("Choose a folder with CSV, JSON Lines or Parquet files at the top level.");
+    if (!files.some(f=>inputFormat(f.name))) throw Error("Choose a folder with CSV, TSV, JSON Lines or Parquet files at the top level.");
     selection={files,binding};
     choose.textContent="Change folder";
     status.textContent=binding.name;

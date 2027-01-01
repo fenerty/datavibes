@@ -46,7 +46,7 @@ test("strict command and manifest contracts reject invalid or ambiguous work bef
     [{dashboards:[{...manifest.dashboards[0], filters:["ride_day","ride_day"]}]}, /Duplicate/],
     [{dashboards:[{...manifest.dashboards[0], filters:[{source:"gold.other",column:"x"}]}]}, /target/],
     [{dashboards:[{...manifest.dashboards[0], widgets:[{kind:"counter",title:"x"}]}]}, /op/],
-    [{inputs:[{name:"locations",file:"users.xlsx"}]}, /CSV, Parquet or JSON Lines/],
+    [{inputs:[{name:"locations",file:"users.xlsx"}]}, /CSV, TSV .*Parquet or JSON Lines/],
     [{inputs:[{name:"orders",file:"datavibes.json"}]}, /JSON Lines/]
   ]) {
     save(change);
@@ -110,14 +110,21 @@ test("a generated project reopens offline, edited Gold updates charts and surviv
   const events='{"code":"001","meta":{"note":"PRIVATE_EVENT"}}\n{"code":2,"fee":3.50}\n';
   write("data/events.NDJSON",events);
   write("data/update.jsonl",events);
-  save({inputs:[...manifest.inputs,{name:"events",file:"data/events.NDJSON"}]});
+  const notes='id\tnote, text\n001\t"PRIVATE\tNOTE"\n';
+  write("data/notes.TAB",notes);
+  write("data/latest.tsv",notes);
+  write("checks/notes.sql","SELECT id = '001' AND \"note, text\" = 'PRIVATE\tNOTE' FROM bronze.notes");
+  save({inputs:[...manifest.inputs,{name:"events",file:"data/events.NDJSON"},{name:"notes",file:"data/notes.TAB"}],
+    checks:[...manifest.checks,{name:"Preserve tabs",file:"checks/notes.sql"}]});
   const report = await run(["build", dir]);
   const json=read("ride-lab.datavibes.json");
-  assert.doesNotMatch(json,/PRIVATE_EVENT|events\.NDJSON/);
+  assert.doesNotMatch(json,/PRIVATE|events\.NDJSON|notes\.TAB/);
   const spec=parseRecipe(json);
-  assert.equal(spec.version,35);
+  assert.equal(spec.version,46);
   assert.deepEqual(spec.inputs[1],{layer:"bronze",name:"events",format:"jsonl",
     columns:[["code","VARCHAR"],["meta","VARCHAR"],["fee","VARCHAR"]]});
+  assert.deepEqual(spec.inputs[2],{layer:"bronze",name:"notes",format:"tsv",
+    columns:[["id","VARCHAR"],["note, text","VARCHAR"]]});
   const browser = await chromium.launch({headless:true,chromiumSandbox:true,executablePath:process.env.DV_BROWSER || undefined});
   t.after(() => browser.close());
   const page = await browser.newPage({offline:true, serviceWorkers:"block",acceptDownloads:true});
@@ -139,6 +146,7 @@ test("a generated project reopens offline, edited Gold updates charts and surviv
     await command("Review project");
     await dialog.locator('input[accept=".csv"]').setInputFiles(file("data/rides.csv"));
     await dialog.locator('input[accept=".jsonl,.ndjson"]').setInputFiles(file("data/update.jsonl"));
+    await dialog.locator('input[accept=".tsv,.tab"]').setInputFiles(file("data/latest.tsv"));
     assert.doesNotMatch(await dialog.innerText(),/0 pipelines/);
     await command("Open and run");
     await dialog.waitFor({state:"hidden"});

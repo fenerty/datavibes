@@ -213,7 +213,7 @@ function prepareJob(directory) {
     if (inputs.has(file)) throw Error("Do not list generated outputs as source data.");
     reserve(file);
   }
-  for (const file of inputs) reserve(safe(file,/\.(csv|parquet|jsonl|ndjson)$/i));
+  for (const file of inputs) reserve(safe(file,/\.(csv|tsv|tab|parquet|jsonl|ndjson)$/i));
   stageInputs(root,inputs);
 
   function stage() {

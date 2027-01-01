@@ -1,4 +1,4 @@
-import {inputAccept,inputFormat} from "./input-options.js";
+import {defaultSeparator,delimitedInput,formatLabel,inputAccept,inputFormat} from "./input-options.js";
 import {sourceKey,sourceLayer} from "./schemas.js";
 import {destinations,replacementProject} from "./destinations.js";
 import { $, action, button, dialogSignal, dismiss, field, grid, modal, node, picker, select as choose, textbox } from "./ui.js";
@@ -7,7 +7,7 @@ import { queryOf, suggest, validateName } from "./project.js";
 
 function formatOf(file) {
   const format=inputFormat(file.name);
-  if (!format) throw Error("Cannot import "+file.name+". Choose a CSV, JSON Lines (.jsonl or .ndjson) or Parquet file."+
+  if (!format) throw Error("Cannot import "+file.name+". Choose a CSV, TSV (.tsv or .tab), JSON Lines (.jsonl or .ndjson) or Parquet file."+
     (/\.json$/i.test(file.name)?" For a saved workspace, use Open project.":""));
   return format;
 }
@@ -15,8 +15,8 @@ function formatOf(file) {
 const asType=[["","Text"],["integer","Whole number"],["decimal","Decimal (6 places)"],
   ["ymd","Date · YYYY-MM-DD"],["dmy","Date · DD/MM/YYYY"],["mdy","Date · MM/DD/YYYY"]];
 
-export function separators(folder=false){
-  return [[folder?",":"",folder?"Comma":"Automatic"],...(folder?[]:[[",","Comma"]]),[";","Semicolon"],["\t","Tab"],["|","Pipe"]];
+export function separators(automatic=false){
+  return [...(automatic?[["","Automatic"]]:[]),[",","Comma"],[";","Semicolon"],["\t","Tab"],["|","Pipe"]];
 }
 
 function options(item){
@@ -29,7 +29,9 @@ function options(item){
 // Re-reading the preview is explicit per choice. Keep the controls mounted
 // so a failed conversion can be undone without reselecting the file.
 function csvControls(box,item,reload){
-  const separator=choose(separators(),item.delimiter);
+  const format=inputFormat(item.file.name);
+  const initial=defaultSeparator(format);
+  const separator=choose(separators(!initial),item.delimiter || initial);
   const column=node("select");
   const type=choose(asType);
   const row=node("div",null,"csvSettings");
@@ -62,7 +64,7 @@ function csvControls(box,item,reload){
     reload();
   };
   separator.onchange=()=>{
-    item.delimiter=separator.value;
+    item.delimiter=separator.value===initial?"":separator.value;
     item.columns=null;
     fields([]);
     reload();
@@ -122,7 +124,8 @@ function filePreview(root,validityChanged,replace) {
       output.replaceChildren(status);
       if(warning) {
         const item=current;
-        if(inputFormat(item.file.name)==="jsonl" || !inputFormat(item.file.name)){
+        const format=inputFormat(item.file.name);
+        if(format==="tsv" || format==="jsonl" || !format){
           const swap=node("label","Replace file","import-choose");
           const input=picker(inputAccept);
           input.onchange=()=>{
@@ -151,13 +154,17 @@ function filePreview(root,validityChanged,replace) {
 
   async function select(item,reload=false,failure) {
     if (current===item && !reload && !failure && (!warning || item.invalid)) return;
+    // A successful sample cannot clear a failed full read. Retry after an
+    // explicit settings change or a replacement, even across preview tabs.
+    if(failure || reload) item.failure=failure;
     if (!reload) {
       current?.pick.setAttribute("aria-pressed","false");
       clear();
       current=item;
       const format=inputFormat(item.file.name);
       hint.hidden=format!=="jsonl";
-      settings.hidden=format!=="csv";
+      settings.hidden=!delimitedInput(format);
+      if(!settings.hidden) settings.textContent=formatLabel(format)+" options";
       box.hidden=settings.hidden || !item.expanded;
       settings.setAttribute("aria-expanded",String(!box.hidden));
       if(!settings.hidden) fields=csvControls(box,item,()=>select(item,true));
@@ -171,7 +178,7 @@ function filePreview(root,validityChanged,replace) {
     show(showSchema);
     let reader;
     try {
-      if (failure) throw failure;
+      if (item.failure) throw item.failure;
       const file=item.file,format=formatOf(file);
       const name=item.name,layer=item.schema.value;
       session=reader=new Session();
@@ -186,14 +193,15 @@ function filePreview(root,validityChanged,replace) {
       const result=await reader.request({op:"run",sql});
       if (session===reader) rows=result;
     } catch (error) {
-      if (!reader || session===reader) warning="Preview unavailable. "+error.message;
+      if (!reader || session===reader)
+        warning=(item.failure?"Import blocked. ":"Preview unavailable. ")+error.message;
     } finally {
       reader?.close();
       if (!reader || session===reader) {
         session=null;
         // A known invalid selection stays marked when previewing another file.
         const format=inputFormat(item.file.name);
-        item.invalid=!!warning && (!!options(item).csv || format==="jsonl" || !format);
+        item.invalid=!!warning && (!!options(item).csv || format==="tsv" || format==="jsonl" || !format);
         item.pick.classList.toggle("invalidFile",item.invalid);
         item.pick.title=item.invalid?warning:"Preview "+item.file.name;
         validityChanged();
@@ -264,8 +272,8 @@ export function importDialog(state,{install,saving,organizer},folder,initial=[])
   const summary=node("p");
   const preview=node("div",null,"import-preview");
   details.append(header,list,destination.editor,summary,preview);
-  const help=node("p","CSV needs a header. JSON Lines (.jsonl or .ndjson) needs one object per line. Choose a folder for monthly refreshes.");
-  const drop=node("div","Drop CSV, JSON Lines or Parquet files here","import-drop");
+  const help=node("p","CSV and TSV (.tsv or .tab) need a header. JSON Lines (.jsonl or .ndjson) needs one object per line. Choose a folder for monthly refreshes.");
+  const drop=node("div","Drop CSV, TSV, JSON Lines or Parquet files here","import-drop");
   if (!replacing && state.project.sources.length) {
     const scope=node("fieldset",null,"importScope");
     scope.append(node("legend","Destination"));
@@ -322,6 +330,10 @@ export function importDialog(state,{install,saving,organizer},folder,initial=[])
     viewer.clear();
     $("error").hidden=true;
     item.file=file;
+    item.failure=null;
+    item.delimiter="";
+    item.types.clear();
+    item.expanded=false;
     item.name=suggest(file.name,new Set());
     item.columns=null;
     labelFiles();
@@ -382,7 +394,7 @@ export function importDialog(state,{install,saving,organizer},folder,initial=[])
     help.hidden=drop.hidden=!!rows.length;
     if (!rows.length) return;
     total.textContent=rows.length===1?"Source file":rows.length+" source files";
-    summary.textContent=rows.length===1?"CSV defaults to text. Parquet types are preserved.":
+    summary.textContent=rows.length===1?"CSV and TSV default to text. Parquet types are preserved.":
       "Each file creates a separate table. Pipeline starts with the first table. Choose Append rows or a join to combine them.";
     viewer.select(rows[0]);
   }
@@ -427,7 +439,8 @@ export function importDialog(state,{install,saving,organizer},folder,initial=[])
         initialFolders:choice?.input.checked?choice.tree:undefined
       });
     } catch (error) {
-      const index=added.findIndex(source=>sourceKey(source)===error.invalidSource);
+      const index=added.findIndex(source=>sourceKey(source)===error.invalidSource &&
+        (source.format==="jsonl" || source.format==="tsv"));
       if(index<0 || !form.isConnected) throw error;
       resume=null;
       await viewer.select(rows[index],false,error);

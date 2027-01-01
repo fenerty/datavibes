@@ -15,7 +15,7 @@ function fieldMapping(section,source,columns) {
   // then checks the original conversions against every replacement row.
   if (source.csv?.types) {
     source={...source,columns:source.columns.map(([name])=>[name,"VARCHAR"])};
-    section.append(node("p","Saved CSV types will be checked before replacing this table."));
+    section.append(node("p","Saved "+formatLabel(source.format)+" types will be checked before replacing this table."));
   }
   const expected=new Map(source.columns), found=new Map(columns);
   const extra=columns.filter(([k])=>!expected.has(k));
