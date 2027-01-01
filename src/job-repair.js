@@ -32,7 +32,7 @@ function definitions(project,catalog) {
   const views=new Map(project.views?.map(v=>[keyOf(v),v.sql]));
   const records=catalog.map(t=>{
     const key=keyOf(t), source=sources.get(key);
-    const definition=source ? {format:source.format,pattern:source.pattern,recordKey:source.recordKey,
+    const definition=source ? {format:source.format,pattern:source.pattern,recordKey:source.recordKey,rowMode:source.rowMode,
       groupSize:source.files?.length,renames:source.renames,csv:source.csv,
       ignoredColumns:source.ignoredColumns,columns:t.columns} : views.get(key);
     return {name:key,kind:"sql",output:key,dependsOn:t.depends,definition,input:!!source};

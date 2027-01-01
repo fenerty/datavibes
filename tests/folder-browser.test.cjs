@@ -124,6 +124,10 @@ test("refresh a folder through Gold without double counting or replacing a good 
   assert.match(added, /2 → 4 kept/);
   assert.match(added, /1 copy skipped/);
   assert.match(added, /2 saved views checked/);
+  await dialog.locator(".folderReview summary").click();
+  const breakdown=await dialog.locator(".folderReview ul").innerText();
+  assert.match(breakdown,/rides-copy.csv.*Copy of rides-jan.csv/s);
+  assert.match(breakdown,/rides-jan.csv.*2 read · 1 excluded · 1 kept/s);
   await button("Apply refresh").click();
   await checkGold(90, 4);
   assert.match(await review(), /3 unchanged/);
@@ -156,6 +160,7 @@ test("refresh a folder through Gold without double counting or replacing a good 
   assert.match(removed, /2 removed/);
   assert.match(removed, /4 → 2 kept/);
   await button("Back").click();
+  assert.ok(await button("Review files").evaluate(b=>b===document.activeElement));
   assert.equal(await dialog.getByLabel("Table name").inputValue(), "rides");
   assert.equal(await dialog.getByLabel("Filename pattern").inputValue(), "rides-*.csv");
   await click("#close");
@@ -189,6 +194,20 @@ test("refresh a folder through Gold without double counting or replacing a good 
   const candidate=await review();
   assert.match(candidate,/0 of 1 expectation passed/);
   assert.match(candidate,/2 failed rows/);
+  await button("Back").click();
+  // A table first added during Refresh needs its own choice. While
+  // changing it, hide checks calculated for the previous configuration.
+  await button("Add table").click();
+  await dialog.getByLabel("Table name").last().fill("notes");
+  await dialog.getByLabel("Filename pattern").last().fill("notes.csv");
+  await button("Review files").click();
+  const notes=dialog.getByRole("region",{name:"bronze.notes"});
+  await notes.getByLabel("Combine rows").selectOption("append");
+  assert.doesNotMatch(await dialog.innerText(),/2 failed rows/);
+  await button("Recheck rows").click();
+  await button("Apply refresh").waitFor();
+  assert.equal(await notes.getByLabel("Combine rows").inputValue(),"append");
+  assert.match(await dialog.innerText(),/2 failed rows/);
   await button("Back").click();
   await click("#close");
   assert.equal(await status.innerText(),"Passed");

@@ -94,7 +94,7 @@ Save from any step, even halfway through writing a query. In a fresh tab, open t
 
 For individual files, review explicit replacements together. Allow renamed fields to be matched to saved Bronze names with the same type. A later refresh or reopen should reuse those mappings. Preserve open edits and current parameter inputs while refreshing the same workspace. Keep folder refresh available for repeated monthly additions.
 
-Let a person drop monthly exports into one folder and update all related tables together. Show which files are in scope, how repeats are handled, and how the new totals compare. Refreshing the same files twice should leave the answer unchanged. A renamed copy, overlapping records, and a changed record with the same ID are different cases. Preserve the last working project until the person accepts a successful refresh. On reopen, request the folder once for all its tables.
+Let a person drop monthly exports into one folder and update all related tables together. Show which files are in scope, how repeats are handled, and how the new totals compare. Refreshing the same files twice should leave the answer unchanged. A renamed copy, two equal events in distinct files, overlapping records, and a changed record with the same ID are different cases. Default to overlapping snapshots. Let each table opt into appending events or matching by ID. Preview the contribution of each file before accepting the result. Preserve the last working project until the person accepts a successful refresh. On reopen, request the folder once for all its tables.
 
 ## Dashboards
 

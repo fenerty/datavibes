@@ -1,4 +1,5 @@
-import { $, button, dialogSignal, field, node, select } from "./ui.js";
+import { $, button, dialogSignal, node } from "./ui.js";
+import { rowLabel, rowRule } from "./folder-rows.js";
 import { catalogImpact } from "./catalog-impact.js";
 import { inputOptions } from "./input-options.js";
 import { scanFiles } from "./folder-files.js";
@@ -28,19 +29,29 @@ function changes(source,old) {
   const copies=files.filter(f=>f.duplicateOf).length;
   if (copies) summary.push(copies+(copies===1?" copy skipped":" copies skipped"));
   const details=node("details",null,"projectReview");
-  details.append(node("summary",summary.join(" · ")));
+  details.append(node("summary","Files · "+summary.join(" · ")));
   const list=node("ul");
-  for (const file of files) {
-    const reason=file.change+(file.duplicateOf?" · same contents as "+file.duplicateOf:"");
-    list.append(node("li",file.name+" · "+reason));
+  let index=0;
+  function entry(name,reason,stats) {
+    const line=node("li");
+    line.append(node("span",name),node("span",reason,reason==="removed"?"loss":""));
+    if (stats) line.append(node("span",number(stats.raw)+" read · "+number(stats.raw-stats.kept)+
+      " excluded · "+number(stats.kept)+" kept"));
+    list.append(line);
   }
-  for (const file of removed) list.append(node("li",file.name+" · removed","loss"));
+  for (const file of files) {
+    if (file.duplicateOf) entry(file.name,"Copy of "+file.duplicateOf+" · skipped");
+    else entry(file.name,file.change,source.stats.contributions[index++]);
+  }
+  for (const file of removed) entry(file.name,"removed");
   details.append(list);
+  if (index>1 && source.rowMode!=="append")
+    details.append(node("p",source.recordKey?"The first file with each ID gets credit for it.":
+      "Each row counts toward the file with the most copies. The first file breaks ties.","folderTip"));
   if (removed.length) details.open=true;
   return details;
 }
 
-const allColumns="All columns";
 function counts(source,old) {
   const {raw,kept}=source.stats;
   const totals=node("div",null,"folderTotals");
@@ -53,23 +64,27 @@ function counts(source,old) {
 
 // Keep the old controls (including file inputs) intact until the staged
 // snapshot is accepted. Back releases the candidate and returns to the form.
-export function reviewFolder(project,{previous=[],confirm,editKeys},quality=[],catalog,boards,issue) {
+export function reviewFolder(project,{previous=[],confirm,editRules},quality=[],catalog,boards,issue) {
   const content=$("content"),actions=$("actions"),title=$("title");
   const saved={content:[...content.childNodes],actions:[...actions.childNodes],title:title.textContent};
   const view=node("div",null,"folderReview");
-  const keys=[],approvals=[];
+  const rules=[],approvals=[];
+  // Both the selector and the review action reflect the same staged settings.
+  let update;
   const tables=project.sources.filter(s=>s.pattern);
   const n=project.views.length;
-  view.append(node("p",project.folder.name+" · "+count(tables.length,"table")+
+  const checks=node("div");
+  view.append(checks);
+  checks.append(node("p",project.folder.name+" · "+count(tables.length,"table")+
     (n?" · "+count(n,"saved view")+" checked":"")));
-  if (issue) view.append(issue);
+  if (issue) checks.append(issue);
   else if (quality.length) {
     const failed=quality.filter(q=>!q.passed);
-    view.append(node("p",(quality.length-failed.length)+" of "+count(quality.length,"expectation")+" passed.",
+    checks.append(node("p",(quality.length-failed.length)+" of "+count(quality.length,"expectation")+" passed.",
       failed.length?"loss":""));
     for (const result of failed) {
       const target=result.table+(result.column?" · "+result.column:"");
-      view.append(node("p",target+" · "+result.type.replaceAll("_"," ")+" · "+
+      checks.append(node("p",target+" · "+result.type.replaceAll("_"," ")+" · "+
         (result.total?count(result.failed,"failed row"):"Empty table"),"loss"));
     }
   }
@@ -80,7 +95,14 @@ export function reviewFolder(project,{previous=[],confirm,editKeys},quality=[],c
     section.setAttribute("aria-label",target);
     section.append(node("h3",target),node("code",source.pattern));
     if (old?.file) section.append(node("p","Replaces the single file "+old.file.name+".","loss"));
-    section.append(counts(source,old),changes(source,old));
+    const preview=node("div");
+    preview.append(counts(source,old),changes(source,old));
+    if (editRules) {
+      const rule=rowRule(source,()=>update());
+      rules.push({source,rule,preview});
+      section.append(rule.box);
+    } else section.append(node("small",rowLabel(source),"appliedRule"));
+    section.append(preview);
     const additions=source.stats.additions;
     if(source.ignoredColumns?.length)
       section.append(node("p","Already excluded · "+source.ignoredColumns.map(([key])=>key).join(", ")));
@@ -100,20 +122,17 @@ export function reviewFolder(project,{previous=[],confirm,editKeys},quality=[],c
         node("p","Downstream · "+[count(downstream.length,"view"),count(impact.checks.length,"check"),
           count(dashboards.length,"dashboard")].join(" · ")));
       if(refs.length) review.append(node("code",refs.slice(0,6).join(", ")+(refs.length>6?" and "+(refs.length-6)+" more":"")));
-      review.append(node("p","These totals use only the saved columns. Rows that differ only in excluded fields may count as repeats. The rule carries forward on refresh and save."),label);
+      review.append(node("p","These totals use only the saved columns. "+
+        (source.rowMode==="append"?"":"Rows that differ only in excluded fields may count as repeats. ")+
+        "The rule carries forward on refresh and save."),label);
       section.append(review);
-      approvals.push({input,source,ignoredColumns});
+      approvals.push({review,input,source,ignoredColumns});
     }
-    if (editKeys) {
-      const key=select([["",allColumns],...source.columns.map(([name])=>[name,name])],source.recordKey??"");
-      keys.push({source,key});
-      section.append(field("Match records by",key));
-    } else section.append(node("small",source.recordKey===null?"Match all columns":"Unique ID · "+source.recordKey));
     view.append(section);
   }
   const note=node("p",null,"folderTip");
+  note.setAttribute("role","status");
   view.append(note);
-  if (previous.length && !issue) view.append(node("p","This replaces the current tables. Files removed from the folder stop contributing rows."));
   return new Promise(resolve=>{
     const signal=dialogSignal();
     const cancelled=()=>resolve(false);
@@ -126,28 +145,33 @@ export function reviewFolder(project,{previous=[],confirm,editKeys},quality=[],c
       $("close").disabled=true;
       resolve(accept);
     }
-    const changed=()=>keys.some(({source,key})=>key.value!==(source.recordKey??""));
+    const changed=()=>rules.some(({rule})=>rule.changed());
     const apply=button(confirm,()=>{
       if (!changed()) {
         if (issue || approvals.some(a=>!a.input.checked)) return;
         for(const {source,ignoredColumns} of approvals) source.ignoredColumns=ignoredColumns;
         return finish(true);
       }
-      editKeys(keys.map(({source,key})=>({layer:source.layer,name:source.name,recordKey:key.value||null,columns:source.columns,csv:source.csv})));
+      editRules(rules.map(({source,rule})=>({layer:source.layer,name:source.name,...rule.read(),
+        columns:source.columns,csv:source.csv})));
       finish(false);
     },"accent");
-    function update() {
-      apply.disabled=!changed() && (!!issue || approvals.some(a=>!a.input.checked));
-      apply.textContent=changed()?"Recheck rows":confirm;
-      note.textContent=changed()?"Recheck totals with the new matching rule before applying.":
-        (tables.some(t=>!t.recordKey)?"When all columns match, we keep the highest count of that row in any one file. ":"")+
-        (editKeys || tables.some(t=>t.recordKey)?"A unique ID keeps one row per exact ID, including spaces. Blank IDs and conflicts stop the refresh.":"");
-    }
-    for (const {key} of keys) key.onchange=update;
+    update=()=>{
+      const pending=changed(),invalid=rules.some(({rule})=>!rule.valid());
+      title.textContent=issue && !pending?"Refresh blocked":"Review folder changes";
+      checks.hidden=pending;
+      for (const {review} of approvals) review.hidden=pending;
+      for (const {rule,preview} of rules) preview.hidden=rule.changed();
+      apply.disabled=invalid || (!pending && (!!issue || approvals.some(a=>!a.input.checked)));
+      apply.textContent=pending?"Recheck rows":confirm;
+      note.textContent=invalid?"Choose an ID column for each table that matches by ID.":
+        pending?"Recheck rows to update the file counts and quality checks.":
+        "Refresh rebuilds each table from the current files. Identical files count once per table. "+
+        (previous.length?"Removed files stop contributing rows.":"");
+    };
     for (const {input} of approvals) input.onchange=update;
     update();
     signal.addEventListener("abort",cancelled,{once:true});
-    title.textContent=issue?"Refresh blocked":"Review folder changes";
     content.inert=false;
     content.replaceChildren(view);
     actions.replaceChildren(button("Back",()=>finish(false)),apply);

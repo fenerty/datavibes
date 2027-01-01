@@ -5,11 +5,11 @@ import {readJobs,extendedJobs} from "./job-model.js";
 import {readRenames} from "./field-map.js";
 import { silverSQL } from "./transforms.js";
 import { enhanced, hasCellCharts, hasParameters, hasPython, projectName, readWorkspace } from "./workspace.js";
-import { validatePattern } from "./folder-files.js";
+import { folderRowOptions, validatePattern } from "./folder-files.js";
 import { readAnnotations, validateAnnotations, validateKeys } from "./catalog-model.js";
 
 export const maxProjectBytes = 2_000_000;
-export const maxProjectVersion = 41;
+export const maxProjectVersion = 42;
 export const keyOf = t => t.layer + "." + t.name;
 export const quoted = name => '"' + name.replaceAll('"', '""') + '"';
 export const queryOf = t => "SELECT " + (t.columns.length > 150
@@ -65,6 +65,7 @@ const aggregateLists=w=>hasAggregates(w?.pipeline) || (Array.isArray(w?.others) 
 const hasFormulas=p=>p?.steps?.[1]?.formulas!==undefined;
 const calculatedColumns=w=>hasFormulas(w?.pipeline) || (Array.isArray(w?.others) && w.others.some(hasFormulas));
 const jsonLines=inputs=>inputs.some(input=>input?.format==="jsonl");
+const appendsEvents=inputs=>inputs.some(input=>input.rowMode==="append");
 const loggedAttempts=run=>run.tasks.some(task=>task.attemptLog);
 const loggedBranches=run=>run.tasks.some(task=>task.kind==="condition" || task.branch);
 const hasBranches=jobs=>!!(jobs?.workflows?.some(job=>job.tasks.some(task=>task.kind==="condition")) ||
@@ -88,7 +89,7 @@ export function recipe(project, catalog, workspace) {
   const jobs=saved && (project.jobs || saved.panel==="jobs")?
     readJobs(project.jobs || {runs:[],checks:[]}):null;
   const boardVersion=dashboardVersion(saved?.boards,project.views);
-  const qualified=hasTaskBindings(jobs) || hasBranches(jobs) || hasDisabledTasks(jobs) ||
+  const qualified=appendsEvents(project.sources) || hasTaskBindings(jobs) || hasBranches(jobs) || hasDisabledTasks(jobs) ||
     hasAttemptLogs(jobs) || catalogVersion(annotations)>=36 ||
     jsonLines(project.sources) || calculatedColumns(saved) || !!saved?.snippets ||
     hasParameters(saved,"dateRange") || hasCellCharts(saved) ||
@@ -101,7 +102,7 @@ export function recipe(project, catalog, workspace) {
     if (!table || !schemas.includes(sourceLayer(s))) throw Error("Missing input table "+sourceKey(s)+".");
     const {columns}=table;
     return {...(qualified?{layer:sourceLayer(s)}:{}),name,format,columns,...(pattern?{pattern,recordKey}:{}),...(renames?{renames}:{}),
-      ...inputOptions({...s,columns})};
+      ...folderRowOptions(s),...inputOptions({...s,columns})};
   });
   const base={sample:!!project.demo, inputs,
     views:project.views.map(({layer,name,sql,reuse})=>({layer,name,sql,...(reuse?{reuse:true}:{})}))};
@@ -116,6 +117,7 @@ export function recipe(project, catalog, workspace) {
 function projectVersion(base,saved,boardVersion=dashboardVersion(saved?.boards,base.views)) {
   const {inputs,jobs,annotations=[]}=base;
   return Math.max(
+    appendsEvents(inputs)?42:0,
     hasTaskBindings(jobs)?40:0,
     hasBranches(jobs)?39:0,
     hasDisabledTasks(jobs)?38:0,
@@ -254,7 +256,7 @@ export function parseRecipe(text) {
         columns.length > 1024 || columns.some(c => !Array.isArray(c) || c.length !== 2 || c.some(s => typeof s !== "string")))
       throw Error("Invalid input specification.");
     const options=inputOptions(input);
-    const spec={...(qualified?{layer:input.layer}:{}),name,format,columns,...options};
+    const spec={...(qualified?{layer:input.layer}:{}),name,format,columns,...folderRowOptions(input),...options};
     if ((data.sample || data.version<18) && (options.csv || options.ignoredColumns))
       throw Error("Reader settings require a version 18 project with local files.");
     if ("renames" in input) {
@@ -272,6 +274,8 @@ export function parseRecipe(text) {
     }
     return spec;
   });
+  if ((data.version===42)!==appendsEvents(inputs))
+    throw Error("Appending folder events requires version 42. Earlier versions cannot include this rule.");
   if (data.version===24 && (data.sample || !inputs.some(s=>s.layer!=="bronze")))
     throw Error("Version 24 requires a local input outside bronze.");
   const rules=inputs.filter(t=>t.pattern);
@@ -301,7 +305,7 @@ export function parseRecipe(text) {
   if (data.version>=6) {
     const annotations=readAnnotations(data.annotations);
     const required=catalogVersion(annotations);
-    if ((data.version===41)!==(required===41))
+    if (data.version<42 && (data.version===41)!==(required===41))
       throw Error("Declared keys require version 41. Earlier versions cannot include them.");
     validateKeys(annotations);
     if (data.version<37 && (data.version===36)!==(required===36))

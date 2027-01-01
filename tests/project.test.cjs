@@ -79,13 +79,15 @@ test("JSON Lines uses a text-only v35 contract for both definitions and full pro
 test("folder projects keep rules alongside standalone files, never folder access or manifests",()=>{
   const folder={...project,folder:{handle:"EXCLUDED_HANDLE",name:"EXCLUDED_DIR"},
     sources:[{name:"orders",format:"csv",pattern:"orders-*.csv",recordKey:"id",files:["EXCLUDED"],
-      manifest:[{name:"EXCLUDED_NAME",hash:"EXCLUDED_HASH"}],kept:592},project.sources[1]]};
+      manifest:[{name:"EXCLUDED_NAME",hash:"EXCLUDED_HASH"}],kept:592,
+      stats:{contributions:[{raw:738,kept:592}]}},project.sources[1]]};
   for (const settings of [workspace,null]) {
     const data=recipe(folder,[a,b],settings);
     assert.equal(data.version,3);
     assert.equal(data.inputs[0].pattern,"orders-*.csv");
     assert.equal(data.inputs[0].recordKey,"id");
-    assert.doesNotMatch(JSON.stringify(data),/EXCLUDED|592/);
+    assert(!("rowMode" in data.inputs[0]));
+    assert.doesNotMatch(JSON.stringify(data),/EXCLUDED|592|738|contributions/);
     data.inputs[0].manifest="EXCLUDED";
     const parsed=parseRecipe(JSON.stringify(data));
     delete data.inputs[0].manifest;
@@ -97,6 +99,26 @@ test("folder projects keep rules alongside standalone files, never folder access
       const changed=structuredClone(data);
       change(changed);
       assert.throws(()=>parseRecipe(JSON.stringify(changed)));
+    }
+    const events={...folder.sources[0],recordKey:null,rowMode:"append"};
+    const appended=recipe({...folder,sources:[events,project.sources[1]]},[a,b],settings);
+    assert.equal(appended.version,42);
+    assert.deepEqual(appended.inputs.map(t=>t.layer),["bronze","bronze"]);
+    assert.equal(appended.inputs[0].rowMode,"append");
+    assert(!("rowMode" in appended.inputs[1]));
+    const json=JSON.stringify(appended);
+    assert.doesNotMatch(json,/EXCLUDED|592|738|contributions/);
+    assert.deepEqual(parseRecipe(json),appended);
+    const withKeys={...appended,annotations:[{table:"bronze.orders",primaryKey:["id"]}]};
+    assert.deepEqual(parseRecipe(JSON.stringify(withKeys)),withKeys);
+    for (const change of [
+      d=>d.version=41, d=>delete d.inputs[0].rowMode, d=>d.inputs[0].rowMode="snapshot",
+      d=>d.inputs[0].rowMode=null, d=>d.inputs[0].recordKey="id", d=>delete d.inputs[0].recordKey,
+      d=>d.inputs[1].rowMode="append"
+    ]) {
+      const changed=structuredClone(appended);
+      change(changed);
+      assert.throws(()=>parseRecipe(JSON.stringify(changed)),/folder|version 42/i);
     }
   }
 });

@@ -280,6 +280,7 @@ test("one rides project from overlapping files through failed quality, repair, f
   await command("Choose folder");
   await dialog().getByRole("combobox",{name:"Destination",exact:true}).selectOption("rides_02");
   await dialog().getByLabel("Filename pattern").fill("rides-*.csv");
+  await dialog().getByLabel("Combine rows").selectOption("key");
   await dialog().getByLabel("Match records by").selectOption("ride_id");
   await command("Review files");
   await command("Connect folder");

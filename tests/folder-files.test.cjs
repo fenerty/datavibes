@@ -57,6 +57,8 @@ test("each table needs a valid name, an input and exclusive ownership of matchin
     assert.throws(() => matchFiles(files, [{...rides,name}]), /table name/);
   for (const recordKey of [1, "", " ", "bad\0key"])
     assert.throws(() => matchFiles(files, [{...rides,recordKey}]), /key column/);
+  for (const options of [{rowMode:"append"},{rowMode:"append",recordKey:undefined},{rowMode:"other",recordKey:null}])
+    assert.throws(() => matchFiles(files, [{...rides,...options}]), /folder table/);
   assert.throws(() => matchFiles(files, [rides, routes]), /No files.*bronze\.routes/);
   assert.throws(() => matchFiles(files, [rides, all]), /rides\.csv.*bronze\.rides.*bronze\.all/);
   assert.throws(() => matchFiles([...files, ...files], [rides]), /unique filenames/);
@@ -111,6 +113,11 @@ test("snapshot files are independent and identical bytes count once per alias", 
   assert.equal(a.manifest[0].hash, a.manifest[1].hash);
   assert.equal(a.manifest[0].hash, b.manifest[0].hash);
   assert.notEqual(a.manifest[0].hash, a.manifest[2].hash);
+  const [events,snapshots]=await scanFiles(inputs,[{...rides,recordKey:null,rowMode:"append"},other],[a,b]);
+  assert.equal(events.rowMode,"append");
+  assert(!("rowMode" in snapshots));
+  assert.deepEqual(names(events.files),names(a.files));
+  assert.equal(events.manifest[1].duplicateOf,"rides-1.csv");
 });
 
 test("refresh compares names and contents by alias, independent of timestamps and rule order", async () => {

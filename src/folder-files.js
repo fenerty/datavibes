@@ -8,6 +8,15 @@ const maxFiles = 128;
 const maxEntries = 10000;
 const maxRules = 32;
 
+// Absence retains the original overlap or record-key rule. Append must be
+// explicit, both before reading a folder and when round-tripping a project.
+export function folderRowOptions({pattern,recordKey,rowMode}) {
+  if (rowMode === undefined) return {};
+  if (rowMode !== "append" || !pattern || recordKey !== null)
+    throw Error("Append events requires a folder table without a record key.");
+  return {rowMode};
+}
+
 export function validatePattern(pattern, format) {
   if (!["csv","jsonl","parquet"].includes(format)) throw Error("Choose CSV, JSON Lines or Parquet.");
   if (typeof pattern !== "string" || !pattern || pattern.length > 255 || pattern.trim() !== pattern ||
@@ -57,6 +66,7 @@ export function matchFiles(files, rules) {
     aliases.add(target);
     if (recordKey != null && (typeof recordKey !== "string" || !recordKey.trim() || recordKey.includes("\0")))
       throw Error("Choose a key column for "+target+" or turn off key matching.");
+    folderRowOptions(rule);
     return matcher(validatePattern(pattern, format));
   });
   const groups = rules.map(() => []);
@@ -113,8 +123,8 @@ export async function scanFiles(files, rules, previous = [], signal) {
   signal?.throwIfAborted();
   const groups = matchFiles(files, rules);
   if (!globalThis.crypto?.subtle) throw Error("Open datavibes in a browser with Web Crypto to compare file contents.");
-  const sources = rules.map(({layer, name, format, pattern, recordKey = null}) =>
-    ({layer, name, format, pattern, recordKey, files:[], manifest:[]}));
+  const sources = rules.map(({layer, name, format, pattern, recordKey = null, rowMode}) =>
+    ({layer, name, format, pattern, recordKey, ...(rowMode?{rowMode}:{}), files:[], manifest:[]}));
   for (const [i, source] of sources.entries()) {
     const old = previous.find(s => sourceKey(s) === sourceKey(source))?.manifest || [];
     const hashes = new Map(old.map(item => [item.name, item.hash]));

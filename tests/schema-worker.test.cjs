@@ -320,14 +320,20 @@ test("folder row reconciliation, additions and conflicts stay scoped to the qual
   const project={schemas:registry,sources:[left,right],expected:contracts,reviewAdditions:true};
   const {folderStats,request}=await start(project);
   assert.deepEqual(folderStats,[
-    {name:"orders",layer:"sales",raw:3,kept:2},
-    {name:"orders",layer:"returns",raw:1,kept:1,additions:[["note","VARCHAR"]]}
+    {name:"orders",layer:"sales",raw:3,kept:2,contributions:[{raw:2,kept:2},{raw:1,kept:0}]},
+    {name:"orders",layer:"returns",raw:1,kept:1,additions:[["note","VARCHAR"]],contributions:[{raw:1,kept:1}]}
   ]);
   const sql='SELECT * FROM "returns".orders';
   assert.deepEqual((await request({op:"run",sql})).rows,[["002","late"]]);
   const accepted={...right,ignoredColumns:folderStats[1].additions};
-  const refresh=await start({...project,sources:[accepted,left],reviewAdditions:false});
-  assert.deepEqual(refresh.folderStats[0],{name:"orders",layer:"returns",raw:1,kept:1});
+  const events={...left,recordKey:null,rowMode:"append"};
+  const refresh=await start({...project,sources:[accepted,events],reviewAdditions:false});
+  assert.deepEqual(refresh.folderStats,[
+    {name:"orders",layer:"returns",raw:1,kept:1},
+    {name:"orders",layer:"sales",raw:3,kept:3}
+  ]);
+  assert.deepEqual((await refresh.request({op:"run",sql:"SELECT * FROM sales.orders ORDER BY id"})).rows,
+    [["001",25],["002",40],["002",40]]);
   const conflicting={...accepted,recordKey:"id",parts:[...right.parts,"reason,id\nwrong size,002\n"]};
   await assert.rejects(start({...project,sources:[left,conflicting]}),/Conflicting records.*returns\.orders/);
 });

@@ -269,6 +269,8 @@ test("a dashboard and saved HTML settings track grouped Gold totals across folde
   await command(reopened,"Review files");
   await review.locator("#title",{hasText:"Refresh blocked"}).waitFor();
   assert.ok(await review.getByRole("button",{name:"Apply refresh"}).isDisabled());
+  await review.getByLabel("Combine rows").selectOption("key");
+  assert.equal(await review.locator("#title").innerText(),"Review folder changes");
   await review.getByLabel("Match records by").selectOption("ride_id");
   await command(reopened,"Recheck rows");
   await review.getByText(/1 of 1 expectation passed/).waitFor();

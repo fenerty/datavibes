@@ -477,11 +477,18 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     const {name,format,recordKey,files,ignoredColumns}=source;
     const layer=sourceLayer(source), table=sourceKey(source);
     const extras=expected && {ignored:new Map(ignoredColumns),additions:new Map(),review};
+    const direct=recordKey===null && (readers.length===1 || source.rowMode==="append");
+    const contributions=review ? readers.map(()=>({raw:0,kept:0})) : null;
     function folderCounts(raw,kept) {
       const additions=extras?.additions.size?[...extras.additions]:null;
-      return {...inputRef(source),raw,kept,...(additions?{additions}:{})};
+      return {...inputRef(source),raw,kept,...(additions?{additions}:{}),...(review?{contributions}:{})};
     }
-    let columns = expected, fields, key;
+    function credit(sql,field) {
+      const counts=connection.query(sql);
+      const index=counts.getChildAt(0), rows=counts.getChildAt(1);
+      for (let i=0; i<counts.numRows; i++) contributions[index.get(i)][field]=Number(rows.get(i));
+    }
+    let columns = expected, fields, key, appended=0;
     // Aggregate complete typed records within each file, including nulls.
     // Use internal names so headers cannot collide with the bookkeeping.
     // Loading one file at a time avoids a deep UNION for long histories.
@@ -490,11 +497,18 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
         const sql = typedCSV(source,inputQuery(source,reader.sql,columns,extras));
         if (reader.multi && !columns && describe(sql,catalogWidth,source).length===1)
           throw Error("Invalid Input Error: ambiguous CSV separator.");
-        if (readers.length === 1 && recordKey === null) {
-          // No cross-file overlap is possible. Skip both grouping passes.
-          addRelation("table", layer, name, sql, [], true);
-          const raw = Number(scalar(connection.query("SELECT count(*) FROM " + relation(layer, name))));
-          return folderCounts(raw,raw);
+        if (direct) {
+          // Materialize each file once in the first file's column order.
+          // Count the in-memory table, never rescan a source for its size.
+          if (!i) columns=addRelation("table",layer,name,sql,[],true).columns;
+          else connection.query("INSERT INTO "+relation(layer,name)+" "+sql);
+          if (review || i===readers.length-1) {
+            const total=Number(scalar(connection.query("SELECT count(*) FROM "+relation(layer,name))));
+            if (!Number.isSafeInteger(total)) throw Error("Too many rows to count exactly in "+table+".");
+            if (review) contributions[i]={raw:total-appended,kept:total-appended};
+            appended=total;
+          }
+          continue;
         }
         if (i === 0) {
           columns ??= describe(sql, catalogWidth, source);
@@ -504,7 +518,7 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
             throw Error("Choose an existing record key column for " + table + ".");
         }
         const dest = i === 0 ? "CREATE TEMP TABLE dv_files AS " : "INSERT INTO dv_files ";
-        connection.query(dest + "SELECT *, count(*) AS copies FROM (" + sql +
+        connection.query(dest + "SELECT *, count(*) AS copies" + (review?", "+i+" AS file_index":"") + " FROM (" + sql +
           ") AS records(" + fields.join(",") + ") GROUP BY ALL");
       } catch (error) {
         // DuckDB's full parser diagnostics may echo records and suggest
@@ -520,11 +534,17 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
         throw Error(error.message + " Check " + files[i].name + ".");
       }
     }
+    if (direct) return folderCounts(appended,appended);
+    // Attribute each retained group to one file only during review. Break
+    // ties by the original file order, even if DuckDB groups out of order.
+    if (review) credit("SELECT file_index, sum(copies)::BIGINT FROM dv_files GROUP BY file_index","raw");
+    const owner=key ? "min(file_index)" : "arg_max(file_index, (copies, -file_index))";
     // For counts [2, 3, 1] keep three copies, or one for a unique key.
     // Each distinct record now occupies one row, so a repeated key here
     // necessarily has different payloads and must block the refresh.
     connection.query("CREATE TEMP TABLE dv_counts AS SELECT " + fields.join(",") +
-      ", sum(copies)::BIGINT AS raw, " + (key ? "1" : "max(copies)") + " AS kept FROM dv_files GROUP BY ALL");
+      ", sum(copies)::BIGINT AS raw, " + (key ? "1" : "max(copies)") + " AS kept" +
+      (review?", "+owner+" AS file_index":"") + " FROM dv_files GROUP BY ALL");
     connection.query("DROP TABLE dv_files");
     const checks = key ? ", count(*) FILTER (WHERE " + key + " IS NULL OR regexp_full_match(" +
       key + "::VARCHAR, '[[:space:]\\p{Z}\\x{FEFF}]*')), count(*) - count(DISTINCT " + key + ")" : "";
@@ -534,8 +554,9 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
     const raw = count(0), kept = count(1);
     if (!Number.isSafeInteger(raw) || !Number.isSafeInteger(kept))
       throw Error("Too many rows to count exactly in " + table + ".");
-    if (key && count(3)) throw Error("Missing or blank record keys in " + table + ". Check the selected column.");
-    if (key && count(4)) throw Error("Conflicting records share a key in " + table + ". Review the source files.");
+    if (key && count(3)) throw Error("Missing or blank record keys in " + table + ". Check the ID column " + quote(recordKey) + ".");
+    if (key && count(4)) throw Error("Conflicting records share a key in " + table + ". Check " + quote(recordKey) + " in the source files.");
+    if (review) credit("SELECT file_index, sum(kept)::BIGINT FROM dv_counts GROUP BY file_index","kept");
 
     // Materialize only the kept rows in this worker's in-memory database.
     const projection = columns.map(([label], i) => fields[i] + " AS " + quote(label));
@@ -600,8 +621,12 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
       views.set(key,view);
     }
     const schemas = expectedSchemas(sources, expected, registered);
-    for (const source of sources) if (source.files !== undefined && source.renames !== undefined)
-      changed(source, "renamed fields apply only to standalone files");
+    for (const source of sources) {
+      if (source.files !== undefined && source.renames !== undefined)
+        changed(source, "renamed fields apply only to standalone files");
+      if (source.rowMode !== undefined && (source.rowMode!=="append" || source.files===undefined || source.recordKey!==null))
+        changed(source, "append mode requires a folder without a record key");
+    }
     for (const [i,s] of sources.entries()) inputOptions({...s,columns:schemas[i],pattern:!!s.files});
     await loadEngine(data);
     const readers = registerInputs(sources, registered);

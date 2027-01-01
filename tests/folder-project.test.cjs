@@ -83,7 +83,11 @@ test("switch an existing table to a folder, reopen multiple rules once and prese
   await dialog.locator(".folderReview").waitFor();
   assert.match(await dialog.innerText(),/3 kept/);
   assert.match(await dialog.innerText(),/Replaces the single file orders.csv/);
+  await field("Combine rows").first().selectOption("key");
+  assert.ok(await dialog.getByRole("button",{name:"Recheck rows"}).isDisabled());
   await field("Match records by").first().selectOption("id");
+  await field("Combine rows").last().selectOption("append");
+  assert.equal(await dialog.locator(".folderTotals:visible").count(),0);
   await command("Recheck rows");
   await dialog.getByRole("button",{name:"Connect folder",exact:true}).waitFor();
   assert.match(await dialog.innerText(),/2 kept/);
@@ -93,9 +97,11 @@ test("switch an existing table to a folder, reopen multiple rules once and prese
   await click("#saveProject");
   const [download]=await Promise.all([page.waitForEvent("download"),command("Download project")]);
   const json=fs.readFileSync(await download.path(),"utf8");
-  assert.doesNotMatch(json,/dv-fixtures|orders-01|stores-01|archive|manifest/);
+  assert.doesNotMatch(json,/dv-fixtures|orders-01|stores-01|archive|manifest|contributions/);
   assert.equal(JSON.parse(json).inputs[0].recordKey,"id");
   assert.equal(JSON.parse(json).inputs[1].format,"jsonl");
+  assert.equal(JSON.parse(json).inputs[1].rowMode,"append");
+  write("stores-copy.ndjson",fs.readFileSync(path.join(dir,"stores-01.ndjson")));
   write("stores-02.ndjson",'{"store":"Shop","code":"01"}\n{"store":"Home","code":"02"}\n');
 
   write("orders-02.csv","amount,id\n15,002\n20,003\n");
@@ -105,11 +111,15 @@ test("switch an existing table to a folder, reopen multiple rules once and prese
   await dialog.locator("input").setInputFiles({name:"open.json",mimeType:"application/json",buffer:Buffer.from(json)});
   await command("Review project");
   await folder.waitFor({state:"attached"});
+  assert.match(await dialog.innerText(),/Append events/);
   assert.equal(await dialog.locator("input[type=file]").count(),1);
   await folder.setInputFiles(dir);
   await command("Open and run");
   await dialog.locator(".folderReview").waitFor();
-  assert.match(await dialog.innerText(),/3 kept/);
+  const stores=dialog.getByRole("region",{name:"bronze.stores"});
+  assert.match(await stores.innerText(),/3 read.*0 repeats excluded.*3 kept.*1 copy skipped/s);
+  await stores.locator("summary").click();
+  assert.match(await stores.innerText(),/stores-02.ndjson.*2 read · 0 excluded · 2 kept.*Copy of stores-01.ndjson/s);
   await command("Open project");
   await ready();
   assert.equal(await page.locator("#sql").inputValue(),draft);
@@ -120,7 +130,8 @@ test("switch an existing table to a folder, reopen multiple rules once and prese
   await folder.setInputFiles(dir);
   await command("Review files");
   await page.locator("#error:visible").waitFor();
-  assert.match(await page.locator("#error").innerText(),/conflicting/i);
+  assert.match(await page.locator("#error").innerText(),/conflicting.*"id"/i);
+  assert.equal(await page.evaluate(()=>document.activeElement.textContent),"Review files");
   await page.keyboard.press("Escape");
   await ready();
   await click("#newMenu");
@@ -128,7 +139,7 @@ test("switch an existing table to a folder, reopen multiple rules once and prese
   await page.locator("#sql").fill("SELECT count(*), sum(amount::INTEGER), (SELECT count(*) FROM bronze.stores) FROM bronze.orders");
   await click("#run");
   await ready();
-  assert.deepEqual(await page.locator("#results tbody td").allTextContents(),["3","40","2"]);
+  assert.deepEqual(await page.locator("#results tbody td").allTextContents(),["3","40","3"]);
 
   // Refresh the folder twice with the notebook in front. A preview from
   // the previous month must never survive or trigger an automatic rerun.
@@ -146,6 +157,7 @@ test("switch an existing table to a folder, reopen multiple rules once and prese
     await folder.setInputFiles(dir);
     await command("Review files");
     await dialog.locator(".folderReview").waitFor();
+    assert.match(await stores.innerText(),/3 → 3 kept/);
     await command("Apply refresh");
     await ready();
     assert.equal(await page.inputValue("#notebookName"),"Check the month");

@@ -667,7 +667,17 @@ header button.theme-toggle svg {
 #content .folderReview code,.savedRule {font:13px var(--mono);color:var(--quiet)}
 .savedRule {padding:4px 0}
 .folderReview,.folderForm,.savedRule,.matchList {overflow-wrap:anywhere}
-.folderReview ul {padding-left:22px;max-height:160px;overflow-y:auto;font:13px/1.7 var(--mono)}
+.rowRule {display:flex;flex-wrap:wrap;gap:0 10px;margin-bottom:9px}
+.rowRule .field {min-width:0;flex:1 1 190px}
+.rowRule small,.appliedRule {display:block;flex-basis:100%;font-size:13px;color:var(--quiet);line-height:1.45}
+.rowRule small {margin:2px 0 4px}
+.folderReview ul {margin:0;padding:0;max-height:180px;overflow:auto}
+.folderReview li {display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 10px;padding-block:6px;
+ border-top:1px solid var(--rule);font:13px/1.45 var(--ui);font-variant-numeric:tabular-nums}
+.folderReview li span:first-child {font-family:var(--mono)}
+.folderReview li span:nth-child(2) {color:var(--quiet)}
+.folderReview li span:nth-child(3) {margin-left:auto}
+.folderReview li span.loss {color:var(--rust)}
 .folderReview .projectReview {margin-bottom:10px}
 .folderTotals {display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;margin:6px 0 10px;
  font-size:14px;font-variant-numeric:tabular-nums;color:var(--quiet)}

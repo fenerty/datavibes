@@ -406,6 +406,8 @@ test("job date ranges bind the reviewed pair and require the same dates on repai
 
 test("reject stale pins and ineligible repairs before the first SQL request",async()=>{
   const {data,query,gate,scan,audit}=await fixture();
+  const source=data.project.sources[0];
+  Object.assign(source,{pattern:"rides-*.csv",recordKey:null});
   const {baseline}=await data.run();
   assert.equal(workflowRepair(structuredClone(baseline),data.workflow).eligible,false);
   const {workflow}=data;
@@ -413,6 +415,10 @@ test("reject stale pins and ineligible repairs before the first SQL request",asy
   assert.equal(workflowRepair(baseline,{...workflow,tasks:[...workflow.tasks,copy]}).eligible,false);
   await assert.rejects(data.run({}),/failed full run/);
   assert.deepEqual(data.calls,[]);
+  source.rowMode="append";
+  await assert.rejects(data.run(baseline),/Inputs/);
+  assert.deepEqual(data.calls,[]);
+  delete source.rowMode;
   data.parameters[1].value="9007199254740994";
   await assert.rejects(data.run(baseline),/Inputs/);
   data.parameters[1].value="9007199254740993";

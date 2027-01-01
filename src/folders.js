@@ -3,6 +3,7 @@ import {sourceKey,sourceLayer} from "./schemas.js";
 import {destinations,replacementProject} from "./destinations.js";
 import { $, action, button, field, modal, node, problem, select, textbox } from "./ui.js";
 import { folderPicker, matchSummary } from "./folder-picker.js";
+import { rowRule } from "./folder-rows.js";
 import { matchFiles } from "./folder-files.js";
 import { suggest } from "./project.js";
 import { readWorkspace } from "./workspace.js";
@@ -40,7 +41,7 @@ function ruleRow(rule,fixed,singles,destination,onChange,remove) {
   if (!fixed && remove) line.append(button("Remove",remove,"linkAction"));
   const id=node("div");
   box.append(line,id);
-  let key;
+  let rows;
   const delimiter=select(separators(true));
   const csv=field("CSV separator",delimiter);
   delimiter.onchange=onChange;
@@ -49,29 +50,25 @@ function ruleRow(rule,fixed,singles,destination,onChange,remove) {
     const format=(fixed?rule.format:selected()?.format) || inputFormat(pattern.value.trim());
     csv.hidden=!!format && format!=="csv";
   }
-  function setKey({columns,recordKey,csv:settings}) {
-    delimiter.value=settings?.delimiter || ",";
+  function setRows(source) {
+    delimiter.value=source.csv?.delimiter || ",";
     showFormat();
-    id.replaceChildren();
-    key=null;
-    if (!columns) return;
-    key=select([["","All columns"],...columns.map(([label])=>[label,label])],recordKey??"");
-    key.onchange=onChange;
-    id.append(field("Match records by",key));
+    rows=source.columns?rowRule(source,onChange):null;
+    id.replaceChildren(...(rows?[rows.box]:[]));
   }
-  setKey(rule);
+  setRows(rule);
   target.onchange=()=>{
     name.readOnly=!!target.value;
     const current=selected();
     schema.disabled=!!current;
     schema.value=current?sourceLayer(current):initial;
     name.value=current?.name ?? rule.name;
-    setKey(selected() || rule);
+    setRows(selected() || rule);
     onChange();
   };
   name.oninput=onChange;
   pattern.oninput=()=>{ showFormat(); onChange(); };
-  return {box,setKey,blank:()=>!name.value.trim() && !pattern.value.trim(),read(){
+  return {box,setRows,blank:()=>!name.value.trim() && !pattern.value.trim(),read(){
     const replacing=selected();
     const alias=name.value.trim();
     const layer=schema.value,qualified=layer+"."+alias;
@@ -85,7 +82,7 @@ function ruleRow(rule,fixed,singles,destination,onChange,remove) {
       if(delimiter.value!==",") options.delimiter=delimiter.value;
       if(origin?.csv?.types) options.types=origin.csv.types;
     }
-    return {layer,name:alias,pattern:value,format,recordKey:key?.value||null,columns:origin?.columns,
+    return {layer,name:alias,pattern:value,format,...(rows?.read()??{recordKey:null}),columns:origin?.columns,
       ...(Object.keys(options).length?{csv:options}:{}),
       ...(origin?.ignoredColumns?{ignoredColumns:origin.ignoredColumns}:{})};
   }};
@@ -139,7 +136,7 @@ export function folderDialog(state,{install,snapshot,saving,organizer},refresh,k
   else if(replace) form.append(node("p","Save your work first. Connecting this folder closes the current project and disconnects autosave.","loss"));
   const choice=folderChoice(form,state.project,organizer,keep);
   if (refresh && !base.folder.handle) form.append(node("p","Select the folder once to refresh all its tables."));
-  form.append(rules,destination.editor,add,matches,node("p","Use * for changing text, like rides-*.csv. Each file can feed one folder table. Copies and overlaps are checked separately for each table.","folderTip"));
+  form.append(rules,destination.editor,add,matches,node("p","Use * for changing text, like rides-*.csv. Each file can feed one folder table. Review files to choose how each table combines rows.","folderTip"));
   modal(refresh?"Refresh folder":existing.length?"Manage folder":"Connect a folder",form);
   for (const source of existing) addRule(source,true);
   update();
@@ -166,18 +163,22 @@ export function folderDialog(state,{install,snapshot,saving,organizer},refresh,k
           if (pipeline) pipeline.steps[0].right??=sourceKey(added[0]);
       }
       const plan={files,previous:base.sources,confirm:existing.length?"Apply refresh":replace && !state.project.demo?"Start new and connect":"Connect folder"};
-      if (!refresh) plan.editKeys=keys=>{
-        rows.forEach((row,i)=>row.setKey(keys.find(k=>sourceKey(k)===sourceKey(next[i]))));
+      // Back from a quick refresh can add a new table or replace a single
+      // file. Those destinations need the same choice as a first import.
+      if (!refresh || next.some(r=>!existing.some(s=>sourceKey(s)===sourceKey(r)))) plan.editRules=rules=>{
+        rows.forEach((row,i)=>row.setRows(rules.find(k=>sourceKey(k)===sourceKey(next[i]))));
         recheck=true;
       };
       await install({...base,...destination.registry(base,sources),sources,folder:binding},{folderPlan:plan,workspace,replace:resume || replace,
         imported:!resume,focus:sourceKey(next[0]),
         initialFolders:choice?.input.checked?choice.tree:undefined});
     } while (recheck);
+    if (form.isConnected) submit.focus();
   }
   function failed(e) {
     if (!form.isConnected) return;
     problem(e);
+    submit.focus({preventScroll:true});
     $("error").scrollIntoView({block:"center"});
   }
   const submit=action("Review files",async()=>{
