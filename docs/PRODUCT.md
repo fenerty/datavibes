@@ -120,7 +120,7 @@ Narrow suggestions with the other applied filters. Leave each control’s own al
 
 Let a date range or a set of exact values apply to different fields in different datasets. Show affected charts and fixed comparisons. Allow clearing one selection or all of them. Only keep defaults the author explicitly saves. Keep reviewed HTML exports independent of later interactive changes.
 
-Use page tabs within a dashboard to separate a summary from its details. Keep the current selection when switching pages. Let authors choose which visualizations respond across pages and keep fixed comparisons visible. Explain the effect of each filter on the visualization and in its SQL. Support the same design through the CLI.
+Use page tabs within a dashboard to separate a summary from its details. Keep the current selection when switching pages. Offer all pages, a single named page or selected visualizations. A page control stays with its page as cards move. Identify its page in the active filter bar. An explicit comparison follows the chosen widgets across pages. A field can belong to one interactive filter. A chart on another page cannot change that field’s page filter. Explain the effect of each filter on the visualization and in its SQL. Support the same design through the CLI.
 
 Refresh the visible dashboard with the rest of the lakehouse. Reopening a project should restore the dashboard designs and active selection without storing chart data. A failed refresh, cancelled change, or incompatible view replacement must leave the last working dashboard available.
 

@@ -33,7 +33,7 @@
 .dashHeading .dashFixed {border:1px solid var(--edge);border-radius:4px;padding:0 5px;font-size:11px}
 .dashFilterLine {overflow-wrap:anywhere}
 #dashboard .dashPlot:has([aria-pressed=true]) [aria-pressed=false] :is(.plotBar,.plotDot) {opacity:.38}
-#dialog:has(.dashScope) {width:min(520px,95vw)}
+#dialog:has(.dashScope) {width:min(520px,95vw);scroll-padding-bottom:76px}
 #content .dashScopeNote {font-size:13px;color:var(--quiet);margin-top:6px}
 .scopeList {margin-top:12px;max-height:min(330px,36vh);overflow:auto;border:1px solid var(--rule);border-radius:5px}
 .scopeGroup strong {display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--fog);

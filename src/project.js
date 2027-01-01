@@ -9,7 +9,7 @@ import { folderRowOptions, validatePattern } from "./folder-files.js";
 import { readAnnotations, validateAnnotations, validateKeys } from "./catalog-model.js";
 
 export const maxProjectBytes = 2_000_000;
-export const maxProjectVersion = 43;
+export const maxProjectVersion = 44;
 export const keyOf = t => t.layer + "." + t.name;
 export const quoted = name => '"' + name.replaceAll('"', '""') + '"';
 export const queryOf = t => "SELECT " + (t.columns.length > 150
@@ -34,9 +34,12 @@ export function validateName(name) {
 const scopedQueries=w=>w?.drafts.some(d=>d.querySchema!==undefined || d.originalQuerySchema!==undefined);
 const flexiblePaths=w=>w?[w.pipeline,...w.others].filter(p=>p?.steps[0].layer!==undefined):[];
 const needsVersion27=(schemas,w)=>(schemas!==undefined && !hasLegacySchemas(schemas)) || flexiblePaths(w).length>0;
+const pageFilters=boards=>Array.isArray(boards?.items) && boards.items.some(b=>
+  Array.isArray(b?.filters) && b.filters.some(f=>f?.page!==undefined));
 
 function dashboardVersion(boards,views) {
   if (!boards) return 0;
+  if (pageFilters(boards)) return 44;
   if (boards.items.some(b=>b.calculations?.length)) return 33;
   if (boards.items.some(b=>b.datasets?.some(d=>d.parameters))) return 32;
   if (boards.items.some(b=>b.widgets.some(w=>w.fixedFilter))) return 31;
@@ -215,6 +218,8 @@ export function parseRecipe(text) {
     throw Error("Version 32 requires a dashboard with dataset parameters.");
   if (data.version===33 && !data.workspace?.boards)
     throw Error("Version 33 requires a dashboard with calculations.");
+  if ((data.version===44)!==pageFilters(data.workspace?.boards))
+    throw Error("Page filters require version 44. Earlier versions cannot include them.");
   const targets=registered?schemaNames(data):["silver","gold"];
   const w=data.workspace;
   if (data.version<36 && (data.version===35)!==jsonLines(data.inputs))
@@ -292,7 +297,7 @@ export function parseRecipe(text) {
   const base = {version:data.version,sample:data.sample,inputs,views};
   if (registered) base.schemas=targets;
   if (data.version===8 || hasJobs) base.jobs=readJobs(data.jobs);
-  if ((data.version===43)!==hasSelections(base.jobs))
+  if (data.version<44 && (data.version===43)!==hasSelections(base.jobs))
     throw Error("Selected task history requires version 43. Earlier versions cannot include it.");
   if (data.version<43 && (data.version===42)!==appendsEvents(inputs))
     throw Error("Appending folder events requires version 42. Earlier versions cannot include this rule.");

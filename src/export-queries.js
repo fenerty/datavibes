@@ -1,7 +1,8 @@
 import { dashboardSQL } from "./dashboard-sql.js";
 import {shareable} from "./dashboard-model.js";
 import {contains,valueMode} from "./dashboard-choices.js";
-import {bindings,dashboardRead,datasetFor} from "./dashboard-data.js";
+import {dashboardRead,datasetFor} from "./dashboard-data.js";
+import {linkedTargets} from "./dashboard-layout.js";
 import { makeSnapshot, projectWidget } from "./share-model.js";
 
 export function scopeFor(board,selected,values) {
@@ -26,9 +27,8 @@ export function sameScope(a,b) {
 // Keep a saved link independent of later edits to the private dashboard.
 // Use the design's scope for new links, including a click without a selection.
 export function driverTargets(board,index,selected,saved) {
-  const {source,group}=board.widgets[index];
-  const targets=index===saved?.driver ? saved.driverTargets :
-    board.filters.find(f=>bindings(f).some(b=>b.source===source && b.column===group))?.targets;
+  const {source}=board.widgets[index];
+  const targets=index===saved?.driver ? saved.driverTargets : linkedTargets(board,index);
   return targets?.filter(i=>i!==index && board.widgets[i].source===source && selected.some(item=>item.index===i));
 }
 

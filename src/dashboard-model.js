@@ -129,6 +129,8 @@ export function readExportSettings(value, widgets) {
   const fields = new Set();
   const filters = Array.from(value.filters, filter => {
     const key = source(filter?.source);
+    // Exports pin approved widgets. A live page could change their scope.
+    check(filter.page === undefined);
     const name = column(filter.column);
     const field = key+"\0"+name;
     check(sources.has(key) && !fields.has(field));
@@ -167,7 +169,11 @@ function readBoard(board,readSources) {
     }
     const keys=bindings(item).map(b=>b.source);
     check(new Set(keys).size===keys.length);
-    if (f.targets !== undefined) {
+    if (f.page !== undefined) {
+      // The page can temporarily have no compatible widgets.
+      check(f.targets === undefined);
+      item.page = pageIndex(f.page, pages);
+    } else if (f.targets !== undefined) {
       item.targets = targets(f.targets, widgets, keys);
       check(keys.every(key=>item.targets.some(i=>widgets[i].source===key)));
     }
@@ -176,7 +182,7 @@ function readBoard(board,readSources) {
   for (const f of filters) {
     // A legacy board can repeat a global dropdown. A scoped dropdown
     // must be the only control for its source and column.
-    if (f.targets || f.mappings || f.mode || f.initial!==undefined)
+    if (f.page!==undefined || f.targets || f.mappings || f.mode || f.initial!==undefined)
       for(const b of bindings(f)) check(!filters.some(g=>g!==f &&
         bindings(g).some(c=>c.source===b.source && c.column===b.column)));
   }
