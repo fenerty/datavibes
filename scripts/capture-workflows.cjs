@@ -99,5 +99,21 @@ async function captureWorkflows({page,shot,open}){
   const latest=host.locator(".wfMatrix tbody tr td:last-child button");
   assert.deepEqual(await latest.evaluateAll(els=>els.map(el=>el.className)),
     ["succeeded","disabled","disabled","disabled","succeeded"]);
+
+  await button(host,"Tasks").click();
+  await button(host,"Filter distance").click();
+  await button(form,"Enable task").click();
+  await button(form,"Disable task").waitFor();
+  await button(host,"Run now with different settings").click();
+  await button(dialog,"Deselect all").click();
+  await button(dialog,"Filter distance").click();
+  await button(dialog,"Add upstream").click();
+  await dialog.locator(".wfRun input").fill("10");
+  assert.equal(await dialog.locator(".wfInputScope").innerText(),"Used by Filter distance");
+  await shot("jobs-selection");
+  await button(dialog,"Run").click();
+  await host.locator(".wfMatrix thead button").nth(7).waitFor();
+  assert.deepEqual(await latest.evaluateAll(els=>els.map(el=>el.className)),
+    ["succeeded","succeeded","notSelected","notSelected","notSelected"]);
 }
 module.exports={captureWorkflows};

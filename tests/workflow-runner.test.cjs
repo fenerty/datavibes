@@ -1,7 +1,7 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
 const {randomUUID}=require("node:crypto");
-const {cloneTask,workflowSources}=require("../src/workflow-model.js");
+const {cloneTask,workflowInputs,workflowSources}=require("../src/workflow-model.js");
 const {executeWorkflow,workflowRepair}=require("../src/workflow-runner.js");
 const {workflowOutcome,disabledDetail,upstreamDisabledDetail}=require("../src/workflow-outcome.js");
 const {startRun,readJobs}=require("../src/job-model.js");
@@ -51,11 +51,11 @@ async function fixture(){
     if(sql===data.bad) throw Error("Private diagnostic");
     return {rows:[["Private row"]],depends:[sql.includes("bronze")?"bronze.rides":source]};
   };
-  data.run=async baseline=>{
-    const attempt=startRun("sql",workflow.name,"Workspace");
+  data.run=async (baseline,selected)=>{
+    const attempt=startRun("sql",workflow.name,"Workspace",selected);
     data.calls.length=0;
-    const result=await executeWorkflow({...data,baseline,report:attempt.report});
-    const row={...attempt.finish(),workflowId:workflow.id};
+    const result=await executeWorkflow({...data,baseline,selected,report:attempt.report});
+    const row={...attempt.finish(),workflowId:workflow.id,...(selected?{selected}:{})};
     assert.deepEqual(readJobs({checks:[],runs:[row]}).runs,[row]);
     return {...result,row,byKind:kind=>row.tasks.find(t=>t.kind===kind)};
   };
@@ -176,6 +176,46 @@ test("invalid or missing decisions cannot activate either route even for All don
   condition.disabled=true;
   assert.deepEqual((await data.run()).row.tasks.map(workflowOutcome),["succeeded","disabled","disabled","disabled"]);
   assert.deepEqual(data.calls.map(m=>m.comparisons),[undefined,undefined]);
+});
+
+test("one-run selections ignore omitted pins and parents, but always enforce selected branch decisions",async()=>{
+  const {data,query,condition,yes,no,scan}=await routeFixture();
+  const job=data.workflow;
+  const other={...query,id:randomUUID(),name:"Other month",bindings:[{name:"limit",input:"otherLimit"}]};
+  job.tasks.push(scan,other);
+  query.disabled=condition.disabled=yes.disabled=true;
+  yes.after.push(scan.id);
+  yes.condition="allFailed";
+  // This unrelated, changed revision must not block the selected route.
+  scan.revision="0".repeat(64);
+  const sources=await workflowSources(data);
+  for(const choice of [null,[],[query.id,query.id],[randomUUID()],new Array(1)])
+    assert.throws(()=>workflowInputs(job,sources,choice),/Select/);
+  assert.throws(()=>workflowInputs(job,sources,[condition.id]),/SQL query.*Month.*Busy/);
+  await assert.rejects(data.run(undefined,[query.id,yes.id]),/If\/else condition.*Busy.*true/);
+  assert.throws(()=>workflowInputs(job,sources,[scan.id]),/changed source/);
+  assert.deepEqual(data.calls,[]);
+  assert.deepEqual(workflowInputs(job,sources,[other.id]),[{name:"otherLimit",type:"number"}]);
+  assert.deepEqual(workflowInputs(job,sources,[query.id]),[{name:"limit",type:"number"}]);
+  await data.run(undefined,[query.id]);
+  assert.deepEqual(data.calls.map(m=>m.op),["statements","run"]);
+  assert.equal(data.calls[1].comparisons,undefined);
+
+  data.decisions=[true];
+  const selected=[no.id,yes.id,condition.id,query.id];
+  const run=await data.run(undefined,selected);
+  // The topological order still follows the original graph in history.
+  assert.deepEqual(run.row.tasks.map(workflowOutcome),["succeeded","succeeded","excluded","notSelected","succeeded","notSelected"]);
+  assert.deepEqual(run.row.tasks[4].after,[condition.id,scan.id]);
+  assert.deepEqual(data.calls.map(m=>m.op),["statements","run","scan"]);
+  assert.ok(query.disabled && condition.disabled && yes.disabled);
+
+  data.decisions=["null"];
+  const failed=await data.run(undefined,selected);
+  assert.deepEqual(failed.row.tasks.map(workflowOutcome),["succeeded","failed","upstreamFailed","notSelected","upstreamFailed","notSelected"]);
+  assert.equal(failed.baseline,null);
+  await assert.rejects(data.run({},selected),/Repair uses the full job/);
+  assert.deepEqual(data.calls,[]);
 });
 
 test("a failure-only branch excludes its own cleanup but permits a shared report",async()=>{

@@ -189,6 +189,15 @@ test("two local jobs preserve task identity, reject stale pins and never reopen 
   await page.setViewportSize({width:1360,height:880});
   await matrix.getByRole("button",{name:/Read rides.*Failed/}).press("Enter");
   assert.match(await details.innerText(),/Read rides.*Retry 1.*Failed/s);
+  await action("Run now with different settings");
+  await input.fill(parameter);
+  await cmd("Deselect all");
+  await cmd("Verify Gold");
+  assert.equal(await input.count(),0);
+  await cmd("Add upstream");
+  assert.equal(await input.inputValue(),parameter);
+  assert.equal(await scope.innerText(),"Used by Read rides");
+  await cmd("Cancel");
   // A disabled query and its dependent branches don't bind :cutoff.
   // Audit Gold's All done condition still allows it to run.
   await action("Tasks");
@@ -313,6 +322,48 @@ test("two local jobs preserve task identity, reject stale pins and never reopen 
   await page.click("#runNow");
   assert.match(await dialog.locator(".wfInputScope").innerText(),/^Shared by 3 tasks/);
   await cmd("Cancel");
+
+  // Build a diamond and run B without running its parent or its sibling.
+  await task({job:"Single run",name:"A",kind:"sql",source:"bronze.rides_a"});
+  await task({name:"B",kind:"sql",source:"silver.rides",after:"A"});
+  await task({name:"C",kind:"sql",source:"silver.rides",after:"A"});
+  await task({name:"D",kind:"sql",source:"gold.weekly_miles",after:"B"});
+  await field(form,"C").check();
+  await button(form,"Save task").click();
+  const settings="Run now with different settings";
+  await action(settings);
+  await cmd("Deselect all");
+  assert.ok(await button(dialog,"Run").isDisabled());
+  await button(dialog,"B").press("Enter");
+  await cmd("Add upstream");
+  await button(dialog,"Add downstream").press("Enter");
+  assert.ok(await visibleFocus(button(dialog,"B")));
+  const choices=()=>dialog.locator(".wfPicker button[aria-pressed=true][aria-label]").evaluateAll(els=>els.map(e=>e.ariaLabel).sort());
+  assert.deepEqual(await choices(),["A","B","D"]);
+  await cmd("Undo");
+  await cmd("Undo");
+  assert.deepEqual(await choices(),["B"]);
+  await cmd("Run");
+  await started(1);
+  const latest=matrix.locator("tbody tr td:last-child button");
+  assert.deepEqual(await latest.evaluateAll(els=>els.map(e=>e.className)),["notSelected","succeeded","notSelected","notSelected"]);
+  await action("Table");
+  assert.match(await jobs.locator(".jobRuns").innerText(),/Partial\s+1 \/ 4/);
+  await action("Tasks");
+  await action("D");
+  for(const key of ["B","C"]) assert.ok(await field(form,key).isChecked());
+  await action("A");
+  await button(form,"Disable task").click();
+  await button(form,"Enable task").waitFor();
+  await page.setViewportSize({width:320,height:740});
+  await action(settings);
+  await cmd("D");
+  await cmd("Add upstream");
+  assert.deepEqual(await choices(),["B","C","D"]);
+  await cmd("A");
+  assert.match(await dialog.innerText(),/Disabled in the job, included once/);
+  await cmd("Cancel");
+  await button(form,"Enable task").waitFor();
   assert.deepEqual(await page.evaluate(async()=>[localStorage.length,sessionStorage.length,
     (await indexedDB.databases()).length]),[0,0,0]);
 });

@@ -1579,9 +1579,23 @@ WHERE dv_status = 'accepted' GROUP BY weekday</code></pre>
             <ol>
               <li>Choose <strong>Run now</strong>. The review shows three disabled tasks. Only the disabled query uses <code>:minimum</code>, so the prompt disappears.</li>
               <li>Choose <strong>Run job</strong>. In <strong>Runs → Matrix</strong>, select a <strong>Disabled</strong> cell to see the reason. Earlier runs keep their original results.</li>
-              <li>Return to <strong>Tasks → Filter distance</strong> and choose <strong>Enable task</strong>. The two dependent tasks become eligible again. Review any changed source, then choose <strong>Run now</strong> and enter <code>10</code>.</li>
+              <li>Return to <strong>Tasks → Filter distance</strong> and choose <strong>Enable task</strong>. The two dependent tasks become eligible again. Review any changed source before continuing.</li>
             </ol>
             <p>For a check that should continue even with disabled dependencies, choose <strong>Run if → All done</strong> on that check and save the task.</p>
+          </div>
+          <div class="step" id="select-tasks">
+            <h3>Run just two tasks once</h3>
+            <p>With <strong>Filter distance</strong> enabled again, test the query and its input without running the whole report.</p>
+            <ol>
+              <li>Open the arrow beside <strong>Run now</strong>. Choose <strong>Deselect all</strong> and select <strong>Filter distance</strong> in Graph or List.</li>
+              <li>Choose <strong>Add upstream</strong> to include <strong>Check rides</strong>. Try <strong>Add downstream</strong> and then <strong>Undo</strong>. You should have two of five tasks selected.</li>
+              <li>Enter <code>10</code> for <code>:minimum</code> and choose <strong>Run</strong>.</li>
+            </ol>
+            <figure>
+              <a href="images/jobs-selection.png" target="_blank" rel="noopener"><img src="images/jobs-selection.png" width="1440" height="990" loading="lazy" alt="Run now with different settings shows Check rides and Filter distance selected and the minimum input set to 10."></a>
+              <figcaption>In <strong>Runs → Matrix</strong>, look for two successes and three <strong>Not selected</strong> cells. The run is <strong>Partial</strong>. The next ordinary <strong>Run now</strong> still uses the saved job.</figcaption>
+            </figure>
+            <aside>Only selected parents count for Run if. Without any, the task runs independently. Include the SQL query and condition for an If/else branch. Expansion skips disabled tasks unless you pick them individually. A partial run cannot be repaired.</aside>
           </div>
           <div class="step" id="job-condition">
             <h3>Branch on a query result</h3>

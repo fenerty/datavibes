@@ -231,12 +231,34 @@ export async function workflowSources({project,catalog,items}){
   return sources;
 }
 
-export function workflowInputs(workflow,sources){
+// A selection is a one-run override, never an edit to the saved graph.
+// Copy the reviewed IDs before any asynchronous work can change the choice.
+export function workflowSelection(job,selected){
+  if(selected===undefined) return;
+  if(!Array.isArray(selected) || !selected.length) throw Error("Select at least one task to run.");
+  const byId=new Map(job.tasks.map(t=>[t.id,t])),ids=new Set();
+  for(const id of selected){
+    if(!byId.has(id) || ids.has(id)) throw Error("Select each task once from the current job.");
+    ids.add(id);
+  }
+  for(const id of ids){
+    const task=byId.get(id);
+    const needed=task.kind==="condition"?task.target:task.branch?.taskId;
+    if(needed && !ids.has(needed)){
+      const kind=task.kind==="condition"?"SQL query":"If/else condition";
+      throw Error("Select the "+kind+" “"+byId.get(needed).name+"” to run “"+task.name+"”.");
+    }
+  }
+  return [...ids];
+}
+
+export function workflowInputs(workflow,sources,selected){
   const byName=new Map();
-  const job=readWorkflow(workflow),disabled=disabledTasks(job);
-  if(disabled.size===job.tasks.length) throw Error("Enable at least one task before running this job.");
+  const job=readWorkflow(workflow),scope=workflowSelection(job,selected);
+  const disabled=scope?null:disabledTasks(job);
+  if(disabled?.size===job.tasks.length) throw Error("Enable at least one task before running this job.");
   for(const task of job.tasks){
-    if(task.kind==="condition" || disabled.has(task.id)) continue;
+    if(task.kind==="condition" || (scope?!scope.includes(task.id):disabled.has(task.id))) continue;
     const source=sources.find(s=>s.kind===task.kind && s.target===task.target);
     if(!source) throw Error("Task “"+task.name+"” needs a source. Choose a saved definition or an SQL-only notebook.");
     if(source.revision!==task.revision)

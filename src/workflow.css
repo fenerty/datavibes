@@ -4,11 +4,11 @@
 #jobs .wfNav button[aria-pressed] {background:none;border:0;border-radius:0;padding:9px 2px;border-bottom:2px solid transparent}
 #jobs .wfNav [aria-pressed=true] {border-color:var(--action)!important;color:var(--blue)}
 #jobs .wfNav span {margin-right:auto}
-#jobs .wfSwitch {gap:0}
-#jobs .wfSwitch button {font-size:12px;padding:4px 9px;border-radius:0}
-#jobs .wfSwitch button:first-child {border-radius:4px 0 0 4px}
-#jobs .wfSwitch button:last-child {border-radius:0 4px 4px 0;margin-left:-1px}
-#jobs .wfSwitch [aria-pressed=true] {position:relative;border-color:var(--action);color:var(--blue);background:color-mix(in srgb,var(--action) 6%,var(--surface))}
+:is(#jobs,.wfPicker) .wfSwitch {gap:0}
+:is(#jobs,.wfPicker) .wfSwitch button {font-size:12px;padding:4px 9px;border-radius:0}
+:is(#jobs,.wfPicker) .wfSwitch button:first-child {border-radius:4px 0 0 4px}
+:is(#jobs,.wfPicker) .wfSwitch button:last-child {border-radius:0 4px 4px 0;margin-left:-1px}
+:is(#jobs,.wfPicker) .wfSwitch [aria-pressed=true] {position:relative;border-color:var(--action);color:var(--blue);background:color-mix(in srgb,var(--action) 6%,var(--surface))}
 #jobs .wfDesign {grid-template-columns:minmax(0,1fr) clamp(350px,36%,460px);gap:20px;margin-top:16px}
 .wfDesign .jobCanvas {height:clamp(280px,calc(100vh - 340px),620px);max-height:none}
 .wfDesign form {border-left:1px solid var(--edge);padding:7px 0 0 19px}
@@ -86,7 +86,7 @@
 .wfMatrix .partial {color:var(--bronze)}
 .wfMatrix .failed {color:var(--rust)}
 .wfMatrix .succeeded {color:var(--teal)}
-.wfMatrix :is(.skipped,.disabled,.canceled,.excluded,.upstreamFailed) {color:var(--quiet)}
+.wfMatrix :is(.notSelected,.skipped,.disabled,.canceled,.excluded,.upstreamFailed) {color:var(--quiet)}
 @container jobs (max-width:860px) {
  #jobs .wfDesign {grid-template-columns:minmax(0,1fr)}
  .wfDesign .jobCanvas {height:226px}
@@ -96,7 +96,7 @@
 }
 @container jobs (max-width:540px) {
  #jobs .jobHead:has(.jobTitle select) {display:grid;grid-template-columns:minmax(0,1fr) auto}
- #jobs .jobHead:has(.jobTitle select) #runNow {grid-area:1/2}
+ #jobs .jobHead:has(.jobTitle select) :is(#runNow,.wfStart) {grid-area:1/2}
  #jobs .jobHead :is(.jobHint,.jobLine:not(.jobTitle)) {grid-column:1/-1}
  #jobs .jobTitle:has(select) {gap:6px;min-width:0;flex-wrap:nowrap}
  #jobs .jobTitle select {flex:1;min-width:0;max-width:100%;font-size:13px}
@@ -119,3 +119,52 @@
 #content .wfForm .field {margin:8px 0}
 #jobs .wfSource summary,#content .wfSource summary {font:500 12px/20px var(--ui);padding:2px;white-space:normal}
 #jobs .wfSource summary::marker,#content .wfSource summary::marker {color:var(--quiet)}
+
+.wfStart {display:flex}
+#jobs .wfStart #runNow:has(+ button:not([hidden])) {border-radius:5px 0 0 5px}
+#jobs .wfStart .wfSettings {padding-inline:7px;border-radius:0 5px 5px 0;border-left-color:color-mix(in srgb,var(--on-action) 45%,transparent)}
+#jobs .wfStart .wfSettings svg {display:block;fill:none}
+#dialog:has(.wfPicker) {width:min(814px,94vw);scroll-padding-bottom:76px}
+#dialog:has(.wfPicker) #actions {
+  position:sticky;bottom:-20px;z-index:2;background:var(--surface);
+  margin:12px 0 -18px;padding:12px 0 18px;border-top:1px solid var(--rule)
+}
+#actions .wfInputJump {margin-right:auto;font-size:13px;padding-inline:5px;color:var(--blue);border-color:transparent}
+#content .wfPicker {min-width:0;font-size:13px}
+#content .wfPicker .jobHint {font-size:13px;margin:8px 0}
+.wfPicker .jobCanvas,.wfChoices {max-height:clamp(175px,34dvh,350px)}
+.wfPicker .jobNode svg {width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#content .wfTools {display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:9px 0}
+#content .wfTools strong {overflow-wrap:anywhere;flex:1 0 120px;min-width:0}
+#content .wfTools button {font-size:12px;padding:5px 9px}
+.wfPicker .wfSwitch {display:flex;margin-left:6px}
+#content .wfPicker .jobNode {border-color:var(--edge);background:var(--surface)}
+#content .wfPicker .jobNode[aria-pressed=true] {background:color-mix(in srgb,var(--action) 6%,var(--surface));border-color:var(--action)}
+#content .wfPicker .jobNode:hover {border-color:var(--action)}
+.wfPicker .jobNode::after,.wfChoices button::before {
+  position:absolute;display:grid;place-content:center;width:14px;height:14px;border:1px solid var(--quiet);
+  border-radius:3px;content:"";font:bold 12px/1 var(--ui)
+}
+.wfPicker .jobNode::after {top:9px;right:9px}
+.wfPicker .jobNode[aria-pressed=true]::after,.wfChoices button[aria-pressed=true]::before {
+  content:"✓";background:var(--action);border-color:var(--action);color:var(--on-action)
+}
+.wfPicker .wfOff .jobNodeType svg:last-child {display:none}
+.wfPicker .jobNodeType {font-size:11px;gap:3px}
+.wfChoices {overflow:auto;border:1px solid var(--edge);border-radius:6px}
+#content .wfChoices button {
+  position:relative;display:block;width:100%;text-align:left;overflow-wrap:anywhere;
+  padding:7px 10px 7px 36px;font-size:13px;border:0;border-radius:0;border-bottom:1px solid var(--rule)
+}
+.wfChoices button::before {left:10px;top:10px}
+.wfChoices button small {display:block;color:var(--quiet);font-size:12px}
+.wfChoices button[aria-current] {background:var(--wash)}
+#content .wfChoices button:focus-visible {outline-offset:-2px}
+#content .wfPicker + div h4 {margin:14px 0 5px}
+#content .wfPicker + div .jobHint {margin:5px 0;font-size:13px}
+@media (max-width:540px){
+  #dialog:has(.wfPicker) #actions {bottom:-14px;margin-bottom:-12px;padding-block:10px}
+  #content .wfTools strong {flex-basis:100%}
+  #content .wfTools button {padding:5px 7px}
+  .wfPicker .wfSwitch {margin:0 0 0 auto}
+}

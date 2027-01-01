@@ -9,7 +9,7 @@ import { folderRowOptions, validatePattern } from "./folder-files.js";
 import { readAnnotations, validateAnnotations, validateKeys } from "./catalog-model.js";
 
 export const maxProjectBytes = 2_000_000;
-export const maxProjectVersion = 42;
+export const maxProjectVersion = 43;
 export const keyOf = t => t.layer + "." + t.name;
 export const quoted = name => '"' + name.replaceAll('"', '""') + '"';
 export const queryOf = t => "SELECT " + (t.columns.length > 150
@@ -68,6 +68,7 @@ const jsonLines=inputs=>inputs.some(input=>input?.format==="jsonl");
 const appendsEvents=inputs=>inputs.some(input=>input.rowMode==="append");
 const loggedAttempts=run=>run.tasks.some(task=>task.attemptLog);
 const loggedBranches=run=>run.tasks.some(task=>task.kind==="condition" || task.branch);
+const hasSelections=jobs=>!!jobs?.runs.some(run=>run.selected);
 const hasBranches=jobs=>!!(jobs?.workflows?.some(job=>job.tasks.some(task=>task.kind==="condition")) ||
   jobs?.runs.some(loggedBranches));
 const hasTaskBindings=jobs=>!!jobs?.workflows?.some(job=>job.tasks.some(task=>task.bindings));
@@ -89,7 +90,7 @@ export function recipe(project, catalog, workspace) {
   const jobs=saved && (project.jobs || saved.panel==="jobs")?
     readJobs(project.jobs || {runs:[],checks:[]}):null;
   const boardVersion=dashboardVersion(saved?.boards,project.views);
-  const qualified=appendsEvents(project.sources) || hasTaskBindings(jobs) || hasBranches(jobs) || hasDisabledTasks(jobs) ||
+  const qualified=hasSelections(jobs) || appendsEvents(project.sources) || hasTaskBindings(jobs) || hasBranches(jobs) || hasDisabledTasks(jobs) ||
     hasAttemptLogs(jobs) || catalogVersion(annotations)>=36 ||
     jsonLines(project.sources) || calculatedColumns(saved) || !!saved?.snippets ||
     hasParameters(saved,"dateRange") || hasCellCharts(saved) ||
@@ -117,6 +118,7 @@ export function recipe(project, catalog, workspace) {
 function projectVersion(base,saved,boardVersion=dashboardVersion(saved?.boards,base.views)) {
   const {inputs,jobs,annotations=[]}=base;
   return Math.max(
+    hasSelections(jobs)?43:0,
     appendsEvents(inputs)?42:0,
     hasTaskBindings(jobs)?40:0,
     hasBranches(jobs)?39:0,
@@ -151,10 +153,10 @@ export function projectDocument(project,catalog,workspace) {
     // Keep the longest prefix of the newest-first log that fits alongside
     // all editable work. Mutate only the validated copy, never live history
     // or repair evidence. Removing the final extended run can lower the version.
-    const full=spec,firstLog=runs.findIndex(run=>loggedAttempts(run) || loggedBranches(run));
+    const full=spec,firstLog=runs.findIndex(run=>run.selected || loggedAttempts(run) || loggedBranches(run));
     let withoutLogs;
     function keep(count) {
-      // The last retry or branch log may be the only reason to include a schema
+      // The last extended run may be the only reason to include a schema
       // registry and qualified inputs. Account for both layouts when sizing.
       if(firstLog>=0 && count<=firstLog){
         withoutLogs??=recipe({...project,jobs:{...project.jobs,runs:[]}},catalog,workspace);
@@ -274,8 +276,6 @@ export function parseRecipe(text) {
     }
     return spec;
   });
-  if ((data.version===42)!==appendsEvents(inputs))
-    throw Error("Appending folder events requires version 42. Earlier versions cannot include this rule.");
   if (data.version===24 && (data.sample || !inputs.some(s=>s.layer!=="bronze")))
     throw Error("Version 24 requires a local input outside bronze.");
   const rules=inputs.filter(t=>t.pattern);
@@ -292,6 +292,10 @@ export function parseRecipe(text) {
   const base = {version:data.version,sample:data.sample,inputs,views};
   if (registered) base.schemas=targets;
   if (data.version===8 || hasJobs) base.jobs=readJobs(data.jobs);
+  if ((data.version===43)!==hasSelections(base.jobs))
+    throw Error("Selected task history requires version 43. Earlier versions cannot include it.");
+  if (data.version<43 && (data.version===42)!==appendsEvents(inputs))
+    throw Error("Appending folder events requires version 42. Earlier versions cannot include this rule.");
   if (data.version<41 && (data.version===40)!==hasTaskBindings(base.jobs))
     throw Error("Task parameter bindings require version 40. Earlier versions cannot include them.");
   if (data.version<40 && (data.version===39)!==hasBranches(base.jobs))
