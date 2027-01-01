@@ -429,7 +429,9 @@ import { validateTable, maxColumns, maxRows, maxTableBytes } from "./notebook-ta
       (complete && separators.size <= 1 ? [...separators][0] || "," : null);
     const dialect = ", comment='', skip=0, quote='\"', escape='\"', null_padding=false" +
       (delimiter ? ", delim='" + delimiter + "'" : "") + (folder ? ", allow_quoted_nulls=false" : "");
-    return {dialect, multi:separators.size>0};
+    // TSV always has a known separator. Other punctuation may be part of
+    // a single column name. Preserve the existing CSV ambiguity check.
+    return {dialect, multi:format==="tsv"?separators.has(delimiter):separators.size>0};
   }
 
   function registerInputs(sources, schemas) {

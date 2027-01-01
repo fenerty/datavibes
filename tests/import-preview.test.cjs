@@ -124,7 +124,7 @@ test("Parquet retains types, failed files and cancelled previews leave the curre
   assert.ok(await button("Import tables").isEnabled());
   assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth));
   // A malformed second file should be repairable without previewing it first.
-  await files.setInputFiles([csv("items.csv","item\nTea\n"),csv("orders.tab","id,price\n001,PRIVATE_ROW\n")]);
+  await files.setInputFiles([csv("items.csv","item\nTea\n"),csv("orders.tab","id\tcode,price\n001,PRIVATE_ROW\n")]);
   await dialog.getByLabel(/items\.csv →/).fill("purchases");
   await button("Import tables").press("Enter");
   await warning.waitFor();

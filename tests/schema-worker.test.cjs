@@ -161,6 +161,21 @@ test("a standalone default schema supports an empty workspace, its first file an
   await assert.rejects(start({schemas:[],sources:[]}),/schemas/);
 });
 
+test("single-column TSV headers can include other separator characters in files and folders",async t=>{
+  const start=await runner(t);
+  const text="item, label;code|id\nTea\n";
+  const {catalog,request}=await start({sources:[
+    {name:"items",format:"tsv",text},
+    {name:"monthly",format:"tsv",parts:[text],recordKey:null},
+    {name:"changed",format:"tsv",csv:{delimiter:";"},text:"code, label|id\n001\n"}
+  ]});
+  assert.deepEqual(catalog.map(t=>t.columns.map(([name])=>name)),[
+    ["item, label;code|id"],["item, label;code|id"],["code, label|id"]
+  ]);
+  const sql="SELECT * FROM bronze.items CROSS JOIN bronze.monthly CROSS JOIN bronze.changed";
+  assert.deepEqual((await request({op:"run",sql})).rows,[["Tea","Tea","001"]]);
+});
+
 test("JSON Lines preserves lexical values and sparse rows under the worker lock, including folder overlap",async t=>{
   const start=await runner(t);
   const text='\ufeff{"id":"001","10":92233720368547758081,"2":1.20e+7,"a\\"b":false,"__proto__":""}\r\n'+
