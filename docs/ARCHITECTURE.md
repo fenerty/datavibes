@@ -38,6 +38,8 @@ The offline report receives only reviewed aggregate values and explicit linked s
 
 Publish a small static landing page at `https://datavibes.apf.fyi/` from this repository's GitHub Pages project. Load the workspace only when a visitor chooses to launch it. The page can link to the repository, release downloads, and documentation. Keep the application independent of the portfolio build and its navigation.
 
+The landing page and guide follow the device color scheme. A native checkbox in each header switches to the opposite scheme for that page. Keep the controls keyboard accessible, hide them in print and preserve the script-free content security policy. The switch requires no storage and cannot access workspace state.
+
 Serve the single document as `app/index.html`. Offer the same build as `datavibes.html` with a SHA-256 checksum on versioned GitHub Releases. Pages follows tested changes on main, so a newer browser build can precede the next tagged download. Stage an explicit list of public files in CI. Do not commit generated builds or publish the source tree as the site.
 
 Show the size of the current web app on the landing page without fetching the workspace. At build time measure the final HTML in UTF-8 bytes and count the embedded Base64 payloads for DuckDB core, Parquet and JSON. Group everything else, including the worker bindings, fonts and notices, with the application. Display decimal MB and percentages of the complete HTML. This measures file size only. A tagged download, compressed transfer and running session can have different sizes.

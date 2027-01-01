@@ -7,16 +7,11 @@
   src:url("../dm-mono-latin.woff2") format("woff2");
 }
 :root {
-  --ink:#10272e; --body:#344b5b; --quiet:#516879; --line:#dbe5eb; --paper:#fff; --fog:#f4f8fb;
-  --action:#1465a8; --on-action:white; --teal:#00736e; --tint:#edf8f6; --mono:"DM Mono",monospace;
+  --ink:light-dark(#10272e,#f5faff); --body:light-dark(#344b5b,#c9d6e3); --quiet:light-dark(#516879,#a3b5c6);
+  --line:light-dark(#dbe5eb,#35434e); --paper:light-dark(#fff,#11171c); --fog:light-dark(#f4f8fb,#19232b);
+  --action:light-dark(#1465a8,#84c5ff); --on-action:light-dark(white,#081e25);
+  --teal:light-dark(#00736e,#6ce0ce); --tint:light-dark(#edf8f6,#132e2d); --mono:"DM Mono",monospace;
   font:17px/1.6 "DM Sans","Segoe UI",sans-serif; color:var(--body); background:var(--paper);
-}
-@media(prefers-color-scheme:dark) {
-  :root {
-    color-scheme:dark;
-    --ink:#f5faff; --body:#c9d6e3; --quiet:#a3b5c6; --line:#35434e; --paper:#11171c; --fog:#19232b;
-    --action:#84c5ff; --on-action:#081e25; --teal:#6ce0ce; --tint:#132e2d;
-  }
 }
 * {box-sizing:border-box}
 body,h1,h2,h3,p,figure,ol,dl,dd {margin:0}
@@ -160,6 +155,11 @@ footer span {margin-right:auto}
   h2 {gap:10px}
   figure img {border-radius:4px}
   footer {display:grid; gap:9px}
+}
+@media(max-width:360px) {
+  .brand {font-size:19px}
+  .launch {padding:8px 6px}
+  .launch span {display:none}
 }
 @media print {
   .up {display:none}
