@@ -118,7 +118,7 @@ export function createNotebook({getSnippets,openSnippets,runBatch,stop,saveView,
   const index=cell=>book.cells.indexOf(cell);
   const view=cell=>views.get(cell);
   const mac=/Mac|iPhone|iPad/.test(navigator.platform);
-  const mod=mac?"⌘":"Ctrl";
+  const mod=mac?"⌘":"Ctrl", alt=mac?"Option":"Alt";
   const picks=notebookSelection({book:()=>book,view,focus,running:()=>running,mod,
     execute:items=>run(items,{subset:true})});
   const setStatus=(ui,text,state="")=>{
@@ -196,7 +196,8 @@ export function createNotebook({getSnippets,openSnippets,runBatch,stop,saveView,
     all.disabled=!running && !ready;
     $("nbSnippets").hidden=current().type!=="sql";
     $("nbFile").disabled=running;
-    all.title=running?"Stop execution":ready?"Run code cells in order":"Enter code to run this notebook";
+    all.setAttribute("aria-keyshortcuts",running?"":"Alt+Shift+Enter");
+    all.title=running?"Stop execution":ready?"Run code cells in order ("+alt+" + Shift + Enter)":"Enter code to run this notebook";
     book.cells.forEach((cell,i)=>{
       const ui=view(cell);
       ui.ordinal.textContent=i+1;
@@ -313,15 +314,15 @@ export function createNotebook({getSnippets,openSnippets,runBatch,stop,saveView,
     return run([cell],{portion:{source,start,line,label,selected}});
   }
 
-  async function run(selected,{advance=false,forceInsert=false,capture=false,portion,subset=false}={}) {
+  async function run(selected,{advance=false,forceInsert=false,capture=false,portion,subset=false,range=false}={}) {
     if (running) return;
     invalidateUndo();
     const queue=selected.filter(cell=>cell.type!=="text" && cell.source.trim());
-    if (!queue.length && (subset || selected.length!==1)) {
+    if (!queue.length && (range || subset || selected===book.cells || selected.length!==1)) {
       feedback.textContent="No code to run in this range.";
       return;
     }
-    const single=!subset && selected!==book.cells && selected.length===1;
+    const single=!range && !subset && selected!==book.cells && selected.length===1;
     const origin=book;
     let cell=queue[0],failure;
     if (cell) {
@@ -444,6 +445,11 @@ export function createNotebook({getSnippets,openSnippets,runBatch,stop,saveView,
     }
   }
 
+  function runRange(cell,above) {
+    const at=index(cell);
+    return run(above?book.cells.slice(0,at):book.cells.slice(at),{range:true});
+  }
+
   function shortcut(e,cell) {
     if (running || e.isComposing) return;
     const ui=view(cell), command=e.target===ui.root;
@@ -453,11 +459,21 @@ export function createNotebook({getSnippets,openSnippets,runBatch,stop,saveView,
       e.preventDefault();
       return formatInput(ui.input);
     }
-    if (key==="enter" && (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) {
+    const arrow=key==="arrowup" || key==="arrowdown";
+    if (e.altKey && (arrow || key==="enter")) {
+      // Only exact chords may execute code or change the document.
+      if (e.metaKey || (e.ctrlKey && (e.shiftKey || !arrow))) return;
+      e.preventDefault();
+      if (e.repeat && (e.ctrlKey || e.shiftKey || !arrow)) return;
+      if (e.ctrlKey) return move(cell,key==="arrowup"?-1:1);
+      if (e.shiftKey) return arrow?runRange(cell,key==="arrowup"):run(book.cells);
+      if (!arrow) return run([cell],{advance:true,forceInsert:true});
+    }
+    if (key==="enter" && (e.ctrlKey || e.metaKey || e.shiftKey)) {
       e.preventDefault();
       if ((e.ctrlKey || e.metaKey) && e.shiftKey) return runText(cell);
-      if (command && picks.any() && (e.ctrlKey || e.metaKey) && !e.altKey) return picks.start();
-      return run([cell],{advance:e.shiftKey || e.altKey,forceInsert:e.altKey});
+      if (command && picks.any() && (e.ctrlKey || e.metaKey)) return picks.start();
+      return run([cell],{advance:e.shiftKey});
     }
     if (!command && cell.type==="python" && key==="enter") {
       const input=ui.input;
@@ -474,10 +490,9 @@ export function createNotebook({getSnippets,openSnippets,runBatch,stop,saveView,
     else if (command && key===" " && !e.repeat) picks.toggle(cell);
     else if (command && key==="h" && !e.altKey && !e.ctrlKey && !e.metaKey) $("nbHelp").click();
     else if (command && key==="enter") focus(cell);
-    else if ((command || e.altKey) && ["arrowup","arrowdown"].includes(key)) {
+    else if ((command || e.altKey) && arrow) {
       const step=key==="arrowup"?-1:1;
-      if (e.shiftKey && e.altKey) move(cell,step);
-      else if (e.shiftKey && command && book.cells[at+step]) picks.extend(book.cells[at+step]);
+      if (e.shiftKey && command && book.cells[at+step]) picks.extend(book.cells[at+step]);
       else if (book.cells[at+step]) focus(book.cells[at+step],command);
     } else if (!e.ctrlKey && !e.metaKey && !e.altKey && command && ["a","b"].includes(key)) {
       insert(at+(key==="b"?1:0));
@@ -503,9 +518,15 @@ export function createNotebook({getSnippets,openSnippets,runBatch,stop,saveView,
     const up=button("Move up",()=>move(cell,-1)),down=button("Move down",()=>move(cell,1));
     const selected=button("Run selected text",()=>runText(cell));
     selected.title=mod+" + Shift + Enter · With no selection, run the current line";
-    const above=button("Run All Above",()=>run(book.cells.slice(0,index(cell))));
-    const below=button("Run All Below",()=>run(book.cells.slice(index(cell))));
-    below.title="Include this cell";
+    const above=button("Run All Above",()=>runRange(cell,true));
+    const below=button("Run All Below",()=>runRange(cell,false));
+    for (const [action,chord,hint] of [
+      [above,"Alt+Shift+ArrowUp","Exclude this cell"],[below,"Alt+Shift+ArrowDown","Include this cell"],
+      [up,"Control+Alt+ArrowUp","Move up"],[down,"Control+Alt+ArrowDown","Move down"]
+    ]) {
+      action.setAttribute("aria-keyshortcuts",chord);
+      action.title=hint+" ("+chord.replace("Alt",alt).replace("Control","Ctrl").replace("ArrowUp","↑").replace("ArrowDown","↓")+")";
+    }
     const save=button("Save as view",()=>{more.focus();saveView(cell.source);});
     const bind=button("Run for Python",()=>run([cell],{capture:true}));
     const add=offset=>insert(index(cell)+offset);
@@ -826,9 +847,10 @@ export function createNotebook({getSnippets,openSnippets,runBatch,stop,saveView,
       [mod+" + Enter","Run the selection in command mode or the current cell in the editor"],
       [mod+" + click","Add or remove cells outside the editor"],
       ["Esc then Space","Toggle a cell with the keyboard"],["Shift + ↑ / ↓","Extend the selection in command mode"],
-      ["Esc then H","Show these shortcuts"],["Esc","Leave editing or clear the selection"],["Shift + Enter","Run and advance"],["Alt + Enter","Run and insert below"],
-      ["Enter","Edit the focused cell"],["Alt + ↑ / ↓","Go to the previous or next cell"],
-      ["Alt + Shift + ↑ / ↓","Move the cell"],["Esc then A / B","Insert above or below"],[mod+" + S","Save the project"]
+      ["Esc then H","Show these shortcuts"],["Esc","Leave editing or clear the selection"],["Shift + Enter","Run and advance"],[alt+" + Enter","Run and insert below"],
+      ["Enter","Edit the focused cell"],[alt+" + ↑ / ↓","Go to the previous or next cell"],
+      [alt+" + Shift + ↑","Run All Above"],[alt+" + Shift + ↓","Run All Below"],
+      [alt+" + Shift + Enter","Run all"],["Ctrl + "+alt+" + ↑ / ↓","Move the cell"],["Esc then A / B","Insert above or below"],[mod+" + S","Save the project"]
     ]) shortcuts.append(node("dt",keys),node("dd",description));
     modal("Notebook shortcuts",shortcuts,node("p","Use one SELECT or WITH query per SQL cell. Run all skips notes and empty cells. It stops on the first error."),
       node("p","Run All Below includes this cell. Run All Above excludes it. Open the outline to jump between cells. In text cells, use # for headings and - or 1. for lists."),

@@ -131,6 +131,10 @@
 .nb-keys {display:grid;grid-template-columns:auto 1fr;gap:8px 14px}
 .nb-keys dt {font:13px/20px var(--mono)}
 .nb-keys dd {margin:0}
+@media (max-width:460px) {
+  .nb-keys {grid-template-columns:1fr;row-gap:2px}
+  .nb-keys dd {margin-bottom:8px}
+}
 @media (max-width:1020px) {
  #notebookPanel {height:max(380px,100dvh - 138px - var(--nbTabs,0px))}
  #nbBody :focus {scroll-margin-top:10px}
