@@ -1,6 +1,6 @@
 import {action,button,dismiss,modal,node,select} from "./ui.js";
 import {dateField,readChoice} from "./dashboard-choices.js";
-import {bindings} from "./dashboard-data.js";
+import {linkedTargets} from "./dashboard-layout.js";
 
 const levels=[["","Exact"],["year","Yearly"],["month","Monthly"],["day","Daily"]];
 
@@ -35,9 +35,9 @@ export function dateViews(){
     return board.widgets.flatMap((w,index)=>{
       const step=views.get(w)?.path.at(-1);
       if(!step) return [];
-      const control=board.filters.find(f=>bindings(f).some(b=>b.source===w.source && b.column===w.group));
+      const targets=linkedTargets(board,index);
       const filter={source:w.source,column:w.group,value:step.value};
-      if(control?.targets) filter.targets=[...new Set([index,...control.targets.filter(i=>board.widgets[i].source===w.source)])];
+      if(targets) filter.targets=[index,...targets];
       return [filter];
     });
   }

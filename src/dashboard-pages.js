@@ -109,8 +109,10 @@ export function pageStrip(host,board,editing,{select,redraw,clone,remove,changed
     }
     command("Delete page",()=>{
       const shared=board.exportSettings?.widgets.some(({index})=>pageOf(board.widgets[index])===active);
+      const scoped=board.filters.filter(f=>f.page===active).length;
       modal("Delete page?",node("p","Remove “"+board.pages[active]+"” and "+count+
         (count===1?" visualization":" visualizations")+" from this dashboard? Source data stays unchanged."),
+        ...(scoped?[node("p","This also removes "+scoped+(scoped===1?" page filter.":" page filters."))]:[]),
         ...(shared?[node("p","This removes the page’s visualizations from the saved export. If the selection or linked views are no longer usable, those settings will be cleared.")]:[]));
       action("Cancel",dismiss);
       action("Delete page",()=>{dismiss();remove(active);},"remove");

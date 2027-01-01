@@ -70,6 +70,8 @@ export function layoutHistory() {
   const steps=[];
   let cursor=0;
   return {
+    get undoType() {return steps[cursor-1]?.type;},
+    get redoType() {return steps[cursor]?.type;},
     get undoLabel() {return cursor?labels[steps[cursor-1].type]:"";},
     get redoLabel() {return cursor<steps.length?labels[steps[cursor].type]:"";},
     clear() {steps.length=cursor=0;},

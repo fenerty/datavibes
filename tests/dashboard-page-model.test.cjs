@@ -48,6 +48,27 @@ test("pages and scoped filters in the design or saved export require version 13 
   }
 });
 
+test("version 44 keeps a mapped page filter when the page is empty and the dashboard inactive",()=>{
+  const mapped={source:"dataset.returns",column:"order_id"};
+  const dataset={name:"returns",sql:"SELECT id AS order_id FROM gold.sales",columns:[["order_id","VARCHAR"]],depends:[source]};
+  const filter={source,column:"id",page:0,mappings:[mapped],initial:"001"};
+  const design={...paged,datasets:[dataset],widgets:[paged.widgets[0]],filters:[filter]};
+  const w=workspace(design);
+  w.boards.items.unshift({...board,name:"Active"});
+  validateBoards(w.boards,catalog);
+  const {spec,json}=projectDocument(project,catalog,w);
+  assert.equal(spec.version,44);
+  assert.deepEqual(parseRecipe(json).workspace.boards,w.boards);
+  assert.throws(()=>read({...spec,version:43}),/version 44/);
+  assert.throws(()=>read({...spec,workspace:workspace(paged)}),/version 44/);
+  assert.throws(()=>read({...spec,workspace:undefined}),/version 44/);
+  assert.equal(projectDocument(project,catalog).spec.version,1);
+  assert.throws(()=>readBoards(wrap({...design,datasets:[]})),/dashboard/);
+  assert.throws(()=>validateBoards(wrap({...design,filters:[{...filter,mappings:[{...mapped,column:"deleted"}]}]}),catalog),/deleted/);
+  for(const duplicate of [{...mapped,page:1},{source,column:"id",page:1}])
+    assert.throws(()=>readBoards(wrap({...design,filters:[filter,duplicate]})),/dashboard/);
+});
+
 test("version 13 retains grouped joins and renamed fields without storing temporary choices",()=>{
   const input={...project,sources:[{...project.sources[0],renames:[["amount","sale_amount"]]}]};
   const w=workspace({...paged,filters:[{source,column:"id",targets:[1],value:"PRIVATE"}]});
@@ -77,7 +98,13 @@ test("page names, active page and widget positions are checked on every dashboar
   for (const page of [null,-1,2,"1",1.5,true]) {
     assert.throws(()=>readBoards(wrap({...paged,page})),/dashboard/);
     assert.throws(()=>readBoards(wrap({...paged,widgets:[{...chart,page}]})),/dashboard/);
+    assert.throws(()=>readBoards(wrap({...paged,filters:[{source,column:"id",page}]})),/dashboard/);
   }
+  const first={source,column:"id",page:0};
+  assert.throws(()=>readBoards(wrap({...board,filters:[first]})),/dashboard/);
+  assert.throws(()=>readBoards(wrap({...paged,filters:[{...first,targets:[1]}]})),/dashboard/);
+  assert.throws(()=>readBoards(wrap({...paged,filters:[first,{...first,page:1}]})),/dashboard/);
+  assert.throws(()=>readExportSettings({...settings,filters:[{...first,value:"001"}]},paged.widgets),/dashboard/);
   assert.throws(()=>readBoards(wrap({...board,page:0})),/dashboard/);
   assert.throws(()=>readBoards(wrap({...board,widgets:[{...chart,page:0}]})),/dashboard/);
   const other={...paged,page:0,widgets:[{...chart,page:1,measure:"deleted"}]};
@@ -106,7 +133,7 @@ test("scope cannot name missing widgets, mixed sources, omitted export widgets o
   assert.deepEqual(c.driverTargets,[1]);
 });
 
-test("CLI reads scoped widgets and emits an editable paged workspace with the same bindings",t=>{
+test("CLI reads scoped widgets and emits an editable paged workspace with the same bindings",async t=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),"dv-pages-"));
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
   fs.writeFileSync(path.join(dir,"orders.csv"),"id,amount\n001,25\n");
@@ -120,6 +147,15 @@ test("CLI reads scoped widgets and emits an editable paged workspace with the sa
   const saved=parseRecipe(manifest.serialize(generated,catalog));
   assert.equal(saved.version,13);
   assert.deepEqual(saved.workspace.boards,wrap(design));
+  const filters=[{source,column:"id",page:0,initial:"001"}];
+  const dynamic=readManifest({...design,filters});
+  const pageScoped=parseRecipe(manifest.serialize(dynamic,catalog));
+  assert.equal(pageScoped.version,44);
+  assert.deepEqual(pageScoped.workspace.boards.items[0].filters,filters);
+  const queries=[];
+  await manifest.validate(dynamic,{catalog,request:async ({sql})=>queries.push(sql)});
+  assert.deepEqual(queries.slice(-3).map(sql=>sql.includes("'001'")),[false,true,true]);
+  assert.throws(()=>readManifest({...design,filters:[{column:"id",page:1,targets:[0]}]}),/dashboard/);
   assert.throws(()=>readManifest({...design,filters:[{column:"id",targets:[9]}]}),/dashboard/);
   assert.throws(()=>readManifest({...design,filters:[{column:"id",target:[1]}]}),/Unknown/);
   assert.throws(()=>readManifest({...design,exportSettings:settings}),/Unknown/);

@@ -2,6 +2,7 @@ const {test}=require("node:test");
 const assert=require("node:assert/strict");
 const {readExportSettings}=require("../src/dashboard-model.js");
 const {layoutHistory}=require("../src/dashboard-history.js");
+const {activeFilters}=require("../src/dashboard-layout.js");
 const {remapExport,exportChangeNote}=require("../src/export-bindings.js");
 const {scopeFor,sameScope,driverTargets,savedAnswers,buildSnapshot}=require("../src/export-queries.js");
 const {serializeSnapshot}=require("../src/share-model.js");
@@ -26,6 +27,24 @@ test("only selected recipients keep a private filter or linked restriction",()=>
   assert.deepEqual(driverTargets(board,1,selection),[0,3]);
   assert.deepEqual(driverTargets(board,1,selection,settings),[0]);
   assert.deepEqual(driverTargets(board,1,selection.slice(1),settings),[]);
+});
+
+test("a page-specific driver cannot cross pages or alter previously approved links",()=>{
+  const local=structuredClone(board);
+  local.pages=["Details","Fixed"];
+  local.filters=[{source,column:"category",page:0}];
+  local.widgets[0].page=1;
+  const current=()=>activeFilters(local,[{source,column:"category",value:"Toys"}]);
+  assert.deepEqual(driverTargets(local,1,selection),[2,3]);
+  assert.deepEqual(driverTargets(local,1,selection,settings),[0]);
+  assert.deepEqual(scopeFor(local,selection,current())[0].targets,[1,2,3]);
+  local.widgets[1].page=1;
+  assert.deepEqual(driverTargets(local,1,selection),[]);
+  assert.deepEqual(driverTargets(local,1,selection,settings),[0]);
+  assert.deepEqual(scopeFor(local,selection.slice(0,2),current()),[]);
+  assert.deepEqual(scopeFor(local,selection,settings.filters),[filter]);
+  local.filters[0].page=1;
+  assert.deepEqual(driverTargets(local,1,selection),[0]);
 });
 
 test("saved targets follow the original widget, never a copy or replacement",()=>{

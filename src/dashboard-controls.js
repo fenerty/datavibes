@@ -3,20 +3,22 @@ import {$,action,button,dismiss,field,modal,node,select,textbox} from "./ui.js";
 import {category} from "./dashboard-chart.js";
 import {choiceLabel,readChoice,dateField,valueMode} from "./dashboard-choices.js";
 import {bindings} from "./dashboard-data.js";
-import {pageNames,pageOf} from "./dashboard-layout.js";
+import {filterTargets,pageNames,pageOf} from "./dashboard-layout.js";
 import {labelOf} from "./dashboard-presets.js";
 
 export const choiceText=value=>choiceLabel(value,category);
 export const shortChoice=value=>Array.isArray(value) && value.length>1?value.length+" values":choiceText(value);
 function affected(board,def){
+  const targets=filterTargets(board,def);
   return board.widgets.filter((w,i)=>w.kind!=="text" && bindings(def).some(b=>b.source===w.source) &&
-    (!def.targets || def.targets.includes(i)));
+    (!targets || targets.includes(i)));
 }
 export function scopeText(board,def) {
   const pages=pageNames(board), list=bindings(def);
   const fields=list.map(f=>dashboardLabel(f.source)+" · "+f.column).join(", ");
   const targets=affected(board,def).map(w=>pages[pageOf(w)]+" / "+w.title);
-  return fields+" → "+(targets.join(", ") || "No visualizations");
+  const page=def.page===undefined?"":pages[def.page]+" · ";
+  return page+fields+" → "+(targets.join(", ") || "No visualizations");
 }
 
 function scopeDetails(board,def){
@@ -33,7 +35,7 @@ function scopeDetails(board,def){
 }
 
 export function activeChip(board,def,value,clear){
-  const title=labelOf(def.column);
+  const title=(def.page===undefined?"":board.pages[def.page]+" · ")+labelOf(def.column);
   const chip=node("div",null,"dvApplied");
   const detail=button(title+" · "+shortChoice(value),()=>{
     const scope=scopeDetails(board,def);
@@ -224,7 +226,7 @@ export function advancedPicker(board,def,old,answer,editing,apply){
   return pick;
 }
 
-export function applyBar(changes,apply,cancel){
+export function applyBar(board,changes,apply,cancel){
   const bar=node("div",null,"dashRow dvApply");
   const commit=button("Apply",apply,"dashPrimary");
   commit.disabled=!changes.length;
@@ -234,7 +236,9 @@ export function applyBar(changes,apply,cancel){
       const list=node("div",null,"dvSelection");
       for(const {before,after} of changes){
         const field=before || after;
-        list.append(node("strong",dashboardLabel(field.source)+" · "+labelOf(field.column)),
+        const page=board.filters.find(f=>f.source===field.source && f.column===field.column)?.page;
+        const prefix=page===undefined?"":board.pages[page]+" · ";
+        list.append(node("strong",prefix+dashboardLabel(field.source)+" · "+labelOf(field.column)),
           node("p",(before?choiceText(before.value):"All")+" → "+(after?choiceText(after.value):"All")));
       }
       modal("Pending filter changes",list);

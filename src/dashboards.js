@@ -10,7 +10,7 @@ import { keyOf, maxProjectBytes, recipe } from "./project.js";
 import { exportDashboard } from "./share-dialog.js";
 import { exportChangeNote, remapExport } from "./export-bindings.js";
 
-import {activeFilters,choiceScopes,clonePage,matches,onPage,pageOf,remapControls} from "./dashboard-layout.js";
+import {activeFilters,choiceScopes,clonePage,filterTargets,matches,onPage,pageOf,remapControls} from "./dashboard-layout.js";
 import {layoutHistory} from "./dashboard-history.js";
 import {resizeGrip} from "./dashboard-resize.js";
 import {pageStrip} from "./dashboard-pages.js";
@@ -96,13 +96,18 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
         selected=onPage(current)[0] ?? -1;
         redraw(rename);
       },
-      redraw(){clearHistory();redraw();},changed,
+      redraw(){clearHistory();redraw();},
+      changed(){renderFilters();changed();},
       clone(){
         clonePage(current);
         selected=onPage(current)[0] ?? -1;
         refresh({pageFocus:true});
       },
       remove(page){
+        const removed=current.filters.filter(f=>f.page===page);
+        values=values.filter(v=>!removed.some(f=>matches(f,v)));
+        current.filters=current.filters.filter(f=>f.page!==page);
+        for(const f of current.filters) if(f.page>page) f.page--;
         replaceWidgets(current,current.widgets.filter(w=>pageOf(w)!==page));
         for (const w of current.widgets) if (pageOf(w)>page) w.page--;
         current.pages.splice(page,1);
@@ -428,7 +433,7 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
     focusFilter(focus.filter);
   }
   function focusFilter(filter,preventScroll=false){
-    const i=filter?board().filters.findIndex(f=>matches(f,filter)):-1;
+    const i=filter?board().filters.filter(visibleFilter).findIndex(f=>matches(f,filter)):-1;
     const pick=filters.querySelectorAll(".dashChoice :is(select,.dvPickerButton)")[i];
     const target=pick || filters.querySelector(".dashChoice :is(select,.dvPickerButton):enabled,.dashChip,.dvApply button:enabled") || $("dashEdit");
     target.focus({preventScroll});
@@ -458,6 +463,7 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
       next.push({source:def.source,column:def.column,value});
     displayChoices(next,{filter:def,mark});
   }
+  const visibleFilter=def=>def.page===undefined || def.page===pageOf(board());
   function filterChoice(def,answer) {
     const old=draftValues().find(f=>matches(f,def));
     const choices=answer?.rows?.map(([value])=>value) || [];
@@ -478,7 +484,8 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
       } else setFilter(def,pick.value===""?undefined:choices[Number(pick.value)]);
     };
     const wrap=node("div",null,"dashChoice");
-    const used=board().widgets.some(w=>w.kind!=="text" && bindings(def).some(b=>w.source===b.source));
+    const targets=filterTargets(board(),def);
+    const used=targets?targets.length>0:board().widgets.some(w=>w.kind!=="text" && bindings(def).some(b=>w.source===b.source));
     const multi=!def.mappings && board().widgets.some(w=>w.kind!=="text" && w.source!==def.source);
     const title=(multi?dashboardLabel(def.source)+" · ":"")+labelOf(def.column)+(used?"":" (unused)");
     pick.disabled=!used;
@@ -487,7 +494,7 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
     wrap.title=scopeText(board(),def)+context+(answer?.more?" · First 200 choices":"");
     pick.setAttribute("aria-description",wrap.title);
     const empty=answer?.related && answer.rows?.length===0;
-    if(outside || empty){
+    if(used && (outside || empty)){
       const label=!outside?"No matching values":answer.more?"Outside suggestions":answer.related?
         (def.mode?"Some choices don’t match":"No match with filters"):def.mode?"Some values missing":"Value missing";
       const warning=node("small",label,"dvMissing");
@@ -499,10 +506,11 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
     if(pending && filterChanges(values,pending).some(({before,after})=>matches(before || after,def)))
       wrap.classList.add("dvChanged");
     if (answer?.error) wrap.append(node("span",answer.error,"warning"));
-    if (def.targets) {
-      const n=def.targets.length;
-      const scope=node("small",n+(n===1?" widget":" widgets"),"dashScoped");
-      scope.title="Applies to "+def.targets.map(i=>board().widgets[i].title).join(", ");
+    if (targets) {
+      const n=targets.length;
+      const label=def.page===undefined?n+(n===1?" widget":" widgets"):"Page · "+n;
+      const scope=node("small",label,"dashScoped");
+      scope.title=n?"Applies to "+targets.map(i=>board().widgets[i].title).join(", "):"No matching visualizations on this page";
       scope.title+=context;
       wrap.firstChild.before(scope);
       wrap.classList.add("scoped");
@@ -510,7 +518,7 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
       wrap.prepend(node("small",bindings(def).length+" datasets","dashScoped"));
       wrap.classList.add("scoped");
     }
-    if (editing && used) wrap.append(iconButton("Edit filter "+title,()=>configureFilter(board(),def,choices),
+    if (editing && (used || def.page!==undefined)) wrap.append(iconButton("Edit filter "+title,()=>configureFilter(board(),def,choices),
       "M3 5h5m4 0h5M3 15h9m4 0h1M10 3a2 2 0 1 0 0 4 2 2 0 1 0 0-4M14 13a2 2 0 1 0 0 4 2 2 0 1 0 0-4","dashScopeButton"));
     if (editing) wrap.append(button("×",()=>{
       board().filters=board().filters.filter(f=>f!==def);
@@ -525,7 +533,7 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
     .flatMap(w=>inputsOf(board(),w.source).map(source=>({source}))));
   function renderFilters() {
     const current=board();
-    filters.replaceChildren(...current.filters.map((f,i)=>filterChoice(f,results[i])));
+    filters.replaceChildren(...current.filters.flatMap((f,i)=>visibleFilter(f)?[filterChoice(f,results[i])]:[]));
     const inputs=current.datasets?.filter(d=>d.parameters) || [];
     for(const d of inputs){
       const choice=parameters.control(d,inputs.length>1,()=>refresh({parameter:d.name}));
@@ -549,7 +557,7 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
     }
     const authored=defaults(current),draft=draftValues();
     if(staged() && (current.filters.length || values.length || pending)){
-      const bar=applyBar(filterChanges(values,draft),()=>{
+      const bar=applyBar(current,filterChanges(values,draft),()=>{
         if(!pending) return;
         values=pending;
         pending=undefined;
@@ -637,7 +645,8 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
       "M7 6l-4 4 4 4m6-8 4 4-4 4m-2-10L9 16","dashInspect");
     heading.append(title);
     const applied=w.kind==="text"?[]:usedFilters(index);
-    const ignored=w.kind==="text"?[]:selections().filter(f=>f.source===w.source && f.targets && !f.targets.includes(index));
+    const ignored=w.kind==="text"?[]:selections().filter(f=>f.source===w.source && f.targets && !f.targets.includes(index) &&
+      control(f)?.page===undefined);
     if (w.fixedFilter || applied.length || ignored.length) {
       const details=[...applied.map(f=>labelOf(f.column)+" = "+choiceText(f.value)),
         ...ignored.map(f=>"Ignores "+labelOf(f.column))];
@@ -731,6 +740,11 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
       const choice=usedFilters(index).find(f=>f.column===w.group);
       const selectedIndices=choice?rows.flatMap(([v],i)=>contains(choice.value,v)?[i]:[]):[];
       const chart={...w,calendar,selected:selectedIndices[0]??-1,selectedIndices,pointAction:()=>editing?"Edit "+w.title:"Filter "+dashboardLabel(w.source)+" by "+w.group};
+      const linked=control({source:w.source,column:w.group});
+      if(!editing && linked?.page!==undefined && linked.page!==pageOf(w)){
+        chart.pointAction=()=>"";
+        chart.inactive="Filter on "+board().pages[linked.page]+" only";
+      }
       if(drill){
         chart.pointAction=i=>drill.canDrill(rows[i][0])?drill.hint:"";
         chart.periodMenu=drill.menu;
@@ -835,9 +849,12 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
     layout(command);
   });
   function layout(action,widthField) {
+    const type=typeof action==="string"?history[action+"Type"]:action.type;
     const index=typeof action==="string"?history[action](board(),results):history.apply(board(),results,action);
     if(index===undefined) return;
     selected=index;
+    if(type==="page" && board().filters.some(f=>f.page!==undefined))
+      return refresh({moved:true});
     if (widthField) {
       // Keep the native select and its focus through keyboard changes.
       renderTiles();
@@ -889,7 +906,7 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
           const previous=card(selected);
           plots.remove(previous.querySelector(".dashPlot"));
           previous.replaceWith(tile(widgets[selected],selected));
-          if (current.filters.some(f=>f.targets?.includes(selected))) renderFilters();
+          if (current.filters.some(f=>filterTargets(current,f)?.includes(selected))) renderFilters();
           return;
         }
         if (setting==="source" || setting==="kind") values=remapControls(current,widgets,values);
@@ -911,8 +928,8 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
     panel.querySelector(".layoutActions")?.after(historyButtons(true));
     syncHistory();
   }
-  async function refresh({setting,date,parameter,filter,reveal,pageFocus,mark,reset,removed}={}) {
-    history.clear();
+  async function refresh({setting,date,parameter,filter,reveal,pageFocus,mark,reset,removed,moved}={}) {
+    if(!moved) history.clear();
     const token=++generation;
     loaded=false;
     const current=board();
@@ -924,11 +941,12 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
       try {
         if(!item.kind){
           let related=false;
-          const options=bindings(item).map(f=>{
+          const options=bindings(item).flatMap(f=>{
             const source=table(f.source);
             const scopes=choiceScopes(current,item,f,applied);
+            if(scopes===null) return [];
             if(scopes.length) related=true;
-            return dashboardRead(source,optionsSQL(source,f.column,true,scopes));
+            return [dashboardRead(source,optionsSQL(source,f.column,true,scopes))];
           });
           jobs.push(...options);
           return {options,related};
@@ -1011,7 +1029,7 @@ export function dashboards(state,{install,runBatch,show:enter,updateTabs,queryBa
     }
     if (parameter) filters.querySelector('[data-parameter="'+parameter+'"]')?.focus();
     if (filter || reset) focusFilter(filter,!!mark && !mark.keyboard);
-    if (removed) (card(selected)?.querySelector(".tileEdit") || head.querySelector(".dashAdd")).focus();
+    if (removed || moved) (card(selected)?.querySelector(".tileEdit") || head.querySelector(".dashAdd")).focus();
     if (reveal) focusInspector();
     if (pageFocus) pages.querySelector("[aria-selected=true]")?.focus();
     if (document.activeElement===document.body || status.contains(document.activeElement))

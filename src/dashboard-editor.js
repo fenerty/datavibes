@@ -124,8 +124,8 @@ export function addWidget(catalog,board,add) {
   },"accent");
 }
 
-// An omitted target list follows the entire dataset, including future
-// visualizations. A custom selection always binds to specific widgets.
+// All pages and One page follow new visualizations. Only a custom
+// selection saves the current widget list.
 export function editFilter(catalog,board,apply,current,suggestions=[]) {
   const used=sources(catalog).filter(([key])=>board.widgets.some(w=>w.kind!=="text" && w.source===key) ||
     current && bindings(current).some(b=>b.source===key));
@@ -135,7 +135,7 @@ export function editFilter(catalog,board,apply,current,suggestions=[]) {
   const available=key=>catalog.find(t=>keyOf(t)===key).columns.filter(([name,kind])=>
     (type.value!=="range" || dateField(kind)) &&
     !board.filters.some(f=>f!==current && bindings(f).some(b=>b.source===key && b.column===name)));
-  let column,checks,mode,mapped=[];
+  let column,checks,mode,mapped=[],pageIndex=current?.page ?? pageOf(board);
   const choices=current && !current.mode?[...new Set([current.initial,...suggestions].filter(v=>v!==undefined))]:[];
   const initial=select([["","All"],...choices.map((v,i)=>[i,category(v)])],
     current?.initial===undefined?"":choices.indexOf(current.initial));
@@ -146,7 +146,8 @@ export function editFilter(catalog,board,apply,current,suggestions=[]) {
   function fields(){
     return mapped.filter(m=>m.input.value).map(m=>({source:m.key,column:m.input.value}));
   }
-  function setup() {
+  function setup(event) {
+    const links=event?.target===type && mode?fields():undefined;
     const choices=available(source.value);
     const before=column?.value ?? (current?.source===source.value?current.column:"");
     column=select(options(choices),choices.some(([name])=>name===before)?before:undefined);
@@ -160,7 +161,8 @@ export function editFilter(catalog,board,apply,current,suggestions=[]) {
       if(key===source.value) continue;
       const candidates=available(key);
       if(!candidates.length) continue;
-      const prior=current?.source===source.value && current.mappings?.find(m=>m.source===key);
+      const prior=links?links.find(m=>m.source===key):
+        current?.source===source.value && current.mappings?.find(m=>m.source===key);
       const input=select([["","Not linked"],...options(candidates)],candidates.some(([s])=>s===prior?.column)?prior.column:"");
       input.onchange=()=>scope(true);
       mapped.push({key,input});
@@ -173,13 +175,15 @@ export function editFilter(catalog,board,apply,current,suggestions=[]) {
       column.onchange();
     }
     area.replaceChildren(...controls);
-    scope(false);
+    scope(!!mode);
   }
   function scope(changing) {
     const keys=[source.value,...fields().map(f=>f.source)];
     const previous=changing && mode.value==="custom"?new Map(checks.map(c=>[c.index,c.input.checked])):null;
-    mode=select([["all",keys.length>1?"All linked visualizations":"All visualizations on this table"],["custom","Selected visualizations"]],
-      previous || !changing && current?.source===source.value && current.targets?"custom":"all");
+    const prior=changing?mode.value:current?.targets?"custom":current?.page!==undefined?"page":"all";
+    mode=select([["all","All pages"],["page","One page"],["custom","Selected visualizations"]],prior);
+    const pageSelect=select(pageNames(board).map((name,index)=>[index,name]),pageIndex);
+    const pageField=field("Page",pageSelect);
     const list=node("div",null,"scopeList");
     const help=node("p",null,"dashScopeNote");
     checks=[];
@@ -191,8 +195,8 @@ export function editFilter(catalog,board,apply,current,suggestions=[]) {
       group.setAttribute("aria-label",name);
       const title=node("strong",name);
       if (board.pages) title.append(button("Only this page",()=>{
-        mode.value="custom";
-        for (const {index,input} of checks) input.checked=indices.includes(index);
+        mode.value="page";
+        pageIndex=page;
         explain();
       },"linkAction"));
       group.append(title);
@@ -209,17 +213,24 @@ export function editFilter(catalog,board,apply,current,suggestions=[]) {
       list.append(group);
     }
     function explain() {
-      help.textContent=mode.value==="all"?"Also applies to future visualizations on the selected datasets.":
-        checks.filter(c=>c.input.checked).length+" of "+checks.length+" selected. New visualizations start excluded.";
+      const byPage=mode.value==="page";
+      pageField.hidden=!byPage;
+      pageSelect.value=String(pageIndex);
+      for(const {index,input} of checks){
+        if(byPage) input.checked=pageOf(board.widgets[index])===pageIndex;
+        if(mode.value==="all") input.checked=true;
+      }
+      const count=checks.filter(c=>c.input.checked).length;
+      help.textContent=mode.value==="all"?"Applies to current and future visualizations on the selected datasets.":
+        byPage?count+(count===1?" visualization":" visualizations")+" on this page. Includes new matches. Change a checkbox to choose individual visualizations.":
+        count+" of "+checks.length+" selected. New visualizations start excluded.";
     }
-    mode.onchange=()=>{
-      if (mode.value==="all") for (const c of checks) c.input.checked=true;
-      explain();
-    };
+    mode.onchange=explain;
+    pageSelect.onchange=()=>{pageIndex=Number(pageSelect.value);explain();};
     explain();
     area.querySelector(".dvTargets")?.remove();
     const targets=node("div",null,"dvTargets");
-    targets.append(field("Apply to",mode),help,list);
+    targets.append(field("Apply to",mode),pageField,help,list);
     area.append(targets);
   }
   type.onchange=source.onchange=setup;
@@ -242,6 +253,10 @@ export function editFilter(catalog,board,apply,current,suggestions=[]) {
     }
     if(def.targets && bindings(def).some(b=>!def.targets.some(i=>board.widgets[i].source===b.source)))
       throw Error("Select a visualization for each mapped dataset or unlink the unused field.");
+    if(mode.value==="page"){
+      board.pages??=pageNames(board);
+      board.page=def.page=pageIndex;
+    }
     if (current) board.filters[board.filters.indexOf(current)]=def;
     else board.filters.push(def);
     dismiss();

@@ -279,7 +279,7 @@ The following smaller manifest works with the files from the rides exercise.
 
 Pivot tables and scatter plots default to 100 pairs sorted by row or X. Use `label` for ascending or `recent` for descending. Pivots display up to 20 columns.
 
-A filter is a column name or an object with `column`, optional `source` and optional `targets`. By default it affects all data widgets on its source across all pages. The `count` operation counts source rows. If each row already represents a group, use `sum` on the precomputed count.
+A filter is a column name or an object with `column`, optional `source` and either `page` or `targets` for a narrower scope. By default it affects all data widgets on its source across all pages. The `count` operation counts source rows. If each row already represents a group, use `sum` on the precomputed count.
 
 ### Private dashboard datasets
 
@@ -363,7 +363,7 @@ Set `"fixedFilter": {"column":"borough","value":"Manhattan"}` on a data widget t
 
 Omit `applyMode` for immediate filtering. Set it to `"manual"` on a dashboard to stage changes together in the browser. Use **Reset to defaults** to restore the authored choices or **Clear all** to remove interactive restrictions. **Apply** updates the widgets and **Cancel** discards pending changes. The CLI checks the defaults when it validates or builds a project. Only the design and its explicit defaults are saved. Any dashboard with manual filtering requires project version 20.
 
-Use up to eight unique page names of at most 60 characters. The dashboard’s `page` selects its opening tab. Widget and dashboard page numbers start at zero. Each `targets` list must contain one or more distinct zero-based indexes into the entire `widgets` array. Include at least one data widget for each linked source and no other sources. Update these indexes when editing the manifest by hand. The browser remaps them when you rearrange widgets. Pages or scoped filters require at least version 13. The author reviews and saves HTML export settings separately in the browser.
+Use up to eight unique page names of at most 60 characters. The dashboard’s `page` selects its opening tab. Widget and dashboard page numbers start at zero. Each `targets` list must contain one or more distinct zero-based indexes into the entire `widgets` array. Include at least one data widget for each linked source and no other sources. Update these indexes when editing the manifest by hand. The browser remaps them when you rearrange widgets. Page names and explicit widget lists require at least version 13. For a filter that follows page membership use `{"column":"distance_band","page":0}` instead of a widget list. It applies to compatible widgets on the first page, including new widgets, and requires version 44. A filter cannot have both `page` and `targets`. The author reviews and saves HTML export settings separately in the browser.
 
 ### Linked controls and charts
 

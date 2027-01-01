@@ -79,7 +79,7 @@ function board({name, source, filters = [], widgets, pages, page, applyMode, dat
   });
   const dropdowns = list(filters, 4, "filters").map(filter => {
     if (typeof filter === "string") return {source, column:filter};
-    shape(filter, ["source","column","targets","mode","mappings","initial"], "filter");
+    shape(filter, ["source","column","page","targets","mode","mappings","initial"], "filter");
     if (filter.mappings !== undefined)
       for (const mapping of list(filter.mappings,15,"filter mappings",1))
         shape(mapping, ["source","column"], "mapping");
