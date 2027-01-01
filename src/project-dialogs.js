@@ -1,3 +1,4 @@
+import {rowLabel} from "./folder-rows.js";
 import {inputFormat, inputExtensions, formatLabel} from "./input-options.js";
 import { $, action, button, dismiss, download, field, modal, node, picker, problem, select, textbox } from "./ui.js";
 import { examples, maxProjectBytes, parseRecipe, projectDocument } from "./project.js";
@@ -154,7 +155,7 @@ export function projectDialogs(state,{install,reset,snapshot,otherPipelines,reop
       mapping.append(node("h3",intro?"Connect local files":"Reconnect tables"));
       if (directory) {
         mapping.append(note("Choose one folder for these tables. Only matching files at the top level are read."),
-          ...rules.map(t=>node("div",sourceKey(t)+" · "+t.pattern+" · "+(t.recordKey?"ID "+t.recordKey:"All columns"),"savedRule")),
+          ...rules.map(t=>node("div",sourceKey(t)+" · "+t.pattern+" · "+rowLabel(t),"savedRule")),
           directory.root,matches);
       }
       if (!intro && spec.inputs.length>rules.length) mapping.append(

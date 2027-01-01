@@ -245,6 +245,7 @@ test("typed CSV refresh checks renamed dates, then starting a fresh folder keeps
   assert.match(await dialog.innerText(),/CSV header, separator/);
   await combo("CSV separator").selectOption(";");
   await command("Review files");
+  await combo("Combine rows").selectOption("key");
   await combo("Match records by").selectOption("ride_id");
   await command("Recheck rows");
   await command("Start new and connect");

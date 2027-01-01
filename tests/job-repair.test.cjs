@@ -216,10 +216,11 @@ test("dashboard repair follows actual file names, private SQL and linked fields 
   await assert.rejects(executeTasks({...job,tasks,repair}),/changed/);
 });
 
-test("changing a reader setting or reviewed folder exclusion invalidates repair even with unchanged headers",async()=>{
+test("changing a reader setting, folder exclusion or row rule invalidates repair even with unchanged headers",async()=>{
   const job=workspace();
+  job.project.sources[0]={name:"orders",format:"csv",pattern:"orders-*.csv",recordKey:null};
   const {baseline}=await execute(job);
-  for(const options of [{csv:{delimiter:";"}},{ignoredColumns:[["region","VARCHAR"]]}]){
+  for(const options of [{csv:{delimiter:";"}},{ignoredColumns:[["region","VARCHAR"]]},{rowMode:"append"}]){
     const source=job.project.sources[0];
     job.project.sources[0]={...source,...options};
     assert.equal(planRepair(baseline,await planTasks(job)).eligible,false);

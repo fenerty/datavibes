@@ -479,7 +479,7 @@ async function install(project,{
       if(job!==candidate || scan.signal.aborted) return;
       progress?.remove();
       candidate.close();
-      const route=fileRefresh?"files":folderPlan.editKeys?"manage":"folder";
+      const route=fileRefresh?"files":folderPlan.editRules?"manage":"folder";
       const issue=refreshState.reject(targets,route,failed);
       if(fileRefresh) fileRefresh.blocked(issue);
       else await reviewFolder({...project,sources},folderPlan,quality,catalog,workspace?.boards,issue);

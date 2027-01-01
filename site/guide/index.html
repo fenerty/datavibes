@@ -1407,12 +1407,9 @@ ORDER BY borough</code></pre>
               <h3>Connect both months</h3>
               <ol>
                 <li>Choose <strong>Project → Connect folder → Choose folder</strong> and select <strong>Cycling exports</strong>.</li>
-                <li>Choose <strong>Replace bronze.rides</strong>. Enter <code>rides-*.csv</code> and match records by <code>ride_id</code>. Check that both files appear.</li>
-                <li>Choose <strong>Review files</strong>. Look for five kept rides. Choose <strong>Connect folder</strong>.</li>
+                <li>Choose <strong>Replace bronze.rides</strong>. Enter <code>rides-*.csv</code>. Set <strong>Combine rows</strong> to <strong>Match by ID</strong> and select <code>ride_id</code>. Check that both files appear.</li>
+                <li>Choose <strong>Review files</strong>. Look for five kept rides. Try the comparison below, or choose <strong>Connect folder</strong>.</li>
               </ol>
-              <h3>Build a route summary</h3>
-              <p>Choose <strong>Prepare data</strong>, name Silver <code>clean_rides</code>, and choose <strong>Save Silver &amp; continue</strong>. Name Gold <code>route_totals</code>. Set <strong>Sum</strong> of <code>miles</code> grouped by <code>route</code>. Choose <strong>Run → Save Gold → Create dashboard</strong>. Check <strong>Destination</strong> before creating the dashboard. It starts in the folder you last browsed in Workspace.</p>
-              <p>Name it <strong>Miles by route</strong> and accept the suggested charts. Check for 91 miles.</p>
             </div>
             <figure>
               <a href="images/folder.png" target="_blank" rel="noopener"><img src="images/folder.png" width="637" height="766" loading="lazy" alt="Connect a folder with the pattern rides-*.csv, match records by ride_id, and two matching files."></a>
@@ -1421,12 +1418,27 @@ ORDER BY borough</code></pre>
           </div>
           <div class="step split">
             <div>
+              <h3>Compare two months before connecting</h3>
+              <p>Ride <code>003</code> appears in both exports. The default for new tables, <strong>Overlapping snapshots</strong>, would also keep five rides. It compares all columns and keeps the largest count of each row in a single file.</p>
+              <p>Switch to <strong>Append events</strong> and choose <strong>Recheck rows</strong>. Expand <strong>Files</strong>. You now have six rows, three per file. This works for separate events like two equal purchases. Here it counts a ride twice.</p>
+              <p>Return to <strong>Match by ID</strong>, select <code>ride_id</code> and choose <strong>Recheck rows</strong>. Confirm five rides and choose <strong>Connect folder</strong> before building the summary.</p>
+            </div>
+            <figure>
+              <a href="images/folder-events.png" target="_blank" rel="noopener"><img src="images/folder-events.png" width="637" height="584" loading="lazy" alt="Append events keeps six rows. Each file contributes three and excludes none."></a>
+              <figcaption>All three rules skip copies of entire files with identical contents. To distinguish two identical exports, include a date or batch column in each.</figcaption>
+            </figure>
+          </div>
+          <div class="step split">
+            <div>
+              <h3>Build a route summary</h3>
+              <p>Choose <strong>Prepare data</strong>, name Silver <code>clean_rides</code>, and choose <strong>Save Silver &amp; continue</strong>. Name Gold <code>route_totals</code>. Set <strong>Sum</strong> of <code>miles</code> grouped by <code>route</code>. Choose <strong>Run → Save Gold → Create dashboard</strong>. Check <strong>Destination</strong> before creating the dashboard. It starts in the folder you last browsed in Workspace.</p>
+              <p>Name it <strong>Miles by route</strong> and accept the suggested charts. Check for 91 miles.</p>
               <h3>Add March and refresh</h3>
               <p>Put <code>rides-03.csv</code> in the same folder. Keep the older files there. Choose <strong>Refresh</strong> and select the folder again if prompted.</p>
               <p>Look for <strong>9 read</strong>, <strong>2 repeats excluded</strong>, and <strong>5 → 7 kept</strong>. Choose <strong>Apply refresh</strong> and check the dashboard for <strong>122 miles</strong>.</p>
             </div>
             <figure>
-              <a href="images/refresh.png" target="_blank" rel="noopener"><img src="images/refresh.png" width="637" height="484" loading="lazy" alt="Review folder changes listing two unchanged files and the new March file."></a>
+              <a href="images/refresh.png" target="_blank" rel="noopener"><img src="images/refresh.png" width="637" height="510" loading="lazy" alt="Review folder changes listing two unchanged files and the new March file."></a>
               <figcaption>Refreshing again with the same files should still give seven rides. Removing a file removes its unique records.</figcaption>
             </figure>
           </div>
@@ -1456,7 +1468,7 @@ ORDER BY borough</code></pre>
               <figcaption>Leave the ID as text to keep leading zeros. Check the last date and import to Bronze.</figcaption>
             </figure>
             <ol>
-              <li>Choose <strong>Project → Connect folder → Choose folder</strong>. Select the January folder. Replace <code>bronze.rides</code>, use <code>rides-*.csv</code>, leave all columns as the repeat key, review the files and connect.</li>
+              <li>Choose <strong>Project → Connect folder → Choose folder</strong>. Select the January folder. Replace <code>bronze.rides</code>, use <code>rides-*.csv</code>, keep <strong>Overlapping snapshots</strong>, review the files and connect.</li>
               <li>Prepare the data and save Silver as <code>clean_rides</code>. Sum <code>miles</code> by <code>route</code> and save Gold as <code>route_totals</code>. Create a dashboard called <strong>Miles by route</strong>. Check for <strong>68</strong>.</li>
               <li>Move February into the folder. Choose <strong>Refresh</strong>. February adds an elevation column. Review the affected reports before deciding whether to exclude it.</li>
             </ol>

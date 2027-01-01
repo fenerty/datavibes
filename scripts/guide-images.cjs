@@ -34,7 +34,7 @@ module.exports = {
   calendar: ["calendar-years","calendar-days"],
   visuals: ["report-visuals"],
   protection: ["saving-settings", "recovery-review"],
-  folder: ["import", "folder", "refresh", "reopen"],
+  folder: ["import", "folder", "folder-events", "refresh", "reopen"],
   cli: ["cli-open", "cli-lineage", "cli-edit","cli-dataset"],
   schemas: ["schema-save","schema-view","schema-replace","schema-files"],
   gate: ["quality-gate","refresh-blocked","refresh-kept"],

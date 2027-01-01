@@ -319,10 +319,10 @@ test("folder snapshots check every file, count overlap per record and evaluate s
         worker.postMessage(message);
       });
     }
-    function start(sources, views = [], checkViews = false, expected) {
+    function start(sources, views = [], checkViews = false, expected, reviewAdditions=false) {
       worker?.terminate();
       worker = new Worker(blob);
-      return request({op:"start", ...modules, sources, views, checkViews, expected});
+      return request({op:"start", ...modules, sources, views, checkViews, expected, reviewAdditions});
     }
     function checked(reply) {
       if (reply.error) throw Error(reply.error);
@@ -347,6 +347,8 @@ test("folder snapshots check every file, count overlap per record and evaluate s
     ];
     const logs = {name:"logs", format:"csv", files, recordKey:null};
     const keyed = {...logs, name:"keyed", recordKey:id};
+    const events = {...logs, name:"events", rowMode:"append", files:[csv(header),...files]};
+    const empty = {...logs, name:"empty", files:[csv("file_index\n"),csv("file_index\n")]};
     const ordinary = {name:"single", format:"csv", file:csv('n;v\n9;""\n')};
     const codes = {...keyed, name:"codes", recordKey:"id",
       files:[csv('id,label\n#A,"first, ""part""\nnext"\n#B,""\nC,\n')]};
@@ -355,8 +357,9 @@ test("folder snapshots check every file, count overlap per record and evaluate s
       sql:'SELECT "key ""field""" AS id, raw::INTEGER AS price, kept FROM bronze.logs'};
     const gold = {layer:"gold", name:"total", sql:"SELECT sum(price) FROM silver.priced"};
     try {
-      const boot = checked(await start([logs, ordinary, keyed, codes, empties], [silver, gold], true));
+      const boot = checked(await start([logs, ordinary, keyed, codes, empties, events, empty], [silver, gold], true, undefined, true));
       const rows = await run("SELECT * FROM silver.priced ORDER BY id");
+      const appended = await run('SELECT "key ""field""", raw, count(*)::INT FROM bronze.events GROUP BY ALL ORDER BY 1');
       const total = await run("SELECT * FROM gold.total");
       const distinct = await run('SELECT * FROM bronze.keyed ORDER BY 1');
       const single = await run("SELECT * FROM bronze.single");
@@ -372,6 +375,8 @@ test("folder snapshots check every file, count overlap per record and evaluate s
       const restart = checked(await start([{...typed, columns:typedBoot.catalog[0].columns}]));
       const again = await run("SELECT * FROM bronze.typed ORDER BY 1");
       const mismatched = await start([{...typed, files:[first, drift]}]);
+      const mixed = await start([{...keyed, rowMode:"append"}]);
+      const unknownMode = await start([{...logs, rowMode:"other"}]);
       const renamed = await start([{...logs, files:[files[0], csv("other,raw,kept,copies,c0\nA,5,,1,x\n", "changed.csv")]}]);
       const noFiles = await start([{...logs, files:[]}]);
       const unknown = await start([{...keyed, recordKey:"unknown"}]);
@@ -390,15 +395,26 @@ test("folder snapshots check every file, count overlap per record and evaluate s
       const views = [silver, {...gold, sql:"SELECT count(*) FROM silver.priced"}];
       const bound = checked(await start([late], views));
       const cast = await start([late], views, true);
-      return {boot, rows, total, distinct, single, labels, both, typedBoot, typedRows, restart, again, mismatched,
+      return {boot, rows, appended, mixed, unknownMode, total, distinct, single, labels, both, typedBoot, typedRows, restart, again, mismatched,
         renamed, noFiles, unknown, conflict, within, missing, blank, quotedBlank, emptyConflict, short, long, bound, cast};
     } finally {
       worker?.terminate();
       URL.revokeObjectURL(blob);
     }
   });
-  assert.deepEqual(result.boot.folderStats, [{name:"logs", raw:9, kept:5}, {name:"keyed", raw:9, kept:3},
-    {name:"codes", raw:3, kept:3}, {name:"empties", raw:2, kept:2}]);
+  // Snapshot A belongs to the second file by multiplicity. B ties and
+  // goes to the first. Keys always go to the first file, regardless of A's count.
+  assert.deepEqual(result.boot.folderStats, [
+    {name:"logs", raw:9, kept:5, contributions:[{raw:3,kept:1},{raw:4,kept:4},{raw:2,kept:0}]},
+    {name:"keyed", raw:9, kept:3, contributions:[{raw:3,kept:2},{raw:4,kept:1},{raw:2,kept:0}]},
+    {name:"codes", raw:3, kept:3, contributions:[{raw:3,kept:3}]},
+    {name:"empties", raw:2, kept:2, contributions:[{raw:1,kept:1},{raw:1,kept:1}]},
+    {name:"events", raw:9, kept:9, contributions:[{raw:0,kept:0},{raw:3,kept:3},{raw:4,kept:4},{raw:2,kept:2}]},
+    {name:"empty", raw:0, kept:0, contributions:[{raw:0,kept:0},{raw:0,kept:0}]}
+  ]);
+  assert.deepEqual(result.appended,[["A","5",6],["B","12",2],["C","11",1]]);
+  assert.match(result.mixed.error,/append mode/);
+  assert.match(result.unknownMode.error,/append mode/);
   assert.deepEqual(result.boot.catalog[0].columns.map(([name]) => name), ['key "field"', "raw", "kept", "copies", "c0"]);
   assert.deepEqual(result.rows, [["A",5,null], ["A",5,null], ["A",5,null], ["B",12,"b"], ["C",11,"c"]]);
   assert.deepEqual(result.total, [[38]]);

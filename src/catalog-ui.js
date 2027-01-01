@@ -1,3 +1,4 @@
+import {rowLabel} from "./folder-rows.js";
 import { $, action, button, dismiss, field, modal, node, problem, select, textbox } from "./ui.js";
 import { keyOf, quoted } from "./project.js";
 import { relationKind, schemaSQL } from "./schemas.js";
@@ -539,7 +540,7 @@ function header({state, t, inspect, view, source, createDashboard, startPipeline
   inspect.append(row);
   if (source?.pattern) {
     const details = node("details",null,"projectReview");
-    details.append(node("summary","Folder inputs · "+(source.recordKey?"Unique ID "+source.recordKey:"Match all columns")),
+    details.append(node("summary","Folder inputs · "+rowLabel(source)),
       node("pre",source.manifest.map(f=>f.name+(f.duplicateOf?" · copy skipped":"")).join("\n"),"readout"));
     inspect.append(details);
   }
