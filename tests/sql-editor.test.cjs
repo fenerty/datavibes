@@ -231,6 +231,18 @@ ORDER BY ride_id;`;
   await page.keyboard.press("Enter");
   assert.ok(await editor.evaluate(el=>el===document.activeElement));
   await visible(editor);
+  // A selection grows a sticky summary. Advancing near the lower edge
+  // must keep the focused cell above it, including when the footer wraps.
+  await last.press("Enter");
+  await result(["east","west"]);
+  await rows.first().locator("td").first().focus();
+  await page.keyboard.press("Shift+ArrowRight");
+  assert.ok(await page.locator("#results td:focus").evaluate(cell=>{
+    const footer=cell.closest(".previewPane").querySelector(".selectionStatus");
+    return footer.offsetHeight>12 &&
+      parseFloat(getComputedStyle(cell).scrollMarginBottom)>=footer.offsetHeight &&
+      cell.getBoundingClientRect().bottom<=footer.getBoundingClientRect().top+1;
+  }));
   await type(prefix+"b").selectOption("number");
   await last.fill("invalid");
   await first.press("Enter");
