@@ -4,7 +4,36 @@ import {$,action,button,dismiss,modal,node} from "./ui.js";
 const min=10,base=14,max=24;
 const line=size=>Math.round(size*1.5);
 
-export function editorShortcuts(input,focusTabs) {
+const example=`SELECT
+  d, dayofweek(d) AS sun_zero, dayofweek(d) + 1 AS sun_one,
+  weekday(d) AS local_weekday, isodow(d) - 1 AS mon_zero,
+  n, CASE WHEN n > 0 THEN log(n) END AS base_ten,
+  CASE WHEN n > 0 THEN ln(n) END AS natural_log
+FROM (VALUES (DATE '2026-01-04', 100), (DATE '2026-01-05', 0),
+             (NULL, -1)) AS sample(d, n)
+ORDER BY d ASC NULLS FIRST;`;
+
+function dialectReference() {
+  const body=node("div",null,"sql-dialect");
+  body.append(node("p","Queries run locally in DuckDB. When moving SQL from Databricks, check these defaults even if the query runs successfully."));
+  const list=node("dl");
+  for (const [expression,comparison,alternative] of [
+    ["dayofweek(d)","Sunday is 0 here and 1 in Databricks.","dayofweek(d) + 1"],
+    ["weekday(d)","Sunday is 0 here and 6 in Databricks, where Monday is 0.","isodow(d) - 1"],
+    ["log(n)","For 100, base 10 gives 2 here. Databricks uses the natural log, about 4.605.","CASE WHEN n > 0 THEN ln(n) END"],
+    ["ORDER BY d ASC","Nulls come last here and first in Databricks.","ORDER BY d ASC NULLS FIRST"]
+  ]) {
+    const term=node("dt"),note=node("dd",comparison);
+    term.append(node("code",expression));
+    note.append(node("code",alternative));
+    list.append(term,note);
+  }
+  body.append(node("h3","Match Databricks results in DuckDB"),list,
+    node("p","Try the alternatives with three sample rows in a new query. Choose Run when you’re ready."));
+  return body;
+}
+
+export function editorShortcuts(input,focusTabs,openExample) {
   const mac=/Mac|iPhone|iPad/.test(navigator.platform);
   const mod=mac?"⌘":"Ctrl",alt=mac?"Option":"Alt";
   let size=base,deadline=0;
@@ -42,7 +71,7 @@ export function editorShortcuts(input,focusTabs) {
     scroll(previous);
   }
 
-  function help() {
+  function help(showKeys) {
     const panel=node("div",null,"sql-keys");
     const controls=node("div",null,"font-controls");
     const value=node("output");
@@ -91,10 +120,24 @@ export function editorShortcuts(input,focusTabs) {
     ]);
     // Native dialog dismissal returns to the query, including its selection.
     input.focus({preventScroll:true});
-    modal("SQL editor shortcuts",panel);
-    action("Done",dismiss,"accent");
+    const reference=dialectReference(),tabs=node("div",null,"sql-help-nav");
+    const dialect=button("SQL dialect",()=>switchTo(false));
+    const keys=button("Shortcuts",()=>switchTo(true));
+    tabs.append(dialect,keys);
+    modal("SQL help",tabs,reference,panel);
+    const done=action("Done",dismiss);
+    const open=action("Open example in new query",()=>openExample(example),"accent");
+    function switchTo(useKeys) {
+      reference.hidden=open.hidden=useKeys;
+      panel.hidden=!useKeys;
+      dialect.setAttribute("aria-pressed",String(!useKeys));
+      keys.setAttribute("aria-pressed",String(useKeys));
+      done.classList.toggle("accent",useKeys);
+      $("dialog").scrollTop=0;
+    }
+    switchTo(showKeys);
   }
-  $("sqlHelp").onclick=help;
+  $("sqlHelp").onclick=()=>help(false);
 
   function clear() {deadline=0;}
   for (const event of ["blur","input","pointerdown","compositionstart"])
@@ -115,7 +158,7 @@ export function editorShortcuts(input,focusTabs) {
     } else if (e.key==="Escape" && !e.shiftKey) {
       deadline=performance.now()+1800;
     } else if (waiting && e.key.toLowerCase()==="h") {
-      help();
+      help(true);
     } else if (waiting && e.key.toLowerCase()==="t") {
       focusTabs();
     } else return false;

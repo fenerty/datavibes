@@ -575,7 +575,7 @@ header button.theme-toggle svg {
 @media(max-width:650px) {
  .workbench:has(#editor:not([hidden]) #lesson:not([hidden])) .workspace>.bar {display:none}
  #lesson {margin-bottom:4px}
- .workbench:has(#lesson:not([hidden])) :is(#connection.ready,#details,.hint) {display:none}
+ .workbench:has(#lesson:not([hidden])) :is(#connection.ready,#details,.hint > :not(#sqlHelp)) {display:none}
  .workbench:has(#lesson:not([hidden])) .compute {margin-block:6px;gap:5px}
  .workbench:has(#lesson:not([hidden])) .compute button {padding-inline:7px;min-width:auto}
  #mode:has(+ .buttons #useControls:not([hidden])) {flex-basis:100%}

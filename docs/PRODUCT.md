@@ -26,6 +26,8 @@ Keep the active document visible in a Files sidebar with its siblings. Make favo
 
 ## SQL editor and query history
 
+Expose DuckDB behavior where a familiar query can give a different answer. SQL help compares Sunday numbering, logarithms and ascending null placement with Databricks SQL. Keep the reference available before connecting. Let the user try a self-contained example without replacing their draft, bindings or preview.
+
 Show the preview limit near Run before execution. A change applies on the next run of this tab and leaves saved SQL alone. Make it clear when additional rows or columns exist, which rows are filtered, and which download reruns a full query. Never suggest a full count when only a preview ran.
 
 Choose a schema per query to use short table or view names. The default keeps explicit two-part references. A schema change never runs SQL. A saved query and a pinned task retain their previous meaning until an explicit save and pin update. Reopen a historical query in its original schema.

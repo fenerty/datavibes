@@ -55,11 +55,14 @@ WHERE dv_status = 'accepted'
   await page.setViewportSize({width:1360,height:881});
   const size=()=>sql.evaluate(el=>parseFloat(getComputedStyle(el).fontSize));
   const help=page.locator("#dialog");
-  const heading=help.getByRole("heading",{name:"SQL editor shortcuts",exact:true});
+  const heading=help.getByRole("heading",{name:"SQL help",exact:true});
   assert.equal(await size(),14);
   await shortcut("h");
   await heading.waitFor();
   await shot("editor-shortcuts",help);
+  await command("SQL dialect");
+  await shot("editor-dialect",help);
+  await command("Shortcuts");
   await command("Increase font size");
   assert.ok(await size()>14);
   await command("Decrease font size");

@@ -79,6 +79,38 @@ test("a filtered grid and a chart keep independent state when switching query ta
   assert.equal(await runs(),2);
 });
 
+test("dialect examples are separate editable drafts and never run on open",async t=>{
+  const {page,editor,command,run,runs,values,query,tab}=await workspace(t);
+  await page.setViewportSize({width:320,height:740});
+  const help=page.getByRole("button",{name:"SQL help",exact:true});
+  await help.click();
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({width:1360,height:900});
+  await query("SQL dialect example","SELECT 42");
+  await run();
+  await editor.fill("SELECT 43");
+  await page.setViewportSize({width:320,height:740});
+  await help.click();
+  await command("Open example in new query");
+  assert.equal(await runs(),1);
+  assert.deepEqual(await editor.evaluate(el=>[el.scrollTop,el.scrollLeft,el.selectionStart]),[0,0,0]);
+  await run();
+  const rows=await values();
+  assert.deepEqual(rows.slice(0,8),["NULL","NULL","NULL","NULL","NULL","-1","NULL","NULL"]);
+  assert.deepEqual(rows.slice(8,15),["2026-01-04","0","1","0","6","100","2"]);
+  assert.ok(Math.abs(Number(rows[15])-Math.log(100))<1e-12);
+  assert.deepEqual(rows.slice(16),["2026-01-05","1","2","1","0","0","NULL","NULL"]);
+  await editor.fill((await editor.inputValue()).replace(" NULLS FIRST",""));
+  await run();
+  assert.equal((await values())[16],"NULL");
+  await page.setViewportSize({width:1360,height:900});
+  await tab("SQL dialect example");
+  assert.equal(await editor.inputValue(),"SELECT 43");
+  assert.deepEqual(await values(),["42"]);
+  await tab("SQL dialect example 2");
+  assert.equal(await runs(),3);
+});
+
 test("a failed statement and previous results stay attached to the executed batch, not the edit",async t=>{
   const {page,dialog,pane,editor,query,run,tab,runs,values}=await workspace(t);
   await query("Batch","SELECT 11 AS a; SELECT 22 AS b; SELECT missing_field FROM silver.rides; SELECT 99");
