@@ -585,10 +585,17 @@ ORDER BY ride_id;</code></pre>
               <figcaption>The editor fills in <code>"dv_value"</code> with double quotes. Keep the rest of the line, including <code>::INT</code> to display whole miles.</figcaption>
             </figure>
             <p>Choose <strong>Run</strong> again. You should see <strong>30, 25, 13, 10 and 13</strong> miles in ride order. Both 13-mile rides count because they have different ride IDs.</p>
-            <h3>Adjust the SQL text size</h3>
-            <p>Choose <strong>Shortcuts</strong> below the query. If you’re already typing SQL, press and release <strong>Escape</strong>, then press <strong>H</strong>. Close suggestions or Find first if either is open.</p>
+            <h3 id="sql-dialect">Compare SQL results before reusing a query</h3>
+            <p>Choose <strong>SQL help</strong> below the editor. Datavibes uses DuckDB. Even a successful query can group Sundays differently, calculate a different logarithm or put missing dates at the other end of a list.</p>
             <figure>
-              <a href="images/editor-shortcuts.png" target="_blank" rel="noopener"><img src="images/editor-shortcuts.png" width="581" height="701" loading="lazy" alt="SQL editor shortcuts with controls to decrease, increase or reset the font size and a list of keyboard commands."></a>
+              <a href="images/editor-dialect.png" target="_blank" rel="noopener"><img src="images/editor-dialect.png" width="581" height="545" loading="lazy" alt="SQL help comparing DuckDB defaults with Databricks SQL and showing expressions to match the results."></a>
+              <figcaption>Choose <strong>Open example in new query</strong>, then <strong>Run</strong>. No files are needed. The missing date comes first. For Sunday, January 4, compare 0 with 1 and 6. For 100, compare 2 with about 4.605. Remove <code>NULLS FIRST</code> and run again to move the missing date to the end.</figcaption>
+            </figure>
+            <p>Return to the ride query using its tab. Your SQL and result are still there.</p>
+            <h3>Adjust the SQL text size</h3>
+            <p>Choose <strong>SQL help → Shortcuts</strong> below the query. If you’re already typing SQL, press and release <strong>Escape</strong>, then press <strong>H</strong>. Close suggestions or Find first if either is open.</p>
+            <figure>
+              <a href="images/editor-shortcuts.png" target="_blank" rel="noopener"><img src="images/editor-shortcuts.png" width="581" height="751" loading="lazy" alt="SQL editor shortcuts with controls to decrease, increase or reset the font size and a list of keyboard commands."></a>
               <figcaption>Try a size between 10 and 24 pixels. Choose <strong>Reset</strong> to return to 14 pixels. Your SQL and the five ride distances stay intact.</figcaption>
             </figure>
             <p>Press <strong>Escape</strong> to return to SQL. Hold <strong>Alt</strong> (Option on Mac) and press <strong>+</strong> or <strong>=</strong> to enlarge the text, <strong>−</strong> to shrink it or <strong>0</strong> to reset. The size applies to your SQL queries for this session.</p>

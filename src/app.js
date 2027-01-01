@@ -11,7 +11,7 @@ import { createSaving } from "./saving.js";
 import { recentWorkspaces } from "./recent.js";
 import { manifestKey } from "./connections.js";
 import { workspaceObjects } from "./objects.js";
-import { maxDrafts,readSnippets } from "./workspace.js";
+import { equalName,maxDrafts,readSnippets } from "./workspace.js";
 import { createNotebook } from "./notebook.js";
 import { Session } from "./engine.js";
 import {protectInputs} from "./refresh-snapshot.js";
@@ -210,7 +210,15 @@ const builder = pipeline(state,{returnToPanel:()=>recent.leave(),execute,install
   openProject:form.saveProject,showLineage:key=>{state.selected=key;drawCatalog();showPanel("lineage");},
   importFiles:form.importFiles,createDashboard:boards.create});
 const positions=new WeakMap();
-const editorKeys=editorShortcuts(editor,()=>objects.focusTabs());
+const editorKeys=editorShortcuts(editor,()=>objects.focusTabs(),sql=>{
+  if (state.drafts.length>=maxDrafts) throw Error("Query limit reached. Delete a saved query in Workspace before opening the example.");
+  const base="SQL dialect example";
+  let title=base;
+  for(let i=2;state.drafts.some(d=>equalName(title,d.title));i++) title=base+" "+i;
+  dismiss();
+  openQuery({title,sql},false,true);
+  editorKeys.scroll({left:0,top:0});
+});
 const objects=workspaceObjects(state,{boards,notebook,showPanel,selectDraft,changed:saving.changed,positions,rememberPosition,
   importFiles:form.importFiles,createJob:()=>jobs.create(),openJob:id=>jobs.open(id),renderHome:()=>recent.render(),
   launchPipeline:()=>state.catalog.length?builder.startFrom(state.selected):form.importFiles(),
