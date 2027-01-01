@@ -34,7 +34,7 @@ Add up to eight formulas per Prepare step. Each reads the original fields with t
 
 The optional **Medallion starter** keeps the guided steps used in Cycling and older projects. Switch **Pipeline type** at Source. The previous preview remains visible after an edit, Undo or failed run in the same step. Run again before saving an output, continuing or exporting those results. Changing source inputs or steps clears that preview.
 
-1. Choose **New → Add data**, **Import files**, or drop local CSV, JSON Lines or Parquet files. Select each filename to check its sample and schema before importing. Choose a **Destination schema** and **Table name** per file, then choose **Import tables**. Use **+ Create schema** inside the list to add a destination. The first import replaces the example. In an existing project choose **Add to workspace** or save your work and choose **Start new workspace** before selecting files. CSV files need a header row and start as text so codes like `001` survive. Use **CSV options** to set the separator or read specific columns as whole numbers, fixed decimals or dates. Invalid conversions stop the import. Use a consistent separator and the same number of fields in every record. Quote fields containing separators or line breaks. Parquet types are preserved.
+1. Choose **New → Add data**, **Import files**, or drop local CSV, TSV, JSON Lines or Parquet files. Select each filename to check its sample and schema before importing. Choose a **Destination schema** and **Table name** per file, then choose **Import tables**. Use **+ Create schema** inside the list to add a destination. If you opened the Cycling example, importing replaces it. In an existing project choose **Add to workspace** or save your work and choose **Start new workspace** before selecting files. CSV and TSV files need a header row and start as text so codes like `001` survive. Use **CSV options** or **TSV options** to set the separator or read specific columns as whole numbers, fixed decimals or dates. Invalid conversions stop the import. Use a consistent separator and the same number of fields in every record. Quote fields containing separators or line breaks. Parquet types are preserved.
 2. **Source** starts with one file table. Check the selected count, expand an input to see its fields, then choose **Append both tables** for two matching exports. For a subset or a join, use **Combine tables**. Appending keeps all rows. A left join keeps unmatched left rows. An inner join keeps matches only. If an order number repeats between stores, use **+ Add join key** to match both the order and the store.
 3. In **Prepare**, select column names under **Columns & types** to rename or convert them. A conversion that fails produces NULL. Filter the original values with one or two conditions. Choose whether all or any must match. You can also check for repeats. Select **Run** after changes. Review the full counts and select a status to inspect its rows. Saving the detail view keeps every row that passed the filter, including flagged rows.
 4. In **Summarize**, choose a calculation and optionally a category or time period. Use **+ Add aggregation** to name up to eight outputs with the same grouping. Count rows includes every row. Count values ignores nulls and Count distinct also skips duplicates. Numeric measures skip missing or invalid values and report their count. Use **Then by** to split each group by a second field. A generated repeat check contributes only accepted rows. A custom query with similar column names needs an explicit choice. **Save view** (or **Save Gold** in the starter) adds the summary to the catalog in this tab.
@@ -259,7 +259,7 @@ node cli/datavibes.cjs build .work/ride-lab --json
 
 Open **Project → Open project**, select `.work/ride-lab/ride-lab.datavibes.json`, and reconnect **bronze.rides** to **data/rides.csv**. Look for five rides and 91 miles. Use **Catalog → Lineage → Edit definition** to edit SQL, or **Edit** on the dashboard to change the charts.
 
-For your own project, start with `init` in a new directory. Edit the generated manifest, map CSV, JSON Lines or Parquet files, and write queries, checks, and dashboard definitions. A build scans saved views, runs checks, and verifies the dashboard before writing a project. A browser save creates a separate snapshot. Keep source inputs alongside the project for reproducibility.
+For your own project, start with `init` in a new directory. Edit the generated manifest, map CSV, TSV, JSON Lines or Parquet files, and write queries, checks, and dashboard definitions. A build scans saved views, runs checks, and verifies the dashboard before writing a project. A browser save creates a separate snapshot. Keep source inputs alongside the project for reproducibility.
 
 **Agent access matters.** Files, results, and errors visible to a coding agent can reach its provider. For private work, use synthetic inputs and run the reviewed solution in a separate environment. See [privacy and limits](SECURITY.md#command-line-and-coding-agents).
 
@@ -360,6 +360,12 @@ Linked groups follow their labels when rankings change. If a group vanishes or i
 
 New charts begin excluded. Moving a chart keeps its shared title. Changing a shared calculation or dataset requires confirmation and removes the affected visualization from the setup. **New export** starts from your current dashboard and leaves the saved setup intact unless you replace it. Use **Edit settings → Remove settings** to forget it.
 
+## Import tab-delimited files
+
+Open a `.tsv` or `.tab` export directly. **TSV options** starts with **Tab** selected. Check the preview, leave codes such as `001` as text and convert only the columns you need. Put double quotes around a field containing a tab or a line break. Try the [two-file stock example](https://datavibes.apf.fyi/guide/#tab-files).
+
+A saved standalone input can refresh or reconnect with either suffix. A folder pattern such as `stock-*.tsv` matches only that suffix, ignoring case. Use another rule for `*.tab` files. Projects with TSV inputs require a reader supporting project version 46. Existing CSV projects keep their reader settings.
+
 ## Import JSON Lines
 
 Choose **Import files** and select a `.jsonl` or `.ndjson` file. Use uncompressed UTF-8 with one object per line. A blank line, duplicate key or broken record stops the import. Select the filename, check the line number and use **Replace file** to retry without losing other selections. [Try the three-receipt example](https://datavibes.apf.fyi/guide/#json-lines).
@@ -379,7 +385,7 @@ A saved project keeps the mapping so the same new headers work on reopen. To res
 
 ## Refresh monthly exports
 
-1. Put your CSV, JSON Lines or Parquet exports in one dedicated folder. Choose **Project → Connect folder → Choose folder**. Keep older files there if their records should still count.
+1. Put your CSV, TSV, JSON Lines or Parquet exports in one dedicated folder. Choose **Project → Connect folder → Choose folder**. Keep older files there if their records should still count.
 2. Map a filename pattern such as `rides-*.csv` to a table named `rides` in your chosen schema, for example `bronze`. Expand its file count to see what matched. **Add table** can map `stations-*.csv` to a second table in the same folder. To upgrade an existing single-file table, select **Replace bronze.rides** under **Destination** so your pipeline and SQL keep working.
 3. Choose **Review files**. Select a rule under **Combine rows** for each table. If every ride has a unique identifier, choose **Match by ID** and select the column under **Match records by**. Choose **Recheck rows** after a change. Expand **Files** to compare counts and skipped copies. Then **Connect folder**, build your pipeline, and save the project.
 4. Add next month's exports, then choose **Refresh**. Review additions, corrections, removals, and counts before **Apply refresh**. The entire folder is read again on request. Repeating a refresh does not append another batch. A failed or cancelled refresh leaves your last working tables in place. **Project → Manage folder** changes the rules.
@@ -395,9 +401,9 @@ Applying a refresh updates the visible dashboard and keeps its current filters. 
 
 For a series of full snapshots, keep only the desired snapshot if old records should disappear. Joins, manual appends, and separate tables can still introduce repeats.
 
-Only top-level files are matched. Patterns ignore case and use `*` for variable text. Use CSV with a header and a consistent separator (comma, semicolon, tab or pipe), JSON Lines with the same set of fields in each file, or Parquet with consistent types. Names starting with a dot or tilde, common temporary suffixes, and default `result.parquet` downloads including numbered copies are skipped. Keep renamed outputs outside the input folder. A file cannot match two rules. Limits are 32 folder tables, 10,000 entries, 128 matching files, and 256 MiB of matched input including copies. Large scans can exhaust memory earlier.
+Only top-level files are matched. Patterns ignore case and use `*` for variable text. Use CSV or TSV with a header and a consistent separator (comma, semicolon, tab or pipe), JSON Lines with the same set of fields in each file, or Parquet with consistent types. Names starting with a dot or tilde, common temporary suffixes, and default `result.parquet` downloads including numbered copies are skipped. Keep renamed outputs outside the input folder. A file cannot match two rules. Limits are 32 folder tables, 10,000 entries, 128 matching files, and 256 MiB of matched input including copies. Large scans can exhaust memory earlier.
 
-Folder CSV expects consistent line endings within each file. Quoted empty text and a missing value are distinct. DuckDB can accept an extra empty field after a trailing comma. File validation cannot guarantee that every record was entered correctly.
+Folder CSV and TSV files need consistent line endings within each file. Quoted empty text and a missing value are distinct. DuckDB can accept an extra empty field after a trailing comma. File validation cannot guarantee that every record was entered correctly.
 
 ## Pick up next month
 

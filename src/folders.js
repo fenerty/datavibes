@@ -1,4 +1,4 @@
-import {inputFormat} from "./input-options.js";
+import {defaultSeparator,delimitedInput,formatLabel,inputFormat} from "./input-options.js";
 import {sourceKey,sourceLayer} from "./schemas.js";
 import {destinations,replacementProject} from "./destinations.js";
 import { $, action, button, field, modal, node, problem, select, textbox } from "./ui.js";
@@ -42,17 +42,24 @@ function ruleRow(rule,fixed,singles,destination,onChange,remove) {
   const id=node("div");
   box.append(line,id);
   let rows;
-  const delimiter=select(separators(true));
+  const delimiter=select(separators());
   const csv=field("CSV separator",delimiter);
   delimiter.onchange=onChange;
   box.append(csv);
+  let separatorFormat;
   function showFormat(){
     const format=(fixed?rule.format:selected()?.format) || inputFormat(pattern.value.trim());
-    csv.hidden=!!format && format!=="csv";
+    csv.hidden=!!format && !delimitedInput(format);
+    // Keep a user override while the extension is partially typed.
+    if(delimitedInput(format) && format!==separatorFormat){
+      separatorFormat=format;
+      csv.firstChild.textContent=formatLabel(format)+" separator";
+      delimiter.value=defaultSeparator(format,true);
+    }
   }
   function setRows(source) {
-    delimiter.value=source.csv?.delimiter || ",";
     showFormat();
+    delimiter.value=source.csv?.delimiter || defaultSeparator(separatorFormat,true);
     rows=source.columns?rowRule(source,onChange):null;
     id.replaceChildren(...(rows?[rows.box]:[]));
   }
@@ -78,8 +85,8 @@ function ruleRow(rule,fixed,singles,destination,onChange,remove) {
     const format=(fixed?rule.format:replacing?.format) || inputFormat(value);
     const origin=fixed?rule:replacing;
     const options={};
-    if(format==="csv"){
-      if(delimiter.value!==",") options.delimiter=delimiter.value;
+    if(delimitedInput(format)){
+      if(delimiter.value!==defaultSeparator(format,true)) options.delimiter=delimiter.value;
       if(origin?.csv?.types) options.types=origin.csv.types;
     }
     return {layer,name:alias,pattern:value,format,...(rows?.read()??{recordKey:null}),columns:origin?.columns,
@@ -131,7 +138,7 @@ export function folderDialog(state,{install,snapshot,saving,organizer},refresh,k
     catch(e) { matches.append(node("p",e.message,"warning")); }
   }
   const form=node("div",null,"folderForm");
-  form.append(node("p","Keep monthly CSV, JSON Lines or Parquet exports together. Only files directly in this folder are included."),picker.root);
+  form.append(node("p","Keep monthly CSV, TSV, JSON Lines or Parquet exports together. Only files directly in this folder are included."),picker.root);
   if (state.project.demo) form.append(node("p","Connecting replaces the cycling example. Save any changes first."+saving.importNotice()));
   else if(replace) form.append(node("p","Save your work first. Connecting this folder closes the current project and disconnects autosave.","loss"));
   const choice=folderChoice(form,state.project,organizer,keep);

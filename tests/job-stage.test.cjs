@@ -35,12 +35,15 @@ test("a fresh order job stages only reviewed definitions and fresh data on each 
   const {config,doc,dir,file,write,prepare,stage} = await fixture(t);
   doc.inputs.push({name:"items",file:"data/items.csv"});
   doc.inputs.push({name:"events",file:"data/events.ndjson"});
+  doc.inputs.push({name:"rates",file:"data/rates.TAB"});
   config.python[0].inputs = ["bronze.items"];
-  config.data = ["raw/lines.csv"];
+  config.data = ["raw/lines.csv","raw/labels.tsv"];
   for (const other of ["target/run_results.json","models/extra.sql","dbt_packages/demo.sql","raw/extra.csv",
       "data/python/orders.parquet","datavibes.runs.json",".env","note.txt"]) write(other,"private");
   write("data/items.csv","id\n1");
   write("data/events.ndjson",'{"id":"001"}\n');
+  write("data/rates.TAB","id\trate\n001\t1\n");
+  write("raw/labels.tsv","id\tlabel\n001\tFirst\n");
   write("raw/lines.csv","line\n1");
   const plan = prepare();
   assert.equal(plan.name,config.name);
@@ -48,7 +51,7 @@ test("a fresh order job stages only reviewed definitions and fresh data on each 
   assert.deepEqual(plan.python,config.python);
   assert.throws(()=>plan.python[0].inputs.push("bronze.extra"));
   const a = stage(plan);
-  for (const name of ["prepare.py",...config.dbt.files,"data/items.csv","data/events.ndjson","raw/lines.csv"])
+  for (const name of ["prepare.py",...config.dbt.files,"data/items.csv","data/events.ndjson","data/rates.TAB",...config.data])
     assert.deepEqual(fs.readFileSync(path.join(a.dir,name)),fs.readFileSync(file(name)));
   assert.deepEqual(fs.readdirSync(a.dir).sort(),
     ["data","datavibes.json","dbt.json","dbt_project.yml","models","prepare.py","raw","tests"]);
@@ -152,7 +155,7 @@ test("reject ambient configuration, path escapes, conflicting bindings and unord
     {data:["data/python/orders.parquet"]}, {data:["profiles.yml"]},
     {python:[first,first]}, {python:[{...first,command:"python"}]}, {python:[{...first,inputs:["bronze.orders"]}]},
     {python:[{...first,inputs:["bronze.next"]},{...first,table:"bronze.next"}]},
-    {python:[{...first,table:"gold.bad"}]}, {python:[{...first,format:"json"}]},
+    {python:[{...first,table:"gold.bad"}]}, {python:[{...first,format:"json"}]}, {python:[{...first,format:"tsv"}]},
     {dbt:{...config.dbt,profile:"local\nname"}}, {dbt:{...config.dbt,args:[]}},
     {dbt:{...config.dbt,files:["dbt_project.yml"]}},
     {dbt:{...config.dbt,files:[...config.dbt.files,"profiles.yml"]}}

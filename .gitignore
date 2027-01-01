@@ -2,7 +2,8 @@
 *.csv
 *.jsonl
 *.ndjson
-*.tsv
+*.[Tt][Ss][Vv]
+*.[Tt][Aa][Bb]
 *.parquet
 *.duckdb*
 *.sqlite*

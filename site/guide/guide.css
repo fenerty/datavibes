@@ -191,6 +191,7 @@ footer span {margin-right:auto}
   .samples::after {content:"Revised file at datavibes.apf.fyi/guide/#changed-header"; display:block; margin-top:6px}
   #nyc-taxi .samples::after {content:"Get the two NYC Open Data links at datavibes.apf.fyi/guide/#nyc-taxi"}
   #ride-files::after {content:"Practice files at datavibes.apf.fyi/guide/#ride-files"}
+  #tab-files .samples::after {content:"Practice files at datavibes.apf.fyi/guide/#tab-files"}
   #dashboard-pages .samples::after {content:"Starter at datavibes.apf.fyi/guide/#dashboard-pages"}
   #transform .samples::after {content:"Practice files at datavibes.apf.fyi/guide/#join-sales"}
   #transform #branch-files::after {content:"Practice files at datavibes.apf.fyi/guide/#branch-files"}

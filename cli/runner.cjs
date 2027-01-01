@@ -69,11 +69,11 @@ async function withSession({sources, views, schemas, expected, checkViews = true
         // The trial operation already returns its own safe diagnostics.
         if (redactErrors && message.op !== "trial")
           throw new QueryError("Could not run the baseline. Check the original files and queries with validate in a private terminal.");
-        const match = /\binput_(\d+)\.csv\b/.exec(reply.error);
+        const match = /\binput_(\d+)\.(csv|tsv)\b/.exec(reply.error);
         const source = match && sources[Number(match[1])];
-        if (source?.format === "csv" && /sniffing|dialect|CSV Error/i.test(reply.error))
+        if (source && source.format === match[2] && /sniffing|dialect|CSV Error/i.test(reply.error))
           throw Error("Cannot parse " + sourceKey(source) +
-            ". Check the CSV header, separators, quoting, column count, and consistent line endings.");
+            ". Check the " + source.format.toUpperCase() + " header, separators, quoting, column count, and consistent line endings.");
         throw Error(reply.error);
       }
       if (reply.bytes) reply.bytes = Buffer.from(reply.bytes);

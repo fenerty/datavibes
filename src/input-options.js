@@ -1,12 +1,15 @@
 // The picker, folder rules and CLI share one extension allowlist. Save only
-// the canonical format so either JSON Lines extension can reconnect a table.
+// the canonical format so equivalent extensions can reconnect a table.
 const formats=new Map([
   ["csv",{label:"CSV",extensions:[".csv"]}],
+  ["tsv",{label:"TSV",extensions:[".tsv",".tab"]}],
   ["parquet",{label:"Parquet",extensions:[".parquet"]}],
   ["jsonl",{label:"JSON Lines",extensions:[".jsonl",".ndjson"]}]
 ]);
 export const inputAccept=[...formats.values()].flatMap(item=>item.extensions).join(",");
 export const formatLabel=format=>formats.get(format)?.label;
+export const delimitedInput=format=>format==="csv" || format==="tsv";
+export const defaultSeparator=(format,folder=false)=>format==="tsv"?"\t":folder?",":"";
 export const inputExtensions=format=>formats.get(format)?.extensions.join(",");
 export function inputFormat(filename){
   if(typeof filename!=="string") return;
@@ -50,7 +53,7 @@ export function inputOptions({csv,ignoredColumns,columns,format,pattern}){
     }
   }
   if(csv!==undefined){
-    if(format!=="csv" || !csv || typeof csv!=="object" || Array.isArray(csv) ||
+    if(!delimitedInput(format) || !csv || typeof csv!=="object" || Array.isArray(csv) ||
        !Object.keys(csv).length || Object.keys(csv).some(k=>k!=="delimiter" && k!=="types"))
       throw Error("Choose valid CSV settings.");
     const out={};

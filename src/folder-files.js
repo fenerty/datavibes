@@ -18,7 +18,7 @@ export function folderRowOptions({pattern,recordKey,rowMode}) {
 }
 
 export function validatePattern(pattern, format) {
-  if (!["csv","jsonl","parquet"].includes(format)) throw Error("Choose CSV, JSON Lines or Parquet.");
+  if (!inputExtensions(format)) throw Error("Choose CSV, TSV, JSON Lines or Parquet.");
   if (typeof pattern !== "string" || !pattern || pattern.length > 255 || pattern.trim() !== pattern ||
       /[\\/:?"<>|\u0000-\u001f\u007f]/.test(pattern) || inputFormat(pattern)!==format)
     throw Error("Enter a filename ending in "+inputExtensions(format).replace(",", " or ")+" with up to 255 characters. Use * for variable text and leave out folder paths.");
@@ -28,7 +28,7 @@ export function validatePattern(pattern, format) {
 }
 
 function ignored(name) {
-  return /^[.~]/.test(name) || /\.(tmp|temp|part|partial|crdownload)\.(csv|jsonl|ndjson|parquet)$/i.test(name) ||
+  return /^[.~]/.test(name) || /\.(tmp|temp|part|partial|crdownload)\.[^.]+$/i.test(name) ||
     /^result( \(\d+\))?\.parquet$/i.test(name);
 }
 
