@@ -370,9 +370,9 @@ test("a saved query retains its chart behind Table through reopen and independen
   assert.equal(viz(await save(),"Distance"),undefined);
 });
 
-test("native undo follows a reopened query but cannot cross into its duplicate or a new blank draft",
+test("query undo and redo follow each tab and never cross a close, restore or document boundary",
   {timeout:60000},async t=>{
-  const {page,sql,tab,row,nameObject,command}=await fresh(t);
+  const {page,sql,tab,row,nameObject,command,watchRuns}=await fresh(t);
   const source=row("Trip");
   await page.click("#newMenu");
   await page.click("#newQuery");
@@ -395,6 +395,37 @@ test("native undo follows a reopened query but cannot cross into its duplicate o
   assert.equal(await sql.inputValue(),"SELECT 420");
   await sql.press("Control+z");
   assert.equal(await sql.inputValue(),"SELECT 420");
+
+  await watchRuns();
+  await sql.press("End");
+  await sql.pressSequentially("12");
+  // Chromium can target the previous editor when Find has no edits.
+  await sql.press("Control+f");
+  await page.locator("#sqlTerm").press("Control+z");
+  assert.equal(await sql.inputValue(),"SELECT 42012");
+  await page.keyboard.press("Escape");
+  await tab("Trip");
+  await sql.press("Control+z");
+  assert.equal(await sql.inputValue(),"SELECT 42");
+  await tab("Trip copy");
+  await sql.press("Control+z");
+  assert.equal(await sql.inputValue(),"SELECT 420");
+  await tab("Trip");
+  await sql.press("Control+Shift+z");
+  assert.equal(await sql.inputValue(),"SELECT 420");
+  await sql.press("Control+z");
+  await sql.pressSequentially("7");
+  await sql.press("Control+y");
+  assert.equal(await sql.inputValue(),"SELECT 427");
+  await tab("Trip copy");
+  await sql.press("Control+y");
+  assert.equal(await sql.inputValue(),"SELECT 42012");
+  await page.getByRole("button",{name:"Close Trip copy",exact:true}).click();
+  await page.click("#workspaceNav");
+  await row("Trip copy").locator(".object-open").click();
+  await sql.press("Control+z");
+  assert.equal(await sql.inputValue(),"SELECT 42012");
+  assert.equal(await page.evaluate(()=>window.runs),0);
 
   await tab("Trip");
   await sql.press("Control+a");

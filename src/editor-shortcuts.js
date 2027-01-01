@@ -44,7 +44,7 @@ export function editorShortcuts(input,focusTabs,openExample) {
   }
   function scroll(previous) {
     let {left,top}=previous;
-    if (previous.size && previous.size!==size) {
+    if (previous.size && (previous.size!==size || previous.width>input.clientWidth || previous.height>input.clientHeight)) {
       const at=input.selectionDirection==="backward"?input.selectionStart:input.selectionEnd;
       const point=textPoint(input,at);
       const x=size/previous.size,y=line(size)/line(previous.size);
@@ -101,6 +101,8 @@ export function editorShortcuts(input,focusTabs,openExample) {
     section("Run and edit",[
       ["Run current mode or selection",mod+" + Enter"],
       ["Run active statement or selection",mod+" + Shift + Enter"],
+      ["Undo in this query",mod+" + Z"],
+      ["Redo in this query",mod+" + Shift + Z"],
       ["Format SQL",mod+" + Shift + F"],
       ["Show suggestions","Ctrl + Space"],
       ["Find",mod+" + F"],

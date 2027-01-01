@@ -2,6 +2,7 @@ import {querySnippets} from "./query-snippets.js";
 import {endSnippet,snippetSelected} from "./snippet-insert.js";
 import {sqlFind} from "./sql-find.js";
 import {queryPreviews} from "./query-previews.js";
+import {queryUndo} from "./query-undo.js";
 import {formatInput,formatShortcut} from "./format-action.js";
 import {localRun} from "./local-run.js";
 import {createJobs} from "./jobs.js";
@@ -52,6 +53,7 @@ const identity=objectIdentity();
 const editor = $("sql");
 let editorDocument;
 function showSQL(owner,text) {
+  edits.separate();
   endSnippet(editor);
   finder.close();
   if (owner!==editorDocument || editor.value!==text) {
@@ -219,6 +221,7 @@ const editorKeys=editorShortcuts(editor,()=>objects.focusTabs(),sql=>{
   openQuery({title,sql},false,true);
   editorKeys.scroll({left:0,top:0});
 });
+const edits=queryUndo(editor,editorKeys,()=>!builder.active && editorDocument===state.drafts[state.active] && editorDocument);
 const objects=workspaceObjects(state,{boards,notebook,showPanel,selectDraft,changed:saving.changed,positions,rememberPosition,
   importFiles:form.importFiles,createJob:()=>jobs.create(),openJob:id=>jobs.open(id),renderHome:()=>recent.render(),
   launchPipeline:()=>state.catalog.length?builder.startFrom(state.selected):form.importFiles(),
@@ -232,6 +235,7 @@ const objects=workspaceObjects(state,{boards,notebook,showPanel,selectDraft,chan
   workingChart:item=>!previous() && item.querySchema===result?.querySchema && editorText(item.sql)===result?.sql?result.workingChart:undefined,
   validateWorkspace:transform=>projectDocument(state.project,state.catalog,identity.stamp(transform(snapshot()))),
   closeQuery(item){
+    edits.forget(item);
     singleStatement.delete(item);
     previewLimits.delete(item);
     recentResults.forget(item);
@@ -515,6 +519,7 @@ async function install(project,{
     if (sameProject) restored.drafts=state.drafts;
     if (replace) {attempts.reset();jobs.resetEvidence();}
     if (replace && !sameProject) {
+      edits.clear();
       state.lastFullSQL=null;
       versions.reset();
       identity.reset(workspace);
@@ -555,6 +560,7 @@ async function install(project,{
     state.version = version;
     state.selected = focus || (catalog.length?keyOf(catalog.at(-1)):"");
     if (definition) {
+      edits.forget(definition);
       definition.sql=definition.original=selectedView().sql;
       delete definition.querySchema;
       delete definition.originalQuerySchema;
@@ -1127,6 +1133,7 @@ function queryTable() {
 }
 
 function reset(restart=true) {
+  edits.clear();
   refreshState.reset();
   explorer.reset();
   saving.disconnect({clear:restart});
@@ -1174,8 +1181,7 @@ $("sql").oninput = event => {
   if (builder.active) return builder.edit();
   paint();
   const draft = state.drafts[state.active];
-  if (draft) draft.sql = editor.value;
-  // A range selected by native Undo is not a request to run a fragment.
+  // A range restored by Undo is not a request to run a fragment.
   if (event.inputType==="historyUndo" || event.inputType==="historyRedo")
     diagnostic={draft,start:editor.selectionStart,end:editor.selectionEnd};
   inputs.show(draft);
@@ -1238,6 +1244,7 @@ function updateRunLabel() {
 }
 function runEditor(once=false) {
   if (builder.active) return execute();
+  edits.separate();
   const pending=retryCaret;
   retryCaret=undefined;
   const selection=selectedSQL();
@@ -1379,6 +1386,7 @@ $("reset").onclick = () => {
   function restore() {
     if (state.drafts[state.active]!==draft) return;
     dropResult();
+    edits.forget(draft);
     draft.sql = draft.original;
     draft.parameters=draft.originalParameters;
     draft.querySchema=draft.originalQuerySchema;

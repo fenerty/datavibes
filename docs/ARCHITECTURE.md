@@ -148,7 +148,7 @@ Pass the schema explicitly to the worker. Resolve bare relations against known o
 
 Store up to 50 named SQL templates on the full workspace. A nonempty snippets list requires at least version 29. Validate a short unique completion trigger, description and plain-text body before any import or mutation. Never attach a template to a worker request, a saved statement or an input binding. Let users preview, insert and edit the resulting SQL. Nothing in a template can run on open or insertion.
 
-Use the existing completion list and native editor undo for one insertion. Support numeric insertion points such as `${1:column}` with `${0}` last. Select defaults in numeric order, keep Tab navigation local to the current expansion and discard it when the user leaves or changes context. Do not evaluate template expressions. Store no expansion state or additional history.
+Use the existing completion list and make each insertion one undoable edit. Support numeric insertion points such as `${1:column}` with `${0}` last. Select defaults in numeric order, keep Tab navigation local to the current expansion and discard it when the user leaves or changes context. Do not evaluate template expressions. Store no expansion state or additional snippet history.
 
 ## Date range parameters
 
@@ -314,7 +314,9 @@ Scan every new standalone input in the candidate before adding it or replacing t
 
 ## Consistency across workflows
 
-Keep each SQL document’s native editing history isolated. A duplicate can have exactly the same text as its source. A blank draft can also follow a deletion. Reattach the shared textarea at document switches and when restoring or regenerating text. Keep its listeners and let normal typing use the browser’s Undo stack. Preserve the position in each notebook cell after the new cells have been laid out.
+Keep SQL text history in memory by open query object. Save at most 32 steps per query and 128 across the workspace. Evict the least recently edited histories under pressure. Store only SQL, selection and scroll position. Group contiguous typing and deletions. Treat explicit editor commands as separate steps. Undo and Redo follow the usual input path for parameter controls, dirty state and previous results. Never run SQL or turn restored selections into fragments to execute.
+
+Switching tabs and saving a query preserve its history. Duplicates start fresh even with identical SQL. Forget history on close, reset, restore, definition replacement and project replacement. Never serialize the stacks. Reattach the shared textarea on document switches and text replacement to isolate browser editing sessions, including blank drafts and generated pipeline SQL. Other fields and notebook cells keep native editing. Preserve the position in each notebook cell after the new cells have been laid out.
 
 For a standalone CSV, examine at most the first 64 KiB for the header delimiter. Pin unambiguous separators so dialect detection cannot skip the header or collapse malformed records into one field. Delegate record parsing to DuckDB. Pin the folder separator (comma for CSV and tab for TSV by default) and preserve distinct quoted empty strings. Require users to review headers and samples. The app cannot determine whether the first row was intended as data.
 

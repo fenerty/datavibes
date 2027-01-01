@@ -103,7 +103,7 @@ test("a changed binding keeps the prior result read-only until rerun and closing
   assert.doesNotMatch(await pane.textContent(),/PRIVATE_NEXT/);
 });
 
-test("formatting SQL is one native undo step and runs nothing in the editor or notebook",async t=>{
+test("formatting SQL is one undo step and runs nothing in the editor or notebook",async t=>{
   const {page,editor}=await workspace(t);
   await page.evaluate(()=>{
     const send=Worker.prototype.postMessage;

@@ -41,6 +41,7 @@ test("SQL shortcut help preserves the selection and respects Escape in completio
   await page.getByRole("button",{name:"SQL help",exact:true}).click();
   assert.ok(await dialog.getByRole("button",{name:"Open example in new query"}).isVisible());
   await dialog.getByRole("button",{name:"Shortcuts",exact:true}).click();
+  assert.match(await dialog.innerText(),/Undo in this query[\s\S]+Redo in this query/);
   const decrease=dialog.getByRole("button",{name:"Decrease font size"});
   await decrease.focus();
   for (let i=0;i<6;i++) await key("Enter");
@@ -253,7 +254,18 @@ test("zoom keeps the end of a long SQL line and its error visible on both axes",
     throw Error("Missing syntax token: "+token);
   },token);
   const initial=await measure("silver.rides");
+  const desktop=page.viewportSize();
+  await key("Space");
+  await page.setViewportSize({width:375,height:700});
+  await key("Control+z");
+  const narrow=await measure("silver.rides");
+  assert.ok(narrow.synced && Math.min(...narrow.margins)>=-1,JSON.stringify(narrow));
+  await page.setViewportSize(desktop);
+  await key("Control+End");
+  await key("Space");
   for (let i=0;i<9;i++) await key("Alt+=");
+  await key("Control+z");
+  assert.equal(await editor.inputValue(),sql);
   assert.equal(await editor.evaluate(el=>el.selectionEnd),sql.length);
   const end=await measure("silver.rides");
   await key("Alt+0");

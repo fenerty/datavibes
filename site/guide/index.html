@@ -531,7 +531,7 @@ WHERE dv_status = 'accepted'</code></pre>
             </div>
             <h3>Try an unfinished edit</h3>
             <p>Add <code>AND dv_value &lt; 15</code> on a new line. Select the number <strong>15</strong>. Skip <strong>Save query</strong> so you can compare the two versions later. At the bottom, wait for <strong>Workspace saving…</strong> to change to <strong>Workspace saved</strong> before reloading the page.</p>
-            <p>Look for the <strong>Short rides</strong> tab with <strong>15</strong> still selected. Results start empty. Click at the end of the SQL to clear the selection, then choose <strong>Run</strong> to check for <strong>36 miles</strong>. Use <strong>Compare</strong> to see that the saved query still has the original rule.</p>
+            <p>Look for the <strong>Short rides</strong> tab with <strong>15</strong> still selected. Results and <a href="#query-undo">Undo history</a> start empty. Click at the end of the SQL to clear the selection, then choose <strong>Run</strong> to check for <strong>36 miles</strong>. Use <strong>Compare</strong> to see that the saved query still has the original rule.</p>
             <aside>
               <strong>Use a trusted browser profile.</strong> The browser keeps your project, including SQL, notes, filters and edits. Source files and results stay out of the copy. Other users of this profile and pages on the same origin can access it. Clearing site data can erase it. Keep your inputs and a separate <a href="#share">project download</a>.</aside>
           </div>
@@ -637,7 +637,7 @@ ORDER BY ride_id;</code></pre>
             <h3>Adjust the SQL text size</h3>
             <p>Choose <strong>SQL help → Shortcuts</strong> below the query. If you’re already typing SQL, press and release <strong>Escape</strong>, then press <strong>H</strong>. Close suggestions or Find first if either is open.</p>
             <figure>
-              <a href="images/editor-shortcuts.png" target="_blank" rel="noopener"><img src="images/editor-shortcuts.png" width="581" height="751" loading="lazy" alt="SQL editor shortcuts with controls to decrease, increase or reset the font size and a list of keyboard commands."></a>
+              <a href="images/editor-shortcuts.png" target="_blank" rel="noopener"><img src="images/editor-shortcuts.png" width="581" height="771" loading="lazy" alt="SQL help shows font size controls and keyboard shortcuts including Undo in this query and Redo in this query."></a>
               <figcaption>Try a size between 10 and 24 pixels. Choose <strong>Reset</strong> to return to 14 pixels. Your SQL and the five ride distances stay intact.</figcaption>
             </figure>
             <p>Press <strong>Escape</strong> to return to SQL. Hold <strong>Alt</strong> (Option on Mac) and press <strong>+</strong> or <strong>=</strong> to enlarge the text, <strong>−</strong> to shrink it or <strong>0</strong> to reset. The size applies to your SQL queries for this session.</p>
@@ -688,8 +688,16 @@ WHERE dv_status = 'accepted'
               <a href="images/editor-find.png" target="_blank" rel="noopener"><img src="images/editor-find.png" width="1360" height="850" loading="lazy" alt="The Selection button is active. Find shows one match for AS miles in the second statement, with AS short_miles ready to replace it."></a>
               <figcaption>Find treats punctuation literally. Use Aa to match case. Replace changes one match. Replace all changes every match in scope. An empty replacement deletes the matched text.</figcaption>
             </figure>
-            <p>Choose <strong>Replace all</strong>. Check that the first statement still says <code>AS miles</code> and the second now says <code>AS short_miles</code>. The 36-mile total stays visible as <strong>Previous run</strong>. Press <strong>Escape</strong> to return to the editor, then <strong>Ctrl+Z</strong> (⌘+Z on Mac) once to undo the edit.</p>
+            <p>Choose <strong>Replace all</strong>. Check that the first statement still says <code>AS miles</code> and the second now says <code>AS short_miles</code>. The 36-mile total stays visible as <strong>Previous run</strong>. Press <strong>Escape</strong> to return to the editor.</p>
             <p>For a shortcut, <strong>Ctrl+H</strong> opens both fields. With the cursor in Find, <strong>Ctrl+F</strong> (⌘+F on Mac) opens browser search. A search highlight alone leaves the button on <strong>Run statement</strong>.</p>
+            <h3 id="query-undo">Undo an edit after switching tabs</h3>
+            <ol>
+              <li>Switch to another query tab, such as <strong>Did I ride 100 miles?</strong>, then back to <strong>Ride distances</strong>. Click in the SQL and press <strong>Ctrl+Z</strong>. Both statements say <code>AS miles</code> again.</li>
+              <li>Switch away and back once more. Click in the SQL and press <strong>Ctrl+Shift+Z</strong> to redo. Only the second statement changes to <code>AS short_miles</code>. Press <strong>Ctrl+Z</strong> again before continuing.</li>
+            </ol>
+            <p>On Mac, use ⌘ in place of Ctrl. <strong>Ctrl+Y</strong> also redoes an edit.</p>
+            <p>Undo and Redo share up to 32 edits per query and 128 across the workspace. Saving a query keeps its history during this session. A duplicate starts fresh. Closing or resetting a query or choosing <strong>Restore saved SQL</strong> clears that query’s history. Opening another project clears all query edit histories.</p>
+            <h3>Include all five rides</h3>
             <p>Highlight the second statement again and change <strong>15</strong> to <strong>31</strong>. The previous 36 miles stay visible until the new run succeeds. The button now says <strong>Run selection</strong> even though the query is in active statement mode. Choose it to see <strong>91 miles</strong>. All five rides qualify.</p>
           </div>
           <div class="step" id="history">
