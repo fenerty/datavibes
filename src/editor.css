@@ -317,9 +317,9 @@
 .font-controls button[aria-disabled=true] {opacity:.55;cursor:default;background:var(--surface)}
 .sql-keys h3 {margin:14px 0 8px;font-size:14px}
 .sql-keys dl {margin:0;display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:center;font-size:13px}
-.sql-keys dd {margin:0;justify-self:end;padding:1px 6px;border:1px solid var(--rule);border-radius:4px;background:var(--fog);font-size:12px}
+.sql-keys dd {margin:0;justify-self:end;padding:0 6px;border:1px solid var(--rule);border-radius:4px;background:var(--fog);font-size:12px}
 @media (max-width:490px) {
   .font-controls strong {width:100%;margin-bottom:3px}
   .sql-keys dl {grid-template-columns:1fr minmax(100px,47%);gap:8px}
-  .sql-keys dd {text-align:right}
+  .sql-keys dd {padding-block:1px;text-align:right}
 }

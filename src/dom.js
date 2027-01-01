@@ -2,6 +2,7 @@ export const $ = id => document.getElementById(id);
 // Preserve native Undo where supported. setRangeText alone bypasses it.
 export function insertText(input,start,end,text) {
   input.focus();
+  input.dispatchEvent(new Event("beforetextcommand"));
   input.setSelectionRange(start,end);
   if (document.activeElement===input && document.execCommand?.("insertText",false,text)) return;
   input.setRangeText(text,start,end,"end");

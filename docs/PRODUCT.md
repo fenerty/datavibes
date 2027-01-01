@@ -36,6 +36,8 @@ Browse tables, views, column names and types beside the query. Insert a referenc
 
 Let people search and replace text in one SQL query or a selected section, with visible matches, keyboard navigation and one-step undo. Keep the result visible and label it as previous after an edit.
 
+Let people switch between open queries and undo or redo recent SQL edits independently in each. Keep history local to the open session. An edit after Undo discards Redo only in that query. Restoring saved SQL, resetting or closing the query ends its history.
+
 Return to a recent SQL tab with the same filtered grid, selected range or chart. Preserve the distinction between the current query and a previous run. Never spend compute automatically to recreate an evicted result. Keep these previews transient and bound their combined size.
 
 Let people discover SQL commands where they type. They can enlarge the editor independently of the results, browse open items by keyboard and return to their place without executing SQL or changing the draft. Preserve the distinction between the focused tab and the document they have open.
